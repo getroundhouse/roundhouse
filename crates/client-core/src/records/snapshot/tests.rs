@@ -4,8 +4,7 @@ use protocol::fixtures::{github_account, github_app, github_sign_in, github_user
 use protocol::model::{
     AddressForm, AgentKind, DiffComment, DiffSide, GithubAccount, GithubAppId, GithubAppSaid, GithubRepositoryName,
     GithubUser, GithubUserId, Linking, ModelList, ModelListKey, ModelLookup, Observation, Observed, Project, Proposal,
-    Reach, Record, RecordKey, Records, RepoLink, Rev, Session, Subagent, Terminal, Title, ToolServer, ToolServerName,
-    ToolServerUrl, Unlinked, Workspace,
+    Reach, Record, RecordKey, Records, RepoLink, Rev, Session, Subagent, Terminal, Title, Unlinked, Workspace,
 };
 
 use crate::records::HubRecords;
@@ -357,25 +356,25 @@ fn a_sessions_proposals_are_followed_with_its_subagents_and_their_changes_told_a
 }
 
 #[test]
-fn a_url_someone_types_finds_the_first_tool_server_by_name_thats_at_it() {
-    let at = |id: &str, name: &str, url: &str| ToolServer {
-        name: ToolServerName::stored(name.to_owned()),
-        url: ToolServerUrl::stored(url.to_owned()),
-        ..tool_server(id)
-    };
-    let url = "https://mcp.example.com/mcp";
+fn settings_uses_artwork_only_from_a_chat_reporting_that_project_server_by_id() {
+    use protocol::capability::setup::{ServerIcon, ServerState, ToolServerState};
     let mut held = HubRecords::default();
-    let second = at("a", "Linear (Northwind)", url);
-    let other = at("c", "Docs", "https://docs.example.com/mcp");
-    held.apply_list(Records { tool_servers: vec![second, at("b", "Linear", url), other], ..Records::default() });
-    let shown = held.snapshot();
+    let mut records = listed();
+    let server = tool_server("linear");
+    let mut reported = ToolServerState::new("OldName".into(), ServerState::Connected);
+    reported.hubs = Some(server.id.clone());
+    reported.icons = [ServerIcon { src: "data:image/png;base64,AAAA".into(), sizes: Vec::new(), theme: None }].into();
+    records.tool_servers.push(server.clone());
+    let other = &mut records.projects[0];
+    other.tool_servers = Some([].into());
+    let here = &mut records.projects[1];
+    here.tool_servers = Some([server.id.clone()].into());
+    records.workspaces[1].project_id = here.id.clone();
+    records.observations.push(protocol::fixtures::observed::tool_servers("s", vec![reported.clone()]));
+    held.apply_list(records);
 
-    let found = |typed: &str| shown.tool_server_at(typed, None).map(|server| server.id.as_str());
-
-    assert_eq!(found(&format!(" {url}\n")), Some("b"));
-    assert_eq!(found("https://docs.example.com/mcp"), Some("c"));
-    assert_eq!(found("https://mcp.example.com/"), None);
-    assert_eq!(found("mcp"), None);
-    let but = |edited: &str| shown.tool_server_at(url, Some(&edited.into())).map(|server| server.id.as_str());
-    assert_eq!((but("b"), but("a")), (Some("a"), Some("b")), "but the one that's edited");
+    let snapshot = held.snapshot();
+    let project = snapshot.project(&"r".into()).unwrap();
+    assert_eq!(snapshot.tool_server_icons(project).get(&server.id), Some(&reported.icons));
+    assert!(snapshot.tool_server_icons(snapshot.project(&"r2".into()).unwrap()).is_empty());
 }

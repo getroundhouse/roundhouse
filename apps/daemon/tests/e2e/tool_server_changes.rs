@@ -24,11 +24,11 @@ fn a_running_agent_is_given_a_server_added_mid_turn_and_one_removed_leaves_it() 
     let (url, heard) = stand_in();
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let gate = Gate::new(&daemon, "added");
     calls::hold_before(&client, &chat.id, &gate, CALL);
 
-    add(&client, url);
+    add(&client, workspace.project_id, url);
     wait_until("it to be connected", || {
         hubs(&client, &chat.id).iter().any(|server| server.state == ServerState::Connected)
     });

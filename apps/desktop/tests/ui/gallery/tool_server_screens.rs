@@ -6,73 +6,104 @@ use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{
-    chat_servers_wanting_more_access, conversation, no_tool_sign_in, one_tool_server, open_tool_server,
-    tool_server_asked, tool_server_key_refused, tool_server_refused, tool_server_unreached, tool_servers,
-    tool_servers_to_edit, tool_sign_in_refused, tool_sign_in_waiting,
+    chat_servers_wanting_more_access, conversation, no_tool_sign_in, older_tool_servers, one_tool_server,
+    open_tool_server, tool_server_asked, tool_server_key_refused, tool_server_refused, tool_server_unreached,
+    tool_servers, tool_servers_to_edit, tool_sign_in_refused, tool_sign_in_waiting,
 };
 
 const SERVERS: Step = Step::Click("settings-page-mcp");
 const ADD: Step = Step::Click("mcp-add");
 const URL: Step = Step::Click("mcp-url");
-const WAYS: Step = Step::Click("mcp-way");
+const PROJECT: Step = Step::Click("settings-page-project-repo-1");
 const METRICS: Step = Step::Click("mcp-more-metrics");
 const RUNBOOKS: Step = Step::Click("mcp-more-runbooks");
-const EDIT: Step = Step::ClickItem("Edit");
+const EDIT: Step = Step::ClickItem("Edit…");
 const ALL: Step = Step::Press("secondary-a");
 const GO: Step = Step::Click("mcp-panel-go");
 
-/// What the panel says under its title has no hover effect.
-const AWAY: Step = Step::Point("mcp-panel-says");
+/// Move the pointer off the form.
+const AWAY: Step = Step::Point("settings-page-mcp");
 
 const fn mcp(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
+const fn dialog(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
+    Screen { name, hub: Some(hub), frame: Frame::Dialog, steps }
+}
+
 pub(crate) const SCREENS: &[Screen] = &[
-    mcp("settings-mcp", tool_servers, &[Step::Select(FOCUS), Step::OpenSettings, SERVERS]),
+    mcp("settings-mcp", tool_servers, &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS]),
     mcp(
         "settings-mcp-more-access",
         chat_servers_wanting_more_access,
-        &[Step::Select(FOCUS), Step::OpenSettings, SERVERS],
+        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS],
     ),
-    mcp("settings-mcp-none", conversation, &[Step::Select(FOCUS), Step::OpenSettings, SERVERS]),
     mcp(
+        "settings-mcp-other",
+        tool_servers,
+        &[Step::Select(FOCUS), Step::OpenSettings, Step::Click("settings-page-project-repo-2"), SERVERS],
+    ),
+    mcp("settings-mcp-older", older_tool_servers, &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS]),
+    mcp(
+        "settings-mcp-narrow",
+        tool_servers,
+        &[Step::Select(FOCUS), Step::WindowWidth(gpui_kit::px(1010.0)), Step::OpenSettings, PROJECT, SERVERS],
+    ),
+    dialog(
+        "settings-mcp-remove",
+        tool_servers,
+        &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROJECT,
+            SERVERS,
+            Step::Click("mcp-more-linear"),
+            Step::ClickItem("Remove…"),
+            AWAY,
+        ],
+    ),
+    mcp("settings-mcp-none", conversation, &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS]),
+    dialog(
         "settings-mcp-authentication",
         one_tool_server,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Notion"),
             URL,
             Step::Type("https://mcp.notion.example/mcp"),
-            WAYS,
+            Step::Click("mcp-way-none"),
+            AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-key",
         one_tool_server,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Runbooks"),
             URL,
             Step::Type("https://mcp.northwind.example/mcp"),
-            WAYS,
-            Step::ClickItem("Key, Sent with every request"),
+            Step::Click("mcp-way-key"),
             Step::Type("a-made-up-key"),
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-second",
         one_tool_server,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Linear (Northwind)"),
@@ -81,12 +112,13 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-sign-in",
         one_tool_server,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Notion"),
@@ -101,6 +133,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Notion"),
@@ -111,12 +144,13 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-open-server",
         open_tool_server,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Docs"),
@@ -127,12 +161,13 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-cant-sign-in",
         no_tool_sign_in,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Runbooks"),
@@ -143,12 +178,13 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-sign-in-refused",
         tool_sign_in_refused,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Linear (Ada)"),
@@ -165,6 +201,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             Step::Click("mcp-more-linear"),
             Step::ClickItem("Sign in again"),
@@ -172,67 +209,67 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-refused",
         tool_server_refused,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Linear"),
             URL,
             Step::Type("https://docs.northwind.example/mcp"),
-            WAYS,
-            Step::ClickItem("None, Anyone can use it"),
-            GO,
-            Step::WaitFor("mcp-refused"),
+            Step::Click("mcp-way-none"),
+            Step::WaitFor("mcp-conflict"),
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-asking",
         tool_server_asked,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Docs"),
             URL,
             Step::Type("https://docs.northwind.example/mcp"),
-            WAYS,
-            Step::ClickItem("None, Anyone can use it"),
+            Step::Click("mcp-way-none"),
             GO,
             Step::WaitFor("mcp-asking"),
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-key-refused",
         tool_server_key_refused,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Runbooks"),
             URL,
             Step::Type("https://mcp.northwind.example/mcp"),
-            WAYS,
-            Step::ClickItem("Key, Sent with every request"),
+            Step::Click("mcp-way-key"),
             Step::Type("a-made-up-key"),
             GO,
             Step::WaitFor("mcp-refused"),
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-edit-unreached",
         tool_server_unreached,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             RUNBOOKS,
             EDIT,
@@ -249,14 +286,15 @@ pub(crate) const SCREENS: &[Screen] = &[
     mcp(
         "settings-mcp-menu",
         tool_servers,
-        &[Step::Select(FOCUS), Step::OpenSettings, SERVERS, Step::Click("mcp-more-linear")],
+        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::Click("mcp-more-linear")],
     ),
-    mcp(
+    dialog(
         "settings-mcp-edit-query",
         tool_servers_to_edit,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             METRICS,
             EDIT,
@@ -266,12 +304,13 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-edit-moved",
         tool_servers_to_edit,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             METRICS,
             EDIT,
@@ -281,17 +320,18 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-edit-key",
         tool_servers_to_edit,
-        &[Step::Select(FOCUS), Step::OpenSettings, SERVERS, RUNBOOKS, EDIT, Step::Click("mcp-key"), AWAY],
+        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, RUNBOOKS, EDIT, Step::Click("mcp-key"), AWAY],
     ),
-    mcp(
+    dialog(
         "settings-mcp-edit-key-moved",
         tool_servers_to_edit,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             RUNBOOKS,
             EDIT,
@@ -301,12 +341,13 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
-    mcp(
+    dialog(
         "settings-mcp-key-in-url",
         one_tool_server,
         &[
             Step::Select(FOCUS),
             Step::OpenSettings,
+            PROJECT,
             SERVERS,
             ADD,
             Step::Type("Search"),

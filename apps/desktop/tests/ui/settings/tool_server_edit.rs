@@ -9,16 +9,15 @@ use super::git_app::label_of;
 use super::tool_servers::{KEY, KEY_WAY, NONE_WAY, SIGN_IN_WAY, choose, fill_in, more, named, row, type_in, with_key};
 use super::tool_sign_in::{
     NEEDS_SIGN_IN, WORKS, added_elsewhere, auth_of, in_servers, open_to_anyone, page_opened, refused, refuses_to_renew,
-    says, sent_back_to, signed_in_elsewhere, the_hubs, with_short_tokens,
+    sent_back_to, signed_in_elsewhere, the_hubs, with_short_tokens,
 };
 use crate::support::Ui;
 
 const ANOTHER_SIGN_IN: &str = "That's another server, so you sign in to it. Nothing changes until you have.";
-const EDIT_SAYS: &str = "Running agents have the change by their next start.";
 
 pub(super) fn edit(ui: &mut Ui<'_>, id: &ToolServerId) {
     ui.click(more(id));
-    ui.click_menu_item("Edit");
+    ui.click_menu_item("Edit…");
     ui.wait("its panel", |ui| ui.has("mcp-panel-go"));
 }
 
@@ -37,8 +36,8 @@ fn kept(hub: &TestHub, secret: &str) -> usize {
 }
 
 #[gpui_kit::test]
-fn the_editor_keeps_a_draft_when_it_moves_above_the_list(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), open_to_anyone());
+fn the_editor_keeps_a_draft_when_the_window_shrinks(cx: &mut TestAppContext) {
+    let (hub, serving) = (super::tool_sign_in::project_hub(), open_to_anyone());
     let mut ui = in_servers(cx, &hub);
     let server = added_elsewhere(&hub, "docs", "Docs", serving.server().as_str(), ToolServerAuthGiven::Neither);
     ui.wait("the server", |ui| ui.has(more(&server)));
@@ -46,45 +45,25 @@ fn the_editor_keeps_a_draft_when_it_moves_above_the_list(cx: &mut TestAppContext
     edit(&mut ui, &server);
     type_in(&mut ui, "mcp-name", "Manuals");
     ui.cx.simulate_window_resize(ui.handle, size(px(960.0), px(760.0)));
-    ui.wait("editor above the list", |ui| ui.bounds("mcp-panel").bottom() <= ui.bounds(more(&server)).top());
     assert!(ui.visible("mcp-panel-go"));
     save(&mut ui);
     ui.wait("the draft saved after resizing", |ui| named(ui, "Manuals").is_some());
 }
 
 #[gpui_kit::test]
-fn a_server_is_edited_beside_the_list_and_its_new_name_is_for_agents_next_start(cx: &mut TestAppContext) {
-    let (hub, serving, elsewhere) = (TestHub::new(), open_to_anyone(), open_to_anyone());
+fn editing_a_server_checks_its_name_and_preserves_concurrent_changes(cx: &mut TestAppContext) {
+    let (hub, serving, elsewhere) = (super::tool_sign_in::project_hub(), open_to_anyone(), open_to_anyone());
     let (url, elsewhere_url) = (serving.server().as_str().to_owned(), elsewhere.server().as_str().to_owned());
     let mut ui = in_servers(cx, &hub);
-    let docs = added_elsewhere(&hub, "docs", "Docs", &url, ToolServerAuthGiven::Neither);
+    added_elsewhere(&hub, "docs", "Docs", &url, ToolServerAuthGiven::Neither);
     let server = added_elsewhere(&hub, "runbooks", "Runbooks", &url, ToolServerAuthGiven::Neither);
     ui.wait("its row", |ui| ui.has(more(&server)));
-    edit(&mut ui, &docs);
-    assert_eq!(label_of(&mut ui, "mcp-url-says"), "You've already added this one, as Runbooks.", "and not as itself");
-    ui.click(more(&server));
-    ui.press("down");
-    ui.press("enter");
-    ui.wait("what's on in its menu", |ui| ui.asked().is_some());
-    assert_eq!(ui.asked().unwrap().0, "Remove Runbooks?", "Edit is off while a panel is open");
-    ui.click("remove-mcp-server-keep");
-    ui.click("mcp-cancel");
-
     edit(&mut ui, &server);
-
-    assert_eq!(says(&mut ui), EDIT_SAYS);
-    assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&server)).right(), "beside the server list");
-    assert!(ui.off("mcp-add"), "while a panel is open");
-    assert_eq!(label_of(&mut ui, "mcp-way"), "Authentication: None");
-    assert_eq!(label_of(&mut ui, "mcp-url-says"), "You've already added this one, as Docs.");
-    ui.press("secondary-a");
-    ui.input("Docs");
-    ui.press("enter");
-    let taken = "Couldn't save it: another MCP server is called Docs";
-    assert_eq!(refused(&mut ui), taken);
+    assert!(!ui.has("mcp-conflict"), "the same URL can serve two accounts");
+    type_in(&mut ui, "mcp-name", "Docs");
+    assert!(ui.has("mcp-conflict") && ui.off("mcp-panel-go"));
     type_in(&mut ui, "mcp-name", "Northwind runbooks");
     type_in(&mut ui, "mcp-url", &format!("{url}?tools=a"));
-    assert_eq!(says(&mut ui), EDIT_SAYS, "whatever is typed");
     save(&mut ui);
 
     ui.wait("its new name", |ui| named(ui, "Northwind runbooks").is_some());
@@ -113,14 +92,13 @@ fn a_server_is_edited_beside_the_list_and_its_new_name_is_for_agents_next_start(
     type_in(&mut ui, "mcp-name", "Northwind runbooks");
     hub.connect("elsewhere").unwrap().tool_server_remove(&server).unwrap();
     ui.wait("its row gone", |ui| !ui.has(row(&server)));
-    assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&docs)).right(), "the form stays beside the list");
     ui.click("mcp-panel-go");
     assert_eq!(refused(&mut ui), "The hub no longer has this MCP server.");
 }
 
 #[gpui_kit::test]
 fn a_key_left_empty_is_kept_until_its_for_another_server(cx: &mut TestAppContext) {
-    let (hub, serving, moved) = (TestHub::new(), open_to_anyone(), open_to_anyone());
+    let (hub, serving, moved) = (super::tool_sign_in::project_hub(), open_to_anyone(), open_to_anyone());
     let (url, elsewhere) = (serving.server().as_str().to_owned(), moved.server().as_str().to_owned());
     let mut ui = in_servers(cx, &hub);
     let server = added_elsewhere(&hub, "runbooks", "Runbooks", &url, with_key());
@@ -131,7 +109,6 @@ fn a_key_left_empty_is_kept_until_its_for_another_server(cx: &mut TestAppContext
     };
 
     edit(&mut ui, &server);
-    assert_eq!(label_of(&mut ui, "mcp-key-says"), "Leave it empty to keep the one you gave.");
     type_in(&mut ui, "mcp-header", "X-Key");
     type_in(&mut ui, "mcp-name", "Northwind runbooks");
     type_in(&mut ui, "mcp-name", "Runbooks");
@@ -141,7 +118,6 @@ fn a_key_left_empty_is_kept_until_its_for_another_server(cx: &mut TestAppContext
 
     edit(&mut ui, &server);
     type_in(&mut ui, "mcp-url", &elsewhere);
-    assert_eq!(label_of(&mut ui, "mcp-key-says"), "That's another server, so give it its key.");
     assert!(ui.off("mcp-panel-go"), "until there's its key");
     type_in(&mut ui, "mcp-url", &format!("{url}?tools=a"));
     assert!(ui.on("mcp-panel-go"), "it's the same server again");
@@ -155,7 +131,7 @@ fn a_key_left_empty_is_kept_until_its_for_another_server(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn a_server_stays_signed_in_to_as_its_query_changes_and_until_another_way_is_saved(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), TestHub::start_tool_server(ToolServerScript::default()));
+    let (hub, serving) = (super::tool_sign_in::project_hub(), TestHub::start_tool_server(ToolServerScript::default()));
     let mut ui = in_servers(cx, &hub);
     let linear = signed_in_elsewhere(&hub, &serving);
     ui.wait("its row", |ui| ui.has(more(&linear)));
@@ -165,12 +141,6 @@ fn a_server_stays_signed_in_to_as_its_query_changes_and_until_another_way_is_sav
     assert_eq!(label_of(&mut ui, "mcp-way-says"), "You stay signed in.");
     type_in(&mut ui, "mcp-url", &queried);
     assert_eq!(label_of(&mut ui, "mcp-way-says"), "You stay signed in.");
-    ui.click(more(&linear));
-    ui.press("down");
-    ui.press("enter");
-    ui.wait("what's on in its menu", |ui| ui.asked().is_some());
-    assert_eq!(ui.asked().unwrap().0, "Remove Linear?", "Sign in again is off while a panel is open, as Edit is");
-    ui.click("remove-mcp-server-keep");
     save(&mut ui);
     ui.wait("its URL", |ui| url_of(ui, "Linear") == queried);
     assert_eq!(auth_of(&ui, "Linear"), Some(WORKS));
@@ -178,7 +148,6 @@ fn a_server_stays_signed_in_to_as_its_query_changes_and_until_another_way_is_sav
 
     edit(&mut ui, &linear);
     choose(&mut ui, KEY_WAY);
-    assert_eq!(label_of(&mut ui, "mcp-key-says"), "What the server gave you.");
     assert!(ui.off("mcp-panel-go"), "until there's a key");
     assert_eq!(auth_of(&ui, "Linear"), Some(WORKS), "nothing is forgotten until it's saved");
     ui.paste_text(KEY);
@@ -199,7 +168,7 @@ fn a_server_stays_signed_in_to_as_its_query_changes_and_until_another_way_is_sav
 fn a_server_that_needs_signing_in_to_isnt_said_to_stay_signed_in_and_still_does_once_its_saved(
     cx: &mut TestAppContext,
 ) {
-    let (hub, serving) = (TestHub::new(), with_short_tokens());
+    let (hub, serving) = (super::tool_sign_in::project_hub(), with_short_tokens());
     let mut ui = in_servers(cx, &hub);
     let linear = signed_in_elsewhere(&hub, &serving);
     refuses_to_renew(&serving);
@@ -218,8 +187,11 @@ fn a_server_that_needs_signing_in_to_isnt_said_to_stay_signed_in_and_still_does_
 #[gpui_kit::test]
 fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &mut TestAppContext) {
     let script = ToolServerScript { person: ToolServerPerson::Refuses, ..ToolServerScript::default() };
-    let (hub, serving, moved) =
-        (TestHub::new(), TestHub::start_tool_server(ToolServerScript::default()), TestHub::start_tool_server(script));
+    let (hub, serving, moved) = (
+        super::tool_sign_in::project_hub(),
+        TestHub::start_tool_server(ToolServerScript::default()),
+        TestHub::start_tool_server(script),
+    );
     let mut ui = in_servers(cx, &hub);
     let linear = signed_in_elsewhere(&hub, &serving);
     ui.wait("its row", |ui| ui.has(more(&linear)));
@@ -229,13 +201,11 @@ fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &m
     let typed = |ui: &mut Ui<'_>| {
         assert_eq!(label_of(ui, "mcp-way-says"), ANOTHER_SIGN_IN);
         assert_eq!(label_of(ui, "mcp-panel-go"), "Sign in");
-        assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&linear)).right(), "beside the list");
     };
     typed(&mut ui);
 
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
-    assert!(ui.bounds("mcp-panel").left() > ui.bounds(more(&linear)).right(), "its sign-in is there too");
     sent_back_to(&moved, &page).follow();
 
     assert_eq!(refused(&mut ui), "Couldn't sign in: the sign-in was refused");
@@ -261,7 +231,7 @@ fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &m
 
 #[gpui_kit::test]
 fn a_server_with_a_key_is_signed_in_to_from_its_edit_and_then_its_key_is_forgotten(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), open_to_anyone());
+    let (hub, serving) = (super::tool_sign_in::project_hub(), open_to_anyone());
     let server = added_elsewhere(&hub, "t", "Linear", serving.server().as_str(), with_key());
     let mut ui = in_servers(cx, &hub);
     ui.wait("its row", |ui| ui.has(more(&server)));
@@ -274,7 +244,7 @@ fn a_server_with_a_key_is_signed_in_to_from_its_edit_and_then_its_key_is_forgott
     let no_sign_in = "This server has no sign-in. Anyone who can reach it can use it. To save it, choose None, or Key if \
                       it gave you one.";
     assert_eq!(refused(&mut ui), no_sign_in);
-    assert_eq!(label_of(&mut ui, "mcp-way"), "Authentication: Sign in", "it doesn't move by itself");
+    assert_eq!(label_of(&mut ui, SIGN_IN_WAY), "Sign in", "it doesn't move by itself");
     serving.change(|script| script.asks = ToolServerScript::default().asks);
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
@@ -293,11 +263,11 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
     let keyed = format!("{base}?searchApiKey=made-up-0123456789");
     let warning = "This looks like it has a key in it. Every app on this hub can see the URL. If the server takes a key \
                    in a header, use Key.";
-    let hub = TestHub::new();
+    let hub = super::tool_sign_in::project_hub();
     let asked = hub.asked();
     let mut ui = in_servers(cx, &hub);
     fill_in(&mut ui, "Search", base);
-    assert_eq!(label_of(&mut ui, "mcp-url-says"), "The server's own page has it.");
+    assert!(!ui.has("mcp-url-says"));
 
     type_in(&mut ui, "mcp-url", &keyed);
 

@@ -19,8 +19,15 @@ use crate::support::{SentBack, Ui, direct_source, files_holding, redirect_of, wa
 pub(super) const WORKS: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::Works };
 pub(super) const NEEDS_SIGN_IN: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn };
 
+pub(super) fn project_hub() -> TestHub {
+    let hub = TestHub::new();
+    hub.project("roundhouse");
+    hub
+}
+
 pub(super) fn to_servers(ui: &mut Ui<'_>) {
     open_settings(ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     ui.wait("Add server to be on", |ui| ui.on("mcp-add"));
 }
@@ -39,7 +46,17 @@ pub(super) fn added_elsewhere(
     url: &str,
     auth: ToolServerAuthGiven,
 ) -> ToolServerId {
-    hub.connect("elsewhere").unwrap().tool_server_add(&id.into(), name, url, auth).unwrap().id
+    use protocol::client::project_tool_servers::ProjectToolServerAdd;
+    use protocol::client::tool_server_checks::ToolServerToCheck;
+    use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSaved};
+    use protocol::client::tool_servers::ToolServerAdd;
+    let add = ToolServerAdd { id: id.into(), name: name.into(), url: url.into(), auth };
+    let of = ToolServerToCheck::AddToProject(ProjectToolServerAdd { project: "repo-1".into(), add });
+    let save = ToolServerSave { id: id.into(), of, when: SaveWhen::Anyway };
+    let ToolServerSaved::Saved { server } = hub.connect("elsewhere").unwrap().call(save).unwrap() else {
+        panic!("server not saved")
+    };
+    server.id
 }
 
 /// The servers' names as the hub says when asked, rather than as the app shows them.
@@ -62,9 +79,14 @@ pub(super) fn sent_back_to(stand_in: &ToolServerStandIn, page: &str) -> SentBack
 }
 
 /// Signs in to the stand-in from another client, and returns the server that adds.
-pub(super) fn signed_in_elsewhere(hub: &TestHub, stand_in: &ToolServerStandIn) -> ToolServerId {
+pub(crate) fn signed_in_elsewhere(hub: &TestHub, stand_in: &ToolServerStandIn) -> ToolServerId {
     let (client, id) = (hub.connect("elsewhere").unwrap(), client_core::new_tool_sign_in_id());
-    let to = ToolSignInTo::New { id: "t".into(), name: "Linear".into(), url: stand_in.server().as_str().to_string() };
+    let to = ToolSignInTo::NewInProject {
+        project: "repo-1".into(),
+        id: "t".into(),
+        name: "Linear".into(),
+        url: stand_in.server().as_str().to_string(),
+    };
     let begun = client.tool_sign_in_start(&id, to, redirect(17867)).unwrap();
     let ToolSignInBegun::Page { page } = begun else { panic!("{begun:?}") };
     let returned = stand_in.visit(&ToolServerPage::new(page.as_str()));
@@ -101,20 +123,19 @@ pub(super) fn auth_of(ui: &Ui<'_>, name: &str) -> Option<ToolServerAuth> {
 
 #[gpui_kit::test]
 fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_window_shows(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), TestHub::start_tool_server(ToolServerScript::default()));
+    let (hub, serving) = (project_hub(), TestHub::start_tool_server(ToolServerScript::default()));
+    hub.project("other");
     let (client_dir, source) = direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source);
     to_servers(&mut ui);
     fill_in(&mut ui, "Linear", serving.server().as_str());
-    assert_eq!(says(&mut ui), "Every agent has its tools once it's added.");
+    assert!(ui.has("mcp-way-sign-in"));
 
     ui.click("mcp-panel-go");
 
     let page = page_opened(&mut ui, None);
-    let machine = if cfg!(target_os = "macos") { "Mac" } else { "computer" };
-    let approve = format!(
-        "Approve Roundhouse on 127.0.0.1, in the browser on this {machine}. Roundhouse never sees your password."
-    );
+    let approve =
+        format!("Approve Linear at 127.0.0.1 for {} to finish adding it to roundhouse.", serving.server().host());
     assert_eq!(says(&mut ui), approve);
     assert!(ui.off("mcp-add"), "while a panel is open");
     let back = sent_back_to(&serving, &page);
@@ -122,19 +143,32 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
     assert_eq!(another.follow().status, 400);
     ui.click("settings-back");
     open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     ui.wait("its panel again", |ui| ui.has("mcp-open-page"));
     assert_eq!(the_hubs(&hub), Vec::<String>::new(), "nothing is added until it's approved");
     ui.click("mcp-open-page");
     assert_eq!(ui.cx.opened_url(), Some(page.clone()));
 
+    ui.click("settings-page-project-repo-2");
+    ui.click("settings-page-mcp");
+    assert!(!ui.has("mcp-open-page"));
+    fill_in(&mut ui, "Linear", serving.server().as_str());
+    assert!(ui.off("mcp-panel-go"));
+    assert_eq!(label_of(&mut ui, "mcp-way-says"), "Finish or cancel the sign-in for roundhouse first.");
+    choose(&mut ui, NONE_WAY);
+    assert!(ui.on("mcp-panel-go"));
+    ui.click("mcp-cancel");
     let answered = back.follow();
 
     assert_eq!(answered.status, 200);
     assert!(answered.body.contains("Go back to Roundhouse"), "{}", answered.body);
     ui.wait("the server", |ui| auth_of(ui, "Linear") == Some(WORKS) && !ui.has("mcp-panel"));
     let linear = named(&ui, "Linear").unwrap();
-    assert!(ui.shows_label(&row(&linear.id), "Signed in"));
+    assert!(!ui.has(row(&linear.id)));
+    ui.click("settings-page-project-repo-1");
+    ui.click("settings-page-mcp");
+    ui.wait("the row on the original project", |ui| ui.shows_label(&row(&linear.id), "Signed in"));
     assert_eq!(serving.asked_for("POST /token").len(), 1);
     until_stopped(&page);
     let code = back.query.split('&').find_map(|said| said.strip_prefix("code=")).unwrap();
@@ -143,9 +177,40 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
 }
 
 #[gpui_kit::test]
+fn a_chat_cannot_replace_another_projects_sign_in_to_add_the_same_service(cx: &mut TestAppContext) {
+    let hub = project_hub();
+    let other = hub.project("other");
+    let workspace = crate::support::with_a_chat(&hub, &other, "ledger");
+    let serving = TestHub::start_tool_server(ToolServerScript::default());
+    let mut linear = crate::tool_servers::named("Linear", protocol::fixtures::tool_server_needing_sign_in("linear"));
+    linear.url = serving.server();
+    hub.tool_servers().add_to(&linear, &other);
+    let mut ui = in_servers(cx, &hub);
+    fill_in(&mut ui, "Linear", linear.url.as_str());
+    ui.click("mcp-panel-go");
+    let page = page_opened(&mut ui, None);
+
+    ui.click("settings-back");
+    ui.click(crate::support::sidebar_row(&workspace));
+    ui.wait("the other project's server", |ui| {
+        crate::tool_servers::plug_says(ui, "MCP servers, Linear needs you to sign in")
+    });
+    crate::tool_servers::open_card(&mut ui);
+    assert!(ui.off("mcp-sign-in-linear"));
+    assert!(ui.shows_label("mcp-card", "Sign in to Linear. Finish or cancel the sign-in for roundhouse first."));
+
+    assert_eq!(sent_back_to(&serving, &page).follow().status, 200);
+    ui.wait("the other account to be available", |ui| ui.on("mcp-sign-in-linear"));
+    assert_eq!(hub.asked().count("tool_sign_in_start"), 1);
+    assert_eq!(hub.asked().count("tool_sign_in_cancel"), 0);
+    assert_eq!(the_hubs(&hub), ["Linear", "Linear"]);
+}
+
+#[gpui_kit::test]
 fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut TestAppContext) {
     let script = ToolServerScript { person: ToolServerPerson::Refuses, ..ToolServerScript::default() };
-    let (hub, serving) = (TestHub::new(), TestHub::start_tool_server(script));
+    let (hub, serving) = (project_hub(), TestHub::start_tool_server(script));
+    hub.project("other");
     let mut ui = in_servers(cx, &hub);
     fill_in(&mut ui, "Linear", "mcp.example.com/mcp");
     ui.press("enter");
@@ -155,9 +220,21 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
 
+    ui.click("settings-page-project-repo-2");
+    ui.click("settings-page-mcp");
     let answered = sent_back_to(&serving, &page).follow();
 
     assert!(answered.body.contains("Go back to Roundhouse, which says why."), "{}", answered.body);
+    ui.wait_for_every_call();
+    assert!(!ui.has("mcp-panel") && !ui.has("mcp-refused"));
+    fill_in(&mut ui, "Linear", serving.server().as_str());
+    ui.wait("the first project's draft to be ready for review", |ui| {
+        ui.label("mcp-way-says").as_deref() == Some("Return to MCP servers in roundhouse to review the failed sign-in.")
+    });
+    assert!(ui.off("mcp-panel-go"));
+    ui.click("mcp-cancel");
+    ui.click("settings-page-project-repo-1");
+    ui.click("settings-page-mcp");
     assert_eq!(refused(&mut ui), "Couldn't sign in: the sign-in was refused");
     assert_eq!(the_hubs(&hub), Vec::<String>::new());
     until_stopped(&page);
@@ -172,7 +249,7 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
 fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_added_another_way(cx: &mut TestAppContext) {
     let registered =
         TestHub::start_tool_server(ToolServerScript { client_documents: false, ..ToolServerScript::default() });
-    let (hub, open) = (TestHub::new(), open_to_anyone());
+    let (hub, open) = (project_hub(), open_to_anyone());
     let only_registered = format!(
         "Roundhouse can't sign in to this server. {}, where it's signed in to, takes only apps registered with it. It \
          may take a key.",
@@ -185,7 +262,7 @@ fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_adde
         fill_in(ui, name, serving.server().as_str());
         ui.click("mcp-panel-go");
         assert_eq!(refused(ui), why);
-        assert_eq!(label_of(ui, "mcp-way"), SIGN_IN_CHOSEN, "it doesn't move by itself");
+        assert_eq!(label_of(ui, "mcp-way-sign-in"), SIGN_IN_CHOSEN, "it doesn't move by itself");
         assert!(ui.on("mcp-panel-go"), "what was typed is there");
         assert_eq!(ui.cx.opened_url(), None);
         assert!(named(ui, name).is_none(), "nothing is added");
@@ -227,7 +304,7 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
         (open_url.as_str(), "This server has no sign-in. Anyone who can reach it can use it."),
     ];
     for (url, why) in cases {
-        let hub = TestHub::new();
+        let hub = project_hub();
         let linear = ToolServer {
             url: ToolServerUrl::stored(url.to_string()),
             ..protocol::fixtures::tool_server_needing_sign_in("t-1")
@@ -236,6 +313,7 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
         hub.tool_servers().add(&linear);
         let mut ui = Ui::open_on(cx, &hub);
         open_settings(&mut ui);
+        ui.click("settings-page-project-repo-1");
         ui.click("settings-page-mcp");
         ui.wait("the server", |ui| ui.has(more(&id)));
 
@@ -243,7 +321,7 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
         ui.click_menu_item("Sign in again");
         ui.wait("why", |ui| ui.has("mcp-close"));
         assert_eq!(says(&mut ui), why);
-        assert!(!ui.has("mcp-refused") && !ui.has("mcp-way") && !ui.has("mcp-try-again"));
+        assert!(!ui.has("mcp-refused") && !ui.has("mcp-way-sign-in") && !ui.has("mcp-try-again"));
         ui.click("mcp-close");
         assert!(!ui.has("mcp-panel"));
     }
@@ -252,7 +330,7 @@ fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut 
 #[gpui_kit::test]
 fn cancelling_a_sign_in_that_waits_puts_its_panel_away_and_nothing_listens(cx: &mut TestAppContext) {
     let serving = TestHub::start_tool_server(ToolServerScript::default());
-    let hub = TestHub::new();
+    let hub = project_hub();
     let asked = hub.asked();
     let mut ui = in_servers(cx, &hub);
     fill_in(&mut ui, "Linear", serving.server().as_str());
@@ -274,14 +352,14 @@ fn cancelling_a_sign_in_that_waits_puts_its_panel_away_and_nothing_listens(cx: &
 /// refuses.
 #[gpui_kit::test]
 fn a_server_that_needs_it_is_signed_in_to_again_from_its_menu_and_a_failure_is_tried_again(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), with_short_tokens());
+    let (hub, serving) = (project_hub(), with_short_tokens());
     let mut ui = in_servers(cx, &hub);
     let linear = signed_in_elsewhere(&hub, &serving);
     ui.wait("the server", |ui| auth_of(ui, "Linear") == Some(WORKS));
     refuses_to_renew(&serving);
     hub.tool_servers().check_sign_ins();
     ui.wait("it to need signing in to", |ui| auth_of(ui, "Linear") == Some(NEEDS_SIGN_IN));
-    assert!(ui.shows_label(&row(&linear), "Needs you to sign in"));
+    assert!(ui.shows_label(&row(&linear), "Sign in again"));
     serving.change(|script| {
         (script.refreshing, script.person) = (ToolServerRefreshing::Works, ToolServerPerson::Refuses);
     });

@@ -1,4 +1,8 @@
-use protocol::model::{Project, Session, SessionId, ToolServer, ToolServerId, ToolServerUrl};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use protocol::capability::setup::ServerIcon;
+use protocol::model::{Project, Session, SessionId, ToolServer, ToolServerId};
 
 use super::Snapshot;
 use crate::tool_servers::ToolServerNames;
@@ -30,10 +34,25 @@ impl Snapshot {
         self.records.tool_servers.iter().find(|server| server.id == *id)
     }
 
-    /// The first by name, for a client to say it's there already, though two can be at one URL. `edited` is the one
-    /// being edited, which doesn't count.
-    pub fn tool_server_at(&self, typed: &str, edited: Option<&ToolServerId>) -> Option<&ToolServer> {
-        let url = ToolServerUrl::typed(typed).ok()?;
-        self.records.tool_servers.iter().find(|server| server.url == url && Some(&server.id) != edited)
+    pub fn tool_servers_in<'a>(&'a self, project: &'a Project) -> impl Iterator<Item = &'a ToolServer> {
+        self.tool_servers().iter().filter(|server| project.has_tool_server(&server.id))
+    }
+
+    /// Only use artwork reported for this project's saved server. Names and URLs can belong to several accounts.
+    pub fn tool_server_icons(&self, project: &Project) -> HashMap<ToolServerId, Arc<[ServerIcon]>> {
+        let mut icons = HashMap::new();
+        for workspace in self.workspaces().iter().filter(|w| w.project_id == project.id) {
+            for session in self.sessions(&workspace.id) {
+                for server in self.tool_servers_said(&session.id).unwrap_or_default() {
+                    if let Some(id) = &server.hubs
+                        && !server.icons.is_empty()
+                        && project.has_tool_server(id)
+                    {
+                        icons.entry(id.clone()).or_insert_with(|| server.icons.clone());
+                    }
+                }
+            }
+        }
+        icons
     }
 }

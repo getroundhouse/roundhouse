@@ -301,7 +301,7 @@ async fn perform<T: protocol::client::Respond>(
             hub.tool_server_save_cancel(&id);
             reply(())
         }
-        R::ToolServerAdd(asked, reply) => reply(hub.tool_server_add(asked).await?),
+        R::ToolServerAdd(..) => return Err(crate::tool_servers::needs_project()),
         R::ToolServerEdit(asked, reply) => reply(hub.tool_server_edit(asked).await?),
         R::ToolServerRemove(tool_servers::ToolServerRemove { id }, reply) => reply(hub.tool_server_remove(id).await?),
         R::ToolSignInStart(asked, reply) => reply(hub.tool_sign_in_start(asked).await?),

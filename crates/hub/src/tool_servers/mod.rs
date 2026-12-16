@@ -23,6 +23,6 @@ pub(crate) use checking::{Checking, ToAsk};
 pub(crate) use renewals::{Checked, Due, Held};
 pub(crate) use saving::{Kept, Saving, When};
 pub(crate) use sending::SentToolServers;
-pub(crate) use servers::{ToolServerChange, ToolServerRemoved, ToolServers};
+pub(crate) use servers::{ToolServerChange, ToolServerRemoved, ToolServers, needs_project};
 pub(crate) use signing_in::SigningIn;
 pub(crate) use wanted::Wanted;

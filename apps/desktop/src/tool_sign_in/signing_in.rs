@@ -1,3 +1,4 @@
+use client_core::records::Snapshot;
 use client_core::tool_sign_ins::{Begun, begun, couldnt_finish, couldnt_start};
 use client_core::{ClientError, Hub, new_tool_sign_in_id};
 use gpui_kit::Context;
@@ -29,8 +30,24 @@ impl ToolSigningIn {
         self.under_way.as_ref().is_some_and(|current| current.id == *id && current.stands.may_wait())
     }
 
-    pub(crate) fn start(&mut self, to: SignInTo, cx: &mut Context<Self>) {
-        self.put_away(cx);
+    /// A failed add or edit still holds the person's draft until Settings restores it.
+    /// A failed sign-in to an existing account can be retried from either place.
+    pub(crate) fn blocking(&self) -> Option<&UnderWay> {
+        self.under_way().filter(|current| current.stands.may_wait() || !matches!(current.to, SignInTo::Again { .. }))
+    }
+
+    /// A project or server removed elsewhere no longer has a page to cancel from.
+    pub(crate) fn follow(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
+        if self.under_way().is_some_and(|current| current.project(records).is_none()) {
+            self.put_away(cx);
+        }
+    }
+
+    /// The card or dialog may have been drawn before another sign-in started.
+    pub(crate) fn start(&mut self, to: SignInTo, cx: &mut Context<Self>) -> bool {
+        if self.blocking().is_some() {
+            return false;
+        }
         let id = new_tool_sign_in_id();
         let stands = match self.ask_to_start(&id, &to, cx) {
             Ok(starting) => Stands::Starting(starting),
@@ -38,6 +55,7 @@ impl ToolSigningIn {
         };
         self.under_way = Some(UnderWay { id, to, stands });
         cx.notify();
+        true
     }
 
     pub(crate) fn open_page(&self, cx: &mut Context<Self>) {

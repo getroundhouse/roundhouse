@@ -17,6 +17,9 @@ impl AppView {
 
     pub(super) fn refresh(&mut self, feed: &RecordsFeed, cx: &mut Context<Self>) {
         let records = feed.snapshot();
+        if self.is_connected() && self.tool_sign_in.read(cx).under_way().is_some() {
+            self.tool_sign_in.update(cx, |signing_in, cx| signing_in.follow(&records, cx));
+        }
         if let Some(voices) = crate::conversing::voices(cx).cloned() {
             self.conversations.update(cx, |conversations, _| conversations.follow(records.every_session(), &voices));
         }

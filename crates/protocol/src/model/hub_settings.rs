@@ -7,6 +7,9 @@ pub struct HubSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clones: Option<CloneSettings>,
     pub keep_awake: bool,
+    /// Older hubs can list a mix of global and project servers without saying which is which.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub project_tool_servers: bool,
     /// Whether it allows a tool's use itself when an agent with full access asks anyway, as Claude's CLI does before
     /// a command it can't check. `None` where that's not known, which a client shows as off and doesn't let be
     /// changed.

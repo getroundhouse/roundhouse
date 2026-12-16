@@ -1,17 +1,18 @@
 //! The window keeps how a sign-in stands, in `crate::tool_sign_in`, so it goes on while the page doesn't show. One that
-//! came to nothing is the panel it was started from again, with what was typed in it and why.
+//! came to nothing is the dialog it was started from again, with what was typed in it and why.
 
-use gpui_kit::{Context, Window};
+use gpui_kit::{App, Context, Window};
 use protocol::model::ToolServer;
 
-use super::kept::{Kept, Shows};
+use super::kept::Kept;
 use super::words;
 use crate::tool_sign_in::{SignInTo, Stands, ToolSigningIn, UnderWay};
 
 impl Kept {
     pub(super) fn sign_in(&mut self, to: SignInTo, window: &mut Window, cx: &mut Context<Self>) {
-        self.put_away_panel(window, cx);
-        self.signing_in.update(cx, |signing_in, cx| signing_in.start(to, cx));
+        if self.signing_in.update(cx, |signing_in, cx| signing_in.start(to, cx)) {
+            self.close_form(window, cx);
+        }
     }
 
     pub(super) fn sign_in_again(&mut self, server: &ToolServer, window: &mut Window, cx: &mut Context<Self>) {
@@ -32,31 +33,21 @@ impl Kept {
         }
     }
 
+    pub(super) fn signing_in_here<'a>(&self, cx: &'a App) -> Option<&'a UnderWay> {
+        let underway = self.signing_in.read(cx).under_way()?;
+        (underway.project(&self.records)?.id == self.project.id).then_some(underway)
+    }
+
     pub(super) fn follow_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = matches!(self.panel.as_ref().map(|panel| &panel.shows), Some(Shows::SigningIn));
-        let signing_in = self.signing_in.read(cx);
-        let Some(under_way) = signing_in.under_way() else {
-            if shown {
-                self.put_away_panel(window, cx);
-            }
-            return;
-        };
-        if let Some((to, why)) = came_to_nothing(under_way) {
-            self.put_away_panel(window, cx);
+        if let Some((to, why)) = self.signing_in_here(cx).and_then(came_to_nothing) {
             self.open_sign_in_refused(to, why, window, cx);
             self.put_away_sign_in(window, cx);
-        } else if shown {
-            // What had it may not be drawn as it stands now.
-            self.focus_the_panel(window, cx);
-        } else {
-            self.put_away_panel(window, cx);
-            self.open(Shows::SigningIn, cx);
         }
         cx.notify();
     }
 }
 
-/// `None` while it hasn't, and for one to sign in to again, which has its own panel say so.
+/// `None` while it hasn't, and for one to sign in to again, which has its own dialog say so.
 fn came_to_nothing(under_way: &UnderWay) -> Option<(SignInTo, String)> {
     let to_do = match under_way.to() {
         SignInTo::New(_) => "add",

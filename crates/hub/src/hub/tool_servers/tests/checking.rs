@@ -11,7 +11,7 @@ use tokio::task::JoinHandle;
 use tool_sign_in::{Asks, Gate, Query, Script, StandIn};
 
 use super::super::check_calls::MOST_CHECKING;
-use super::support::{Saving, save, servers, told};
+use super::support::{Saving, in_project, save, servers, told};
 use crate::hub::Hub;
 use crate::hub::tests::hub_in;
 
@@ -26,7 +26,7 @@ fn with_key() -> ToolServerAuthGiven {
 }
 
 fn to_add(add: ToolServerAdd) -> ToolServerCheck {
-    ToolServerCheck { of: ToolServerToCheck::Add(add) }
+    ToolServerCheck { of: in_project(add) }
 }
 
 fn to_edit(url: &str, auth: Option<ToolServerAuthEdit>) -> ToolServerCheck {
@@ -104,7 +104,7 @@ fn open_to_add(stand_in: &StandIn) -> ToolServerCheck {
 }
 
 fn saving_docs(hub: &Arc<Hub>, id: &str, stand_in: &StandIn) -> Saving {
-    let of = ToolServerToCheck::Add(add("docs", "Docs", &url(stand_in), ToolServerAuthGiven::Neither));
+    let of = in_project(add("docs", "Docs", &url(stand_in), ToolServerAuthGiven::Neither));
     save(hub, id, of, SaveWhen::Listed).unwrap()
 }
 

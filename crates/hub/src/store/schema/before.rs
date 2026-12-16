@@ -57,3 +57,5 @@ pub(crate) const BEFORE_REPOSITORIES: usize = 123;
 pub(crate) const BEFORE_INDEPENDENT_IDS: usize = 126;
 
 pub(crate) const BEFORE_AUTO_UPDATE: usize = 132;
+
+pub(crate) const BEFORE_REMOVING_GLOBAL_SERVERS: usize = 139;

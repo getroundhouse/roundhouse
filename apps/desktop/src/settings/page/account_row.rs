@@ -41,12 +41,12 @@ pub(super) struct Card {
 /// Draws the card in the window it opens in.
 pub(super) type Shown = Box<dyn FnOnce(&Window, &App) -> AnyElement>;
 
-#[derive(Clone, Copy)]
 pub(super) enum Picture {
     /// The name's first letter, as for a GitHub account, since the app fetches nothing from GitHub.
     Initial(char),
     Nobody,
     Mark(Lucide),
+    Artwork(Box<Div>),
 }
 
 impl Picture {
@@ -57,6 +57,8 @@ impl Picture {
 
 pub(super) enum Detail {
     Said(String, Tone),
+    /// Keep this status beside the name even when the host moves beneath it.
+    Beside(String, Tone),
     Drawn(AnyElement),
 }
 
@@ -107,8 +109,11 @@ pub(super) fn record(
         .gap(look::Space::Small)
         .child(named.child(row.name))
         .children(row.default.then(|| default_badge_of(&row.id)));
+    let beside = matches!(row.detail, Some(Detail::Beside(..)));
     let detail = row.detail.map(|detail| match detail {
-        Detail::Said(said, tone) => said_as(&row.id, said, tone, window, cx).into_any_element(),
+        Detail::Said(said, tone) | Detail::Beside(said, tone) => {
+            said_as(&row.id, said, tone, window, cx).into_any_element()
+        }
         Detail::Drawn(drawn) => drawn,
     });
     let cells = h_flex().flex_1().min_w_0().gap(look::Space::Medium).child(picture(row.picture, window, cx));
@@ -120,9 +125,13 @@ pub(super) fn record(
             .typeset(look::Type::Detail, window)
             .text_color(colors.text_muted)
             .child(name.typeset(look::Type::Body, window))
-            .children(row.how.map(|how| div().truncate().child(how)))
-            .children(detail);
-        cells.py(look::Space::Medium).child(notes)
+            .children(row.how.map(|how| div().truncate().child(how)));
+        let cells = cells.py(look::Space::Medium);
+        if beside {
+            cells.child(notes).child(div().typeset(look::Type::Detail, window).children(detail))
+        } else {
+            cells.child(notes.children(detail))
+        }
     } else {
         cells
             .h(look::RowSize::Large.height(window) - look::EDGE)
@@ -197,6 +206,7 @@ fn picture(picture: Picture, window: &Window, cx: &App) -> Div {
             tile.rounded_full().bg(colors.control_edge).emphasis().text_color(colors.text).child(initial.to_string())
         }
         Picture::Nobody => tile.rounded_full().border(look::EDGE).border_color(colors.control_edge),
+        Picture::Artwork(mark) => *mark,
         Picture::Mark(icon) => tile
             .corners(look::Corner::Control)
             .bg(colors.control_edge)

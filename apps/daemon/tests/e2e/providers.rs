@@ -267,8 +267,8 @@ fn a_providers_worker_that_dials_is_sent_the_hubs_tool_servers() {
     let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
-    add(&client, url);
     let (workspace, chat) = daemon.workspace(&client);
+    add(&client, workspace.project_id.clone(), url);
 
     let answered = crate::support::calls::run(&client, &chat.id, CALL, 1);
 

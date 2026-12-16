@@ -9,7 +9,7 @@ use protocol::model::{ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey};
 use tool_sign_in::{Asks, Gate, Query, Script, StandIn};
 
 use super::super::check_calls::MOST_CHECKING;
-use super::support::{Saving, kept, save, servers, told};
+use super::support::{Saving, in_project, kept, save, servers, told};
 use crate::hub::Hub;
 use crate::hub::tests::hub_in;
 
@@ -40,7 +40,7 @@ fn docs(hub: &Arc<Hub>, id: &str, stand_in: &StandIn) -> Saving {
         url: url(stand_in),
         auth: ToolServerAuthGiven::Neither,
     };
-    save(hub, id, ToolServerToCheck::Add(add), SaveWhen::Listed).unwrap()
+    save(hub, id, in_project(add), SaveWhen::Listed).unwrap()
 }
 
 async fn saved(saving: Saving) -> ToolServerSaved {
@@ -56,7 +56,7 @@ async fn a_server_is_saved_once_it_lists_its_tools_and_one_that_doesnt_only_anyw
     let add = ToolServerAdd { id: "t".into(), name: "Linear".into(), url: url(&stand_in), auth: with_key("first") };
     let another = || ToolServerToCheck::Edit(keyed("second", &url(&stand_in)));
 
-    let added = saved(save(&hub, "a", ToolServerToCheck::Add(add), SaveWhen::Listed).unwrap()).await;
+    let added = saved(save(&hub, "a", in_project(add), SaveWhen::Listed).unwrap()).await;
     stand_in.change(|script| script.asks = Asks::Answers(401));
     let refused = saved(save(&hub, "b", another(), SaveWhen::Listed).unwrap()).await;
     let asked = stand_in.asked().len();
@@ -84,7 +84,7 @@ async fn a_save_is_let_go_of_by_its_own_id_or_as_its_connection_closes_and_its_p
     let check = || {
         let add =
             ToolServerAdd { id: "c".into(), name: "C".into(), url: url(&free), auth: ToolServerAuthGiven::Neither };
-        ToolServerCheck { of: ToolServerToCheck::Add(add) }
+        ToolServerCheck { of: in_project(add) }
     };
     let (connection_goes, cancelled) = (saves.pop().unwrap(), saves.pop().unwrap());
 

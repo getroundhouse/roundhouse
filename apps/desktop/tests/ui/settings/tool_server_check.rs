@@ -25,7 +25,7 @@ fn added(ui: &mut Ui<'_>, name: &str) {
     ui.wait("it to be added or saved", |ui| named(ui, name).is_some() && !ui.has("mcp-panel"));
 }
 
-fn refusing() -> ToolServerStandIn {
+pub(super) fn refusing() -> ToolServerStandIn {
     TestHub::start_tool_server(ToolServerScript { asks: ToolServerAsks::Answers(401), ..ToolServerScript::default() })
 }
 
@@ -48,7 +48,7 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     cx: &mut TestAppContext,
 ) {
     let gate = ToolServerGate::closed();
-    let (hub, serving) = (TestHub::new(), held_by(&gate));
+    let (hub, serving) = (super::tool_sign_in::project_hub(), held_by(&gate));
     let mut ui = in_servers(cx, &hub);
     let url = serving.server();
     let url = url.as_str();
@@ -56,8 +56,8 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     let says = format!("Asking {host} for its tools");
     let asked = |ui: &mut Ui<'_>| {
         assert_eq!(label_of(ui, "mcp-asking"), says);
-        assert!(ui.off("mcp-panel-go") && ui.off("mcp-way"));
-        assert_eq!(buttons(ui), ("Add".to_string(), None));
+        assert!(ui.off("mcp-panel-go") && ui.has("mcp-way-none"));
+        assert_eq!(buttons(ui), ("Add server".to_string(), None));
     };
 
     fill_in(&mut ui, "Docs", url);
@@ -71,8 +71,10 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
     asked(&mut ui);
+    ui.press("escape");
     ui.click("settings-back");
     open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     assert!(!ui.has("mcp-panel"));
     gate.open();
@@ -100,7 +102,7 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
 
 #[gpui_kit::test]
 fn a_server_that_refuses_its_key_says_so_and_its_tried_again_changed_or_added_anyway(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), refusing());
+    let (hub, serving) = (super::tool_sign_in::project_hub(), refusing());
     let (client_dir, source) = direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source);
     to_servers(&mut ui);
@@ -123,13 +125,13 @@ fn a_server_that_refuses_its_key_says_so_and_its_tried_again_changed_or_added_an
         ui.press("end");
         ui.input("s");
         assert!(!ui.has("mcp-refused"), "{field}: it's of what there was");
-        assert_eq!(buttons(&mut ui), ("Add".to_string(), None), "{field}");
+        assert_eq!(buttons(&mut ui), ("Add server".to_string(), None), "{field}");
         ui.press("backspace");
         ui.press("enter");
         assert_eq!(refused(&mut ui), REFUSED_KEY, "{field}: as it was, with its key");
     }
     choose(&mut ui, NONE_WAY);
-    assert_eq!((ui.has("mcp-refused"), buttons(&mut ui)), (false, ("Add".to_string(), None)));
+    assert_eq!((ui.has("mcp-refused"), buttons(&mut ui)), (false, ("Add server".to_string(), None)));
     choose(&mut ui, KEY_WAY);
     ui.paste_text(KEY);
     ui.click("mcp-panel-go");
@@ -148,7 +150,7 @@ fn a_server_that_refuses_its_key_says_so_and_its_tried_again_changed_or_added_an
 
 #[gpui_kit::test]
 fn a_server_that_takes_its_key_the_next_time_is_added_and_a_key_goes_as_its_panel_does(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), refusing());
+    let (hub, serving) = (super::tool_sign_in::project_hub(), refusing());
     let mut ui = in_servers(cx, &hub);
     fill_in_with_a_key(&mut ui, &serving);
     ui.click("mcp-panel-go");
@@ -172,7 +174,7 @@ fn a_server_that_takes_its_key_the_next_time_is_added_and_a_key_goes_as_its_pane
 
 #[gpui_kit::test]
 fn an_edit_is_checked_where_it_changes_what_the_server_is_sent_and_is_saved_anyway(cx: &mut TestAppContext) {
-    let (hub, serving) = (TestHub::new(), refusing());
+    let (hub, serving) = (super::tool_sign_in::project_hub(), refusing());
     let mut ui = in_servers(cx, &hub);
     let runbooks = added_elsewhere(&hub, "runbooks", "Runbooks", serving.server().as_str(), with_key());
     ui.wait("its row", |ui| ui.has(more(&runbooks)));
@@ -208,7 +210,7 @@ fn an_edit_is_checked_where_it_changes_what_the_server_is_sent_and_is_saved_anyw
 
 #[gpui_kit::test]
 fn a_server_that_cant_be_reached_says_so_and_one_the_hub_wont_have_is_refused_as_it_would_be(cx: &mut TestAppContext) {
-    let hub = TestHub::new();
+    let hub = super::tool_sign_in::project_hub();
     let mut ui = in_servers(cx, &hub);
     fill_in(&mut ui, "Docs", &format!("{NOWHERE}/mcp"));
     choose(&mut ui, NONE_WAY);
@@ -218,10 +220,6 @@ fn a_server_that_cant_be_reached_says_so_and_one_the_hub_wont_have_is_refused_as
 
     let open = open_to_anyone();
     added_elsewhere(&hub, "docs", "Docs", open.server().as_str(), ToolServerAuthGiven::Neither);
-    ui.click("mcp-anyway");
-
-    let taken = "Couldn't add it: another MCP server is called Docs";
-    ui.wait("the hub's refusal", |ui| !ui.has("mcp-anyway"));
-    assert_eq!(refused(&mut ui), taken);
-    assert_eq!(buttons(&mut ui), ("Add".to_string(), None));
+    ui.wait("the name another client took", |ui| ui.has("mcp-conflict"));
+    assert!(ui.off("mcp-anyway") && ui.off("mcp-panel-go"));
 }

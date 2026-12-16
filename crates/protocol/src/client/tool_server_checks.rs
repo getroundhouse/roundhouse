@@ -17,6 +17,7 @@ pub struct ToolServerCheck {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolServerToCheck {
+    /// Older clients request a global server here. The hub returns `Unsupported`.
     Add(ToolServerAdd),
     AddToProject(ProjectToolServerAdd),
     Edit(ToolServerEdit),

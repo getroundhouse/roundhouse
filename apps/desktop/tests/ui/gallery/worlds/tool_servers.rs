@@ -1,3 +1,4 @@
+use protocol::capability::setup::{ServerIcon, ServerState, ToolServerState};
 use protocol::client::tool_server_checks::{NoToolList, ToolServerUnreached};
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::client::tool_sign_ins::{NoToolSignIn, ToolSignInBegun, ToolSignInPage};
@@ -10,16 +11,36 @@ use super::conversation;
 
 pub(in crate::gallery) fn tool_servers() -> TestHub {
     let hub = conversation();
-    let docs = ToolServer { auth: ToolServerAuth::Neither, ..server("Docs", "https://docs.northwind.example/mcp") };
-    let needs_sign_in = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn };
+    let project = "repo-1".into();
+    let other = "repo-2".into();
+    let neither = |name, url| ToolServer { auth: ToolServerAuth::Neither, ..server(name, url) };
+    let docs = neither("Runbooks", "https://docs.example.com/mcp");
+    let mut runbooks = ToolServerState::new("Runbooks".into(), ServerState::Connected);
+    runbooks.hubs = Some(docs.id.clone());
+    runbooks.icons = [ServerIcon { src: BOOK.into(), theme: Some("dark".into()), sizes: vec!["any".into()] }].into();
     for server in [
         docs,
-        ToolServer { auth: needs_sign_in, ..linear() },
-        ToolServer { auth: linear().auth, ..server("Linear (Northwind)", linear().url.as_str()) },
-        server("Runbooks", "https://mcp.northwind.example/mcp"),
+        linear(),
+        ToolServer {
+            auth: ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn },
+            ..server("Notion", "https://mcp.notion.com/mcp")
+        },
+        server("Sentry", "https://mcp.sentry.dev/mcp"),
+        neither("Site search", "https://search.example.com/mcp"),
     ] {
-        hub.tool_servers().add(&server);
+        hub.tool_servers().add_to(&server, &project);
     }
+    let figma = ToolServer { auth: linear().auth, ..server("Design files", "https://mcp.figma.com/mcp") };
+    let second = ToolServer { id: "other".into(), ..server("Linear", linear().url.as_str()) };
+    hub.tool_servers().add_to(&figma, &other);
+    hub.tool_servers().add_to(&second, &other);
+    hub.observe(protocol::fixtures::observed::tool_servers(hub.last_session_id().unwrap(), vec![runbooks]));
+    hub
+}
+
+pub(in crate::gallery) fn older_tool_servers() -> TestHub {
+    let hub = one_tool_server();
+    hub.wire().before_project_server_settings();
     hub
 }
 
@@ -92,7 +113,17 @@ pub(in crate::gallery) fn open_tool_server() -> TestHub {
 }
 
 pub(in crate::gallery) fn tool_sign_in_refused() -> TestHub {
-    let hub = tool_servers();
+    let hub = conversation();
+    let docs = ToolServer { auth: ToolServerAuth::Neither, ..server("Docs", "https://docs.northwind.example/mcp") };
+    let needs_sign_in = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn };
+    for server in [
+        docs,
+        ToolServer { auth: needs_sign_in, ..linear() },
+        ToolServer { auth: linear().auth, ..server("Linear (Northwind)", linear().url.as_str()) },
+        server("Runbooks", "https://mcp.northwind.example/mcp"),
+    ] {
+        hub.tool_servers().add(&server);
+    }
     hub.wire().refuse(
         |req| matches!(req, ClientRequest::ToolSignInStart(_)),
         ApiError::new(ErrorCode::Unavailable, "mcp.linear.app didn't answer in time"),
@@ -113,3 +144,9 @@ fn server(name: &str, url: &str) -> ToolServer {
         ..tool_server(&id)
     }
 }
+
+const BOOK: &str = r##"data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+    <rect x="4" y="1" width="24" height="30" rx="5" fill="#57C6B6"/>
+    <path d="M10 1v30" stroke="#154542" stroke-width="2"/>
+    <path d="M15 2h7v14l-3.5-3L15 16z" fill="#EFFFFB"/>
+</svg>"##;

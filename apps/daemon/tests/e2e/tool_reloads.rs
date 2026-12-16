@@ -43,8 +43,8 @@ impl Server {
 fn chat_with(server: &Server) -> (TestDaemon, Connection, SessionId) {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    add(&client, server.url.clone());
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    add(&client, workspace.project_id, server.url.clone());
     (daemon, client, chat.id)
 }
 

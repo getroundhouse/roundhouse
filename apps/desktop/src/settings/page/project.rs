@@ -51,6 +51,7 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
                     }),
                 ),
                 super::machines::page(project, hub),
+                super::tool_servers::page(project, hub),
             ]
         })
         .collect()

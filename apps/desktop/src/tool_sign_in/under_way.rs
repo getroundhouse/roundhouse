@@ -1,12 +1,13 @@
 //! Each stage holds what only it needs, so a sign-in that ends, however it ends, lets go of its port, its page's
 //! address and what the person was sent back with.
 
+use client_core::records::Snapshot;
 use client_core::tool_server_edits::{Sent, Typed, TypedAuth};
 use client_core::tool_servers::{SignIn, SignInStands};
 use client_core::tool_sign_ins::NoPage;
 use gpui_kit::{SharedString, Task};
 use protocol::client::tool_sign_ins::{ToolSignInReturned, ToolSignInTo};
-use protocol::model::{ToolServer, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId};
+use protocol::model::{Project, ProjectId, ToolServer, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId};
 
 use super::page::SignInPage;
 use crate::loopback::Bound;
@@ -26,13 +27,34 @@ impl UnderWay {
         &self.stands
     }
 
+    fn saved_id(&self) -> Option<&ToolServerId> {
+        match &self.to {
+            SignInTo::New(_) => None,
+            SignInTo::Again { id, .. } => Some(id),
+            SignInTo::Edited(edited) => Some(&edited.was.id),
+        }
+    }
+
+    pub(crate) fn project<'a>(&self, records: &'a Snapshot) -> Option<&'a Project> {
+        if let SignInTo::New(new) = &self.to {
+            return records.project(&new.project);
+        }
+        let server = records.tool_server(self.saved_id()?)?;
+        records.projects().iter().find(|project| project.has_tool_server(&server.id))
+    }
+
+    pub(crate) fn why_wait(&self, records: &Snapshot) -> SharedString {
+        let project = self.project(records).map_or("the other project", |project| project.name.as_str());
+        if self.stands.may_wait() {
+            format!("Finish or cancel the sign-in for {project} first.").into()
+        } else {
+            format!("Return to MCP servers in {project} to review the failed sign-in.").into()
+        }
+    }
+
     /// `None` for one to a new server, which nothing is said of.
     pub(crate) fn of_a_server(&self) -> Option<SignIn> {
-        let id = match &self.to {
-            SignInTo::New(_) => return None,
-            SignInTo::Again { id, .. } => id,
-            SignInTo::Edited(edited) => &edited.was.id,
-        };
+        let id = self.saved_id()?;
         let stands = match &self.stands {
             Stands::Starting(_) | Stands::Finishing(_) => {
                 SignInStands::UnderWay { id: self.id.clone(), can_reopen: false }
@@ -57,6 +79,7 @@ pub(crate) enum SignInTo {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NewServer {
+    pub(crate) project: ProjectId,
     pub(crate) id: ToolServerId,
     pub(crate) name: String,
     pub(crate) url: String,
@@ -94,9 +117,12 @@ impl SignInTo {
 
     pub(super) fn asked(&self) -> ToolSignInTo {
         match self {
-            SignInTo::New(NewServer { id, name, url }) => {
-                ToolSignInTo::New { id: id.clone(), name: name.clone(), url: url.clone() }
-            }
+            SignInTo::New(NewServer { project, id, name, url }) => ToolSignInTo::NewInProject {
+                project: project.clone(),
+                id: id.clone(),
+                name: name.clone(),
+                url: url.clone(),
+            },
             SignInTo::Again { id, .. } => ToolSignInTo::Again { id: id.clone() },
             SignInTo::Edited(EditedServer { was, name, url }) => {
                 // Only what's changed, as saving the edit without a sign-in sends it.

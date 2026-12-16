@@ -108,8 +108,8 @@ pub(crate) fn holding(dir: &Path, text: &str) -> Vec<PathBuf> {
 }
 
 /// Adds the server at `url` as `Linear (Northwind)`, which agents call `Linear_Northwind`.
-pub(crate) fn add(client: &Connection, url: String) {
-    client.call(adding(url)).unwrap();
+pub(crate) fn add(client: &Connection, project: ProjectId, url: String) {
+    add_to(client, adding(url), project);
 }
 
 pub(crate) fn adding(url: String) -> ToolServerAdd {
@@ -130,8 +130,8 @@ fn an_agent_calls_a_server_the_person_added_with_their_key_which_neither_it_nor_
     let (url, heard) = stand_in();
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    add(&client, url);
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    add(&client, workspace.project_id, url);
 
     let answered = calls::run(&client, &chat.id, CALL, 1);
 
@@ -156,8 +156,8 @@ fn an_agent_that_has_a_server_the_person_removes_no_longer_has_it() {
     let (url, _) = stand_in();
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    add(&client, url);
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    add(&client, workspace.project_id, url);
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), [("Found issue 7".to_string(), false)]);
 
     client.call(ToolServerRemove { id: "t".into() }).unwrap();
@@ -198,9 +198,9 @@ fn an_agent_is_given_the_server_of_its_workspaces_project_and_not_another_projec
     assert!(given.contains("Linear_Northwind") && !given.contains("Sentry"), "{given}");
 }
 
-fn new(stand_in: &ToolServerStandIn) -> ToolSignInTo {
+fn new(stand_in: &ToolServerStandIn, project: ProjectId) -> ToolSignInTo {
     let url = stand_in.server().as_str().to_string();
-    ToolSignInTo::New { id: "t".into(), name: "Linear (Northwind)".into(), url }
+    ToolSignInTo::NewInProject { project, id: "t".into(), name: "Linear (Northwind)".into(), url }
 }
 
 fn sign_in(client: &Connection, stand_in: &ToolServerStandIn, to: ToolSignInTo) -> String {
@@ -219,8 +219,8 @@ fn an_agents_call_to_a_server_the_person_signed_in_to_goes_on_working_across_its
     let stand_in = runtime.block_on(ToolServerStandIn::with(ToolServerScript::default()));
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    sign_in(&client, &stand_in, new(&stand_in));
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    sign_in(&client, &stand_in, new(&stand_in, workspace.project_id.clone()));
     let works = [("Found issue 7".to_string(), false)];
 
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
@@ -239,8 +239,8 @@ fn a_server_whose_service_has_apps_register_is_signed_in_to_and_renewed() {
     let stand_in = runtime.block_on(ToolServerStandIn::with(script));
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    sign_in(&client, &stand_in, new(&stand_in));
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    sign_in(&client, &stand_in, new(&stand_in, workspace.project_id.clone()));
     let works = [("Found issue 7".to_string(), false)];
 
     assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
@@ -289,8 +289,8 @@ fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let feed = RecordsFeed::start(&client);
-    let first = sign_in(&client, &stand_in, new(&stand_in));
-    let (_, chat) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    let first = sign_in(&client, &stand_in, new(&stand_in, workspace.project_id.clone()));
     let both = format!("mcp:Linear_Northwind/close_issue {{}}; {CALL}");
     let is = |status| {
         let auth = ToolServerAuth::SignIn { status };
@@ -340,10 +340,10 @@ fn a_running_agent_is_connected_to_a_server_once_the_person_signs_in_to_it() {
     let stand_in = runtime.block_on(ToolServerStandIn::with(ToolServerScript::default()));
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    sign_in(&client, &stand_in, new(&stand_in));
+    let (workspace, first) = daemon.workspace(&client);
+    sign_in(&client, &stand_in, new(&stand_in, workspace.project_id.clone()));
     stand_in.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));
     stand_in.end_access_tokens();
-    let (workspace, first) = daemon.workspace(&client);
     let is = |state| [("Linear_Northwind".to_string(), state)];
     let failed = |chat: &SessionId| {
         let answered = calls::run(&client, chat, CALL, 1);
@@ -378,10 +378,10 @@ fn an_agent_the_hub_carried_on_with_is_connected_to_a_server_signed_in_to_since(
     let stand_in = runtime.block_on(ToolServerStandIn::with(ToolServerScript::default()));
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    sign_in(&client, &stand_in, new(&stand_in));
+    let (workspace, chat) = daemon.workspace(&client);
+    sign_in(&client, &stand_in, new(&stand_in, workspace.project_id.clone()));
     stand_in.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));
     stand_in.end_access_tokens();
-    let (_, chat) = daemon.workspace(&client);
     let is = |state| [("Linear_Northwind".to_string(), state)];
     assert!(calls::run(&client, &chat.id, CALL, 1)[0].1);
     wait_until("the server to have failed", || states(&client, &chat.id) == is(ServerState::Failed));

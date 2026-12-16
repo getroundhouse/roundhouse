@@ -1,107 +1,69 @@
-//! What a server is called, where it is and how it knows the person are never kept here, since each frame reads them
-//! from the hub's records.
-
-use gpui_kit::{App, Bounds, Context, Entity, FocusHandle, Pixels, ScrollHandle, Window};
+use client_core::records::Snapshot;
+use gpui_kit::{App, Context, Entity, Window};
 use protocol::client::tool_servers::ToolServerRemove;
-use protocol::model::{ToolServer, ToolServerId};
+use protocol::model::{Project, ToolServer, ToolServerId, ToolServerName};
 
-use super::super::panel::Place;
-use super::form::{Form, Of};
+use super::form::Form;
 use super::{Asking, words};
 use crate::asking::{self, Question};
-use crate::tool_sign_in::{EditedServer, SignInTo, ToolSigningIn, UnderWay};
+use crate::tool_sign_in::ToolSigningIn;
 
-/// Kept only while the page shows, so a key half pasted goes with it.
 pub(super) struct Kept {
     pub(super) signing_in: Entity<ToolSigningIn>,
-    /// `None` while there's no hub to ask.
     pub(super) asking: Option<Asking>,
-    /// Where focus goes back to as a panel goes while it has it, so keys still reach Settings.
-    settings_focus: Option<FocusHandle>,
-    pub(super) panel: Option<Panel>,
+    pub(super) project: Project,
+    pub(super) records: Snapshot,
+    pub(super) form: Option<Form>,
     failed: Option<(ToolServerId, String)>,
 }
 
-pub(super) struct Panel {
-    pub(super) shows: Shows,
-    pub(super) place: Place,
-}
-
-pub(super) enum Shows {
-    Form(Box<Form>),
-    SigningIn,
-}
-
 impl Kept {
-    pub(super) fn new(signing_in: Entity<ToolSigningIn>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(
+        signing_in: Entity<ToolSigningIn>,
+        project: Project,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe_in(&signing_in, window, |kept, _, window, cx| kept.follow_sign_in(window, cx)).detach();
-        // One may have been started, or ended, before the page showed. This is while the window draws, so it's shown
-        // once that's done.
         cx.defer_in(window, Self::follow_sign_in);
-        Self { signing_in, asking: None, settings_focus: None, panel: None, failed: None }
+        Self { signing_in, asking: None, project, records: Snapshot::default(), form: None, failed: None }
     }
 
-    pub(super) fn drawn(&mut self, asking: Option<Asking>, settings_focus: FocusHandle) {
-        (self.asking, self.settings_focus) = (asking, Some(settings_focus));
+    pub(super) fn supported(&self) -> bool {
+        self.project.tool_servers.is_some() && self.records.hub_settings().is_some_and(|s| s.project_tool_servers)
     }
 
     pub(super) fn can_ask(&self) -> bool {
-        self.asking.is_some()
+        self.supported() && self.asking.is_some()
+    }
+
+    pub(super) fn conflict(&self, form: &Form, cx: &App) -> Option<&ToolServerName> {
+        let typed = ToolServerName::typed(&form.name.value(cx)).ok()?;
+        self.records
+            .tool_servers_in(&self.project)
+            .find(|server| form.had().is_none_or(|was| was.id != server.id) && typed.is_same_for_agents(&server.name))
+            .map(|server| &server.name)
+    }
+
+    pub(super) fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.form.take().is_some() {
+            look::close_dialog(window, cx);
+            cx.notify();
+        }
     }
 
     pub(super) fn failed(&self, id: &ToolServerId) -> Option<&str> {
         self.failed.as_ref().filter(|(server, _)| server == id).map(|(_, said)| said.as_str())
     }
 
-    /// The server being edited, including while signing in to save a change.
-    pub(super) fn editing<'a>(&'a self, cx: &'a App) -> Option<&'a ToolServerId> {
-        match &self.panel.as_ref()?.shows {
-            Shows::Form(form) => match &form.of {
-                Of::Had(was) => Some(&was.id),
-                Of::New(_) => None,
-            },
-            Shows::SigningIn => match self.signing_in.read(cx).under_way().map(UnderWay::to)? {
-                SignInTo::Edited(EditedServer { was, .. }) => Some(&was.id),
-                SignInTo::New(_) | SignInTo::Again { .. } => None,
-            },
-        }
-    }
-
-    pub(super) fn open(&mut self, shows: Shows, cx: &mut Context<Self>) {
-        self.panel = Some(Panel { shows, place: Place::opening(cx) });
-        self.failed = None;
-        cx.notify();
-    }
-
-    /// Focus something in it had goes back to Settings, where keys still reach it.
-    pub(super) fn put_away_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(panel) = self.panel.take() else { return };
-        if let Some(settings) = &self.settings_focus {
-            panel.place.give_focus(settings, window, cx);
-        }
-        cx.notify();
-    }
-
-    pub(super) fn focus_the_panel(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(panel) = &self.panel {
-            panel.place.keep_focus(window, cx);
-        }
-    }
-
-    pub(super) fn laid_out(&mut self, bounds: Bounds<Pixels>, scroll: &ScrollHandle, window: &mut Window) {
-        if let Some(panel) = &mut self.panel {
-            panel.place.laid_out(bounds, scroll, window);
-        }
-    }
-
     pub(super) fn ask_to_remove(&mut self, server: &ToolServer, window: &mut Window, cx: &mut Context<Self>) {
         self.failed = None;
         let asked = Question {
             id: "remove-mcp-server",
-            title: words::remove_asks(&server.name).into(),
+            title: format!("Remove {} from {}?", server.name, self.project.name).into(),
             says: words::remove_says(&server.auth).into(),
             keep: "Cancel",
-            act: "Remove",
+            act: "Remove server",
             removes: true,
         };
         let (id, this) = (server.id.clone(), cx.weak_entity());

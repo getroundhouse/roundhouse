@@ -17,6 +17,7 @@ use crate::support::Ui;
 pub(super) fn filled_in_on(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, Ui<'_>) {
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     ui.wait("Add server to be on", |ui| ui.on("mcp-add"));
     fill_in(&mut ui, "Runbooks", "https://mcp.example.com/mcp");
@@ -28,7 +29,7 @@ pub(super) fn filled_in_on(cx: &mut TestAppContext, hub: TestHub) -> (TestHub, U
 /// Refused as any request the hub doesn't know is, which client-core's `refusals` words.
 #[gpui_kit::test]
 fn a_hub_from_before_saves_is_to_be_updated_to_add_a_server(cx: &mut TestAppContext) {
-    let hub = TestHub::new();
+    let hub = super::tool_sign_in::project_hub();
     hub.wire().refuse(
         |r| matches!(r, ClientRequest::ToolServerSave(_)),
         ApiError::new(ErrorCode::Unsupported, "a hub from before saves"),
@@ -39,7 +40,7 @@ fn a_hub_from_before_saves_is_to_be_updated_to_add_a_server(cx: &mut TestAppCont
     ui.click("mcp-panel-go");
 
     assert_eq!(refused(&mut ui), "Couldn't add it: this hub can't do that until it's updated");
-    assert_eq!(buttons(&mut ui), ("Add".to_string(), None));
+    assert_eq!(buttons(&mut ui), ("Add server".to_string(), None));
     let asked_each = ["tool_server_save", "tool_server_check", "tool_server_add"].map(|method| asked.count(method));
     assert_eq!(asked_each, [1, 0, 0]);
 }
@@ -51,13 +52,14 @@ fn an_edit_thats_saved_anyway_says_so_to_the_hub(cx: &mut TestAppContext) {
         asks: ToolServerAsks::Answers(401),
         ..ToolServerScript::default()
     });
-    let hub = TestHub::new();
+    let hub = super::tool_sign_in::project_hub();
     let runbooks =
         ToolServer { url: ToolServerUrl::stored(serving.server().as_str().to_string()), ..tool_server("runbooks") };
     hub.tool_servers().add(&runbooks);
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     ui.wait("its row", |ui| ui.has("mcp-more-runbooks"));
 
@@ -79,7 +81,7 @@ fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAp
         asks: ToolServerAsks::Answers(401),
         ..ToolServerScript::default()
     });
-    let hub = TestHub::new();
+    let hub = super::tool_sign_in::project_hub();
     for at in 1..=16 {
         let mut server = tool_server(&format!("server-{at:02}"));
         if at == 16 {
@@ -89,6 +91,7 @@ fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAp
     }
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     ui.wait("their rows", |ui| ui.has("mcp-more-server-16"));
     ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
@@ -113,12 +116,13 @@ fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAp
 fn the_panel_says_the_server_is_asked_only_where_the_hub_asks_it_and_cancel_lets_go_of_the_save(
     cx: &mut TestAppContext,
 ) {
-    let hub = TestHub::new();
+    let hub = super::tool_sign_in::project_hub();
     hub.tool_servers().add(&tool_server("runbooks"));
     hub.wire().hold_forever(|r| matches!(r, ClientRequest::ToolServerSave(_)));
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     ui.wait("its row", |ui| ui.has("mcp-more-runbooks"));
 
@@ -132,4 +136,16 @@ fn the_panel_says_the_server_is_asked_only_where_the_hub_asks_it_and_cancel_lets
 
     ui.wait("it to be let go of", |_| asked.count("tool_server_save_cancel") == 1);
     assert_eq!(asked.count("tool_server_save"), 1);
+}
+
+#[gpui_kit::test]
+fn a_hub_with_global_servers_shows_no_controls_to_change_them(cx: &mut TestAppContext) {
+    let hub = super::tool_sign_in::project_hub();
+    hub.tool_servers().add(&tool_server("legacy"));
+    hub.wire().before_project_server_settings();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-project-repo-1");
+    ui.click("settings-page-mcp");
+    assert!(ui.off("mcp-add") && !ui.has("mcp-more-legacy"));
 }

@@ -46,6 +46,7 @@ fn a_hubs_settings_keep_their_form() {
         allow_asked_in_full_access: Some(true),
         browser_on: None,
         computer_on: None,
+        project_tool_servers: false,
         auto_update: None,
         github,
         rev: Rev::new(3),
@@ -53,6 +54,10 @@ fn a_hubs_settings_keep_their_form() {
     answered(
         ClientResponse::HubSettings(settings(None)),
         r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"rev":3}"#,
+    );
+    answered(
+        ClientResponse::HubSettings(HubSettings { project_tool_servers: true, ..settings(None) }),
+        r#"{"result":"hub_settings","keep_awake":false,"project_tool_servers":true,"allow_asked_in_full_access":true,"rev":3}"#,
     );
     answered(
         ClientResponse::HubSettings(settings(Some(GithubSettings {
@@ -108,6 +113,7 @@ fn hub_settings_that_say_nothing_of_allowing_tools_the_browser_apps_updating_or_
         allow_asked_in_full_access: None,
         browser_on: None,
         computer_on: None,
+        project_tool_servers: false,
         auto_update: None,
         github: None,
         rev: Rev::new(3),

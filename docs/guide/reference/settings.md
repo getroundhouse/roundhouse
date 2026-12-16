@@ -2,7 +2,7 @@
 
 Settings brings together this app, the selected hub and its projects. For a repository’s own settings, see [Repository settings](repository-settings.md).
 
-`Cmd-,`, the gear at the bottom of the sidebar, or Settings… in the app menu, or in File on Windows and Linux, shows Settings in place of the sidebar and the workspace. `Back`, Escape or `Cmd-W` goes back to where you were. Escape first closes a panel that's open, such as the one for adding an MCP server, as its **Cancel** does.
+`Cmd-,`, the gear at the bottom of the sidebar, or Settings… in the app menu, or in File on Windows and Linux, shows Settings in place of the sidebar and the workspace. `Back`, Escape or `Cmd-W` goes back to where you were. Escape first closes an open dialog or panel, as **Cancel** does.
 
 ![General, the first page of Settings](../../spec/screens/settings.png)
 
@@ -14,7 +14,7 @@ Settings brings together this app, the selected hub and its projects. For a repo
 
 Choose a [project](../concepts/projects.md) in the sidebar. It opens on **General**, where you can change its name and choose its **GitHub account**.
 
-Open **Repositories** to see where each repository is kept. Choose **Manage repositories** to add more. Open **Machines** to choose how new workspaces start.
+Open **Repositories** to see where each repository is kept. Choose **Manage repositories** to add more. Open **Machines** to choose how new workspaces start. Open [MCP servers](#mcp-servers) to connect tools for this project.
 
 ## General
 
@@ -229,20 +229,23 @@ In a project’s **Machines** settings, choose a provider to override the hub de
 
 ## MCP servers
 
-The hub's MCP servers, each signed in to, with a key or with neither. Every agent has them, Claude, Codex or Antigravity, in every project and on whichever machine it's on, beside the ones its own CLI has, which Roundhouse neither copies nor changes.
+Choose a project under **Projects**, then **MCP servers**. [Add a server](../guides/add-a-project-mcp-server.md) once to give every workspace in that project its tools, wherever the workspace runs. Servers configured separately in an agent’s CLI stay in the CLI.
 
-![MCP servers, with four added](../../spec/screens/settings-mcp.png)
+> [!WARNING]
+> Updating the hub removes servers added for every project and their saved keys and sign-ins. Before updating, make sure you have their URLs and can sign in or get a key again. Add each server to the projects that need it. The update keeps servers already added to individual projects.
 
-- **Each row** shows the server’s name, host and authentication method. **None** means the server needs no credentials. **Key** means the hub sends a key. **Signed in** changes to **Needs you to sign in** if the login stops working. See [Sign in again](#sign-in-again).
-- **They're the hub's,** so every app connected to it shows the same ones, and they're still there after it restarts.
+![MCP servers for one project](../../spec/screens/settings-mcp.png)
+
+- **Each row** shows the server’s name, host and authentication method. **None** means the server needs no credentials. **Key** means the hub sends a key. **Signed in** changes to **Sign in again** if the login stops working. See [Sign in again](#sign-in-again).
+- **The hub keeps the connections.** Changing a key or signing in again affects only this project.
 
 ### Add a server
 
 1. Click **Add server**, name the server, and paste its URL, which its own page has.
 2. Leave **Authentication** on **Sign in**. If the server gave you a key, choose **Key** instead, or **None** if anyone who can reach the server can use it.
 3. With **Key**, paste it, and change the header it's sent in if the server wants another than `Authorization`.
-4. Click **Sign in**, or **Add**.
-5. Signing in, approve Roundhouse on the page your browser opens, and go back to the app. The server is added then. With **Add**, the hub asks the server for its tools, for at most 15 seconds, and the server is added once it lists them.
+4. Click **Sign in**, or **Add server**.
+5. Signing in, approve Roundhouse on the page your browser opens, and go back to the app. The server is added then. With **Add server**, the hub asks the server for its tools, for at most 15 seconds, and the server is added once it lists them.
 
 ![Adding an MCP server with a key](../../spec/screens/settings-mcp-key.png)
 
@@ -250,17 +253,17 @@ A Claude agent that's running has the server at once, even while it works. Codex
 
 In `Authorization`, a key on its own is sent as `Bearer` and the key. One that names its scheme, such as `Basic`, is sent as it is, and so is a key in any other header.
 
-The app hands the key to the hub, which keeps it in its own data, as [Where data is kept](where-data-is-kept.md) says. The app writes it nowhere, and forgets it once the server is added, or as you close the panel or choose another way in **Authentication**. No agent is given the key: its calls go through Roundhouse on its machine, which adds it.
+The app hands the key to the hub, which keeps it in its own data, as [Where data is kept](where-data-is-kept.md) says. The app writes it nowhere, and forgets it once the server is added, or as you close the dialog or choose another way in **Authentication**. No agent is given the key: its calls go through Roundhouse on its machine, which adds it.
 
-The name is whatever you like, up to 64 characters. Agents call the server by a name made from it, such as `Linear_Northwind` for `Linear (Northwind)`, so two servers can't have names that come to the same. The panel says so if they do, and which server has it.
+The name is whatever you like, up to 64 characters. Agents call the server by a name made from it, such as `Linear_Northwind` for `Linear (Northwind)`, so two servers in the same project need distinct names for agents. The dialog says so if they do, and which server has it.
 
-Every app connected to the hub shows the URL. If it looks like it has a key in it, the panel says so, and lets you go on. If the server takes a key in a header, use **Key** instead.
+Every app connected to the hub shows the URL. If it looks like it has a key in it, the dialog says so, and lets you go on. If the server takes a key in a header, use **Key** instead.
 
-For a second account at the same server, add it again under another name. The panel says which server already has the URL, and lets you go on.
+You can use the same name and URL in different projects. For two accounts in one project, add the server twice under different names.
 
 ### If the server doesn't list its tools
 
-The server isn't added, and the panel says why, such as that it refused the key or can't be reached.
+The server isn't added, and the dialog says why, such as that it refused the key or can't be reached.
 
 ![A server that refuses its key, with Add anyway and Try again](../../spec/screens/settings-mcp-key-refused.png)
 
@@ -268,9 +271,9 @@ The server isn't added, and the panel says why, such as that it refused the key 
 - **Add anyway** adds it as it is, such as when it's down for now, or only an agent's machine can reach it, since the hub asks from its own machine.
 - **Cancel** adds nothing, and you can cancel while it's being asked.
 
-While the hub adds it, the panel's fields are off, so what it adds is what you sent.
+While the hub adds it, the dialog's fields are off, so what it adds is what you sent.
 
-Change what's wrong in the panel, and the button is **Add** again. [Saving an edit](#edit) of a server's URL, key or header asks it in the same way. A server you sign in to isn't asked, and nor is one when you change only its name.
+Change what's wrong in the dialog, and the button is **Add server** again. [Saving an edit](#edit) of a server's URL, key or header asks it in the same way. A server you sign in to isn't asked, and nor is one when you change only its name.
 
 ### Sign in
 
@@ -279,22 +282,23 @@ When you click **Sign in**, the hub asks the server how it's signed in to, which
 ![Waiting for a sign-in to an MCP server](../../spec/screens/settings-mcp-waiting.png)
 
 - **Roundhouse asks for what the server says it needs,** and to stay signed in, if the service has that, so that the hub can renew the sign-in by itself. Where the server says nothing, the service decides both. The page in your browser says what you're approving.
-- **The panel says where you approve it,** and the server it's for where that's another address, as in `auth.notion.example for mcp.notion.example`. A server can send you to any service's page, so check that the page is the service you meant to sign in to.
-- **If you closed the page,** click **Open it again**. **Cancel** ends the sign-in, and adds nothing.
-- **You have 15 minutes.** After that, or if you refuse it, the panel says so, and you can try again.
+- **The project page says where you approve it,** and the server it's for where that's another address, as in `auth.notion.example for mcp.notion.example`. A server can send you to any service's page, so check that the page is the service you meant to sign in to.
+- **If you closed the page,** click **Reopen browser**. **Cancel** ends the sign-in, and adds nothing.
+- **You have 15 minutes.** After that, or if you refuse it, the dialog says so, and you can try again.
 - **If the service's page shows an error** instead of asking you to approve Roundhouse, sign in once more. A service can forget the Roundhouse that was registered with it, and the next try registers it again, or the one after that if the hub has restarted since.
-- **You can close Settings meanwhile.** Only one sign-in is under way at a time, so starting another cancels it.
+- **You can close Settings meanwhile.** You can also switch projects. Approval adds the server to the original project. Return there to cancel, reopen the browser or see why a sign-in failed.
+- **Finish or cancel one sign-in before starting another.** This applies to Settings and chats on the same hub in this window. If a sign-in failed while you were adding or editing a server, return to that project's **MCP servers** page to review the form. You can still add a server with **Key** or **None** in another project.
 - **The browser sends you back to the app,** which listens only on `127.0.0.1`, for that one sign-in, and stops as it ends. It hands what it's sent to the hub, and keeps none of it once the hub has it.
 
 The hub keeps the sign-in in its own data, and renews it, as [Where data is kept](where-data-is-kept.md) says. No agent is given it: its calls go through Roundhouse on its machine, which adds the token of the moment.
 
 Roundhouse says who it is by [a document on its site](https://getroundhouse.dev/oauth/client.json). Where a service doesn't take that, the hub registers Roundhouse with the service as you sign in, which can take half a minute more, and uses the same registration each time you sign in to that server again.
 
-Some servers can't be signed in to. One whose service takes only apps it was told of beforehand, or only apps with a secret, can't be, and nor can one whose service won't register Roundhouse, that doesn't keep a sign-in safe with PKCE, or that doesn't say where to sign in. The panel is then there again as you typed it, and says why. Choose **Key** in it if the server gave you one. If it says that the server has no sign-in, anyone who can reach it can use it, so choose **None**, or **Key** if it gave you one. A server over plain HTTP can be signed in to only on the hub's machine or a private network. An agent sends that sign-in over plain HTTP only where the server's name comes to such an address on the agent's own machine, so one on a laptop away from the network is told to give the server an https URL.
+Some servers can't be signed in to. One whose service takes only apps it was told of beforehand, or only apps with a secret, can't be, and nor can one whose service won't register Roundhouse, that doesn't keep a sign-in safe with PKCE, or that doesn't say where to sign in. The dialog is then there again as you typed it, and says why. Choose **Key** in it if the server gave you one. If it says that the server has no sign-in, anyone who can reach it can use it, so choose **None**, or **Key** if it gave you one. A server over plain HTTP can be signed in to only on the hub's machine or a private network. An agent sends that sign-in over plain HTTP only where the server's name comes to such an address on the agent's own machine, so one on a laptop away from the network is told to give the server an https URL.
 
 ### Sign in again
 
-The hub renews a sign-in by itself, until the service no longer lets it, such as once you've taken Roundhouse off your account there. The server's row then says **Needs you to sign in**, and its tools fail in every chat. While the service can't be reached, or has a problem on its side, you stay signed in, and the hub tries again every few minutes. The server's tools fail meanwhile once the token it last gave has ended.
+The hub renews a sign-in by itself, until the service no longer lets it, such as once you've taken Roundhouse off your account there. The server's row then says **Sign in again**, and its tools fail in every chat in the project. While the service can't be reached, or has a problem on its side, you stay signed in, and the hub tries again every few minutes. The server's tools fail meanwhile once the token it last gave has ended.
 
 Choose **Sign in again** in the row's **…** menu, or **Sign in** on [a chat's plug](chats.md#the-chats-mcp-servers), and approve it as before. You can reopen the page or cancel the sign-in from either place. The server keeps its name, so agents go on calling it what they did. An agent that was started with the server connects to it once you've signed in and its turn has ended, as [Chats](chats.md#the-chats-mcp-servers) says.
 
@@ -310,7 +314,7 @@ Its CLI decides. Claude uses the one you added here instead. Antigravity uses th
 
 ### Edit
 
-Choose **Edit** in the row’s **…** menu. The form opens beside the list, or above it in a narrow window. Change the settings and click **Save**. Agents that are running have the change by their next start, and the table says when.
+Choose **Edit** in the row’s **…** menu. The dialog names the project the changes apply to. Change the settings and click **Save**. Agents that are running have the change by their next start, and the table says when.
 
 ![Editing an MCP server with a key](../../spec/screens/settings-mcp-edit-key.png)
 
@@ -329,7 +333,7 @@ A running agent that couldn't connect to the server tries again once you've save
 
 ### Remove
 
-**Remove,** in the row's **…** menu, has the hub forget the server with its sign-in or its key, and asks first. A Claude agent that's running loses the server at once. Until Codex and Antigravity do, each call fails, and says Roundhouse can't use the server now. It revokes neither: a key still works wherever else you've kept it, and the service may go on listing Roundhouse until you take it off there.
+Choose **Remove** in the row’s **…** menu, then **Remove server**. The hub forgets this project’s connection and its sign-in or key. Other projects keep their connections. A Claude agent that's running loses the server at once. Until Codex and Antigravity do, each call fails, and says Roundhouse can't use the server now. It revokes neither: a key still works wherever else you've kept it, and the service may go on listing Roundhouse until you take it off there.
 
 ![An MCP server's menu, with Sign in again, Edit and Remove](../../spec/screens/settings-mcp-menu.png)
 

@@ -58,7 +58,7 @@ Context, limits, compacting and cache estimates depend on what the agent reports
 
 - **Updates never stop a running agent.** See [Updates](../reference/updates.md).
 - **Nothing typed is lost.** What's in a composer, files and all, is kept until it's sent, and a prompt that can't send comes back to it.
-- **Add an MCP server once, and every agent has it,** on every machine, with its sign-in or its key kept by the hub. Each chat's plug says which it has, and signs in to one that needs you. See [Settings](../reference/settings.md#mcp-servers) and [Chats](../reference/chats.md#the-chats-mcp-servers).
+- **[Add an MCP server to a project](../guides/add-a-project-mcp-server.md)** to give all its workspaces the same tools. Each project can use a different account. The hub keeps each key or sign-in. [The plug in a chat](../reference/chats.md#the-chats-mcp-servers) shows the tools its agent has.
 - **Agents can use a browser,** once you turn it on: a Chrome on the hub's computer, for pages a fetch can't read, which they can click and type in. See [The browser](../concepts/the-browser.md).
 - **A command line talks to the same hub.** See [The command line](../reference/command-line.md).
 - **A repository set up for Conductor works unchanged.** See [Coming from Conductor](coming-from-conductor.md).

@@ -1,6 +1,3 @@
-//! Sign in again and Edit are off while a panel is open, since either opens a panel in its place, so nothing typed in
-//! one goes.
-
 use gpui_kit::{AnyElement, App, Context, SharedString, Window};
 use protocol::model::{ToolServer, ToolServerAuth};
 
@@ -14,7 +11,8 @@ pub(super) fn menu(drawing: &Drawing<'_>, server: &ToolServer, cx: &App) -> AnyE
     let (kept, server) = (drawing.kept.clone(), server.clone());
     let id = SharedString::from(format!("mcp-more-{}", server.id));
     let name = server.name.clone();
-    let panel_open = drawing.kept.read(cx).panel.is_some();
+    let busy = kept.read(cx).signing_in.read(cx).blocking().is_some();
+    let here = kept.read(cx).signing_in_here(cx).is_some();
     account_row::menu(id, name.as_str(), !drawing.can_ask(cx), move |menu: look::Menu, _, _| {
         let item = |label: &'static str, act: Act| {
             let (kept, server) = (kept.clone(), server.clone());
@@ -22,15 +20,15 @@ pub(super) fn menu(drawing: &Drawing<'_>, server: &ToolServer, cx: &App) -> AnyE
                 .on_choose(move |window, cx| kept.update(cx, |kept, cx| act(kept, &server, window, cx)))
         };
         let menu = match server.auth {
-            ToolServerAuth::SignIn { .. } => menu.row(item("Sign in again", Kept::sign_in_again).off(panel_open)),
+            ToolServerAuth::SignIn { .. } => menu.row(item("Sign in again", Kept::sign_in_again).off(busy)),
             ToolServerAuth::Key { .. } | ToolServerAuth::Neither | ToolServerAuth::Unknown => menu,
         };
         let menu = match server.auth {
             ToolServerAuth::SignIn { .. } | ToolServerAuth::Key { .. } | ToolServerAuth::Neither => {
-                menu.row(item("Edit", Kept::open_edit).off(panel_open)).separator()
+                menu.row(item("Edit…", Kept::open_edit).off(here)).separator()
             }
             ToolServerAuth::Unknown => menu,
         };
-        menu.row(item("Remove", Kept::ask_to_remove).removes())
+        menu.row(item("Remove…", Kept::ask_to_remove).off(here).removes())
     })
 }

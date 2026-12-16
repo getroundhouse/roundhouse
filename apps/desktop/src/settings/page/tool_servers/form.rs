@@ -1,16 +1,17 @@
 //! A key is handed to the hub and kept nowhere else. It's in its field until the server is added or saved, or the
-//! panel is closed.
+//! dialog is closed.
 
 use client_core::new_tool_server_id;
 use client_core::tool_server_edits::{Does, Edit, Sent, Typed, TypedAuth, Way};
 use gpui_kit::{App, Context, Window};
+use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::tool_servers::ToolServerEdit;
-use protocol::model::{ToolServer, ToolServerAuth, ToolServerId, ToolServerKey};
+use protocol::model::{ProjectId, ToolServer, ToolServerAuth, ToolServerId, ToolServerKey};
 
 use super::super::field::Field;
 use super::going::FormStands;
-use super::kept::{Kept, Shows};
+use super::kept::Kept;
 use super::words;
 use crate::tool_sign_in::{EditedServer, NewServer, SignInTo};
 
@@ -24,9 +25,9 @@ pub(super) struct Form {
 
 #[derive(Clone)]
 pub(super) enum Of {
-    /// Its ID is chosen as the panel opens, so adding it again, as when the hub's answer was lost, is the same server.
+    /// Its ID is chosen as the dialog opens, so adding it again, as when the hub's answer was lost, is the same server.
     New(ToolServerId),
-    /// A server the hub has, as it was when the panel opened, which what's typed is held against.
+    /// A server the hub has, as it was when the dialog opened, which what's typed is held against.
     Had(Box<ToolServer>),
 }
 
@@ -65,7 +66,7 @@ impl Form {
         Typed { name: self.name.value(cx), url: self.url.value(cx), auth: self.auth.typed(cx) }
     }
 
-    fn had(&self) -> Option<&ToolServer> {
+    pub(super) fn had(&self) -> Option<&ToolServer> {
         match &self.of {
             Of::Had(was) => Some(was),
             Of::New(_) => None,
@@ -88,21 +89,27 @@ impl Form {
         self.typed(cx).is_complete(self.had())
     }
 
-    pub(super) fn signs_in_to(&self, cx: &App) -> SignInTo {
+    pub(super) fn signs_in_to(&self, project: &ProjectId, cx: &App) -> SignInTo {
         match &self.of {
-            Of::New(id) => {
-                SignInTo::New(NewServer { id: id.clone(), name: self.name.value(cx), url: self.url.value(cx) })
-            }
+            Of::New(id) => SignInTo::New(NewServer {
+                project: project.clone(),
+                id: id.clone(),
+                name: self.name.value(cx),
+                url: self.url.value(cx),
+            }),
             Of::Had(was) => SignInTo::Edited(self.edited(was, cx)),
         }
     }
 
     /// What to save: only what's changed of a server the hub has. `None` for a server to add by signing in to it, which
     /// is the person's to approve first.
-    pub(super) fn to_save(&self, cx: &App) -> Option<ToolServerToCheck> {
+    pub(super) fn to_save(&self, project: &ProjectId, cx: &App) -> Option<ToolServerToCheck> {
         let typed = self.typed(cx);
         Some(match &self.of {
-            Of::New(id) => ToolServerToCheck::Add(typed.added(id)?),
+            Of::New(id) => ToolServerToCheck::AddToProject(ProjectToolServerAdd {
+                project: project.clone(),
+                add: typed.added(id)?,
+            }),
             Of::Had(was) => {
                 let Sent { name, url, auth } = typed.edit_of(was).into_sent();
                 ToolServerToCheck::Edit(ToolServerEdit { id: was.id.clone(), name, url, auth, saved_anyway: false })
@@ -133,7 +140,7 @@ impl Kept {
         self.open_form(Of::Had(Box::new(server.clone())), typed, auth, None, window, cx);
     }
 
-    /// Opens the panel a sign-in to `to` was started from, with what was typed in it, and `why` that came to nothing.
+    /// Opens the dialog a sign-in to `to` was started from, with what was typed in it, and `why` that came to nothing.
     /// One to sign in to again was started from none.
     pub(super) fn open_sign_in_refused(
         &mut self,
@@ -143,7 +150,7 @@ impl Kept {
         cx: &mut Context<Self>,
     ) {
         let (of, typed) = match to {
-            SignInTo::New(NewServer { id, name, url }) => (Of::New(id), [name, url]),
+            SignInTo::New(NewServer { id, name, url, .. }) => (Of::New(id), [name, url]),
             SignInTo::Edited(EditedServer { was, name, url }) => (Of::Had(Box::new(was)), [name, url]),
             SignInTo::Again { .. } => return,
         };
@@ -165,12 +172,19 @@ impl Kept {
             Field::new(window, cx, |input| input.default_value(name), Kept::go).on_change(window, cx, Kept::typed);
         let stands = refused.map_or(FormStands::Open, FormStands::Refused);
         let form = Form { of, url, name, auth, stands };
-        self.open(Shows::Form(Box::new(form)), cx);
+        let focus = form.name.input.clone();
+        self.form = Some(form);
+        let kept = cx.entity();
+        look::open_dialog(window, cx, move |window, cx| super::dialog::draw(&kept, window, cx));
+        focus.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
     }
 
     /// The name and the URL stay, and what was typed for another way goes.
     pub(super) fn choose(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(form) = self.form().filter(|form| form.auth.way() != way) else { return };
+        let Some(form) = self.form.as_ref().filter(|form| !form.stands.is_waiting() && form.auth.way() != way) else {
+            return;
+        };
         // As it was, for the way the server already knows the person.
         let had = match &form.of {
             Of::Had(was) => match &was.auth {
@@ -184,7 +198,7 @@ impl Kept {
             Way::Key => key_fields(had.as_deref().unwrap_or(words::HEADER), had.is_some(), window, cx),
             Way::Neither => AuthFields::Neither,
         };
-        if let Some(form) = self.form_mut() {
+        if let Some(form) = self.form.as_mut() {
             form.auth = auth;
             form.stands.way_chosen();
         }
@@ -193,7 +207,7 @@ impl Kept {
     }
 
     fn typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(form) = self.form_mut() {
+        if let Some(form) = self.form.as_mut() {
             form.stands.field_changed();
         }
         self.say_whether_kept(window, cx);
@@ -202,21 +216,11 @@ impl Kept {
 
     /// There isn't one to keep for another server.
     pub(super) fn say_whether_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(form) = self.form() else { return };
+        let Some(form) = self.form.as_ref() else { return };
         let AuthFields::Key { key, .. } = &form.auth else { return };
         let keeps = form.edit(cx).is_some_and(|edit| edit.keeps_a_key());
         let says = if keeps { words::KEPT } else { "" };
         key.input.clone().update(cx, |input, cx| input.set_placeholder(says, window, cx));
-    }
-
-    pub(super) fn form(&self) -> Option<&Form> {
-        let Some(Shows::Form(form)) = self.panel.as_ref().map(|panel| &panel.shows) else { return None };
-        Some(form)
-    }
-
-    pub(super) fn form_mut(&mut self) -> Option<&mut Form> {
-        let Some(Shows::Form(form)) = self.panel.as_mut().map(|panel| &mut panel.shows) else { return None };
-        Some(form)
     }
 }
 

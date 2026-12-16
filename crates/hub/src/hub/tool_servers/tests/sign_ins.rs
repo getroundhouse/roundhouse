@@ -177,7 +177,10 @@ async fn one_cancelled_as_its_started_has_no_page() {
     let hub = hub_in(dir.path());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/mcp", listener.local_addr().unwrap());
-    let (asked, its) = (start("i", ToolSignInTo::New { id: "t".into(), name: "Linear".into(), url }), Arc::clone(&hub));
+    let (asked, its) = (
+        start("i", ToolSignInTo::NewInProject { project: "r".into(), id: "t".into(), name: "Linear".into(), url }),
+        Arc::clone(&hub),
+    );
     let starting = tokio::spawn(async move { its.tool_sign_in_start(asked).await });
     let (connection, _) = listener.accept().await.unwrap();
 

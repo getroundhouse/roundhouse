@@ -1,4 +1,4 @@
-//! Nothing in the panel changes what was sent while the hub saves it, and Cancel, or the panel going, lets go of the
+//! Nothing in the dialog changes what was sent while the hub saves it, and Cancel, or the dialog going, lets go of the
 //! save.
 
 use client_core::ToolServerSaving;
@@ -10,7 +10,7 @@ use protocol::client::tool_server_saves::SaveWhen;
 use super::kept::Kept;
 use super::words;
 
-/// A wait in it goes with the panel, so an answer to a panel that was closed, or replaced by another, lands on none.
+/// A wait in it goes with the dialog, so an answer to a dialog that was closed, or replaced by another, lands on none.
 pub(super) enum FormStands {
     /// It's open, to be filled in and sent.
     Open,
@@ -64,8 +64,12 @@ impl FormStands {
 
 impl Kept {
     pub(super) fn can_go(&self, cx: &App) -> bool {
-        let Some(form) = self.form() else { return false };
-        self.can_ask() && !form.stands.is_waiting() && form.filled(cx)
+        let Some(form) = self.form.as_ref() else { return false };
+        self.can_ask()
+            && !form.stands.is_waiting()
+            && form.filled(cx)
+            && self.conflict(form, cx).is_none()
+            && (form.does(cx) != Does::SignIn || self.signing_in.read(cx).blocking().is_none())
     }
 
     /// It's what Try again does too.
@@ -73,10 +77,10 @@ impl Kept {
         if !self.can_go(cx) {
             return;
         }
-        let Some(form) = self.form() else { return };
+        let Some(form) = self.form.as_ref() else { return };
         match form.does(cx) {
             Does::SignIn => {
-                let to = form.signs_in_to(cx);
+                let to = form.signs_in_to(&self.project.id, cx);
                 self.sign_in(to, window, cx);
             }
             Does::Add | Does::Save => self.save(SaveWhen::Listed, window, cx),
@@ -87,17 +91,15 @@ impl Kept {
         if !self.can_go(cx) {
             return;
         }
-        // The button that was pressed goes.
-        self.focus_the_panel(window, cx);
         self.save(SaveWhen::Anyway, window, cx);
     }
 
     fn save(&mut self, when: SaveWhen, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((hub, form)) = self.asking.clone().zip(self.form()) else {
+        let Some((hub, form)) = self.asking.clone().zip(self.form.as_ref()) else {
             return self.stand(FormStands::Open, cx);
         };
         // A server that's signed in to is added once that's approved.
-        let Some(of) = form.to_save(cx) else { return };
+        let Some(of) = form.to_save(&self.project.id, cx) else { return };
         let (name, url) = (form.name.value(cx), form.url.value(cx));
         let (saving, answer) = ToolServerSaving::start(&hub.hub, of, when, name, url);
         let wait = cx.spawn_in(window, async move |this, cx| {
@@ -107,12 +109,12 @@ impl Kept {
         self.stand(FormStands::Saving { when, _saving: saving, _wait: wait }, cx);
     }
 
-    /// The panel is the one that asked, since the wait goes with it.
+    /// The dialog is the one that asked, since the wait goes with it.
     fn answered(&mut self, answer: client_core::Result<Saved>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(form) = self.form() else { return };
+        let Some(form) = self.form.as_ref() else { return };
         let does = form.does(cx);
         match answer {
-            Ok(Saved::Saved(_)) => self.put_away_panel(window, cx),
+            Ok(Saved::Saved(_)) => self.close_form(window, cx),
             Ok(Saved::NotListed(why)) => self.stand(FormStands::NotListed(why), cx),
             Ok(Saved::LetGo) => self.stand(FormStands::Open, cx),
             Err(e) => self.stand(FormStands::Refused(words::couldnt(words::to_do(does), &e)), cx),
@@ -120,11 +122,8 @@ impl Kept {
     }
 
     fn stand(&mut self, stands: FormStands, cx: &mut Context<Self>) {
-        if let Some(form) = self.form_mut() {
+        if let Some(form) = self.form.as_mut() {
             form.stands = stands;
-        }
-        if let Some(panel) = &mut self.panel {
-            panel.place.end_changed();
         }
         cx.notify();
     }
