@@ -16,15 +16,20 @@ pub struct Refused<F> {
     pub failure: F,
     /// False for what only a person can fix, so no other try comes until the link is asked to connect again.
     pub again: bool,
+    pub(super) unauthorized: bool,
 }
 
 impl<F> Refused<F> {
     pub fn by(error: &ClientError, failure: F) -> Self {
-        Refused { failure, again: !error.needs_a_person() }
+        Refused { failure, again: !error.needs_a_person(), unauthorized: error.is_unauthorized() }
     }
 
     pub fn for_a_person(failure: F) -> Self {
-        Refused { failure, again: false }
+        Refused { failure, again: false, unauthorized: false }
+    }
+
+    pub fn retrying(failure: F) -> Self {
+        Refused { failure, again: true, unauthorized: false }
     }
 }
 
@@ -41,11 +46,11 @@ pub enum Lost {
 }
 
 impl Lost {
-    pub(super) fn again(&self) -> bool {
+    pub(super) fn refusal<F>(&self, failure: F) -> Refused<F> {
         match self {
-            Lost::Following(FollowError::Following(error) | FollowError::Asked(error)) => !error.needs_a_person(),
-            Lost::CatchingUp => true,
-            Lost::Unstarted(_) => false,
+            Lost::Following(FollowError::Following(error) | FollowError::Asked(error)) => Refused::by(error, failure),
+            Lost::CatchingUp => Refused::retrying(failure),
+            Lost::Unstarted(_) => Refused::for_a_person(failure),
         }
     }
 }

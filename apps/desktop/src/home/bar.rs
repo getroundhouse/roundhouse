@@ -58,7 +58,7 @@ fn project_choices(records: &Snapshot, names: Option<&ProjectList>) -> Vec<(Proj
 fn projects(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let current = app.home_project().cloned();
     let names = app.project_names.as_ref().and_then(|watch| watch.current().ok().flatten());
-    let choices = project_choices(app.records(), names.as_deref());
+    let choices = project_choices(app.records(), names.as_ref().map(|names| names.value.as_ref()));
     let name = current.as_ref().and_then(|id| {
         // A filter picked before the watch opened can already have a record.
         choices.iter().find(|(key, _)| key == id).map(|(_, name)| name).or_else(|| app.project(id).map(|p| &p.name))
@@ -137,6 +137,7 @@ mod tests {
         b.rev = Rev::new(2);
         records.apply_notice(HubNotice::Project(a.clone()));
         let only_a = records.snapshot();
+        assert_eq!(project_choices(&only_a, None), [(a.id.clone(), a.name.clone())]);
         records.apply_notice(HubNotice::Project(b.clone()));
         let both = records.snapshot();
         names.projects.push(Summary { id: a.id.clone(), name: "Alpha".into(), revision: a.rev });

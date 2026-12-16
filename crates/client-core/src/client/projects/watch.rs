@@ -1,201 +1,161 @@
-use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 
-use parking_lot::{Condvar, Mutex};
-use protocol::client::projects::{Change, Edit, ProjectList, Summary};
+use parking_lot::Mutex;
+use protocol::client::projects::ProjectList;
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::Rev;
-use rrpc::{Error, Result, Update};
+use rrpc::{Error, Result};
+use rrpc_views::{Published, View, ViewExt as _};
 
-use super::Scheduled;
+use super::calls::Scope;
+use super::{ProjectLink, Scheduled};
 use crate::Connection;
-use crate::client::Carried;
 
-/// A complete view. During a new hello, no replies from the old connection can advance it.
+/// Each reader has its own signal. The last reader to leave stops the subscription.
+#[derive(Clone)]
 pub struct ProjectWatch {
-    shared: Arc<Shared>,
-    changed: flume::Receiver<()>,
+    view: View<ProjectList>,
+    _subscription: Arc<Subscription>,
 }
 
-struct Shared {
-    state: Mutex<State>,
-    ready: Condvar,
-    signal: flume::Sender<()>,
+struct Subscription {
+    view: View<ProjectList>,
+    active: Mutex<Option<Active>>,
 }
 
-struct State {
-    generation: u64,
-    list: Result<Option<Arc<ProjectList>>>,
+struct Active {
+    scope: Arc<Scope>,
     task: Option<Scheduled>,
 }
 
-struct Carry(Weak<Shared>);
+/// Held by a hub across connections, or by a single connection for its own readers.
+#[derive(Default)]
+pub(crate) struct ProjectViews(Weak<Subscription>);
 
-impl Carried for Carry {
-    fn carry_on(&self, connection: &Connection) -> bool {
-        let Some(shared) = self.0.upgrade() else { return false };
-        shared.reconnect(connection);
-        true
+impl ProjectViews {
+    pub(crate) fn watch(&mut self, connection: Option<&Connection>) -> ProjectWatch {
+        let subscription = self.0.upgrade().unwrap_or_else(|| {
+            let subscription = Arc::new(Subscription { view: View::new(), active: Mutex::default() });
+            self.0 = Arc::downgrade(&subscription);
+            if let Some(connection) = connection {
+                subscription.connect(connection);
+            }
+            subscription
+        });
+        ProjectWatch { view: subscription.view.clone(), _subscription: subscription }
     }
 
-    fn gone(&self) -> bool {
-        self.0.strong_count() == 0
+    pub(crate) fn reconnect(&self, connection: &Connection) {
+        if let Some(subscription) = self.0.upgrade() {
+            subscription.connect(connection);
+        }
+    }
+
+    pub(crate) fn forget(&self) {
+        if let Some(subscription) = self.0.upgrade() {
+            subscription.invalidate(Error::Unauthorized);
+        }
+    }
+}
+
+impl ProjectWatch {
+    /// Home can display the last complete list during a same-device reconnect.
+    pub fn current(&self) -> Result<Option<Published<ProjectList>>> {
+        self.view.current()
+    }
+
+    pub fn changed(&self) -> &flume::Receiver<()> {
+        self.view.changed()
+    }
+
+    /// Wait for local application only. A timeout here leaves the committed rename intact.
+    pub fn wait_through(&self, revision: Rev, deadline: Instant) -> Result<Arc<ProjectList>> {
+        self.view.wait_through(revision.get(), deadline)
     }
 }
 
 impl Connection {
     pub fn watch_projects(&self) -> ProjectWatch {
-        ProjectWatch::start(Some(self))
+        match self.inner.projects.get() {
+            Some(link) => link.watches.direct.lock().watch(Some(self)),
+            None => ProjectViews::default().watch(Some(self)),
+        }
     }
 }
 
-impl ProjectWatch {
-    pub(crate) fn start(connection: Option<&Connection>) -> Self {
-        let (signal, changed) = flume::bounded(1);
-        let shared = Arc::new(Shared {
-            state: Mutex::new(State { generation: 0, list: Ok(None), task: None }),
-            ready: Condvar::new(),
-            signal,
-        });
-        if let Some(connection) = connection {
-            shared.reconnect(connection);
+impl Subscription {
+    fn connect(self: &Arc<Self>, connection: &Connection) {
+        let Some(link) = connection.inner.projects.get() else {
+            // Goes at client protocol 7 if Projects is required. Home can read the records instead.
+            return self.invalidate(Error::Unsupported);
+        };
+        let mut attached = link.watches.attached.lock();
+        // The connection can close between a successful hello and the handoff to the hub's readers.
+        if attached.revoked {
+            return self.invalidate(Error::Unauthorized);
         }
-        Self { shared, changed }
+        let mut active = self.active.lock();
+        if active.as_ref().is_some_and(|previous| previous.scope != link.scope) {
+            self.view.invalidate(Error::Unauthorized);
+        }
+        let owner = Arc::downgrade(self);
+        attached.readers.retain(|other| other.strong_count() != 0 && !other.ptr_eq(&owner));
+        attached.readers.push(owner);
+        if connection.is_disconnected() {
+            self.view.disconnect();
+            *active = Some(Active { scope: link.scope.clone(), task: None });
+            return;
+        }
+        let read = link.client(Instant::now() + INITIAL_READ).summaries().view();
+        let driver = self.view.connect(read);
+        *active = None;
+        match link.schedule(Box::pin(driver)) {
+            Ok(task) => *active = Some(Active { scope: link.scope.clone(), task: Some(task) }),
+            Err(error) => self.view.invalidate(error),
+        }
     }
 
-    pub(crate) fn carried(&self) -> Box<dyn Carried> {
-        Box::new(Carry(Arc::downgrade(&self.shared)))
+    fn invalidate(&self, error: Error) {
+        let mut active = self.active.lock();
+        self.view.invalidate(error);
+        *active = None;
     }
+}
 
-    pub fn current(&self) -> Result<Option<Arc<ProjectList>>> {
-        self.shared.state.lock().list.clone()
-    }
+#[derive(Default)]
+pub(super) struct Watches {
+    direct: Mutex<ProjectViews>,
+    attached: Mutex<Attached>,
+}
 
-    pub fn changed(&self) -> &flume::Receiver<()> {
-        &self.changed
-    }
+#[derive(Default)]
+struct Attached {
+    revoked: bool,
+    readers: Vec<Weak<Subscription>>,
+}
 
-    /// Wait for local application only. A timeout here leaves the committed rename intact.
-    pub fn wait_through(&self, revision: Rev, deadline: Instant) -> Result<Arc<ProjectList>> {
-        let mut state = self.shared.state.lock();
-        loop {
-            if let Some(list) = state.list.as_ref().map_err(|e| *e)?
-                && list.through >= revision
+impl ProjectLink {
+    pub(in crate::client) fn ended(&self, revoked: bool) {
+        let mut attached = self.watches.attached.lock();
+        if attached.revoked {
+            return;
+        }
+        attached.revoked = revoked;
+        for subscription in attached.readers.iter().filter_map(Weak::upgrade) {
+            let mut active = subscription.active.lock();
+            // A delayed close belongs to one connection, even if its replacement proved the same keys.
+            if let Some(current) = active.as_mut()
+                && Arc::ptr_eq(&current.scope, &self.scope)
             {
-                return Ok(list.clone());
-            }
-            if Instant::now() >= deadline {
-                return Err(Error::Timeout);
-            }
-            self.shared.ready.wait_until(&mut state, deadline);
-        }
-    }
-}
-
-impl Shared {
-    fn reconnect(self: &Arc<Self>, connection: &Connection) {
-        let mut state = self.state.lock();
-        state.task = None;
-        state.generation += 1;
-        state.list = Ok(None);
-        let generation = state.generation;
-        drop(state);
-        self.notify();
-        let task = connection.project_link().and_then(|link| {
-            let read = link.client(Instant::now() + INITIAL_READ).summaries();
-            let weak = Arc::downgrade(self);
-            link.schedule(Box::pin(async move {
-                if let Err(error) = follow(&weak, generation, read).await
-                    && let Some(shared) = weak.upgrade()
-                {
-                    shared.publish(generation, Err(error));
-                }
-            }))
-        });
-        let mut state = self.state.lock();
-        if state.generation == generation {
-            match task {
-                Ok(running) => state.task = Some(running),
-                Err(error) => {
-                    state.list = Err(error);
-                    self.notify();
+                if revoked {
+                    subscription.view.invalidate(Error::Unauthorized);
+                    *active = None;
+                } else {
+                    subscription.view.disconnect();
+                    current.task = None;
                 }
             }
         }
     }
-
-    fn publish(&self, generation: u64, list: Result<Arc<ProjectList>>) -> bool {
-        let mut state = self.state.lock();
-        if generation != state.generation {
-            return false;
-        }
-        state.list = list.map(Some);
-        self.notify();
-        true
-    }
-
-    fn notify(&self) {
-        self.ready.notify_all();
-        let _ = self.signal.try_send(());
-    }
-}
-
-async fn follow(shared: &Weak<Shared>, generation: u64, read: rrpc::Read<ProjectList, Change>) -> Result<()> {
-    let mut watch = read.watch().await?;
-    let mut list =
-        Arc::new(std::mem::replace(&mut watch.initial, ProjectList { through: Rev::new(0), projects: vec![] }));
-    loop {
-        if list.through.get() != watch.through() {
-            return Err(Error::Malformed);
-        }
-        if !shared.upgrade().is_some_and(|shared| shared.publish(generation, Ok(list.clone()))) {
-            return Ok(());
-        }
-        let update = watch.next().await?;
-        apply(Arc::make_mut(&mut list), update, Rev::new(watch.through()))?;
-    }
-}
-
-pub(super) fn apply(list: &mut ProjectList, update: Update<ProjectList, Change>, through: Rev) -> Result<()> {
-    if through < list.through {
-        return Err(Error::Lagged);
-    }
-    match update {
-        Update::Replace(replacement) => {
-            if replacement.through != through {
-                return Err(Error::Malformed);
-            }
-            *list = replacement;
-        }
-        Update::Value(change) => {
-            if change.through != through {
-                return Err(Error::Malformed);
-            }
-            if through == list.through {
-                return Ok(());
-            }
-            let mut rows: HashMap<_, _> = list.projects.drain(..).map(|row| (row.id.clone(), row)).collect();
-            for edit in std::iter::once(change.first).chain(change.rest) {
-                match edit {
-                    Edit::Replace(row) => {
-                        if row.revision > through {
-                            return Err(Error::Malformed);
-                        }
-                        if row.revision > list.through {
-                            rows.insert(row.id.clone(), row);
-                        }
-                    }
-                    Edit::Removed(id) => {
-                        rows.remove(&id);
-                    }
-                }
-            }
-            list.projects.extend(rows.into_values());
-            list.projects.sort_by(Summary::by_name);
-            list.through = through;
-        }
-        Update::Progress => list.through = through,
-    }
-    Ok(())
 }

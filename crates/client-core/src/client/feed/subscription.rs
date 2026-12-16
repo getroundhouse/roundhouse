@@ -91,10 +91,18 @@ impl Source for RecordsSource {
 
     /// Takes in the list the hub sends first before it returns, so it's caught up once it has.
     fn resume(&mut self, connection: &Connection, held: &Mutex<HubRecords>) -> Result<Subscription> {
-        let subscription = connection.follow(Subject::Hub)?;
+        // Once queued as a FollowError, a denial no longer identifies the connection it came from.
+        let refused = |error: &ClientError| {
+            if error.is_unauthorized()
+                && let Some(link) = connection.inner.projects.get()
+            {
+                link.ended(true);
+            }
+        };
+        let subscription = connection.follow(Subject::Hub).inspect_err(refused)?;
         // Asked for on each connection, since it may be to another hub, and taken in with the records, so a view that
         // has a chat's record has what its agent offers.
-        let agents = Agents::read(connection)?;
+        let agents = Agents::read(connection).inspect_err(refused)?;
         held.lock().set_agents(agents);
         for item in &subscription.items {
             if let SubscriptionItem::Listed(listed) = &item

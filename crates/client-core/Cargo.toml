@@ -10,6 +10,7 @@ testing = ["protocol/testing"]
 
 [dependencies]
 rrpc.workspace = true
+rrpc-views.workspace = true
 parking_lot.workspace = true
 patching.workspace = true
 protocol.workspace = true

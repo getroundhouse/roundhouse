@@ -24,5 +24,6 @@ pub use processing::{AdmittedProcessing, ProcessedWatch, ProcessingRead, Process
 pub use receipt::{Operation, OperationId, RETENTION, Receipt, Reply, Transaction};
 pub use replay::{AdmittedEvents, EventFeed, EventRead, EventWatch};
 pub use subscription::{
-    Admission, AdmittedRead, Change, Delivery, Feed, Incoming, Opening, Read, Response, Source, Update, Watch,
+    Admission, AdmittedRead, Apply, Change, Delivery, Feed, Generation, Incoming, Opening, Read, Response, Source,
+    Update, Updates, Watch,
 };

@@ -6,7 +6,7 @@
 
 mod running;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use client_core::Connection;
 use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, Route, not_listed};
@@ -245,7 +245,7 @@ async fn the_device_a_request_is_from_is_the_key_through_the_relay_and_the_hello
 
 /// Connects as a paired device, as an app does, with what pairing gave it.
 struct Paired {
-    hub: client_dial::PairedHub,
+    hub: Option<client_dial::PairedHub>,
     key: ClientKey,
 }
 
@@ -254,7 +254,10 @@ impl client_core::link::Connect for Paired {
     type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), client_core::link::Refused<String>> {
-        client_dial::connect(&self.hub, &self.key, Route::Any, "test")
+        let Some(hub) = &self.hub else {
+            return Err(client_core::link::Refused::for_a_person("offline".into()));
+        };
+        client_dial::connect(hub, &self.key, Route::Any, "test")
             .map(|client| (client, ()))
             .map_err(|e| client_core::link::Refused::by(&e, e.to_string()))
     }
@@ -262,6 +265,41 @@ impl client_core::link::Connect for Paired {
     fn lost(&self, lost: &client_core::link::Lost) -> String {
         lost.to_string()
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn project_names_are_forgotten_on_a_live_revocation_or_a_refused_reconnect() {
+    use client_core::link::{Link, LinkState, Waits};
+
+    let running = Running::start().await;
+    let key = ClientKey::make();
+    let pairing = running.local.pairing_start().unwrap();
+    let first = client_dial::pair(&pairing.link, &key, Route::Any, "Desktop").unwrap();
+    let direct = client_dial::connect(&first, &key, Route::Any, "test").unwrap();
+    let direct_names = direct.watch_projects();
+    let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
+    let device = |hub| Paired { hub, key: key.clone() };
+    let link = Link::start_waiting(device(Some(first.clone())), waits);
+    let hub = link.hub();
+    waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
+    let names = hub.watch_projects();
+    let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
+    direct_names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
+
+    link.connect_with(device(None));
+    waiting::thread::until(WITHIN, "the link to go offline", || matches!(link.state(), LinkState::Stopped(_)));
+    running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();
+    // No reconnect or refused handshake can tell this reader that its key was revoked.
+    waiting::thread::until(WITHIN, "the live connection to forget the projects", || {
+        direct_names.current() == Err(rrpc::Error::Unauthorized)
+    });
+    let stale = names.current().unwrap().unwrap();
+    assert!(!stale.fresh);
+    assert_eq!(stale.value, initial);
+    link.connect_with(device(Some(first)));
+    waiting::thread::until(WITHIN, "the handshake to refuse the revoked key", || {
+        names.current() == Err(rrpc::Error::Unauthorized) && matches!(link.state(), LinkState::Stopped(_))
+    });
 }
 
 /// What's typed while the device is revoked is kept once it pairs again, which leaves its key as it was.
@@ -278,13 +316,16 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     };
     let first = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
     let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
-    let link = Link::start_waiting(Paired { hub: first.clone(), key: key.clone() }, waits);
+    let link = Link::start_waiting(Paired { hub: Some(first.clone()), key: key.clone() }, waits);
     let hub = link.hub();
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
     let drafts = hub.drafts();
+    let names = hub.watch_projects();
+    let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
 
     running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();
     waiting::thread::until(WITHIN, "the link to stop for a person", || matches!(link.state(), LinkState::Stopped(_)));
+    assert_eq!(names.current(), Err(rrpc::Error::Unauthorized));
     drafts.set(DraftChange::NewWorkspace(NewWorkspaceDraftToKeep {
         text: "Kept across re-pairing".into(),
         ..Default::default()
@@ -293,8 +334,9 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
 
     let second = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
     assert_eq!(first, second, "the same hub, the same device");
-    link.connect_with(Paired { hub: second, key });
+    link.connect_with(Paired { hub: Some(second), key });
     waiting::thread::until(WITHIN, "never caught up again", || hub.caught_up());
+    names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
     waiting::thread::until(WITHIN, "the draft to be kept", || !drafts.unkept(&DraftKey::NewWorkspace));
     assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, "Kept across re-pairing");
 }

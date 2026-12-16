@@ -14,6 +14,7 @@ parking_lot.workspace = true
 minicbor.workspace = true
 
 [dev-dependencies]
+rrpc-views.workspace = true
 rrpc.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

@@ -19,7 +19,7 @@ pub struct Hub {
 
 impl Hub {
     pub fn watch_projects(&self) -> crate::ProjectWatch {
-        self.kept.open(crate::ProjectWatch::start, crate::ProjectWatch::carried)
+        self.kept.watch_projects()
     }
 
     pub(crate) fn of(kept: Arc<Kept>) -> Hub {

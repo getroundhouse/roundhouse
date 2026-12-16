@@ -1,43 +1,12 @@
 use std::time::{Instant, SystemTime};
 
 use protocol::client::ClientRequest;
-use protocol::client::projects::{Change, Edit, ProjectList, RPC_TIMEOUT, Rename, Summary};
+use protocol::client::projects::{RPC_TIMEOUT, Rename};
 use protocol::model::Rev;
-use rrpc::{Error, OperationId, Update};
+use rrpc::{Error, OperationId};
 
-use super::watch::apply;
-use super::{ProjectLink, ProjectWatch};
+use super::ProjectLink;
 use crate::stand_in_hub::{self, Does};
-
-fn row(id: &str, name: &str, revision: u64) -> Summary {
-    Summary { id: id.into(), name: name.to_owned(), revision: Rev::new(revision) }
-}
-
-#[test]
-fn apply_the_whole_batch_then_advance_and_keep_stale_edits_out_after_removal() {
-    let mut list = ProjectList { through: Rev::new(1), projects: vec![row("a", "Alpha", 1)] };
-    let change = Change {
-        through: Rev::new(4),
-        first: Edit::Replace(row("a", "Zulu", 2)),
-        rest: vec![Edit::Replace(row("c", "Beta", 3)), Edit::Replace(row("b", "Beta", 4))],
-    };
-    apply(&mut list, Update::Value(change), Rev::new(4)).unwrap();
-    assert_eq!(list.projects, [row("b", "Beta", 4), row("c", "Beta", 3), row("a", "Zulu", 2)]);
-    let removed = Change { through: Rev::new(5), first: Edit::Removed("a".into()), rest: vec![] };
-    apply(&mut list, Update::Value(removed.clone()), Rev::new(5)).unwrap();
-    let stale = Change { through: Rev::new(6), first: Edit::Replace(row("a", "Alpha", 1)), rest: vec![] };
-    apply(&mut list, Update::Value(stale), Rev::new(6)).unwrap();
-    assert_eq!(list.projects.len(), 2);
-    let recovered = ProjectList { through: Rev::new(7), projects: vec![row("a", "New", 7)] };
-    apply(&mut list, Update::Replace(recovered.clone()), Rev::new(7)).unwrap();
-    assert_eq!(apply(&mut list, Update::Value(removed), Rev::new(5)), Err(Error::Lagged));
-    assert_eq!(list, recovered);
-    apply(&mut list, Update::Progress, Rev::new(8)).unwrap();
-    assert_eq!(list.through, Rev::new(8));
-    assert_eq!(list.projects, recovered.projects);
-    let opening = ProjectWatch::start(None);
-    assert_eq!(opening.wait_through(Rev::new(1), Instant::now()), Err(Error::Timeout));
-}
 
 struct TimedOut(flume::Sender<rrpc::Request>);
 

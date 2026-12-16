@@ -114,7 +114,13 @@ impl<C: Connect> Linker<C> {
         }
         match tried {
             Ok((connection, with)) => self.connected(connection, with),
-            Err(refused) => self.failed(refused),
+            Err(refused) => {
+                // A revoked key can be refused before another connection reaches the view.
+                if refused.unauthorized {
+                    self.shared.kept.forget_projects();
+                }
+                self.failed(refused)
+            }
         }
     }
 
@@ -141,7 +147,7 @@ impl<C: Connect> Linker<C> {
     /// the next connection until then.
     fn given_up(&mut self, connection: &Connection, lost: &Lost) -> Stand<C::Failure> {
         connection.disconnect();
-        self.failed(Refused { failure: self.connect.lost(lost), again: lost.again() })
+        self.failed(lost.refusal(self.connect.lost(lost)))
     }
 
     fn feed_changed(&mut self, stand: Stand<C::Failure>) -> Stand<C::Failure> {

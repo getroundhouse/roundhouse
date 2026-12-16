@@ -37,3 +37,6 @@ mod replay_tests;
 
 mod setup;
 pub use setup::{Optional, register};
+
+#[cfg(test)]
+mod view_tests;

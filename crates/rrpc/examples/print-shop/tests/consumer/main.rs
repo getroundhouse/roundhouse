@@ -151,3 +151,51 @@ async fn pipes_keep_dispatching_both_ways_with_idle_watches_and_large_replies() 
     drop(watch);
     assert_eq!(a.current().await.unwrap(), title(&long));
 }
+
+#[tokio::test]
+async fn two_readers_share_the_applied_catalog_and_a_slow_reader_skips_intermediate_titles() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use rrpc_runtime::Session;
+    use rrpc_views::ViewExt;
+
+    let limits = Limits { watches: 1, ..Limits::default() };
+    let server = Server::new(Storefront::server(Shop::default()), limits);
+    let session = Session::new(print::Loopback(server), limits);
+    let catalog = CatalogClient::new(Storefront::client(session));
+    let (view, driver) = catalog.titles().view().await.unwrap();
+    let slow = view.clone();
+    let original = view.current().unwrap().unwrap();
+    assert!(original.value.is_empty());
+
+    let receipt = catalog.rename(title("Alpha")).with_reply().await.unwrap();
+    let revision = receipt.revision.unwrap();
+    assert_eq!(view.wait_through(revision, Instant::now()), Err(Error::Timeout));
+    assert_eq!(catalog.current().await.unwrap(), title("Alpha"));
+    let running = tokio::spawn(driver);
+    let applied = async |revision| {
+        let reader = view.clone();
+        tokio::task::spawn_blocking(move || reader.wait_through(revision, Instant::now() + Duration::from_secs(2)))
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(*applied(revision).await, [title("Alpha")]);
+
+    for name in ["Beta", "Gamma"] {
+        let revision = catalog.rename(title(name)).with_reply().await.unwrap().revision.unwrap();
+        assert_eq!(*applied(revision).await, [title(name)]);
+    }
+
+    slow.changed().try_recv().unwrap();
+    assert!(slow.changed().is_empty());
+    let last = slow.current().unwrap().unwrap();
+    assert!(last.fresh);
+    assert_eq!(last.through, 3);
+    assert_eq!(*last.value, [title("Gamma")]);
+    assert!(Arc::ptr_eq(&last.value, &view.current().unwrap().unwrap().value));
+    assert!(original.value.is_empty());
+    drop((slow, view));
+    tokio::time::timeout(Duration::from_secs(2), running).await.unwrap().unwrap();
+}

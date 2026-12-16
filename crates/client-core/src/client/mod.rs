@@ -24,6 +24,7 @@ mod outline;
 mod pipe;
 mod places;
 mod projects;
+pub(crate) use projects::ProjectViews;
 pub use projects::{PreparedRename, ProjectLink, ProjectWatch, Scheduled, Work};
 mod prompts;
 mod queueing;

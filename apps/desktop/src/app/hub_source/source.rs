@@ -252,5 +252,6 @@ impl Connect for HubSource {
 }
 
 fn refused_stopped(stopped: StoppedHub) -> Refused<Unconnected> {
-    Refused { failure: Unconnected::Stopped(stopped), again: stopped.is_tried_again() }
+    let failure = Unconnected::Stopped(stopped);
+    if stopped.is_tried_again() { Refused::retrying(failure) } else { Refused::for_a_person(failure) }
 }

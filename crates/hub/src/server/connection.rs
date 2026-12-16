@@ -12,7 +12,6 @@ use protocol::dialing::{DevicePaired, PAIR_ALPN, PairRequest};
 use protocol::frame;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Notify, OwnedSemaphorePermit, mpsc, watch};
-use tokio::task::JoinHandle;
 use tracing::{Instrument as _, debug, warn};
 
 use super::counted::Counted;
@@ -41,9 +40,6 @@ const PAIR_WITHIN: Duration = Duration::from_secs(10);
 /// of what the hub sent, before the hub closes it, so that last isn't cut off.
 const CLOSED_WITHIN: Duration = Duration::from_secs(1);
 
-/// What the hub closes a connection with when the device it belongs to is revoked, as QUIC's application error code.
-const REVOKED: u32 = 3;
-
 /// Serves each client the hub's endpoints admitted by its key, and pairs each device that asks to, each on its own
 /// task.
 pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedReceiver<Arrived>) {
@@ -66,13 +62,10 @@ async fn serve_dialed(hub: Arc<Hub>, connection: connection_iroh::Connection, en
         connection.close(protocol::dialing::NOT_LISTED.into(), b"not listed");
         return;
     };
-    // Held here, so whether the connection was revoked is known once it has been served.
-    let revoked = revoke.clone();
     let mut gate = Gate::dialed(&hub, link, revoke, endpoint);
     gate.dialed = Some(connection.clone());
     serve_connection(hub.clone(), recv, send, gate).await;
-    if *revoked.borrow() {
-        connection.close(REVOKED.into(), b"revoked");
+    if connection.close_reason().is_some() {
         return;
     }
     let _ = tokio::time::timeout(CLOSED_WITHIN, connection.closed()).await;
@@ -193,7 +186,6 @@ pub(super) async fn serve_connection(
 ) {
     let (frames, queued) = mpsc::channel::<Outgoing>(CONNECTION_QUEUE);
     let mut writer = tokio::spawn(write_frames(write, queued));
-    let closed = Arc::new(watch::Sender::new(false));
     let id = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
     let subscriptions = Mutex::new(HashMap::new());
     let connection = Arc::new(Connection {
@@ -202,53 +194,44 @@ pub(super) async fn serve_connection(
         feeds: std::sync::OnceLock::new(),
         frames,
         subscriptions,
-        closed: closed.clone(),
+        closed: Arc::new(watch::Sender::new(false)),
         closer: Closer::default(),
         in_use: hub.updates.clients.connection(),
     });
     let revoked = gate.revoked();
     let mut revoking = revoked.clone();
 
-    let serving = serve_requests(&hub, connection, &mut gate, BufReader::new(read), &revoked, &mut writer);
-    // Around everything the connection does, so revoking closes it however it's waiting: on the device to send, on
-    // room to queue a reply, or on a device that has stopped reading to take what's queued.
-    let revoked = tokio::select! {
+    // Hello takes the dialed connection to serve independent streams.
+    let dialed = gate.dialed.clone();
+    let ending = tokio::select! {
         biased;
-        Ok(_) = revoking.wait_for(|revoked| *revoked) => true,
-        ending = serving => matches!(ending, Ending::Revoked),
+        Ok(_) = revoking.wait_for(|revoked| *revoked) => Ending::Revoked,
+        ending = read_requests(&hub, &connection, &mut gate, BufReader::new(read), &revoked) => ending,
     };
-    closed.send_replace(true);
+    connection.closed.send_replace(true);
+    connection.in_use.end();
+    let revoked = match ending {
+        Ending::Revoked => true,
+        Ending::Closed => {
+            // Let the writer drain queued replies unless the device is revoked while it isn't reading.
+            drop(connection);
+            tokio::select! {
+                biased;
+                Ok(_) = revoking.wait_for(|revoked| *revoked) => true,
+                _ = &mut writer => false,
+            }
+        }
+    };
     if revoked {
-        // Nothing more is sent, and the stream closes as its halves are dropped.
+        // Close QUIC before releasing the writer. A clean end to the stream can hide the revocation.
+        if let Some(dialed) = dialed {
+            dialed.close(protocol::dialing::REVOKED.into(), b"revoked");
+        }
         writer.abort();
     }
     hub.device_disconnected(gate.link()).await;
     // Last, so it stops counting among the hub's clients once everything else is done.
     drop(gate);
-}
-
-/// Serves requests until the connection ends, then, unless its device was revoked, sends what's queued, such as the
-/// error for a version mismatch.
-async fn serve_requests<R>(
-    hub: &Arc<Hub>,
-    connection: Arc<Connection>,
-    gate: &mut Gate,
-    reader: R,
-    revoked: &watch::Receiver<bool>,
-    writer: &mut JoinHandle<()>,
-) -> Ending
-where
-    R: tokio::io::AsyncBufRead + Unpin,
-{
-    let ending = read_requests(hub, &connection, gate, reader, revoked).await;
-    connection.closed.send_replace(true);
-    connection.in_use.end();
-    // The writer finishes once nothing can queue a frame, and this is one thing that can.
-    drop(connection);
-    if let Ending::Closed = ending {
-        let _ = writer.await;
-    }
-    ending
 }
 
 async fn read_requests<R>(

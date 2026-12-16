@@ -1,7 +1,6 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use rrpc_core::{Delivery, Error, Incoming, Kind, Opening, Pending, Request, Result, Task};
+use rrpc_core::{Delivery, Error, Generation, Incoming, Kind, Opening, Pending, Request, Result, Task};
 use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot, watch};
 use tokio::time::Instant;
 
@@ -170,10 +169,31 @@ async fn pages(pipe: &mut Pipe, size: usize, limits: Limits) -> Result<Vec<u8>> 
     Ok(initial)
 }
 
+struct Baseline {
+    connection: Connection,
+    recovery: watch::Receiver<()>,
+}
+
+impl Generation for Baseline {
+    fn current(&self) -> bool {
+        matches!(self.connection.has_changed(), Ok(false)) && matches!(self.recovery.has_changed(), Ok(false))
+    }
+
+    fn ended(&self) -> Task<'_, ()> {
+        Box::pin(async {
+            let mut connection = self.connection.clone();
+            let mut recovery = self.recovery.clone();
+            tokio::select! {
+                _ = connection.changed() => Ok(()),
+                _ = recovery.changed() => Ok(()),
+            }
+        })
+    }
+}
+
 struct Reader {
-    rx: mpsc::Receiver<(Result<Delivery>, Option<Connection>)>,
-    current: Connection,
-    pending: Arc<AtomicU64>,
+    rx: mpsc::Receiver<(Result<Delivery>, Option<Arc<Baseline>>)>,
+    current: Arc<Baseline>,
 }
 
 impl Reader {
@@ -186,8 +206,9 @@ impl Reader {
     ) -> Self {
         // A cancelled next() cannot leave a length prefix half read.
         let (tx, rx) = mpsc::channel(1);
-        let pending = Arc::new(AtomicU64::new(0));
-        let reader = Self { rx, current: connection.clone(), pending: pending.clone() };
+        let (recovering, recovery) = watch::channel(());
+        let current = Arc::new(Baseline { connection: connection.clone(), recovery });
+        let reader = Self { rx, current };
         tokio::spawn(async move {
             let _slot = slot;
             let limits = session.limits;
@@ -207,7 +228,7 @@ impl Reader {
                     },
                 };
                 if next.is_err() {
-                    pending.fetch_add(1, Ordering::Release);
+                    recovering.send_replace(());
                 }
                 let item = match next {
                     Err(Error::Lagged | Error::Disconnected) => {
@@ -226,7 +247,8 @@ impl Reader {
                     other => other,
                 };
                 let failed = item.is_err();
-                let epoch = matches!(&item, Ok(Delivery::Replace(..))).then(|| connection.clone());
+                let epoch = matches!(&item, Ok(Delivery::Replace(..)))
+                    .then(|| Arc::new(Baseline { connection: connection.clone(), recovery: recovering.subscribe() }));
                 if tx.send((item, epoch)).await.is_err() || failed {
                     return;
                 }
@@ -237,10 +259,12 @@ impl Reader {
 }
 
 impl Incoming for Reader {
+    fn generation(&self) -> Result<Arc<dyn Generation>> {
+        Ok(self.current.clone())
+    }
+
     fn ready(&self) -> bool {
-        self.pending.load(Ordering::Acquire) == 0
-            && !self.rx.is_closed()
-            && matches!(self.current.has_changed(), Ok(false))
+        self.current.current()
     }
 
     fn next(&mut self) -> Task<'_, Delivery> {
@@ -248,7 +272,6 @@ impl Incoming for Reader {
             let (item, epoch) = self.rx.recv().await.ok_or(Error::Disconnected)?;
             if let Some(epoch) = epoch {
                 self.current = epoch;
-                self.pending.fetch_sub(1, Ordering::Release);
             }
             item
         })
