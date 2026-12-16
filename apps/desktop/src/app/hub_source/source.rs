@@ -205,12 +205,10 @@ impl HubSource {
         Ok((client, Some(status)))
     }
 
-    /// Says in its hello which device this is, so the hub knows which has a chat's conversation.
+    /// Says in its hello what this computer is called. The hub knows it as the device its key is, which a chat's
+    /// conversation is on. Reading the name on a Mac runs `scutil`, which this thread can wait on.
     fn connect_or_start(&self) -> Result<Connection, ConnectError> {
-        let introduction = match super::super::this_device::this_device(&self.paths.data_dir) {
-            Some(device) => Introduction::on("desktop", device),
-            None => Introduction::from("desktop"),
-        };
+        let introduction = Introduction::on("desktop", super::super::device_name::read_now());
         match &self.local {
             LocalTransport::Direct(connect) => connect(&introduction).map_err(ConnectError::Client),
             LocalTransport::Daemon(daemon) => {

@@ -12,15 +12,18 @@ use client_core::{PipeChannels, PipeClose, Transport};
 use flume::r#async::RecvFut;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-/// Creates a connected pair of `(client_transport, server_read, server_write)` backed by [`client_core::pipe`].
+use crate::wire::CLIENT_KEY;
+
+/// Creates a connected pair of `(client_transport, server_read, server_write)` backed by [`client_core::pipe`], whose
+/// client dialed as the harness's key.
 pub(crate) fn byte_pipe() -> (Transport, AsyncPipeReader, AsyncPipeWriter) {
-    let (transport, server_read, server_write, _) = closable_pipe();
+    let (transport, server_read, server_write, _) = closable_pipe(CLIENT_KEY);
     (transport, server_read, server_write)
 }
 
-/// As [`byte_pipe`], with what ends it from the server's end.
-pub(crate) fn closable_pipe() -> (Transport, AsyncPipeReader, AsyncPipeWriter, PipeClose) {
-    let (transport, end) = client_core::pipe();
+/// As [`byte_pipe`], whose client dialed as `key`, with what ends it from the server's end.
+pub(crate) fn closable_pipe(key: &str) -> (Transport, AsyncPipeReader, AsyncPipeWriter, PipeClose) {
+    let (transport, end) = client_core::pipe_dialed_as(key);
     let PipeChannels { rx, tx, closed, closer } = end.into_channels();
     let server_read =
         AsyncPipeReader { rx, pending_recv: None, pending: Vec::new(), offset: 0, closed: Arc::clone(&closed) };

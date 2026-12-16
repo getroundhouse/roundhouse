@@ -183,6 +183,10 @@ impl Ends for Link {
         Some(connection_iroh::remote_key(&self.connection))
     }
 
+    fn client_key(&self) -> Option<String> {
+        Some(self.endpoint.as_ref()?.key())
+    }
+
     fn streams(&self) -> Option<&dyn client_core::Streams> {
         Some(self)
     }

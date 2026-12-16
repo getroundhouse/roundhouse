@@ -52,7 +52,7 @@ pub use open_file::{OpenFile, Opening};
 pub use open_session::{OpenSession, Search, Searched, Stretch, View};
 pub use open_terminal::{OpenTerminal, Pointer, SelectBy};
 #[cfg(any(test, feature = "testing"))]
-pub use pipe::{PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe};
+pub use pipe::{PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};
 pub(crate) use queueing::Shown;
 pub use tool_server::new_tool_server_id;
 pub use tool_server_saving::ToolServerSaving;

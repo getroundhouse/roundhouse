@@ -115,8 +115,8 @@ mod tests {
             }
             Does::Nothing
         });
-        let this = ClientDevice { id: "mac".into(), name: "Mac".into() };
-        let client = stand_in_hub::connect_at(&dir.path().join("hub.sock"), Introduction::on("desktop", this)).unwrap();
+        let socket = dir.path().join("hub.sock");
+        let client = stand_in_hub::connect_as(&socket, "mac", Introduction::on("desktop", "Mac")).unwrap();
         let files = serve(Vec::new()).unwrap();
         let voices = Voices::fetched_from(dir.path().join("phonon"), "this Mac", files.base.clone());
         let mut conversations = Conversations::new(Hub::caught_up_on(&client));
@@ -146,8 +146,8 @@ mod tests {
             }
             Does::Nothing
         });
-        let this = ClientDevice { id: "mac".into(), name: "Mac".into() };
-        let client = stand_in_hub::connect_at(&dir.path().join("hub.sock"), Introduction::on("desktop", this)).unwrap();
+        let socket = dir.path().join("hub.sock");
+        let client = stand_in_hub::connect_as(&socket, "mac", Introduction::on("desktop", "Mac")).unwrap();
         let files = serve(Vec::new()).unwrap();
         let voices = Voices::fetched_from(dir.path().join("phonon"), "this Mac", files.base.clone());
         let mut conversations = Conversations::new(Hub::caught_up_on(&client));

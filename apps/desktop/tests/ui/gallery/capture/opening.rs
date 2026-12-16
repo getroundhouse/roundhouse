@@ -10,7 +10,7 @@ use super::Driver;
 use crate::gallery::frame;
 use crate::support::hub_source;
 
-/// A world puts a chat's conversation on it to have it here.
+/// The key the app dials the gallery's hub as, so a world puts a chat's conversation on it to have it here.
 pub(crate) const THIS_MAC: &str = "this-mac";
 
 pub(super) fn open(
@@ -29,7 +29,7 @@ pub(super) fn open(
         if !saved_hubs.is_empty() {
             write_saved_hubs(&hub.paths.data_dir, saved_hubs);
         }
-        hub = hub.clone().with_direct(started.connector());
+        hub = hub.clone().with_direct(started.connector_as(THIS_MAC));
         started
     });
     let mut cx = HeadlessAppContext::with_platform(
@@ -82,10 +82,9 @@ pub(super) fn open(
     (dir, app)
 }
 
-/// Makes `data_dir` this Mac's, with its voice's files here, empty but as big as they say they are, so a chat whose
-/// conversation is on it reads nothing from Hugging Face.
+/// Puts this Mac's voice's files in `data_dir`, empty but as big as they say they are, so a chat whose conversation is
+/// on it reads nothing from Hugging Face.
 fn this_mac(data_dir: &Path) {
-    std::fs::write(data_dir.join("device-id"), THIS_MAC).unwrap();
     let voice = conversation::FILES.dir(&data_dir.join("speaking").join("phonon"));
     std::fs::create_dir_all(&voice).unwrap();
     for file in conversation::FILES.files {

@@ -12,9 +12,10 @@ Each ID has one allocator. Use it only within its scope.
 
 | ID | Allocator | Unique within |
 |---|---|---|
-| Repository, workspace, session, comment, child worktree, wait, proposal, paired device | Hub, UUID | All hubs |
+| Repository, workspace, session, comment, child worktree, wait, proposal | Hub, UUID | All hubs |
 | GitHub account | Hub, UUID. One GitHub user can connect several times | All hubs |
-| Terminal, device on the hub's machine | Client, UUID | All hubs |
+| Terminal | Client, UUID | All hubs |
+| Device | Client, the key it dials as | All hubs |
 | Terminal row number and numbering | Worker | Terminal |
 | `seq`, run | Hub | Session |
 | Place | Hub | Main agent's events or one subagent's events within a session |

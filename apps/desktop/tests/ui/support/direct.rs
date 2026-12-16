@@ -37,12 +37,24 @@ pub(crate) fn hub_source(dir: &Path) -> HubSource {
 }
 
 /// Allocates a temporary desktop client data directory wired directly to `hub` (useful when a test needs to write
-/// `settings.json`, `device-id`, or model files before opening the window).
+/// `settings.json` or model files before opening the window).
 pub(crate) fn direct_source(hub: &TestHub) -> (TempDir, HubSource) {
+    let (dir, source) = data_dir();
+    (dir, source.with_direct(hub.connector()))
+}
+
+/// As [`direct_source`], whose app dials `hub` as `key`, so it's on the device `key` names.
+#[cfg(target_os = "macos")]
+pub(crate) fn direct_source_as(hub: &TestHub, key: &str) -> (TempDir, HubSource) {
+    let (dir, source) = data_dir();
+    (dir, source.with_direct(hub.connector_as(key)))
+}
+
+fn data_dir() -> (TempDir, HubSource) {
     let dir = tempfile::Builder::new().prefix("test-hub-").tempdir().unwrap();
     let source = hub_source(dir.path());
     std::fs::create_dir_all(&source.paths.data_dir).unwrap();
-    (dir, source.with_direct(hub.connector()))
+    (dir, source)
 }
 
 impl<'a> Ui<'a> {

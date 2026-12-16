@@ -8,7 +8,7 @@ use client_endpoint::{ClientKey, DialError, PairedEndpoint, Route, not_listed};
 use connection_iroh::TransportError;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
-use protocol::model::{ClientDevice, DeviceId, HubKey};
+use protocol::model::HubKey;
 use protocol::pairing::PairingLink;
 use serde::{Deserialize, Serialize};
 
@@ -100,11 +100,10 @@ fn connect_within(
     })?
     .map_err(refused_or_unreached)?;
     let connection = Connection::over(transport)?;
-    let device = ClientDevice { id: DeviceId::from(key.public()), name: client.to_string() };
     // A hub that doesn't list the key refuses it in the handshake, which the connection says by closing, so the first
     // thing said fails, with whatever it fails with as it's cut off.
     connection
-        .hello_until(Introduction::on(client, device), Some(deadline))
+        .hello_until(Introduction::on(client, client), Some(deadline))
         .map_err(|e| if refused_in_the_handshake(&dialed) { not_paired() } else { e })?;
     Ok(connection)
 }
