@@ -1,19 +1,10 @@
 use protocol::capability::asking::QuestionAnswer;
 use protocol::event::EventBody;
 use protocol::model::{OpenQuestion, Place, QuestionReply, Seq};
-use serde_json::json;
 
 use super::QuestionChange;
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{ask_question, open_in, store_with_session};
 use crate::store::{Places, Store, StoreError};
-
-fn ask(store: &Store, key: &str) -> OpenQuestion {
-    let questions = serde_json::from_value(json!([{"text":"Where?","context":"Pick a branch."}])).unwrap();
-    let body = EventBody::QuestionAsked { question_id: key.into(), questions, reply: None };
-    let saved = store.append(&"s".into(), None, &body, None, None, None).unwrap();
-    let Some(QuestionChange::Opened(open)) = saved.question else { panic!("no question") };
-    *open
-}
 
 fn response() -> QuestionReply {
     let answer = QuestionAnswer { typed: Some("On main".into()), picked: vec![] };
@@ -31,10 +22,10 @@ fn first_page(store: &Store, through: Option<Seq>) -> Option<QuestionReply> {
 fn delivered_answers_leave_the_subscription_and_appear_on_the_original_page() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let first = ask(&store, "a");
+    let first = ask_question(&store, "a");
     let id = &first.session_id;
     let key = &first.question_id;
-    let second = ask(&store, "b");
+    let second = ask_question(&store, "b");
     let listed = store.list_session_records(id).unwrap();
     assert_eq!(listed.open_questions, [first.clone(), second.clone()]);
     let message = "m".into();
@@ -66,7 +57,7 @@ fn delivered_answers_leave_the_subscription_and_appear_on_the_original_page() {
 fn removing_a_queued_answer_opens_the_same_question_again() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let open = ask(&store, "a");
+    let open = ask_question(&store, "a");
     let id = &open.session_id;
     let key = &open.question_id;
     let draft = store.draft_question(id, key, &response().answers, 2_000).unwrap();
@@ -94,7 +85,7 @@ fn removing_a_queued_answer_opens_the_same_question_again() {
 fn closing_discards_the_draft_and_refuses_changes_until_reopened() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let open = ask(&store, "a");
+    let open = ask_question(&store, "a");
     let id = &open.session_id;
     let key = &open.question_id;
     store.draft_question(id, key, &response().answers, 2_000).unwrap();
@@ -114,7 +105,7 @@ fn closing_discards_the_draft_and_refuses_changes_until_reopened() {
 fn an_older_edit_from_another_device_cannot_overwrite_or_restore_a_draft() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let open = ask(&store, "a");
+    let open = ask_question(&store, "a");
     let id = &open.session_id;
     let key = &open.question_id;
     let save = |answers: &[QuestionAnswer], at| store.draft_question(id, key, answers, at);
@@ -144,7 +135,7 @@ fn send(store: &Store, open: &OpenQuestion, message: &str) -> Seq {
 fn dropping_an_answer_restores_it_once_and_an_old_delivery_cannot_replace_a_retry() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let open = ask(&store, "a");
+    let open = ask_question(&store, "a");
     let id = &open.session_id;
     let prompt = send(&store, &open, "first");
     let dropped = EventBody::PromptDropped { prompt };
@@ -182,7 +173,7 @@ fn a_search_hit_for_an_answer_jumps_to_the_question_on_an_earlier_page() {
     let store = store_with_session(dir.path());
     let id = "s".into();
     store.seed_events(&id, &[(1, events::within("child", events::text("a", "Other work")))]).unwrap();
-    let open = ask(&store, "a");
+    let open = ask_question(&store, "a");
     assert_eq!((open.seq, open.place), (Seq::new(2), Place::new(1)));
     store.seed_events(&id, &vec![(3, events::text("b", "Other work")); 600]).unwrap();
     let prompt = send(&store, &open, "first");

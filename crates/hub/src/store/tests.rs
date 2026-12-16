@@ -2,8 +2,8 @@ use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::fixtures::approval_request;
 use protocol::model::{
-    ApprovalId, ClientRequestId, DiffComment, DraftToKeep, ModelName, Rev, SessionId, SessionStatus, SetupStatus,
-    Title, Workspace,
+    ApprovalId, ChatQuestion, ClientRequestId, DiffComment, DraftToKeep, ModelName, OpenQuestion, Rev, SessionId,
+    SessionStatus, SetupStatus, Title, Workspace,
 };
 
 use super::*;
@@ -61,6 +61,15 @@ pub(crate) fn workspace_w(now: i64) -> Workspace {
 
 pub(super) fn notice(text: &str) -> EventBody {
     EventBody::Notice { level: NoticeLevel::Info, message: text.into(), subagent: None }
+}
+
+pub(super) fn ask_question(store: &Store, key: &str) -> OpenQuestion {
+    let question = protocol::fixtures::question("Where?", &[], false);
+    let questions = vec![ChatQuestion { question, context: Some("Pick a branch.".into()) }];
+    let body = EventBody::QuestionAsked { question_id: key.into(), questions, reply: None };
+    let saved = store.append(&"s".into(), None, &body, None, None, None).unwrap();
+    let Some(QuestionChange::Opened(open)) = saved.question else { panic!("no question") };
+    *open
 }
 
 #[test]
