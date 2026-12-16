@@ -5,12 +5,21 @@ use gpui_kit::{App, BorrowAppContext as _, Context, Global, Subscription};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub(crate) const INPUTS: dictation_ui::inputs::Picker =
+    dictation_ui::inputs::Picker { saved: |cx| get(cx).dictation_microphone.clone(), select: select_microphone };
+
+pub(crate) fn select_microphone(choice: Option<sound::MicrophoneChoice>, cx: &mut App) {
+    change(cx, |settings| settings.dictation_microphone = choice);
+}
+
 const FILE: &str = "settings.json";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Chosen {
     pub(crate) dictation: Choice,
+    pub(crate) dictation_microphone: Option<sound::MicrophoneChoice>,
+    pub(crate) pause_media_while_dictating: bool,
     pub(crate) dictation_language: dictation::Language,
     /// What a newer build saved that this one doesn't know, kept so that saving here doesn't lose it.
     #[serde(flatten)]
@@ -93,9 +102,22 @@ mod tests {
     }
 
     #[test]
+    fn a_pinned_microphone_keeps_both_its_id_and_last_known_name_on_this_device() {
+        let mic = sound::MicrophoneChoice { id: "headset-1".into(), name: "Headset".into() };
+        let chosen =
+            Chosen { dictation_microphone: Some(mic.clone()), pause_media_while_dictating: true, ..Chosen::default() };
+        let saved = serde_json::to_string(&chosen).unwrap();
+        let read: Chosen = serde_json::from_str(&saved).unwrap();
+        assert_eq!(read.dictation_microphone, Some(mic));
+        assert!(read.pause_media_while_dictating);
+    }
+
+    #[test]
     fn nothing_saved_asks_first_and_hears_any_language() {
         let chosen: Chosen = serde_json::from_str("{}").unwrap();
         assert_eq!(chosen.dictation, Choice::AskFirst);
+        assert_eq!(chosen.dictation_microphone, None);
+        assert!(!chosen.pause_media_while_dictating);
         assert_eq!(chosen.dictation_language, dictation::Language::Auto);
     }
 }

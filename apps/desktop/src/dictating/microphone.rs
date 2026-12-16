@@ -16,6 +16,11 @@ pub const MICROPHONE: &str = "dictate";
 pub const TURN_ON: &str = "dictation-turn-on";
 pub const HIDE: &str = "dictation-hide";
 
+pub(crate) const INPUTS: dictation_ui::inputs::Picker = dictation_ui::inputs::Picker {
+    saved: |cx| get(cx).dictation_microphone,
+    select: |choice, cx| change(cx, |settings| settings.dictation_microphone = choice),
+};
+
 const TITLE: &str = "Dictation";
 
 fn offer() -> String {
@@ -110,7 +115,7 @@ fn replace_missing(button: look::Button, field: &Entity<dictation_ui::Field>, na
             let heading = heading.clone();
             look::Menu::in_popover("replacement-inputs", window, cx, move |menu, window, cx| {
                 let menu = menu.label(heading.clone()).label("Choose another microphone");
-                super::inputs::menu(menu, window, cx)
+                INPUTS.menu(menu, window, cx)
             })
         })
         .into_any_element()

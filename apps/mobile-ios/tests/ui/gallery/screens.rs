@@ -52,6 +52,7 @@ pub(super) enum Hub {
 }
 
 pub(super) enum Step {
+    Sequence(&'static [Step]),
     Tap(&'static str),
     OpenChat(&'static str),
     OpenSubagent(&'static str),
@@ -64,9 +65,16 @@ pub(super) enum Step {
     TapStarting(&'static str),
     LoseTheHub,
     Model(Model),
+    Microphones(Option<&'static str>),
     OnMobileData,
     UntilReady,
     Dictate { said: &'static str, shows: &'static str },
+}
+
+impl Step {
+    pub(super) fn gives_model(&self) -> bool {
+        matches!(self, Self::Model(_)) || matches!(self, Self::Sequence(steps) if steps.iter().any(Self::gives_model))
+    }
 }
 
 /// Every word a screen dictates, which the stand-in for dictation's model hears.

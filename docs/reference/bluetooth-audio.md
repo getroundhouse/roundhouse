@@ -1,8 +1,10 @@
-# Bluetooth audio on a Mac
+# Bluetooth audio on Mac, iPhone and iPad
+
+## Mac
 
 Music can resume through AirPods before macOS switches them back to high-quality playback. [Apple describes the two Bluetooth modes](https://support.apple.com/en-us/102217). Opening the AirPods microphone changes how the Mac sends sound to the headphones, even if the app only records.
 
-## What Core Audio reports
+### What Core Audio reports
 
 On macOS 27.3 with AirPods Pro, the Mac played music at 48 kHz over the Advanced Audio Distribution Profile (A2DP). Opening the microphone switched the output to the Hands-Free Profile (HFP) with a 24 kHz encoder.
 
@@ -14,14 +16,79 @@ When the microphone stopped, Core Audio scheduled the switch back to A2DP for tw
 
 The Mac's system log shows the order of events under process `coreaudiod`, category `BTAudio`. Look for `BTAudioInputShimDevice: StopIO`, the player's `BluetoothHALPlugIn_StartIO` and `UpdateCurrentBTAudioDeviceFromSampleRate A2DP`. The timestamps alone can't establish the cause of an audible glitch.
 
-## When Roundhouse resumes playback
+### When Roundhouse resumes playback
 
 With **Pause media while dictating** on, Roundhouse checks the Mac’s default output after dictation. For Bluetooth outputs it treats a rate below 44.1 kHz as a sign that the headset may still be in voice mode. The playback thread waits for the rate to recover or the output to change. It gives up after three seconds because another app can keep the microphone open. If it can’t read the rate or listen for changes, it resumes right away.
 
 Starting dictation again during the wait keeps the same pause. Quitting ends the wait. **Mute sound while dictating** works independently and releases the mute as soon as dictation stops.
 
-## Choosing the input separately
+### Choosing the input separately
 
 On macOS, `cpal` 0.18.2 reads `kAudioHardwarePropertyDefaultInputDevice` when asked for the default microphone. It binds the input stream to the device it opens. An app can open the Mac's built-in microphone while the AirPods play music, leaving the system defaults alone.
 
 To isolate the switch, keep the AirPods as output and choose the built-in microphone in Roundhouse under **Settings › Voice**. Roundhouse saves the device ID on this computer and resolves it again for each recording. A new device with the same name gets no recordings unless the person chooses it. Close Sound settings before comparing playback. The Input pane itself uses the selected microphone.
+
+## iPhone and iPad
+
+iOS chooses a microphone from the inputs the app's audio session allows. The session also determines whether music from another app can keep playing. Choosing the phone's microphone alone doesn't settle what happens to the music.
+
+### The system picker
+
+From iOS and iPadOS 26, [`AVInputPickerInteraction`](https://developer.apple.com/documentation/avkit/avinputpickerinteraction) presents the system's input menu. [Apple's example](https://developer.apple.com/videos/play/wwdc2025/251/?time=102) shows **Same as System**, the phone microphone and AirPods, with a level meter and microphone mode. The system remembers the choice for the next activation.
+
+Configure `AVAudioSession` for recording before presenting the picker. On the main thread, attach the interaction to a `UIView` and call `present()`. GPUI exposes its iOS view through `UiKitWindowHandle`. A Rust caller targeting iOS 18 can guard the lookup with `objc2::available!(ios = 26.0)`.
+
+In the iOS 27.2 Simulator, the picker opened without an explicit `setActive(true)` and before the app asked for microphone permission. It also opened with permission denied. Showing the menu doesn't establish permission to record. Dismissing it leaves the configured session category in place.
+
+In the same Simulator, the picker blurred text behind its header but left it legible through the lower controls, even over a plain UIKit label. Changing the host view's tint had no visible effect. Blurring the underlying view hid the text.
+
+### Listing and choosing microphones without the system picker
+
+[`availableInputs`](https://developer.apple.com/documentation/avfaudio/avaudiosession/availableinputs) lists the ports the session's category and mode allow. Each port has a name for display and a UID for matching. Since iOS 26, [a notification](https://developer.apple.com/documentation/avfaudio/avaudiosession/availableinputschangenotification) tells the app when to read the list again.
+
+On iOS 27.3, the order of the first reads mattered with music playing through AirPods. Reading the inputs and route before configuring the session returned only the built-in microphone. The list stayed that way after configuration.
+
+In fresh launches, configuring the session before reading the inputs and route returned both microphones with names and UIDs. The session used `playAndRecord` in default mode with `mixWithOthers`, `allowBluetoothA2DP`, `allowBluetoothHFP` and `bluetoothHighQualityRecording`. Saving the previous category, mode and options first also worked.
+
+The app neither activated the session nor requested microphone permission. At each check, the output was A2DP and iOS reported other audio playing. Restoring the previous category left both microphones on the list. The list alone can't confirm that a port is usable.
+
+Apple requires the app to configure and activate the session before [requesting an input](https://developer.apple.com/documentation/avfaudio/avaudiosession/setpreferredinput%28_%3A%29). Find the port again in `availableInputs` at that point. Passing `nil` clears the preference. Check `currentRoute.inputs` to see which microphone iOS actually chose.
+
+On iOS, `cpal` 0.18.2 exposes one logical input. Read the active session's `currentRoute.inputs` to identify the hardware. An input disappearing during capture can produce `DeviceChanged` from `cpal`. That notification can't tell an app which input was selected before a new recording.
+
+### High-quality recording
+
+[High-quality Bluetooth recording](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/bluetoothhighqualityrecording) requires the default session mode. Apple lists [compatible AirPods and firmware](https://support.apple.com/en-us/106340), warns of added input latency and excludes the European Union.
+
+The iOS 27.3 SDK describes full-bandwidth audio with a category supporting both input and output. The Simulator accepts `bluetoothHighQualityRecording` with both `record` and `playAndRecord`. Acceptance alone says nothing about the Bluetooth link.
+
+On hardware, inspect the current input's `bluetoothMicrophoneExtension.highQualityRecording` after activation and after route changes. `isSupported` describes the port. `isEnabled` says whether the session is using the feature. The session sample rate alone can't establish either.
+
+With the high-quality option alone, iOS ignores the request on unsupported routes. Adding `allowBluetoothHFP` also permits the hands-free profile as a fallback. That changes which microphones can become active.
+
+### What the phone reports with AirPods
+
+On iOS 27.3, the AirPods input appeared as `BluetoothHFP` even with high-quality recording enabled. A request to use the AirPods could succeed while the built-in mic stayed active.
+
+With music playing from the phone, a `playAndRecord` session in default mode played silence without opening a microphone stream. Each configuration requested `bluetoothHighQualityRecording` and `mixWithOthers`. These were the routes after selection.
+
+| Other options | Preferred mic | Active input | Output |
+|---|---|---|---|
+| `allowBluetoothA2DP` | AirPods | Phone | AirPods over A2DP |
+| `allowBluetoothA2DP` and `allowBluetoothHFP` | AirPods | AirPods, high quality enabled | AirPods, high quality enabled |
+| `allowBluetoothHFP` | AirPods | AirPods, high quality enabled | AirPods, high quality enabled |
+| `allowBluetoothA2DP` and `allowBluetoothHFP` | Phone | Phone | AirPods, high quality enabled |
+
+All four reported 48 kHz. These observations describe one sequence of route changes. They don't establish that every headset needs `allowBluetoothHFP` or that the system picks the same input when starting a recording.
+
+### Playback
+
+[`record`](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/record) silences playback. [`playAndRecord`](https://developer.apple.com/documentation/avfaudio/avaudiosession/category-swift.struct/playandrecord) also interrupts other nonmixable sessions by default. [`mixWithOthers`](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/mixwithothers) permits background music.
+
+Roundhouse uses `playAndRecord` and sets `mixWithOthers` unless **Pause media while dictating** is on. When dictation stops, [`notifyOthersOnDeactivation`](https://developer.apple.com/documentation/avfaudio/avaudiosession/setactiveoptions/notifyothersondeactivation) lets interrupted apps [decide whether to resume](https://developer.apple.com/documentation/avfaudio/handling-audio-interruptions). Opening a microphone menu never activates the session.
+
+With `playAndRecord`, [`allowBluetoothA2DP`](https://developer.apple.com/documentation/avfaudio/avaudiosession/categoryoptions-swift.struct/allowbluetootha2dp) permits stereo Bluetooth playback with a separate input. If the same device offers both A2DP and hands-free audio and the session allows both, iOS gives hands-free audio priority.
+
+On the phone, [`isOtherAudioPlaying`](https://developer.apple.com/documentation/avfaudio/avaudiosession/isotheraudioplaying) read false during route changes and true with high-quality AirPods input and output active. This establishes that another app could play audio in that state. It doesn't measure gaps or audible quality.
+
+Check interruptions on hardware. In the iOS 27.2 Simulator, a second app's silent player kept advancing even when the first activated a `record` session. Neither app opened a microphone stream.

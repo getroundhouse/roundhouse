@@ -45,7 +45,7 @@ pub(super) fn microphone() -> Setting {
 
 /// Only the saved mic needs checking when the row appears. Opening the menu refreshes that check too.
 pub(super) fn microphone_row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyElement {
-    use crate::dictating::inputs;
+    use dictation_ui::inputs;
 
     let saved = get(cx).dictation_microphone;
     let current = saved.as_ref().map(|mic| {
@@ -79,11 +79,11 @@ pub(super) fn microphone_row(setting: &Setting, window: &mut Window, cx: &mut Ap
         progress: None,
         action: None,
     });
-    let control = super::rows::select("settings-microphone", chosen.to_owned()).accessibility_label(label).menu(
+    let control = super::rows::select(inputs::INPUT, chosen.to_owned()).accessibility_label(label).menu(
         Anchor::TopRight,
         move |menu, window, cx| {
             let check = current.as_ref().zip(saved.clone()).map(|(current, saved)| (current.downgrade(), saved));
-            inputs::menu_updating(menu, window, cx, move |list, cx| {
+            crate::dictating::INPUTS.menu_updating(menu, window, cx, move |list, cx| {
                 if let Some((current, saved)) = check {
                     let _ = current.update(cx, |name, cx| {
                         *name = Some(list.name_of(&saved));

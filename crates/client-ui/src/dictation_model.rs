@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use dictation::{AudioIn, Failure, Model, Readiness};
+use dictation::{Failure, Model, Readiness};
+use dictation_ui::inputs::AudioSource;
 use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Context, Global, Subscription, Task, Window};
 
 pub struct Dictating {
     pub model: Model,
-    pub audio: AudioIn,
+    pub audio: AudioSource,
     /// Such as "this Mac".
     here: &'static str,
     /// The failure last logged, so each is logged once.
@@ -23,7 +24,7 @@ struct ModelDownload;
 
 impl Global for ModelDownload {}
 
-pub fn hold(model: Model, audio: AudioIn, here: &'static str, cx: &mut App) {
+pub fn hold(model: Model, audio: AudioSource, here: &'static str, cx: &mut App) {
     let changed = model.changed().clone();
     let stands = cx.spawn(async move |cx: &mut AsyncApp| {
         while changed.recv_async().await.is_ok() {
@@ -70,6 +71,10 @@ impl Dictating {
 /// The app holds it before any window opens, so it's there whenever it's asked for.
 pub fn dictating(cx: &App) -> &Dictating {
     cx.global::<Dictating>()
+}
+
+pub fn uses_microphone(cx: &App) -> bool {
+    dictating(cx).audio == AudioSource::Microphone
 }
 
 pub fn retry(cx: &mut App) {

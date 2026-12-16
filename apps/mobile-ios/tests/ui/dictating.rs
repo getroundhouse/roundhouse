@@ -152,3 +152,80 @@ fn finishing_with_nothing_said_says_so_until_it_dictates_again(cx: &mut TestAppC
     phone.wait("it to dictate", |phone| phone.has(id(dictation_ui::STOP)));
     assert_eq!(phone.chat_says(), None);
 }
+
+fn microphones(phone: &Phone<'_>, headset: Option<&str>) {
+    phone.cx.update(|cx| crate::support::microphones(headset, cx));
+}
+
+#[gpui_kit::test]
+fn settings_and_a_long_press_share_the_choice_and_only_list_inputs_on_demand(cx: &mut TestAppContext) {
+    let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
+    let (workspace, mut phone, _dir) = on_a_hub(cx, &hub, &engine);
+    microphones(&phone, Some("original"));
+    phone.tap("settings");
+    phone.tap(mobile::DICTATION);
+    phone.choose("On");
+    phone.wait("dictation ready", |phone| ready(phone));
+    assert!(phone.has(mobile::INPUT));
+    phone.tap(mobile::PAUSE_MEDIA);
+    assert_eq!(phone.cx.update(|cx| mobile::microphone_lists(cx)), 0);
+    phone.tap(mobile::INPUT);
+    phone.wait("the AirPods", |phone| phone.has_control("AirPods Pro"));
+    phone.choose("AirPods Pro");
+    phone.tap("back");
+    phone.open_chat(&workspace);
+    phone.type_into("composer", "Keep this draft.");
+    assert_eq!(phone.cx.update(|cx| mobile::microphone_lists(cx)), 1);
+
+    microphones(&phone, Some("different"));
+    phone.press_long(mobile::MICROPHONE);
+    phone.wait("the saved pair marked disconnected", |phone| phone.has_control("AirPods Pro (disconnected)"));
+    assert!(!phone.has(dictation_ui::STOP));
+    assert_eq!(phone.cx.update(|cx| mobile::microphone_lists(cx)), 2);
+    phone.choose("System default");
+    microphones(&phone, None);
+    phone.tap(mobile::MICROPHONE);
+    phone.wait("the default starts without another picker", |phone| phone.has(dictation_ui::STOP));
+    assert_eq!(
+        phone.cx.update(|cx| dictation_ui::inputs::last_recording(cx)),
+        Some(sound::MicrophoneOptions { choice: None, pause_media: true })
+    );
+    phone.tap(dictation_ui::CANCEL);
+    assert_eq!(phone.typed(), "Keep this draft.");
+    assert_eq!(phone.cx.update(|cx| mobile::microphone_lists(cx)), 2);
+}
+
+#[gpui_kit::test]
+fn a_missing_microphone_asks_for_a_replacement_and_cancel_keeps_the_choice_and_draft(cx: &mut TestAppContext) {
+    let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
+    let (mut phone, _dir) = ready_in_a_chat(cx, &hub, &engine);
+    phone.type_into("composer", "A draft");
+    microphones(&phone, Some("original"));
+    phone.press_long(mobile::MICROPHONE);
+    phone.wait("the input menu", |phone| phone.has_control("AirPods Pro"));
+    phone.choose("AirPods Pro");
+    microphones(&phone, Some("different"));
+    phone.tap(mobile::MICROPHONE);
+    phone.wait("a replacement", |phone| phone.has("replace-default"));
+    assert!(!phone.has(dictation_ui::STOP));
+    phone.tap("action-sheet-cancel");
+    assert!(!phone.has("action-sheet"));
+    assert_eq!(phone.typed(), "A draft");
+
+    microphones(&phone, None);
+    phone.tap(mobile::MICROPHONE);
+    phone.wait("the choice was kept", |phone| phone.has(("replace-input", 0_usize)));
+    phone.tap(("replace-input", 0_usize));
+    assert!(!phone.has("action-sheet"));
+    assert!(!phone.has(dictation_ui::STOP));
+    assert_eq!(phone.typed(), "A draft");
+    phone.tap(mobile::MICROPHONE);
+    phone.wait("recording with the replacement", |phone| phone.has(dictation_ui::STOP));
+    let options = phone.cx.update(|cx| dictation_ui::inputs::last_recording(cx)).unwrap();
+    assert_eq!(options.choice.unwrap().id, "built-in");
+    assert!(!options.pause_media);
+    say(&phone, &engine, "fix the flaky test");
+    phone.wait("speech from the replacement", |phone| phone.has(dictation_ui::LIVE_LINE) || phone.typed() != "A draft");
+    phone.tap(dictation_ui::CANCEL);
+    assert_eq!(phone.typed(), "A draft");
+}

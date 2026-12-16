@@ -9047,6 +9047,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
+ "sound",
  "spec-screens",
  "tempfile",
  "test-hub",

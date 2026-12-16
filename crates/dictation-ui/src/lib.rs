@@ -13,6 +13,7 @@ mod elsewhere;
 mod field;
 mod fine_line;
 mod holding;
+pub mod inputs;
 mod keeping;
 mod keyboard;
 mod keys;

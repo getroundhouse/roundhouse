@@ -8,7 +8,8 @@ use client_core::this_device::Choice;
 use client_ui::dictation_model::{self, dictating};
 use client_ui::dictation_status::{self, Here, STATUS, gigabytes};
 use client_ui::{Action, StatusBox, Tone};
-use dictation::{AudioIn, Model, Setup};
+use dictation::{Model, Setup};
+use dictation_ui::inputs::AudioSource;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Context, Global, SharedString, Subscription, Task};
 
@@ -41,10 +42,10 @@ enum MobileData {
 /// Call once, as the app starts.
 pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
     let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron")));
-    begin(model, AudioIn::Microphone(None), network, cx);
+    begin(model, AudioSource::Microphone, network, cx);
 }
 
-fn begin(model: Model, audio: AudioIn, network: Arc<dyn Network>, cx: &mut App) {
+fn begin(model: Model, audio: AudioSource, network: Arc<dyn Network>, cx: &mut App) {
     // A recording of the model held before can't go on with this one.
     dictation_ui::unavailable(cx);
     dictation_model::hold(model, audio, HERE, cx);
@@ -69,13 +70,12 @@ fn begin(model: Model, audio: AudioIn, network: Arc<dyn Network>, cx: &mut App) 
     follow(cx);
 }
 
-/// The phone keeps nothing of what's dictated, and iOS quiets what's playing itself, as the recording's audio session
-/// asks.
+/// The phone keeps nothing of what's dictated. Playback is part of the iOS recording session.
 fn source() -> dictation_ui::Source {
     dictation_ui::Source {
         ready: |cx| dictating(cx).model.is_ready(),
         record,
-        uses_microphone: |cx| matches!(dictating(cx).audio, AudioIn::Microphone(_)),
+        uses_microphone: dictation_model::uses_microphone,
         quiets: |_, _| false,
         keep: |_, _| {},
         sent: |_, _| {},
@@ -83,8 +83,14 @@ fn source() -> dictation_ui::Source {
 }
 
 fn record(hints: dictation::Hints, cx: &App) -> Option<dictation_ui::Listening> {
-    let dictation_model::Dictating { model, audio, .. } = dictating(cx);
-    let (recording, updates) = model.record(audio.clone(), hints, settings::get(cx).dictation_language)?;
+    let chosen = settings::get(cx);
+    let dictating = dictating(cx);
+    let options = sound::MicrophoneOptions {
+        choice: chosen.dictation_microphone.clone(),
+        pause_media: chosen.pause_media_while_dictating,
+    };
+    let audio = dictating.audio.for_recording(options, cx);
+    let (recording, updates) = dictating.model.record(audio, hints, chosen.dictation_language)?;
     Some(dictation_ui::Listening { recording, updates, taken: None })
 }
 
@@ -233,7 +239,7 @@ fn delete_the_model(cx: &mut App) {
 
 #[cfg(feature = "testing")]
 pub fn use_model(setup: Setup, network: Arc<dyn Network>, cx: &mut App) {
-    begin(Model::new(setup), AudioIn::Fed, network, cx);
+    begin(Model::new(setup), AudioSource::Fed, network, cx);
 }
 
 #[cfg(feature = "testing")]
@@ -265,7 +271,7 @@ mod tests {
             let dir = std::env::temp_dir().join("phone-dictating-unused");
             let runs_here = dictation::RunsHere::Known(Ok(()));
             let setup = Setup { files, dir, from: String::new(), load, runs_here };
-            begin(Model::new(setup), AudioIn::Fed, Arc::new(Told::on_wifi()), cx);
+            begin(Model::new(setup), AudioSource::Fed, Arc::new(Told::on_wifi()), cx);
         });
         cx.update(|cx| settings::change(cx, |chosen| chosen.dictation = Choice::On));
     }

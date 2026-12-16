@@ -1,4 +1,5 @@
 use client_core::this_device::Choice;
+use dictation_ui::inputs;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -11,6 +12,7 @@ use super::MobileApp;
 use crate::{chrome, dictating, settings};
 
 pub const DICTATION: &str = "settings-dictation";
+pub const PAUSE_MEDIA: &str = "settings-pause-media";
 pub const LANGUAGE: &str = "settings-dictation-language";
 
 const HEARS_YOU_HERE: &str =
@@ -74,6 +76,10 @@ fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     })];
     let runs_here = dictating::runs_here(cx);
     if runs_here && chosen.dictation != Choice::Off {
+        let mic = chosen.dictation_microphone.map_or_else(|| inputs::DEFAULT.into(), |mic| mic.name.into());
+        rows.push(row("Microphone", inputs::INPUT, mic, window, cx, |menu, window, cx| {
+            settings::INPUTS.menu(menu, window, cx)
+        }));
         let language = chosen.dictation_language;
         rows.push(row("Language", LANGUAGE, language.name().into(), window, cx, move |menu, _, _| {
             let menu = dictation::Language::ALL.into_iter().fold(menu, |menu, each| {
@@ -82,6 +88,11 @@ fn voice(window: &Window, cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
             });
             menu.scrolls()
         }));
+        let label = "Pause media while dictating";
+        let pause = look::toggle(PAUSE_MEDIA, chosen.pause_media_while_dictating)
+            .accessibility_label(label)
+            .on_flip(|on, _, cx| settings::change(cx, |chosen| chosen.pause_media_while_dictating = *on));
+        rows.push(line(label, div().pr(Space::Small).child(pause), window, cx));
     }
     let rows = rows.into_iter().enumerate().map(|(at, row)| div().when(at > 0, |d| d.line_over(cx)).child(row));
     let rows = v_flex().w_full().corners(look::Corner::Card).bg(colors.inset).children(rows);
@@ -105,7 +116,12 @@ fn row(
 ) -> AnyElement {
     let button = look::button(ElementId::Name(id.into()), ButtonKind::Quiet, chrome::TAPPED, chosen)
         .accessibility_label(name)
+        .gives_way()
         .menu(Anchor::TopRight, menu);
+    line(name, button, window, cx)
+}
+
+fn line(name: &'static str, control: impl IntoElement, window: &Window, cx: &App) -> AnyElement {
     h_flex()
         .w_full()
         .h(RowSize::Large.height(window))
@@ -115,6 +131,6 @@ fn row(
         .typeset(Type::Body, window)
         .text_color(look::colors(cx).text)
         .child(name)
-        .child(button)
+        .child(control)
         .into_any_element()
 }

@@ -16,7 +16,8 @@ mod resample;
 mod speakers;
 
 pub use microphone::{
-    InputDevice, Microphone, MicrophoneChoice, MicrophoneError, Microphones, ask_for_microphone, microphone_permission,
+    InputDevice, Microphone, MicrophoneChoice, MicrophoneError, MicrophoneOptions, Microphones, ask_for_microphone,
+    microphone_permission,
 };
 pub use permission::Permission;
 pub use quieting::{Quieted, Quieting, restored};
