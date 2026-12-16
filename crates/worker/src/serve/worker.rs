@@ -2,11 +2,10 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64};
 
 use agent::{account_for, control_agent, running_agents, start_agent, stop_agent, title_for};
 use agents::AgentProcess;
-use connection::Closing;
 use moves::Moves;
 use outbox::Outbox;
 use parking_lot::Mutex;
@@ -179,14 +178,6 @@ impl Worker {
         });
         Self { state, forwarders: Arc::new(tokio::sync::Mutex::new(JoinSet::new())) }
     }
-
-    pub(super) async fn stop(&self, last: Option<Closing>) {
-        stop_everything(&self.state, &self.forwarders).await;
-        self.state.outbox.detach().await;
-        if let Some(last) = last {
-            last.finish().await;
-        }
-    }
 }
 
 /// Serves the hub on the worker's stdin and stdout until the hub closes them, then stops everything, so the worker
@@ -206,34 +197,6 @@ where
 async fn send_asks(mut asked: mpsc::Receiver<QueuedAsk>, outbox: Arc<Outbox>) {
     while let Some(ask) = asked.recv().await {
         ask.send(&outbox).await;
-    }
-}
-
-async fn stop_everything(state: &State, forwarders: &tokio::sync::Mutex<JoinSet<()>>) {
-    // A CLI can wait for the hub's tool list before it answers initialize. Release that ask before waiting for it.
-    state.asks.close();
-    {
-        // Waits out a start in flight, so its agent is on the list below.
-        let _no_more_starts = state.start_lock.lock().await;
-        state.shutting_down.store(true, Ordering::SeqCst);
-    }
-    state.stopping.send_replace(true);
-    state.watches.lock().stop_all();
-    stop_setup_script(state);
-    let agents: Vec<_> = state.agents.lock().values().map(|agent| agent.process.clone()).collect();
-    let mut stops = JoinSet::new();
-    for agent in agents {
-        stops.spawn(async move { agent.stop().await });
-    }
-    tokio::join!(stops.join_all(), state.terminals.stop_all());
-    // After the agents, so their connections close first, and the port isn't left waiting out the server's closes for
-    // the next worker to listen on.
-    state.tools.stop().await;
-    let mut forwarders = std::mem::take(&mut *forwarders.lock().await);
-    while forwarders.join_next().await.is_some() {}
-    // Once nothing it started is left to read them.
-    if state.config.refused.is_none() {
-        state.git_environment.remove();
     }
 }
 
