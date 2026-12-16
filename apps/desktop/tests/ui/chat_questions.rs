@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use gpui_kit::{AppContext as _, TestAppContext};
+use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::asking::TypedAnswer;
 use protocol::event::EventBody;
 use protocol::fixtures::events::text;
@@ -9,7 +9,7 @@ use protocol::model::{ChatQuestion, SessionStatus};
 use protocol::prompt::PromptFrom;
 
 use crate::queue::{id, queued};
-use crate::support::{one_chat, open_on_the_chat};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 pub(crate) fn ask(key: &str) -> EventBody {
     let q = ChatQuestion {
@@ -130,6 +130,47 @@ fn review_leaves_space_above_a_question_on_an_earlier_page(cx: &mut TestAppConte
         list.row_height(0).unwrap() - list.scrolled()
     });
     assert_eq!(gap, look::Space::Small.size());
+
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), -gap)));
+    assert!(!ui.visible("questions"), "the whole card still fits at the top edge");
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(-1.0))));
+    assert!(ui.visible("questions"), "Review returns as soon as the top is clipped");
+    assert!(ui.visible("skip"));
+    ui.click("questions");
+    ui.wait("the whole card back in view", |ui| ui.visible("skip") && !ui.visible("questions"));
+}
+
+#[gpui_kit::test]
+fn review_stays_hidden_through_a_tall_question_until_either_end_moves_into_the_chat(cx: &mut TestAppContext) {
+    let mut card = ask("branch");
+    let EventBody::QuestionAsked { questions, .. } = &mut card else { unreachable!() };
+    questions[0].context = Some("A change to review.\n".repeat(60));
+    let events = vec![text("before", "I found two branches."), card, text("after", &"Still checking.\n\n".repeat(50))];
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("Review for the earlier question", |ui| ui.visible("questions") && !ui.visible("skip"));
+
+    ui.click("questions");
+    assert!(!ui.visible("questions"), "the jump leaves the usual gap above the card");
+    let scroll = |ui: &mut Ui<'_>, by| ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), by)));
+    scroll(&mut ui, px(1.0));
+    assert!(ui.visible("questions"), "the top moved down past the gap");
+    ui.click("questions");
+    let (to_end, height) = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| {
+        let list = t.list();
+        let card = list.row_height(1).unwrap() - look::Space::Large.size();
+        let height = list.viewport().size.height;
+        (look::Space::Small.size() + card - height, height)
+    });
+    assert!(to_end > px(0.0));
+    scroll(&mut ui, -to_end);
+    assert!(!ui.visible("questions"), "the bottom of the card still reaches the bottom of the chat");
+    scroll(&mut ui, px(-1.0));
+    assert!(ui.visible("questions"), "the bottom of the card has started to scroll away");
+    assert!(ui.bounds("transcript").size.height < height);
+    assert!(ui.visible("questions"), "the shortcut stays put after it takes space from the chat");
+    scroll(&mut ui, px(1.0));
+    assert!(!ui.visible("questions"), "the card fills the chat again");
 }
 
 #[gpui_kit::test]

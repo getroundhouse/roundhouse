@@ -18,7 +18,9 @@ Use the arrows on the card to review your answers or add a note. On desktop, the
 
 On desktop, after choosing an option or typing an answer, press **`Cmd-Enter`** to send that card. On Windows and Linux, press **`Ctrl-Enter`**. `Enter` starts a new line.
 
-If a question scrolls out of view, choose **Review** above the composer to return to it. On a phone, if a blocked goal covers the questions, tap their title to bring them forward.
+If part of a question card scrolls out of view, choose **Review** above the composer to return to the top of the card. For a card taller than the chat, **Review** disappears while the card fills the chat.
+
+On a phone, if a blocked goal covers the questions, tap their title to bring them forward.
 
 ## After you send
 

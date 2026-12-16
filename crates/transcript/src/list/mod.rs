@@ -15,5 +15,5 @@ pub(crate) use state::Reading;
 
 mod transcript_list;
 
-pub(crate) use transcript_list::Rows;
 pub use transcript_list::TranscriptList;
+pub(crate) use transcript_list::{EDGE, Rows};

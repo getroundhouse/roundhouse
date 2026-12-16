@@ -34,7 +34,8 @@ fn while_working() -> Part {
             ])]),
             part("Reading earlier messages").of([holder("desk-away", transcript::on_boards::approval_chat(Placement::AboveComposer, 525)).of([screen("goal-review").window().cut(561, 80, 944, 525), badge_reminder(CardLocation::Below), screen("dictation")])]),
         ]),
-        says("When the question scrolls out of view, Review jumps back to it. The arrow points toward the question. The draft and your selection stay put."),
+        says("Show Review as soon as either end of the question card scrolls out of view. It jumps to the top of the card. Keep the answer buttons within reach while they fit. The draft and your selection stay put."),
+        says("If the card is taller than the chat, hide Review while the card fills the chat, including the small gap above the card after a jump. Show it again when the card starts to scroll away."),
         each([Combination::PHONE]).down([Width::Compact]).draws(questions_on_phone),
         part("After sending a separate message").of([
             says("Sending the message clears the composer. Your answer stays selected until you send it, skip the question or another agent answers."),
@@ -224,7 +225,7 @@ fn navigate(_: Combination, _: Width) -> Part {
 
 fn separate() -> Part {
     section("Three questions asked separately").id("separate").of([
-        says("Each question stays where it was asked. One row above the composer counts pending questions out of sight. Review jumps to the oldest, then the next in the conversation. From the last it goes back to the first."),
+        says("Each question stays where it was asked. One row above the composer counts the questions on cards partly or entirely out of view. Review jumps to the oldest, then the next in the conversation. From the last it goes back to the first."),
         each([Combination::PHONE]).down([Width::Compact]).draws(navigate),
         part("At the second question on desktop").of([holder("at-second", transcript::on_boards::approval_chat(Placement::InChat, 180)).of([
             screen("steered").window().cut(561, 80, 944, 180),
@@ -232,7 +233,7 @@ fn separate() -> Part {
             reuse("later", shortcut("2 more questions", "What should the tooltip say?", CardLocation::Below)),
             screen("dictation"),
         ])]),
-        says("Here one question is above and one is below. The arrow points to the next one. Send or Skip settles only the card you’re on. When all remaining cards are in view, the shortcut disappears."),
+        says("Here one question is above and one is below. The arrow points to the next one. Send or Skip settles only the card you’re on. When as much of each remaining card as fits is in view, the shortcut disappears."),
     ])
 }
 

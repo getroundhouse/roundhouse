@@ -4,7 +4,7 @@ What an agent can ask you, and how each is answered.
 
 ## Questions
 
-A question in the chat leaves the composer free. **Review** takes you to a card outside the window. The count includes every question on those cards. On a phone, tap the title behind a blocked goal to bring the questions forward.
+A question in the chat leaves the composer free. **Review** counts every question on cards that are partly or entirely out of view. A tall card counts as visible while it fills the chat. Choose **Review** to jump to the top of a card. On a phone, tap the title behind a blocked goal to bring the questions forward.
 
 An agent can mark one numbered option or any number of checkboxes as **Recommended**. This leaves the question unanswered until you choose an option or write an answer.
 

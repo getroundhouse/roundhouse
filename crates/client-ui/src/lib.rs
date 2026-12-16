@@ -48,6 +48,6 @@ pub use signal::{chat_signal, mark_row, recorded_work, sign, work, work_not_know
 pub use stations::Station;
 pub use status_box::{Action, StatusBox, Tone};
 pub use tool_server_icon::ToolServerIcon;
-pub use transcript_card::{CardLocation, CardReview, Response, TranscriptCard};
+pub use transcript_card::{CardLocation, CardReview, CardVisibility, Response, TranscriptCard};
 pub use workspace_menu::{Choose, WorkspaceMenu, marking_and_renaming};
 pub use workspace_popover::WorkspaceDetails;
