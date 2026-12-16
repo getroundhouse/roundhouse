@@ -25,7 +25,9 @@ A prompt can carry files, and one with files needs no text.
 
 ![A prompt that carried a screenshot and a log, and two more files waiting in the composer](../../../spec/screens/attachments.png)
 
-In the chat, a prompt's images show small above its text, and a click opens one, where it [zooms and moves](what-a-chat-shows.md#an-opened-image). Other files show their name and size.
+In the chat, a prompt's images show small above its text. Click one to [zoom in and move it](what-a-chat-shows.md#an-opened-image).
+
+Other files show their name and size. On desktop, click a sent text file to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files). You see the workspace copy, including any changes since you sent it.
 
 The hub keeps each image, so it's still there after the workspace is archived. Other files are only in the worktree, so archiving takes them with it.
 

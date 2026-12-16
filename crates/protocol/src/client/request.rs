@@ -171,6 +171,8 @@ pub trait Client {
     fn session_send(request: agent::SessionSend) -> agent::PromptSent;
 
     #[call(stream = independent, retry = safe)]
+    fn attachment_locate(request: attachments::AttachmentLocate) -> attachments::AttachmentLocation;
+    #[call(stream = independent, retry = safe)]
     fn attachment_remove(request: attachments::AttachmentRemove) -> ();
 
     #[call(stream = independent, retry = never)]

@@ -50,6 +50,7 @@ pub(super) fn prompt_bubble(
     let typed = !text.trim().is_empty();
     let faint = state != Some(PromptState::Taken);
     let dropped = state == Some(PromptState::Dropped);
+    let files = state.and(shared.selection.file_links.as_ref());
     let copy = typed.then(|| copy_button(key, text, window, cx)).flatten();
     let bubble = bubble(cx)
         .id(key.element("bubble"))
@@ -60,7 +61,7 @@ pub(super) fn prompt_bubble(
                 sent_by(chip, window, cx).id(key.element("sent-by")).aria_label(format!("From {}", sender.name()));
             outlined(d, cx).child(line.test_support())
         })
-        .children(attachments::view(carried, window, cx))
+        .children(attachments::view(carried, files, window, cx))
         .when(typed, |d| {
             // Drawn from the kit's blocks, and selected by the transcript, from when it's sent.
             let id = (key.clone(), Part::Prompt);

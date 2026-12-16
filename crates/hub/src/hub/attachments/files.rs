@@ -180,6 +180,14 @@ impl Hub {
         }
     }
 
+    pub(crate) async fn attachment_path(
+        &self,
+        session: SessionId,
+        id: AttachmentId,
+    ) -> Result<Option<String>, ApiError> {
+        self.blocking(move |store| store.attachment_placed_at(&session, &id)).await
+    }
+
     /// Where each file went is recorded before the hub's copy goes, so failing partway only leaves a copy behind. Only
     /// images are kept, since that's all the transcript draws of a prompt's files.
     pub(crate) async fn place_attachments(
@@ -195,9 +203,7 @@ impl Hub {
         let (worktree, link) = (ready.path(), ready.link());
         let mut placed = Vec::with_capacity(attachments.len());
         for attachment in attachments {
-            let (session, id) = (session_id.clone(), attachment.id.clone());
-            let already = self.blocking(move |store| store.attachment_placed_at(&session, &id)).await?;
-            let path = match already {
+            let path = match self.attachment_path(session_id.clone(), attachment.id.clone()).await? {
                 Some(path) => path,
                 None => self.place(session_id, link, worktree, attachment).await?,
             };
