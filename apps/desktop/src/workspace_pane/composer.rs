@@ -200,11 +200,11 @@ impl WorkspacePane {
     pub(super) fn composer_row(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Settle the links shown this frame, even when the queue and composer no longer show any.
         self.composer_references.links.drawing(cx);
-        let goal = self.goal_heading(window, cx);
-        let tray = self.composer_tray(window, cx);
-        let around = |inside: AnyElement| {
-            transcript::around_column(v_flex().w_full().children(goal).children(tray).child(inside))
-        };
+        let transcript::Headings { above, tray: goal } = self.goal_heading(window, cx).unwrap_or_default();
+        let sections = [goal, self.steps_section(window, cx), self.queue_card(window, cx)];
+        let tray = client_ui::composer_tray(sections.into_iter().flatten().collect(), window, cx);
+        let column = v_flex().w_full().children(above).children(tray);
+        let around = |inside: AnyElement| transcript::around_column(column.child(inside));
         if let Some(question) = self.transcript().and_then(|t| t.read(cx).question().cloned()) {
             return around(question.into_any_element())
                 .flex_none()

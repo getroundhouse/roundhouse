@@ -57,6 +57,7 @@ impl Harness {
             settings,
             env: Vec::new(),
             tools_token: None,
+            chat_questions: false,
             login: None,
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,

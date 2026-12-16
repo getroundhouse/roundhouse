@@ -12,6 +12,7 @@ mod launch;
 mod notices;
 mod notifications;
 mod one_off;
+mod plans;
 mod rpc;
 mod running;
 mod state;

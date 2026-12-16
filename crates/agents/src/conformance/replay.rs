@@ -18,6 +18,7 @@ use crate::{AgentOutput, AgentProcess};
 #[async_trait]
 pub trait Binding: Send + Sync {
     fn lines(&self) -> &'static dyn Lines;
+    fn scrub_launch(&self, _args: &mut [String]) {}
     async fn spawn(
         &self,
         launch: Launch<'_>,
@@ -64,7 +65,7 @@ pub async fn replay(binding: &'static dyn Binding, scenario: &'static Scenario, 
         Err(e) => return report(Trial::default(), Err(Failed(format!("reading the fixture: {e}"))), Vec::new()),
     };
     let (saw, seen) = mpsc::unbounded_channel();
-    let (bin, meta, stand_ins) = match prepare_stand_ins(dir.path(), processes, binding.lines(), &saw) {
+    let (bin, meta, stand_ins) = match prepare_stand_ins(dir.path(), processes, binding, &saw) {
         Ok(prepared) => prepared,
         Err(e) => return report(Trial::default(), Err(e), Vec::new()),
     };
@@ -91,7 +92,7 @@ type Prepared = (PathBuf, Vec<(bool, Option<AgentSessionId>)>, Vec<StandIn>);
 fn prepare_stand_ins(
     root: &Path,
     processes: Vec<Vec<Entry>>,
-    lines: &'static dyn Lines,
+    binding: &'static dyn Binding,
     saw: &mpsc::UnboundedSender<String>,
 ) -> Result<Prepared, Failed> {
     let script = format!("#!/bin/sh\nDIR={}\n{DISPATCHER}", quoted(root));
@@ -105,7 +106,7 @@ fn prepare_stand_ins(
         };
         let proc_dir = root.join(format!("proc-{idx}"));
         let stand_in = std::fs::create_dir(&proc_dir)
-            .and_then(|()| StandIn::start(&proc_dir, process, lines, saw.clone()))
+            .and_then(|()| StandIn::start(&proc_dir, process, binding, saw.clone()))
             .map_err(|e| Failed(format!("starting the stand-in: {e}")))?;
         meta.push((resume, session));
         stand_ins.push(stand_in);

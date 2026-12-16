@@ -1,5 +1,5 @@
 use protocol::event::EventBody;
-use protocol::model::Seq;
+use protocol::model::{Place, Seq};
 use protocol::prompt::PromptFrom;
 use protocol::worker::reads::{MessageKind, Speaker};
 use rusqlite::Row;
@@ -13,6 +13,7 @@ columns! {
 pub(super) struct Message {
     pub seq: Seq,
     pub at_ms: i64,
+    pub question: Option<(Seq, Place)>,
     pub kind: MessageKind,
     pub from: Speaker,
     pub text: String,
@@ -24,11 +25,17 @@ impl Message {
     pub(super) fn read(row: &Row<'_>) -> rusqlite::Result<Option<Self>> {
         let c = MessageColumns::at(0);
         let body = json_from(c.body, row.borrowed_at(c.body)?.as_str().map_err(rusqlite::Error::from)?)?;
+        let mut question = None;
         #[expect(clippy::wildcard_enum_match_arm, reason = "only prompts and completed replies are searchable")]
         let (kind, from, text) = match body {
             EventBody::UserPrompt { prompt, from, .. } => {
                 let (kind, sender) = match from {
                     PromptFrom::Person => (MessageKind::Prompt, Speaker::Person),
+                    PromptFrom::QuestionReply { asked, asked_at, reply, .. } => {
+                        question = Some((asked, asked_at));
+                        let speaker = if reply.by.is_some() { Speaker::Agent } else { Speaker::Person };
+                        (MessageKind::Prompt, speaker)
+                    }
                     PromptFrom::ProposalResponse { by, .. } => {
                         let speaker = if by.is_some() { Speaker::Agent } else { Speaker::Person };
                         (MessageKind::ProposalResponse, speaker)
@@ -43,6 +50,6 @@ impl Message {
             }
             _ => return Ok(None),
         };
-        Ok(Some(Self { seq: seq_of(row, c.seq)?, at_ms: row.at(c.at)?, kind, from, text }))
+        Ok(Some(Self { question, seq: seq_of(row, c.seq)?, at_ms: row.at(c.at)?, kind, from, text }))
     }
 }

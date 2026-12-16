@@ -192,7 +192,8 @@ async fn the_card_keeps_the_plan_and_the_work_even_when_the_model_changes_while_
             {"result":{"turn":{"id":"plan"}}}, turn("thread","plan","inProgress"), taken("plan")
         ]},
         {"on":"turn/steer","actions":[
-            {"result":{"turnId":"plan"}}, taken("plan"), message("thread","plan","Make the change"),
+            {"result":{"turnId":"plan"}}, taken("plan"),
+            item("thread","plan",json!({"type":"plan","id":"plan-item","text":"Make the change"}),true),
             update("plan",&first,&first), turn("thread","plan","completed")
         ]},
         {"on":"turn/start","at":2,"actions":[

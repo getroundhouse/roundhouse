@@ -240,3 +240,28 @@ fn a_step_with_shift_stops_at_the_prompts_with_words_loaded_around_it() {
         assert_eq!(selecting_stops(&lines, loaded, tail, row), want, "{name}");
     }
 }
+
+#[test]
+fn a_question_reply_points_at_the_original_card_even_when_its_page_is_missing() {
+    use protocol::capability::asking::QuestionAnswer;
+    use protocol::model::{Place, QuestionReply};
+
+    let from = PromptFrom::QuestionReply {
+        question_id: "q".into(),
+        asked: Seq::new(10),
+        asked_at: Place::new(3),
+        reply: Box::new(QuestionReply { by: None, answers: vec![QuestionAnswer::default()] }),
+    };
+    let body = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Skipped"), from };
+    let prompt = Seq::new(800);
+    let mut log = crate::fixtures::log([crate::fixtures::event(prompt, body)]);
+    let mut outline = Outline::default();
+    let mut rows = |log: &client_core::session_log::SessionLog| {
+        outline.read(log, &HashMap::new(), &Snapshot::default()).iter().map(|line| line.row).collect::<Vec<_>>()
+    };
+    assert_eq!(rows(&log), [2]);
+    log.apply_event(crate::fixtures::event(Seq::new(801), EventBody::PromptDropped { prompt }));
+    assert!(rows(&log).is_empty());
+    log.apply_event(crate::fixtures::event(Seq::new(802), EventBody::PromptTaken { prompt }));
+    assert_eq!(rows(&log), [2]);
+}

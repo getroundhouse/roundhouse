@@ -4,11 +4,33 @@ use protocol::capability::calls::Call;
 use protocol::event::EventBody;
 use protocol::fixtures::events::{replied, said as said_to, text, typed_call};
 use protocol::fixtures::{ApprovalRequest, approval_request, decided};
-use protocol::model::ToolUseId;
+use protocol::model::{ChatQuestion, ToolUseId};
 
 use crate::chats::looked_around;
 
 pub const TWO_ASKED: &str = "Asked 2 questions";
+
+pub fn in_chat() -> Vec<EventBody> {
+    let mut events = looked_around();
+    let mut first = pr_state();
+    first.header = None;
+    let mut next = refresh();
+    next.header = None;
+    let context = Some("You can have the same workspace open on your phone and desktop.".into());
+    let questions = vec![ChatQuestion { question: first, context }, ChatQuestion { question: next, context: None }];
+    events.push(EventBody::QuestionAsked { question_id: "source".into(), questions, reply: None });
+    events
+}
+
+pub fn further_up() -> Vec<EventBody> {
+    let mut events = in_chat();
+    events.push(text("msg-3", "While you decide, I checked what the sidebar already knows about a workspace. It has the repository and branch name, so it can show a pull request without opening the chat."));
+    let question = protocol::fixtures::question(MARK, &["Open", "Merged", "Closed", "Draft"], true);
+    let questions = vec![ChatQuestion { question, context: None }];
+    events.push(EventBody::QuestionAsked { question_id: "mark".into(), questions, reply: None });
+    events.push(text("msg-4", "I’ll check how much room the mark has next to a long workspace name."));
+    events
+}
 
 pub fn question() -> Vec<EventBody> {
     let mut events = looked_around();

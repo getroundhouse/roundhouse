@@ -141,22 +141,31 @@ fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let held = hub.wire().held_replies.clone();
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.input("half");
-    ui.view().drafts().flushed().recv().unwrap();
-    ui.give_up_on_a_frozen_hub_soon();
-    ui.wait_for_the_sidebar_of_changes();
-    held.hold();
-    ui.input(" a thought");
+fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(
+    composer: &mut TestAppContext,
+    answer: &mut TestAppContext,
+) {
+    for (cx, in_card) in [(composer, false), (answer, true)] {
+        let (hub, chat) = one_chat(SessionStatus::Idle, vec![crate::chat_questions::ask("branch")]);
+        let held = hub.wire().held_replies.clone();
+        let mut ui = open_on_the_chat(cx, &hub, &chat);
+        ui.wait("the open card", |ui| ui.visible("write"));
+        if in_card {
+            ui.click("write");
+        }
+        ui.input("half");
+        ui.view().drafts().flushed().recv().unwrap();
+        ui.give_up_on_a_frozen_hub_soon();
+        ui.wait_for_the_sidebar_of_changes();
+        held.hold();
+        ui.input(" a thought");
 
-    quit_from_the_menu(&mut ui);
+        quit_from_the_menu(&mut ui);
 
-    ui.wait("the question", |ui| ui.asked().is_some());
-    let (_, detail) = ui.asked().unwrap();
-    assert_eq!(detail, "Something in 1 chat hasn't been sent, and quitting loses it.");
+        ui.wait("a quit decision", |ui| ui.asked().is_some() || ui.view().quitting == Quitting::Quit);
+        let (_, detail) = ui.asked().expect("quitting would lose the draft");
+        assert_eq!(detail, "Something in 1 chat hasn't been sent, and quitting loses it.");
+    }
 }
 
 #[gpui_kit::test]

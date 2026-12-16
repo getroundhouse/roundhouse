@@ -88,13 +88,13 @@ fn approval() -> Value {
     let question = object(
         &["text", "choose", "typed"],
         json!({
-            "text":text(), "header":text(), "choose":choices(&["one","several","unknown"]),
+            "text":text(), "context":text(), "header":text(), "choose":choices(&["one","several","unknown"]),
             "typed":choices(&["yes","no","secret","unknown"]), "options":nonempty(option)
         }),
     );
     json!({"oneOf":[
         object(&["kind","question_id","questions"], json!({
-            "kind":choices(&["questions"]), "question_id":text(), "questions":nonempty(question)
+            "kind":choices(&["questions"]), "question_id":text(), "can_answer":flag(), "questions":nonempty(question)
         })),
         object(&["kind","requires_person","plan"], json!({
             "kind":choices(&["plan"]), "requires_person":flag(), "plan":text(), "file":text(), "omitted_chars":positive()
@@ -124,7 +124,7 @@ fn queued() -> Value {
     json!({"oneOf":[
         event,
         object(&["queued_prompt_id","from","text"], json!({
-            "queued_prompt_id":text(), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
+            "queued_prompt_id":text(), "from":sender(), "text":text(), "question_id":text(), "files":nonempty(text()), "omitted_chars":positive()
         })),
         object(&["queued_prompt_id","from","kind"], json!({
             "queued_prompt_id":text(), "from":sender(), "kind":choices(&["compaction"])

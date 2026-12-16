@@ -709,7 +709,7 @@ pub fn agents_working_together() -> Board {
                         "What the hub tells a chat is queued, then sent at once",
                         "So a restart of the hub doesn't lose it, and it steers the agent at its next chance. It waits while the queue is held or an approval is open. It shows as its line there, and another chat's prompt with From and its chip. You and other agents can edit prompts either of you wrote. You can also remove a prompt or send it now, even one the hub wrote.",
                     )
-                    .of([screen("queued-follow-news").cut(0, 0, 928, 104)]),
+                    .of([screen("queued-follow-news").cut(0, 0, 928, 56)]),
                 ])]),
             ]),
         ]),

@@ -11,8 +11,17 @@ use test_hub::TestHub;
 use crate::support::{Phone, a_workspace};
 
 fn open_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> (Phone<'a>, SessionId, Goal) {
+    with_history(cx, hub, Vec::new())
+}
+
+fn with_history<'a>(
+    cx: &'a mut TestAppContext,
+    hub: &TestHub,
+    mut events: Vec<protocol::event::EventBody>,
+) -> (Phone<'a>, SessionId, Goal) {
     let workspace = a_workspace(hub);
-    let (events, goal) = chats::goal_to_review();
+    let (more, goal) = chats::goal_to_review();
+    events.extend(more);
     let chat = hub.chat(&workspace.id, SessionStatus::Idle, events);
     let mut claims = Capabilities::default();
     claims.turns.goals = Some(Claimed {});
@@ -93,4 +102,19 @@ fn a_past_block_opens_in_place_without_goal_controls(cx: &mut TestAppContext) {
     phone.tap("call/event/4/0");
     phone.wait("closed", |p| !p.has("goal-blocked/event/4/0"));
     assert_eq!(hub.asked().count("session_goal"), 0);
+}
+
+#[gpui_kit::test]
+fn a_question_and_a_blocked_goal_share_one_reminder_on_the_phone(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let history = spec_screens::question_chats::in_chat();
+    let (mut phone, chat, goal) = with_history(cx, &hub, history);
+    hub.observe(observed::goal(chat, Some(goal)));
+    phone.wait("questions in front", |p| p.has("questions") && p.has("switch-reminders") && !p.has("review-goal"));
+    phone.tap("switch-reminders");
+    phone.wait("only the goal controls", |p| !p.has("questions") && p.has("review-goal") && p.has("resume-goal"));
+    phone.tap("switch-reminders");
+    phone.wait("back to questions", |p| p.has("questions") && !p.has("resume-goal"));
+    phone.tap("questions");
+    phone.wait("the question in the chat", |p| p.has("skip") && !p.has("questions"));
 }

@@ -2,9 +2,6 @@
 
 #![cfg(test)]
 
-use protocol::capability::Control;
-use protocol::capability::approvals::{Asks, Decision};
-use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::turns::OwnTurn;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::model::Seq;
@@ -100,52 +97,20 @@ async fn real_agy_daemon_wakes_between_turns_and_cancel_stops_it() {
     assert_eq!(stopped_ids, [daemon_id], "session/cancel must stop running daemon");
 }
 
-fn subagent_script(req: &Value) -> Vec<Value> {
-    let contents_str = req["contents"].to_string();
-    let has_fn = last_part_has_fn_response(req);
-    let is_child = contents_str.contains("Subagent task: ask and run") && !contents_str.contains("invoke_subagent");
-    if is_child {
-        if contents_str.contains("child-secret-77") {
-            vec![text_sse("Child done: child-secret-77")]
-        } else if has_fn {
-            vec![calls_sse(vec![cmd_call("echo child-secret-$((70+7))", "Child shell work", 5000)])]
-        } else {
-            vec![calls_sse(vec![(
-                "ask_question",
-                json!({ "questions": [{ "question": "Proceed?", "options": ["Yes", "No"] }] }),
-            )])]
-        }
-    } else if contents_str.contains("child-secret-77") {
-        vec![text_sse("Parent heard: child-secret-77")]
-    } else if has_fn {
-        vec![text_sse("Delegated to subagent.")]
-    } else {
-        vec![calls_sse(vec![(
-            "invoke_subagent",
-            json!({ "TypeName": "self", "Role": "Background Helper", "Prompt": "Subagent task: ask and run" }),
-        )])]
-    }
-}
-
 #[tokio::test]
 #[ignore = "runs against the installed agy binary"]
-async fn real_agy_subagent_forwards_question_and_finishes_in_same_turn() {
+async fn real_agy_rejects_native_delegation_even_when_the_model_requests_it() {
     let room = tempfile::tempdir().unwrap();
-    let server = scripted_gemini(subagent_script).await;
+    let server = scripted_gemini(|req| {
+        if last_part_has_fn_response(req) {
+            return vec![text_sse(&all_text(req))];
+        }
+        vec![calls_sse(vec![("invoke_subagent", json!({ "TypeName": "missing", "Role": "Helper", "Prompt": "Test" }))])]
+    })
+    .await;
     let (agent, mut rx) = spawn_real_agy(room.path(), &server, super::super::claims::full_access()).await;
     while !matches!(recv_event(&mut rx).await, EventBody::AgentInit { .. }) {}
     agent.prompt(Seq::FIRST, &Prompt::new("delegate")).await.unwrap();
-
-    let ask_id = loop {
-        if let EventBody::ApprovalRequested { approval_id, request, .. } = recv_event(&mut rx).await
-            && matches!(request.asks, Asks::Questions { .. })
-        {
-            break approval_id;
-        }
-    };
-    let answer = Decision::Answer { answers: vec![QuestionAnswer { picked: vec![0], typed: None }] };
-    agent.control(&Control::Decide { approval: ask_id, decision: answer }).await.unwrap();
-
     let reply = loop {
         if let EventBody::TurnEnded { outcome, result, .. } = recv_event(&mut rx).await {
             assert_eq!(outcome, TurnOutcome::Success);
@@ -153,5 +118,5 @@ async fn real_agy_subagent_forwards_question_and_finishes_in_same_turn() {
         }
     };
     agent.stop().await;
-    assert!(reply.contains("child-secret-77"), "parent reply missing subagent result: {reply:?}");
+    assert!(reply.contains("unknown tool") && reply.contains("invoke_subagent"), "{reply}");
 }

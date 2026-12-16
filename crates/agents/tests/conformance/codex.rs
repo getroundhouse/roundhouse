@@ -22,11 +22,3 @@ scenario!(cancel_command, CANCEL_COMMAND);
 scenario!(resume, RESUME);
 scenario!(thinking, THINKING);
 scenario!(plan_approved, PLAN_APPROVED);
-
-#[tokio::test]
-async fn a_plan_returned_as_a_final_message_still_needs_approval() {
-    let fixture = include_str!("../fixtures/codex/plan_approved.scripted.jsonl")
-        .replace("\"type\":\"plan\"", "\"type\":\"agentMessage\"");
-    assert_ne!(fixture, include_str!("../fixtures/codex/plan_approved.scripted.jsonl"));
-    replay(&scenarios::PLAN_APPROVED, &fixture).await.assert_passed();
-}

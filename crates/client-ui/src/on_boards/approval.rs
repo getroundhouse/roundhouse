@@ -45,7 +45,7 @@ impl RenderOnce for Approval {
         }
         TranscriptCard {
             icon: self.icon,
-            title: self.question,
+            title: self.question.into(),
             body: body.child(self.input).children(self.effect.map(|words| explanation("If you approve", words))),
             response: Response::Waiting(self.controls),
         }

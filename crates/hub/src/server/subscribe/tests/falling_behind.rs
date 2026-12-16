@@ -24,6 +24,7 @@ async fn a_subscription_that_falls_behind_is_sent_where_its_level_stands_again()
         session_id: "s".into(),
         subagents: Vec::new(),
         proposals: Vec::new(),
+        open_questions: Vec::new(),
         replies_heard: Vec::new(),
         observations: Vec::new(),
         rev: Rev::new(5),

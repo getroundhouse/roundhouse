@@ -33,6 +33,7 @@ impl Transcript {
 impl Render for Transcript {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Its rows leave room for the marks that move again as they're drawn.
+        self.make_cards(window, cx);
         self.moving.draw_again();
         self.references.links.drawing(cx);
         let wanted = self.session.clone();
@@ -58,7 +59,15 @@ impl Render for Transcript {
         let bar = self.find_bar(cx);
         let review = self.review_image(room_under, cx);
         let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar).children(review);
-        with_step_keys(self.selection.with_keys(self.follow_goal(chat)), cx)
+        // The list and pinned controls both know their positions now. The element takes a single listener.
+        let (list, model, goal) = (self.list.clone(), self.model.clone(), self.goal.clone());
+        let chat = chat.on_children_prepainted(move |_, _, cx| {
+            if let Some(goal) = &goal {
+                goal.after_draw(&list, cx);
+            }
+            model.borrow().questions.after_draw(&list, cx);
+        });
+        with_step_keys(self.selection.with_keys(chat), cx)
     }
 }
 

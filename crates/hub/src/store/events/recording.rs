@@ -28,6 +28,7 @@ impl Appended {
             untaken,
             approvals,
             subagents,
+            question: None,
             claims_taken_off: None,
             told: Judged::default(),
             archive: None,
@@ -98,14 +99,18 @@ impl Recording<'_> {
     }
 }
 
-fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
-    let recorded = recording.body_for_log(tx, session_id)?;
-    let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
+fn next_seq(tx: &Connection, session_id: &SessionId) -> Result<Seq, StoreError> {
     let last_seq = tx
         .query_row("SELECT last_seq FROM sessions WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
         .optional()?;
     let last_seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "session", id: session_id.to_string() })?;
-    let seq = last_seq.next();
+    Ok(last_seq.next())
+}
+
+fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
+    let recorded = recording.body_for_log(tx, session_id)?;
+    let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
+    let seq = next_seq(tx, session_id)?;
     let body = &recorded;
     let encoded = serde_json::to_string(body)?;
     let subagent = body.subagent();
@@ -145,6 +150,7 @@ fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) 
         raw: None,
     };
     let subagents = note_subagents(tx, &event)?;
+    let question = super::super::questions::record(tx, &event)?;
     clear_decision_draft(tx, session_id, &event.body)?;
     let claims_taken_off = clear_claims(tx, session_id, run, &event.body)?;
     Ok(Appended {
@@ -156,6 +162,7 @@ fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) 
         untaken,
         approvals,
         subagents,
+        question,
         claims_taken_off,
         told,
         archive: None,
@@ -195,6 +202,8 @@ impl Store {
         appended.archive = archive.apply(&tx, session_id)?;
         if client_msg_id.is_some() {
             self.commit_rpc(tx, || super::super::Saved::Sent(appended.event.seq))?;
+        } else if let EventBody::QuestionAsked { question_id, .. } = body {
+            self.commit_rpc(tx, || super::super::Saved::Question(question_id.clone()))?;
         } else if matches!(body, EventBody::AgentMode { .. }) {
             self.commit_rpc(tx, || super::super::Saved::Session(session_id.clone()))?;
         } else {
@@ -274,6 +283,7 @@ impl Store {
             events_in(session_id, rows, limit, max_bytes)?
         };
         super::goals::show_resolutions(&tx, session_id, &mut events, through)?;
+        super::super::questions::show_replies(&tx, session_id, &mut events, through)?;
         let last = last_place(&tx, session_id, subagent)?;
         tx.commit()?;
         Ok((events, last))

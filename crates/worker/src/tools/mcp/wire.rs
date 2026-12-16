@@ -11,8 +11,13 @@ pub(in super::super) async fn forward(tools: &Tools, caller: &Caller, headers: H
         return Reply::Answer(Answer { id: Value::Null, outcome: Err(RpcError::new(Code::Parse, "that isn't UTF-8")) })
             .into();
     };
-    let request =
-        ForwardMcp { headers: headers.clone(), body: body.to_owned(), key: uuid::Uuid::new_v4().to_string().into() };
+    let question_run = caller.questions.for_request(&headers, body.as_bytes());
+    let request = ForwardMcp {
+        question_run,
+        headers: headers.clone(),
+        body: body.to_owned(),
+        key: uuid::Uuid::new_v4().to_string().into(),
+    };
     let failure = match tools.asks.forward(caller.session_id.clone(), &caller.worktree, request).await {
         Ok(Ok(response)) => return response,
         Ok(Err(error)) if error.code == ErrorCode::Unsupported => {

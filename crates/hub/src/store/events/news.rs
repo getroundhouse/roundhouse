@@ -32,6 +32,15 @@ impl Change {
         }
     }
 
+    fn turn_failure(&self, request_failed: bool, errors: &[String]) -> ChatFailure {
+        let (kind, message) = if request_failed {
+            (FailureKind::RequestFailed, self.request_error.as_ref())
+        } else {
+            (FailureKind::TurnError, errors.iter().find(|s| !s.trim().is_empty()))
+        };
+        failure(kind, message, None, None)
+    }
+
     pub(super) fn tell(self, tx: &Connection, appended: &mut Appended) -> Result<(), StoreError> {
         let event = &appended.event;
         let id = &event.session_id;
@@ -41,6 +50,9 @@ impl Change {
             reason = "Only open requests, failed launches, interruptions and turn boundaries send news"
         )]
         let told = match &event.body {
+            EventBody::QuestionAsked { question_id, questions, .. } => {
+                inform_on(tx, id, || Ok(question_news(question_id, questions.len(), &questions[0].question.text)))?
+            }
             EventBody::ApprovalRequested { approval_id, request, .. } if appended.approvals.is_some() => {
                 inform_on(tx, id, || Ok(asked(approval_id, &request.asks)))?
             }
@@ -68,14 +80,9 @@ impl Change {
             })?,
             EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed, .. } if self.ended => {
                 inform_on(tx, id, || {
-                    let (kind, message) = if *request_failed {
-                        (FailureKind::RequestFailed, self.request_error.as_ref())
-                    } else {
-                        (FailureKind::TurnError, errors.iter().find(|s| !s.trim().is_empty()))
-                    };
                     Ok(ChatNews::Failed {
                         get_transcript_before: Some(before),
-                        failure: failure(kind, message, None, None),
+                        failure: self.turn_failure(*request_failed, errors),
                     })
                 })?
             }
@@ -101,16 +108,15 @@ fn failure(kind: FailureKind, message: Option<&String>, exit_code: Option<i32>, 
     ChatFailure { kind, message, omitted_chars, exit_code, signal }
 }
 
+fn question_news(id: &protocol::model::ApprovalId, question_count: usize, first: &str) -> ChatNews {
+    let (first_question, omitted_chars) = preview(first);
+    ChatNews::Asked { question_id: id.clone(), question_count, first_question, omitted_chars }
+}
+
 fn asked(id: &protocol::model::ApprovalId, asks: &Asks) -> ChatNews {
     let what = match asks {
         Asks::Questions { questions } if !questions.is_empty() => {
-            let (first_question, omitted_chars) = preview(&questions[0].text);
-            return ChatNews::Asked {
-                question_id: id.clone(),
-                question_count: questions.len(),
-                first_question,
-                omitted_chars,
-            };
+            return question_news(id, questions.len(), &questions[0].text);
         }
         Asks::Plan { plan, .. } => {
             let title = plan

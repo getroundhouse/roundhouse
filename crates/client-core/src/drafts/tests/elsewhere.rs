@@ -83,3 +83,48 @@ fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
         "and the composer shows it"
     );
 }
+
+#[test]
+fn reopening_a_question_keeps_the_local_answer_until_the_feed_catches_up() {
+    use protocol::capability::asking::QuestionAnswer;
+    use protocol::client::drafts::ChatQuestionAnswers;
+    use protocol::model::{OpenQuestion, Place, Seq};
+
+    let drafts = Drafts::started(None);
+    let mut card = OpenQuestion {
+        session_id: chat("a"),
+        question_id: "q".into(),
+        seq: Seq::FIRST,
+        place: Place::new(1),
+        questions: Vec::new(),
+        draft: Vec::new(),
+        rev: Rev::new(1),
+    };
+    let answers = vec![QuestionAnswer { typed: Some("Release".into()), picked: Vec::new() }];
+    let edit = DraftChange::Question(ChatQuestionAnswers {
+        id: card.session_id.clone(),
+        question_id: card.question_id.clone(),
+        answers: answers.clone(),
+    });
+    drafts.typed(edit);
+    drafts.flushed().recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(drafts.take_question(&card), answers);
+
+    let mut saved = card.clone();
+    saved.draft.clone_from(&answers);
+    saved.rev = Rev::new(2);
+    let dir = tempfile::tempdir().unwrap();
+    let client = crate::stand_in_hub::connect(&dir.path().join("hub.sock"), move |request| {
+        use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
+
+        use crate::stand_in_hub::Does;
+        let ClientRequest::ChatQuestionDraft(draft) = request else { return Does::Nothing };
+        assert!(draft.typed_at_ms > 0);
+        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::OpenQuestion(saved.clone()))))
+    });
+    drafts.reconnect(&client);
+    drafts.caught_up().recv_timeout(TIMEOUT).unwrap();
+    assert_eq!(drafts.take_question(&card), answers);
+    card.rev = Rev::new(3);
+    assert!(drafts.take_question(&card).is_empty());
+}

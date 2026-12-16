@@ -1,5 +1,6 @@
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
+use protocol::model::SessionId;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 
@@ -23,6 +24,14 @@ pub(super) const ARGS: [&str; 10] = [
     "suppress_unstable_features_warning=true",
 ];
 
+pub(super) fn arguments(options: &AgentOptions) -> Vec<&'static str> {
+    let mut args = ARGS.to_vec();
+    if options.questions.enabled() {
+        args.extend(["-c", "tools.experimental_request_user_input.enabled=false"]);
+    }
+    args
+}
+
 pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
     shared
         .rpc
@@ -40,6 +49,7 @@ pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
 /// What a thread is started or resumed with, but for its settings, which change as it runs.
 #[derive(Clone)]
 pub(super) struct Opened {
+    pub(super) session_id: SessionId,
     pub(super) cwd: String,
     pub(super) uses_plan: bool,
     pub(super) instructions: Option<String>,
@@ -60,6 +70,7 @@ fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> Opened
         Purpose::Title(instructions) => Some(instructions),
     };
     Opened {
+        session_id: spec.session_id.clone(),
         cwd: spec.cwd.clone(),
         uses_plan: options.login.is_some(),
         instructions: told.map(str::to_owned),
@@ -112,6 +123,7 @@ pub(super) async fn conversation(
     check_provider(&opened, &response)?;
     let id =
         response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
+    shared.questions.opened_thread(id);
     shared.state.lock().thread = Some(ThreadId(id.into()));
     *shared.opened.lock() = Some(opened);
     shared

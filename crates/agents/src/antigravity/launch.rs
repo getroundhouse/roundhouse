@@ -51,6 +51,7 @@ pub(super) async fn conversation(
     let parsed = acp::parse_session_response(&response)
         .ok_or_else(|| AgentError::Failed("Antigravity returned no session ID".into()))?;
     let id = AgentSessionId::from(parsed.session_id);
+    options.questions.opened_thread(id.as_str());
     let (transcript, brain_dir) = match (purpose, home.and_then(|dir| ConversationFiles::of(dir, &id))) {
         (Purpose::Agent, Some(files)) => {
             let path = files.transcript();

@@ -46,7 +46,9 @@ The new-workspace prompt uses the same shortcuts. `Enter` finishes the last word
 
 While editing a [queued prompt](steer-or-queue.md#queue), hold Space or `Option-Space` to dictate. `Enter` waits for the last words and saves the edit. Escape cancels dictation and leaves the editor open. Press Escape again to discard the edit.
 
-Questions have no microphone button. Focus **Other**, a written answer or the feedback field on a tool request, then hold Space or `Option-Space`. Final text selects your written answer and saves it just as typing does. With multiple choices, your selected options stay selected too. `Enter` finishes the live words and keeps its usual behavior of continuing to the next question or sending the answers. Secret inputs and questions that offer only choices do not support dictation.
+In a chat card, focus the answer or note and hold Space or `Option-Space`. Release to review your words. `Enter` starts a new line. Your draft in the composer stays separate.
+
+When a question takes the composer’s place, use the keyboard to dictate. Focus **Other**, a written answer or the feedback field on a tool request, then hold Space or `Option-Space`. Final text selects your written answer and saves it just as typing does. With multiple choices, your selected options stay selected too. `Enter` finishes the live words and keeps its usual behavior of continuing to the next question or sending the answers. Secret inputs and questions that offer only choices do not support dictation.
 
 ![Dictating an answer with the keyboard](../../spec/screens/question-dictation.png)
 
@@ -94,6 +96,6 @@ With **Keep recordings** on, what you dictate in another app is kept too, with t
 ## When it stops by itself
 
 - **Going to another app** stops it as letting go does, so what you said goes in. While you're holding Space, and Roundhouse may monitor input, it goes on until you let go, even in the other app, so the Mac showing something in front for a moment, such as while it checks an app that's opening, doesn't cut you off.
-- **The composer going,** such as for Settings, another chat, the file tab, a question from the agent, the workspace being archived or the app losing its hub, stops it, and drops what was still showing. A hub restarting, such as to finish an update, leaves the composer where it is, so you can go on dictating.
+- **The composer going,** such as for Settings, another chat, the file tab, a tool request that replaces the composer, the workspace being archived or the app losing its hub, stops it, and drops what was still showing. A hub restarting, such as to finish an update, leaves the composer where it is, so you can go on dictating.
 - **Leaving an answer or the proposal tab, hiding a comment or closing the new-workspace dialog** drops tentative words and keeps finalized text. Starting dictation in another field ends the old recording too.
 - **Recognition falling too far behind** stops the microphone. Once the model responds, a message says it couldn't keep up; text already finalized stays in the field. Try dictating again.

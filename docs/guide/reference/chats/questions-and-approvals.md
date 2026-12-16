@@ -4,7 +4,15 @@ What an agent can ask you, and how each is answered.
 
 ## Questions
 
-A question from the agent takes the composer's place until it's answered. What's typed and attached in the composer waits behind it.
+A question in the chat leaves the composer free. **Review** takes you to a card outside the window. The count includes every question on those cards. On a phone, tap the title behind a blocked goal to bring the questions forward.
+
+**Send answers** sends the whole card. Questions you leave blank count as skipped. To skip the whole card, choose **Skip** or **Skip all**. See [Answer its questions](../../guides/answer-its-questions.md).
+
+Stopping the agent keeps the card and your draft. Your answer waits in the queue until you resume sending. Removing a queued answer reopens the card. Closing the chat clears your draft. Reopen the chat to answer.
+
+## Questions in the composer’s place
+
+Some tools wait for an answer. Your draft and attachments stay behind the question until you answer or skip it.
 
 ![A question from the agent, with choices](../../../spec/screens/question.png)
 
@@ -48,7 +56,7 @@ An agent in plan mode asks before a tool needs permission. An agent with full ac
 
 Codex and Antigravity offer Allow and Deny for tool approvals, without a field for a written denial.
 
-Either way, the request takes the composer's place, as a question does, and is answered by the same keys.
+The request takes the composer’s place. The same keys work here.
 
 ![A removal waiting to be allowed, asked about with full access](../../../spec/screens/approval-full-access.png)
 
@@ -75,4 +83,4 @@ When its plan is ready, the agent asks you to approve it, on a card in the chat.
 
 ## From the command line
 
-`roundhouse approve` and `roundhouse answer` do the same from a terminal. See [The command line](../command-line.md).
+Use `roundhouse approve` for approvals and `roundhouse answer` for questions in the composer’s place. Answer cards in the chat itself. See [The command line](../command-line.md).

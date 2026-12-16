@@ -50,7 +50,7 @@ fn part() -> Value {
     crate::hub::tools::mcp::schema::require(&mut event, &["kind", "at"]);
     json!({"oneOf":[
         object(&["kind","at","from","text"], json!({
-            "kind":prompt, "at":timestamp(), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
+            "kind":prompt, "at":timestamp(), "from":sender(), "text":text(), "question_id":text(), "files":nonempty(text()), "omitted_chars":positive()
         })),
         object(&["kind","at","from","text","proposal","revision"], json!({
             "kind":prompt, "at":timestamp(), "from":sender(), "text":text(), "omitted_chars":positive(),

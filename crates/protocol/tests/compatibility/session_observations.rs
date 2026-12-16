@@ -35,6 +35,7 @@ fn a_session_s_context_and_todos_keep_their_form_as_notices_and_in_its_list() {
         session_id: "s".into(),
         subagents: Vec::new(),
         proposals: Vec::new(),
+        open_questions: Vec::new(),
         replies_heard: Vec::new(),
         observations: vec![todos.clone()],
         rev: Rev::new(8),

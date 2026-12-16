@@ -59,6 +59,9 @@ pub(super) fn directed(
                 Action::RenameWorkspace => (IconName::AppWindow, "renamed-workspace", "open-renamed-workspace"),
                 Action::Archive => (IconName::AppWindow, "archived-workspace", "open-archived-workspace"),
                 Action::Restore => (IconName::AppWindow, "restored-workspace", "open-restored-workspace"),
+                Action::AnswerQuestion => {
+                    (IconName::MessageCircleQuestionMark, "answered-question", "open-answered-chat")
+                }
                 Action::Message => (IconName::MessagesSquare, "message-chat", "open-message"),
                 Action::Follow => (IconName::Bell, "followed-chat", "open-followed-chat"),
                 Action::Unfollow => (IconName::BellOff, "unfollowed-chat", "open-unfollowed-chat"),

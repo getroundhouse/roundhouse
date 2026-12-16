@@ -154,7 +154,7 @@ async fn a_project_tool_change_waits_for_one_personal_approval_and_cannot_be_rep
         } else {
             (mcp::headers("tools/call", Some(name)), mcp::request("tools/call", &params))
         };
-        let ask = ForwardMcp { key: key.into(), headers, body: String::from_utf8(bytes).unwrap() };
+        let ask = ForwardMcp { question_run: None, key: key.into(), headers, body: String::from_utf8(bytes).unwrap() };
         let answer = hub.answer_ask(&"w".into(), &link, "s".into(), WorkerAsk::ForwardMcp(ask)).await.unwrap();
         let AskReply::Mcp(reply) = answer else { panic!("expected MCP") };
         reply.body.unwrap()["result"].clone()

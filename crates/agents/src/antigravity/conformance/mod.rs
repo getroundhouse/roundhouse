@@ -1,5 +1,5 @@
 mod binding;
-mod gemini;
+pub(super) mod gemini;
 
 pub use binding::{find_cli, live, replay};
 

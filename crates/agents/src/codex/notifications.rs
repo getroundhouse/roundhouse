@@ -6,6 +6,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use super::notices::TurnError;
+use super::plans::Plan;
 use super::running::Shared;
 use super::state::{Ended, ThreadId, TurnId};
 use super::{approvals, control, items, notices, streaming, subagents, tasks, tool_servers, turn_reports, usage};
@@ -201,11 +202,20 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
         Some("interrupted") => TurnOutcome::Cancelled,
         _ => TurnOutcome::Error,
     };
-    let (plan, left_running, error) = {
+    // Keep the turn active while saving. A prompt crossing its end must wait for the approval.
+    let submitted = {
         let mut state = shared.state.lock();
         if state.turn.as_ref() != Some(&id) {
             return Ok(());
         }
+        state.take_plan().filter(|_| outcome == TurnOutcome::Success && !state.cancelling)
+    };
+    let saved = match submitted {
+        Some(text) => Plan::save(shared, text).await.map(Some),
+        None => Ok(None),
+    };
+    let (left_running, error) = {
+        let mut state = shared.state.lock();
         let error = TurnError::take(state.work(None), turn);
         state.turn = None;
         state.last_ended = Some(id.clone());
@@ -217,19 +227,21 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
             shared.turn_done.send_replace(Some(id));
             return Ok(());
         }
-        (state.take_plan(), state.work(None).leave_running(), error)
+        (state.work(None).leave_running(), error)
     };
     // Publish before the turn ends so the hub goes straight to background work, even for a turn ending in a plan.
     if left_running {
         tasks::publish(shared).await;
     }
-    if outcome == TurnOutcome::Success
-        && let Some(plan) = plan
-    {
-        approvals::plan(shared, plan).await;
-        shared.turn_done.send_replace(Some(id));
-        return Ok(());
-    }
+    let (outcome, error) = match saved {
+        Ok(Some(plan)) => {
+            approvals::plan(shared, plan).await;
+            shared.turn_done.send_replace(Some(id));
+            return Ok(());
+        }
+        Err(e) => (TurnOutcome::Error, Some(TurnError::Other(format!("Could not save the Codex plan: {e}")))),
+        Ok(None) => (outcome, error),
+    };
     control::settle(shared, None).await;
     if outcome == TurnOutcome::Success {
         super::goals::finished(shared, &id).await;

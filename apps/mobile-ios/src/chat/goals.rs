@@ -9,7 +9,7 @@ impl ChatView {
     pub(super) fn goal_heading(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let shown = self.shown.as_ref()?;
         let (id, this) = (shown.session.id.clone(), cx.weak_entity());
-        Transcript::goal_heading(
+        Transcript::headings(
             &shown.transcript,
             &shown.goal,
             &self.composer.text(cx),
@@ -24,6 +24,7 @@ impl ChatView {
             window,
             cx,
         )
+        .above
     }
 
     pub(super) fn submit_goal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {

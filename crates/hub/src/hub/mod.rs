@@ -36,6 +36,7 @@ mod new_workspace_draft;
 mod observations;
 mod proposals;
 mod pull_requests;
+mod questions;
 mod queues;
 mod ready;
 mod repo_links;

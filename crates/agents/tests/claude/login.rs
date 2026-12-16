@@ -25,6 +25,7 @@ fn spec(dir: &Path) -> AgentSpec {
         settings: agents::claude::description().defaults(),
         env: vec![],
         tools_token: None,
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,

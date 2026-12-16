@@ -15,7 +15,7 @@ use crate::{AgentError, AgentProcess, attachments};
 #[async_trait]
 impl AgentProcess for CodexProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
-        super::claims::claims()
+        self.shared.questions.claims(super::claims::claims())
     }
 
     fn pid(&self) -> u32 {
@@ -97,7 +97,7 @@ async fn change(shared: &Shared, settings: &protocol::capability::settings::Sett
         }
         next.mode = mode;
     }
-    shared.rpc.ask("thread/settings/update", super::turn::settings_for(&thread, &next)).await?;
+    shared.rpc.ask("thread/settings/update", super::turn::settings_for(shared, &thread, &next)).await?;
     shared.state.lock().settings = next;
     if let Some(mode) = settings.mode {
         shared.run.event(EventBody::AgentMode { mode }, None).await;

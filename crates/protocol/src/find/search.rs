@@ -136,8 +136,8 @@ impl Needle {
 
 fn any_text(body: &EventBody, found: &mut impl FnMut(&str) -> bool) -> bool {
     match body {
-        // One the hub wrote to tell the agent the answer to a proposal is shown as the proposal's line, not as words.
-        EventBody::UserPrompt { prompt, from, .. } => from.responds_to().is_none() && found(&prompt.text),
+        // The transcript draws answers and news separately. Their JSON is only for the agent.
+        EventBody::UserPrompt { prompt, from, .. } => from.is_written() && found(&prompt.text),
         EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
             blocks.iter().any(|block| any_text_in_block(block, found))
         }
@@ -145,6 +145,7 @@ fn any_text(body: &EventBody, found: &mut impl FnMut(&str) -> bool) -> bool {
             serde_json::to_value(&request.asks).is_ok_and(|asks| any_text_in_input(&asks, found))
                 || request.why.as_deref().is_some_and(&mut *found)
         }
+        EventBody::QuestionAsked { questions, .. } => questions.iter().any(|q| found(&q.question.text) || q.context.as_deref().is_some_and(&mut *found)),
         EventBody::GoalBlocked { goal, .. } => found(&goal.objective),
         EventBody::GoalMet(goal) => found(&goal.objective),
         EventBody::Notice { message, .. } => found(message),

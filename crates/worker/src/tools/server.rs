@@ -41,6 +41,7 @@ pub(super) const MAX_CONNECTIONS: usize = 104;
 
 #[derive(Debug)]
 pub(crate) struct Caller {
+    pub(crate) questions: agents::ChatQuestions,
     pub(crate) session_id: SessionId,
     pub(crate) worktree: PathBuf,
     pub(crate) listings: tokio::sync::mpsc::Sender<super::Listing>,

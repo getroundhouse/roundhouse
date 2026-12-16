@@ -9,11 +9,12 @@ impl HubNotice {
         match self {
             HubNotice::Subagent(subagent) => session(&subagent.session_id),
             HubNotice::Proposal(proposal) => session(&proposal.session_id),
+            HubNotice::OpenQuestion(q) => session(&q.session_id),
             HubNotice::ReplyHeard(heard) => session(&heard.session_id),
             HubNotice::Removed { record, .. } => match record {
-                RecordKey::Subagent { session_id, .. } | RecordKey::ReplyHeard { session_id, .. } => {
-                    session(session_id)
-                }
+                RecordKey::OpenQuestion { session_id, .. }
+                | RecordKey::Subagent { session_id, .. }
+                | RecordKey::ReplyHeard { session_id, .. } => session(session_id),
                 RecordKey::Proposal { .. } | RecordKey::Unknown => None,
                 RecordKey::Project { .. }
                 | RecordKey::Repository { .. }

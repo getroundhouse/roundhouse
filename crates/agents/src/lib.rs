@@ -7,11 +7,14 @@ pub mod antigravity;
 mod attachments;
 mod binary;
 mod browser_summary;
+mod chat_questions;
+pub use chat_questions::ChatQuestions;
 pub mod claude;
 pub mod codex;
 mod command_parts;
 #[cfg(any(test, feature = "testing"))]
 pub mod conformance;
+mod context_dir;
 mod error;
 mod interface;
 mod jsonrpc;
@@ -31,6 +34,7 @@ mod title;
 mod told;
 mod tool_servers;
 
+pub use context_dir::ContextFolder;
 pub use error::{AgentError, CallFailed, NoAccount, NoTitle};
 pub use interface::AgentProcess;
 pub use options::{AgentOptions, BinaryLookup, DrainGrace, Instructions, RenewLogin};

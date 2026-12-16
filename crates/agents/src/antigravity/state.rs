@@ -171,7 +171,6 @@ impl Conversation {
         !self.in_turn() && self.waiting.is_empty() && self.process_mode != self.mode
     }
 
-    /// If so, the turn's final prose is a status message rather than a plan.
     pub(super) fn awaiting_background_work(&self) -> bool {
         self.calls.values().any(|open| open.outlives_turn)
     }

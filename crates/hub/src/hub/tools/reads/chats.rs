@@ -113,7 +113,7 @@ pub(super) fn summary(store: &Store, s: &Session, pending: Vec<ProposalAt>) -> R
     let waits = approvals(store, s)?
         .into_iter()
         .map(|a| match a {
-            ApprovalRead::Questions { .. } => WaitKind::Questions,
+            ApprovalRead::ChatQuestions { .. } | ApprovalRead::Questions { .. } => WaitKind::Questions,
             ApprovalRead::Plan { .. } => WaitKind::Plan,
             ApprovalRead::Call { call, .. } => WaitKind::Call { call },
             ApprovalRead::Network { .. } => WaitKind::Network,
@@ -148,6 +148,13 @@ fn approvals(store: &Store, s: &Session) -> Result<Vec<ApprovalRead>, StoreError
             Asks::Call { call } => description(&call),
             Asks::Unknown => ApprovalRead::Unknown,
         });
+    }
+    if s.is_open() {
+        for group in store.open_questions(&s.id)? {
+            if group.queued_reply(&s.queued).is_none() {
+                waiting.push(ApprovalRead::ChatQuestions { id: group.question_id, questions: group.questions });
+            }
+        }
     }
     Ok(waiting)
 }

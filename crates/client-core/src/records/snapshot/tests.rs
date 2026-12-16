@@ -190,6 +190,7 @@ fn a_sessions_subagents_are_listed_as_they_started_and_found_by_their_call() {
         session_id: "s".into(),
         subagents,
         proposals: Vec::new(),
+        open_questions: Vec::new(),
         replies_heard: Vec::new(),
         observations: Vec::new(),
         rev: Rev::new(5),

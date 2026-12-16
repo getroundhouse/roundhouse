@@ -8,6 +8,7 @@ mod decisions;
 mod harness;
 mod lifecycle;
 mod models;
+mod plans;
 mod prompt_intake;
 #[cfg(unix)]
 mod real_cli;

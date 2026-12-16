@@ -22,7 +22,7 @@ const END_WAIT: Duration = Duration::from_secs(10);
 #[async_trait]
 impl AgentProcess for AntigravityProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
-        super::claims::claims()
+        self.shared.context.options.questions.claims(super::claims::claims())
     }
 
     fn pid(&self) -> u32 {

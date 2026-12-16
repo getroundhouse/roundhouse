@@ -143,6 +143,7 @@ impl Transcript {
             && let Some(session) = session
         {
             self.set_session(records, session, cx);
+            self.sync_questions(records, session, cx);
         }
         self.set_subagents(records.subagents(&id), cx);
         self.follow_the_subagent(session, cx);

@@ -365,7 +365,7 @@ fn activity(id: &str, beside: TrayContents) -> Part {
 }
 
 fn running_composer() -> Part {
-    holder("composer", transcript::on_boards::excerpt(166)).of([screen("goal-active").cut(0, 64, 928, 166)])
+    holder("composer", transcript::on_boards::excerpt(166)).of([screen("goal-active").cut(0, 56, 928, 166)])
 }
 
 fn active_goal() -> Part {

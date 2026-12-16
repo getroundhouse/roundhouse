@@ -94,6 +94,7 @@ async fn a_worker_can_read_another_project_but_cannot_forward_as_another_workspa
     w.project_id = "site".into();
     hub.store.insert_workspace(&w, &crate::store::WorkspacePlacement::local_checkout("/site"), None).unwrap();
     let list = ForwardMcp {
+        question_run: None,
         headers: said(),
         key: "k".into(),
         body: String::from_utf8(body("tools/list", &json!({}))).unwrap(),

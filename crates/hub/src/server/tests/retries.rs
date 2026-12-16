@@ -137,3 +137,41 @@ async fn an_idle_chats_mode_change_is_recorded_with_its_receipt() {
     let latest = set("b", full_access()).await.unwrap();
     assert_eq!(set("a", plan_mode()).await.unwrap(), latest);
 }
+
+#[tokio::test]
+async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart() {
+    use protocol::capability::asking::QuestionAnswer;
+    use protocol::client::drafts::{ChatQuestionAnswers, ChatQuestionDraft};
+    use protocol::event::EventBody;
+    use protocol::model::ChatQuestion;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let link = unread_connection();
+    let id = "s".into();
+    let question = ChatQuestion { question: protocol::fixtures::question("Where?", &[], false), context: None };
+    let ask = EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None };
+    hub.store().append(&id, None, &ask, None, None, None).unwrap();
+    hub.store().hold_queue(&id).unwrap();
+    let change = |text: &str| ChatQuestionAnswers {
+        id: id.clone(),
+        question_id: "q".into(),
+        answers: vec![QuestionAnswer { typed: Some(text.into()), picked: vec![] }],
+    };
+    let draft =
+        |text: &str| ClientRequest::ChatQuestionDraft(ChatQuestionDraft { change: change(text), typed_at_ms: 42 });
+    let send = || ClientRequest::ChatQuestionAnswer(change("Release"));
+    dispatch::handle::<ClientResponse>(&hub, &link, durable("draft"), draft("Main")).await.unwrap();
+    let latest = dispatch::handle::<ClientResponse>(&hub, &link, durable("edit"), draft("Release")).await.unwrap();
+    assert_eq!(dispatch::handle::<ClientResponse>(&hub, &link, durable("draft"), draft("Main")).await.unwrap(), latest);
+    dispatch::handle::<ClientResponse>(&hub, &link, durable("send"), send()).await.unwrap();
+    let queued = hub.store().first_queued(&id).unwrap().unwrap();
+    hub.store().unqueue_prompt(&id, &queued.client_msg_id).unwrap();
+    drop(hub);
+
+    let hub = hub_in_again(dir.path());
+    let repeated = dispatch::handle::<ClientResponse>(&hub, &link, durable("send"), send()).await.unwrap();
+    assert_eq!(repeated, ClientResponse::Ok);
+    assert!(hub.store().queue(&id).unwrap().is_empty());
+    assert!(hub.store().open_question(&id, &"q".into()).unwrap().draft.is_empty());
+}

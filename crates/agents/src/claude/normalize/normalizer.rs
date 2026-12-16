@@ -48,6 +48,7 @@ pub enum Parsed {
     Delta(StreamDelta),
     Retrying(Retrying),
     UnsupportedControl { request_id: String, subtype: String },
+    QuestionCheck { request_id: String, main_call: Option<protocol::model::ToolUseId> },
     Drop,
     ControlReply { request_id: String, answer: Result<Value, String> },
     Prompt { uuid: String, progress: PromptProgress },
@@ -306,6 +307,19 @@ fn control_request(value: &Value) -> Parsed {
     let request = value.get("request").unwrap_or(&Value::Null);
     let request_id = string_of(value, "request_id").unwrap_or_default();
     let subtype = str_of(request, "subtype").unwrap_or("unknown");
+    if subtype == "hook_callback" && request["callback_id"] == crate::claude::login_check::QUESTION_HOOK {
+        let input = &request["input"];
+        let main_call = str_of(input, "tool_use_id")
+            .filter(|id| {
+                !id.is_empty()
+                    && request["tool_use_id"].as_str() == Some(*id)
+                    && input["hook_event_name"] == "PreToolUse"
+                    && input["tool_name"] == crate::claude::login_check::QUESTION_TOOL
+                    && input.get("agent_id").is_none()
+            })
+            .map(Into::into);
+        return Parsed::QuestionCheck { request_id, main_call };
+    }
     if subtype != "can_use_tool" {
         return Parsed::UnsupportedControl { request_id, subtype: subtype.to_string() };
     }

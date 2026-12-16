@@ -97,6 +97,11 @@ pub(super) fn launch(
     }
     if let Some(tools) = options.tools.as_ref().and_then(super::tools::args) {
         command.args(tools).env(super::tools::TAKES_TASKS, "1");
+        if options.questions.enabled() {
+            command.args(["--disallowedTools", "AskUserQuestion"]);
+        }
+    } else if options.questions.enabled() {
+        return Err(AgentError::Refused("Claude Code needs its Roundhouse server to ask questions".into()));
     }
     let child = start(&mut command, bin, cwd, options.login.as_ref(), &options.environment)?;
     Launched::new("Claude", bin, child, options.pid_file.as_deref())

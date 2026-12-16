@@ -183,9 +183,9 @@ pub(super) async fn start(
     env: &[(String, String)],
     options: &AgentOptions,
 ) -> Result<(Launched, Option<Credential>), AgentError> {
+    let args = super::launch::arguments(options);
     let Some(login) = &options.login else {
-        return starting::start_piped("Codex", bin, &super::launch::ARGS, cwd, env, options)
-            .map(|launched| (launched, None));
+        return starting::start_piped("Codex", bin, &args, cwd, env, options).map(|launched| (launched, None));
     };
     let fail = |e: io::Error| AgentError::Refused(format!("couldn't start the Codex credential command: {e}"));
     let helper = std::env::current_exe().map_err(fail)?;
@@ -195,7 +195,7 @@ pub(super) async fn start(
     let key = uuid::Uuid::new_v4();
     let handle = format!("{}:{key}", listener.local_addr().map_err(fail)?.port());
     let mut command = starting::piped(bin, cwd);
-    command.args(super::launch::ARGS).envs(env.iter().map(|(name, value)| (name, value)));
+    command.args(args).envs(env.iter().map(|(name, value)| (name, value)));
     command.env(HANDLE, handle);
     let interval = if options.renewal.is_some() { RenewAgentLogin::CACHE_FOR.as_millis() } else { 0 };
     // Replace the provider in full. Clear just our handle in the shell, keeping the person's own exclusion list.

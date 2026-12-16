@@ -42,6 +42,7 @@ pub(crate) struct Model {
     pub subagent_rows: RefCell<HashMap<ToolUseId, Seq>>,
     /// Each proposal is shared with client-core's snapshot, as subagents' records are.
     pub(crate) proposals: HashMap<ToolUseId, ProposalCall>,
+    pub questions: super::chat_questions::ChatQuestions,
     pub proposals_by_id: HashMap<ProposalId, Arc<Proposal>>,
     /// Shared with client-core's snapshot. A reply that isn't here was heard to its end, or wasn't read out, or hasn't
     /// ended.
@@ -92,6 +93,7 @@ impl Model {
             subagents: SubagentRecords::default(),
             subagent_rows: RefCell::default(),
             proposals: HashMap::new(),
+            questions: super::chat_questions::ChatQuestions::default(),
             proposals_by_id: HashMap::new(),
             heard: HashMap::new(),
             tool_servers: ToolServerNames::default(),

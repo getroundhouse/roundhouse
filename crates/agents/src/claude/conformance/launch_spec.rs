@@ -32,6 +32,7 @@ pub(super) fn spec(
         settings,
         env,
         tools_token: None,
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,

@@ -1,11 +1,10 @@
 #![cfg(test)]
 use protocol::capability::Control;
 use protocol::capability::approvals::{AfterDenial, Asks, Decision};
-use protocol::capability::asking::{PlanContext, QuestionAnswer};
+use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::Ended;
 use protocol::capability::conversation::Start;
-use protocol::capability::settings::Settings;
 use protocol::event::{ContentBlock, Denied, EventBody, TurnOutcome};
 use protocol::model::{Seq, ToolUseId};
 use protocol::prompt::Prompt;
@@ -173,162 +172,6 @@ async fn plan_mode_asks_permission_and_marks_denied_call_results() {
         }
     }
     assert!(saw_denied, "rejected call result must carry Denied");
-    agent.stop().await;
-}
-
-#[tokio::test]
-async fn plan_mode_holds_only_post_tool_plan_text_and_preserves_tokens_when_cancelled() {
-    let read_update = json!({
-        "jsonrpc": "2.0",
-        "method": "session/update",
-        "params": {
-            "sessionId": "session-1",
-            "update": {
-                "sessionUpdate": "tool_call_update",
-                "toolCallId": "read-1",
-                "kind": "read",
-                "name": "read_file",
-                "args": {"Path": "README.md"},
-                "status": "completed",
-                "content": [{"type": "content", "content": {"type": "text", "text": "Showing lines 1-1 of 1\n1: hello"}}]
-            }
-        }
-    });
-    let script = json!([{
-        "on": "session/prompt",
-        "actions": [
-            {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Let me inspect first."}}}},
-            read_update,
-            {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "1. Update README.md"}}}},
-            {"result": {"stopReason": "end_turn", "usage": {"inputTokens": 80, "outputTokens": 20, "thoughtTokens": 5, "cachedReadTokens": 0, "cachedWriteTokens": 0, "totalTokens": 100}}}
-        ]
-    }]);
-    let mut h = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
-    let agent = h.started().await;
-    agent.prompt(Seq::FIRST, &Prompt::new("make a plan")).await.unwrap();
-    let held_id = loop {
-        if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, .. }, .. } =
-            h.next().await
-        {
-            assert_eq!(request.asks, Asks::Plan { plan: "1. Update README.md".into(), file: None });
-            break approval_id;
-        }
-    };
-    agent.cancel().await.unwrap();
-    let mut resolved = false;
-    let tokens = loop {
-        if let AgentOutput::Event { body, .. } = h.next().await {
-            if let EventBody::ApprovalResolved { approval_id, decision: None, .. } = &body
-                && *approval_id == held_id
-            {
-                resolved = true;
-            }
-            if let EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, tokens, .. } = body {
-                break tokens;
-            }
-        }
-    };
-    assert!(resolved);
-    let usage = tokens.expect("held plan tokens should report on cancel");
-    assert_eq!(usage.input_tokens, 80);
-    assert_eq!(usage.output_tokens, 20);
-    agent.stop().await;
-}
-
-#[tokio::test]
-async fn an_approved_plans_turn_counts_what_the_plan_took_with_what_carrying_it_out_did() {
-    let said = |text: &str| json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}}});
-    let ended = |input: u64, output: u64| json!({"result": {"stopReason": "end_turn", "usage": {"inputTokens": input, "outputTokens": output, "cachedReadTokens": 4, "cachedWriteTokens": 0}}});
-    let script = json!([
-        {"on": "session/prompt", "at": 1, "actions": [said("1. Update README.md"), ended(80, 20)]},
-        {"on": "session/prompt", "at": 2, "actions": [said("Done."), ended(200, 30)]}
-    ]);
-    let mut h = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
-    let agent = h.started().await;
-    agent.prompt(Seq::FIRST, &Prompt::new("make a plan")).await.unwrap();
-    let plan = loop {
-        if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, .. }, .. } = h.next().await {
-            break approval_id;
-        }
-    };
-
-    let approve = Decision::ApprovePlan { context: PlanContext::Kept };
-    agent.control(&Control::Decide { approval: plan, decision: approve }).await.unwrap();
-
-    let (outcome, result, tokens) = loop {
-        if let AgentOutput::Event { body: EventBody::TurnEnded { outcome, result, tokens, .. }, .. } = h.next().await {
-            break (outcome, result, tokens);
-        }
-    };
-    assert_eq!((outcome, result.as_deref()), (TurnOutcome::Success, Some("Done.")));
-    let tokens = tokens.expect("both prompts said what they took");
-    assert_eq!((tokens.input_tokens, tokens.output_tokens, tokens.cache_read_tokens), (280, 50, 8));
-    let launches: Vec<Value> = std::fs::read_to_string(h.room.path().join("native-requests.jsonl"))
-        .unwrap()
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|entry| entry.get("launch_args").is_some())
-        .map(|entry| entry["launch_args"].clone())
-        .collect();
-    assert_eq!(
-        launches,
-        vec![
-            json!(["acp", "--disable-telemetry"]),
-            json!(["acp", "--disable-telemetry", "--dangerously-skip-permissions"]),
-        ]
-    );
-    agent.stop().await;
-}
-
-#[tokio::test]
-async fn mode_switches_swap_skip_permissions_flag_stop_background_tasks_and_keep_active_turn_mode() {
-    let bg_call = json!({
-        "jsonrpc": "2.0", "method": "session/update",
-        "params": {"sessionId": "session-1", "update": {"sessionUpdate": "tool_call", "toolCallId": "bg-swap", "name": "run_command", "status": "in_progress", "args": {"CommandLine": "sleep 30", "WaitMsBeforeAsync": 500}}}
-    });
-    let reply = |text: &str| json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}}});
-    let script = json!([
-        {"on": "session/prompt", "at": 1, "actions": [bg_call, {"result": {"stopReason": "end_turn"}}]},
-        {"on": "session/prompt", "at": 2, "actions": [reply("1. Plan step")]},
-        {"on": "session/set_config_option", "at": 5, "actions": [{"result": {}}, {"id": 6, "jsonrpc": "2.0", "result": {"stopReason": "end_turn"}}]}
-    ]);
-    let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
-    let agent = h.started().await;
-    let first_pid = agent.pid();
-    agent.prompt(Seq::FIRST, &Prompt::new("start bg")).await.unwrap();
-    while !matches!(h.next().await, AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. }) {}
-
-    let to_plan = Settings { mode: Some(super::super::claims::plan()), ..Settings::default() };
-    agent.control(&Control::Change(to_plan)).await.unwrap();
-    assert_ne!(agent.pid(), first_pid);
-    let (mut saw_dropped, mut saw_stopped) = (false, false);
-    loop {
-        if let AgentOutput::Event { body, .. } = h.next().await {
-            saw_dropped |=
-                matches!(&body, EventBody::ToolCallDropped { tool_use_id } if tool_use_id.as_str() == "bg-swap");
-            saw_stopped |=
-                matches!(&body, EventBody::AgentTasks { tasks, stopped } if tasks.is_empty() && stopped.len() == 1);
-            if matches!(body, EventBody::AgentMode { mode } if mode.plan) {
-                break;
-            }
-        }
-    }
-    assert!(saw_dropped && saw_stopped);
-
-    agent.prompt(Seq::new(2), &Prompt::new("write plan")).await.unwrap();
-    while !matches!(h.next().await, AgentOutput::Delta(_)) {}
-    let mid = Settings {
-        effort: Some(protocol::capability::settings::Effort::Low),
-        mode: Some(super::super::claims::full_access()),
-        ..Settings::default()
-    };
-    agent.control(&Control::Change(mid)).await.unwrap();
-    let held = loop {
-        if let AgentOutput::Event { body: EventBody::ApprovalRequested { request: req, .. }, .. } = h.next().await {
-            break req.asks;
-        }
-    };
-    assert_eq!(held, Asks::Plan { plan: "1. Plan step".into(), file: None });
     agent.stop().await;
 }
 

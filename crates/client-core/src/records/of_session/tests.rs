@@ -12,28 +12,12 @@ fn subagent(session: &str, call: &str, started_at_ms: i64, rev: u64) -> Subagent
 }
 
 fn calls(subagents: &Subagents, session: &str) -> Vec<String> {
-    let shown = Snapshot::new(
-        Arc::default(),
-        Arc::default(),
-        subagents.listed(),
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-    );
+    let shown = Snapshot { subagents: subagents.listed(), ..Snapshot::default() };
     shown.subagents(&session.into()).iter().map(|subagent| subagent.call.to_string()).collect()
 }
 
 fn shown(subagents: &Subagents, session: &str, call: &str) -> Option<Subagent> {
-    let shown = Snapshot::new(
-        Arc::default(),
-        Arc::default(),
-        subagents.listed(),
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-    );
+    let shown = Snapshot { subagents: subagents.listed(), ..Snapshot::default() };
     shown.subagent(&session.into(), &call.into()).map(|subagent| Subagent::clone(subagent))
 }
 
@@ -128,15 +112,7 @@ fn a_sessions_proposals_are_kept_as_its_subagents_are_in_the_order_they_were_mad
     assert!(proposals.apply_list(&"s".into(), list, Rev::new(5)), "q is new");
     assert!(!proposals.apply(proposal("t", "r", 1, 6)), "another session");
 
-    let shown = Snapshot::new(
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-        proposals.listed(),
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-    );
+    let shown = Snapshot { proposals: proposals.listed(), ..Snapshot::default() };
     let ids: Vec<_> = shown.proposals(&"s".into()).iter().map(|proposal| proposal.id.to_string()).collect();
     assert_eq!(ids, ["q", "p"]);
     assert_eq!(shown.proposal(&"s".into(), &"p".into()).map(|p| Proposal::clone(p)), Some(retitled));
@@ -158,15 +134,7 @@ fn how_a_sessions_replies_were_heard_is_kept_as_its_proposals_are_and_found_by_r
     assert!(kept.apply(heard("s", "m2", Ending::ToTheEnd, 5)));
     assert!(!kept.apply(heard("t", "m3", Ending::ToTheEnd, 6)), "another session");
 
-    let shown = Snapshot::new(
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-        Arc::default(),
-        kept.listed(),
-        Arc::default(),
-        Arc::default(),
-    );
+    let shown = Snapshot { replies_heard: kept.listed(), ..Snapshot::default() };
     let found = |message: &str| shown.reply_heard(&"s".into(), &message.into()).map(|heard| heard.ending);
     assert_eq!((found("m1"), found("m2"), found("m3")), (Some(Ending::NotReadOut), Some(Ending::ToTheEnd), None));
 }

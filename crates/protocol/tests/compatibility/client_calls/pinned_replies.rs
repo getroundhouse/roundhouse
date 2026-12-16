@@ -43,6 +43,7 @@ pinned! {
     "client_calls/account_sign_ins.rs" => [AccountSignInBegun(_), AccountSignInEnded(_)],
     "client_calls/tool_sign_ins.rs" => [ToolSignInBegun(_)],
     "proposals.rs" => [Proposal(_), ProposalRevisions(_)],
+    "questions.rs" => [OpenQuestion(_)],
     "references.rs" => [References(_)],
     "terminals.rs" => [Terminal(_), TerminalRows(_)],
     "terminal_text.rs" => [TerminalBounds(_), TerminalText(_)],

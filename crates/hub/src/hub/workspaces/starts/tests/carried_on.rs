@@ -92,7 +92,12 @@ async fn a_workspace_start_does_not_claim_a_chat_started_by_another_call() {
     let worker = hub.workers.lock().get(&source.id).unwrap().clone();
     let args = json!({"workspace":format!("roundhouse://workspace/{id}"),"prompt":"Review the parser"});
     let call = body("tools/call", &json!({"name":"start_chat","arguments":args}));
-    let ask = ForwardMcp { key: "review".into(), headers: said(), body: String::from_utf8(call).unwrap() };
+    let ask = ForwardMcp {
+        question_run: None,
+        key: "review".into(),
+        headers: said(),
+        body: String::from_utf8(call).unwrap(),
+    };
     hub.answer_ask(&source.id, &worker, chat.id.clone(), WorkerAsk::ForwardMcp(ask)).await.unwrap();
     let review = hub.store.list_sessions(&id).unwrap().pop().unwrap();
 

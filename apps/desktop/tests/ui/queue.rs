@@ -24,7 +24,7 @@ pub(crate) fn held(ui: &Ui) -> bool {
     ui.cx.read_entity(&pane, |p, _| p.session().is_some_and(|s| s.queue_held))
 }
 
-fn id(name: &str, prompt: &QueuedPrompt) -> ElementId {
+pub(crate) fn id(name: &str, prompt: &QueuedPrompt) -> ElementId {
     ElementId::Name(SharedString::from(format!("{name}-{}", prompt.client_msg_id)))
 }
 

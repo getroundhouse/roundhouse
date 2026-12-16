@@ -30,6 +30,10 @@ pub enum StoreError {
     /// The hub's draft was typed later, and stays, as `SessionDraft` says.
     #[error("the chat's draft was changed after this was typed, and that change is kept")]
     TypedEarlier,
+    #[error("this question already has an answer in the queue")]
+    QuestionAnswered,
+    #[error("{0}")]
+    Question(#[from] protocol::model::QuestionProblem),
     #[error("{0}")]
     ArchiveBlocked(&'static str),
 }
@@ -64,9 +68,11 @@ impl From<StoreError> for ApiError {
         let message = error_chain(&failure);
         match failure {
             StoreError::NotFound { .. } => ApiError::new(ErrorCode::NotFound, message),
-            StoreError::TypedEarlier | StoreError::ArchiveBlocked(_) | StoreError::ProviderUnavailable => {
-                ApiError::new(ErrorCode::Conflict, message)
-            }
+            StoreError::Question(_) => ApiError::new(ErrorCode::InvalidRequest, message),
+            StoreError::QuestionAnswered
+            | StoreError::TypedEarlier
+            | StoreError::ArchiveBlocked(_)
+            | StoreError::ProviderUnavailable => ApiError::new(ErrorCode::Conflict, message),
             StoreError::TooNew { .. }
             | StoreError::TooOld { .. }
             | StoreError::Backup { .. }

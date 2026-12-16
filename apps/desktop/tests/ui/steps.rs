@@ -4,7 +4,7 @@ use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::event::EventBody;
-use protocol::fixtures::{typed_call, typed_result};
+use protocol::fixtures::{observed, typed_call, typed_result};
 use protocol::model::{QueuedPrompt, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use test_hub::events::{command, first_turn, printed, text, user_prompt};
@@ -99,9 +99,11 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
         };
         step(&format!("Step number {index}"), status, None)
     });
-    let (hub, chat) = one_chat(SessionStatus::Running, first_turn(user_prompt("Do twenty steps."), []));
+    let (hub, chat) = crate::goals::codex_with(first_turn(user_prompt("Do twenty steps."), []));
     hub.say_todos(&chat, TodoList { items, note: None });
+    hub.observe(observed::goal(chat.clone(), Some(spec_screens::chats::goal())));
     hub.update_session(&chat, |s| {
+        s.status = SessionStatus::Running;
         s.queued = vec![QueuedPrompt {
             intent: None,
             client_msg_id: "q1".into(),
@@ -112,7 +114,14 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
     });
     let mut ui = open_on_the_chat(cx, &hub, &chat);
 
-    ui.wait("both trays stacked", |ui| ui.visible("steps") && ui.visible("queue") && ui.visible("stop"));
+    ui.wait("the goal, steps and queue", |ui| ui.visible("goal") && ui.visible("steps") && ui.visible("queue"));
+    let goal = ui.bounds("goal");
+    let steps = ui.bounds("steps");
+    let queue = ui.bounds("queue");
+    assert_eq!(goal.left(), steps.left(), "the goal shares the tray with the steps");
+    assert_eq!(steps.left(), queue.left());
+    assert!(goal.bottom() <= steps.top() && steps.bottom() <= queue.top());
+    assert!(ui.bounds("queue-rows").left() > queue.left(), "the queue label goes beside its prompts");
     ui.click("steps-toggle");
     ui.wait("expanded rows", |ui| ui.visible("steps-rows") && ui.visible("step-row-0"));
 

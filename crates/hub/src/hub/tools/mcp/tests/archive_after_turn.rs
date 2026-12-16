@@ -20,7 +20,12 @@ async fn request(w: &Working, key: &str) -> Value {
     let link = Link::Workspace(id.clone()).to_string();
     let headers = mcp::headers("tools/call", Some("archive_workspace"));
     let body = mcp::request("tools/call", &json!({"name":"archive_workspace","arguments":{"workspace":link}}));
-    let ask = WorkerAsk::ForwardMcp(ForwardMcp { key: key.into(), headers, body: String::from_utf8(body).unwrap() });
+    let ask = WorkerAsk::ForwardMcp(ForwardMcp {
+        question_run: None,
+        key: key.into(),
+        headers,
+        body: String::from_utf8(body).unwrap(),
+    });
     let reply = w.server.hub.answer_ask(&id, &w.server.link, w.id.clone(), ask).await.unwrap();
     let AskReply::Mcp(response) = reply else { panic!("expected an MCP reply") };
     response.body.unwrap()["result"].clone()

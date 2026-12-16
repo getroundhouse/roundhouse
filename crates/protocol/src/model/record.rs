@@ -3,11 +3,11 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Account, AccountId, CommentId, ConfiguredProvider, DiffComment, GithubAccount, GithubAccountId, GithubApp,
-    GithubAppId, GithubSignIn, GithubSignInId, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey,
-    NewWorkspaceDraft, Observation, Project, ProjectId, Proposal, ProposalId, ProviderName, ReplyHeard, Repository,
-    RepositoryId, Rev, Session, SessionId, Subagent, SubagentId, Terminal, TerminalId, ToolServer, ToolServerId,
-    Workspace, WorkspaceId,
+    Account, AccountId, ApprovalId, CommentId, ConfiguredProvider, DiffComment, GithubAccount, GithubAccountId,
+    GithubApp, GithubAppId, GithubSignIn, GithubSignInId, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey,
+    NewWorkspaceDraft, Observation, OpenQuestion, Project, ProjectId, Proposal, ProposalId, ProviderName, ReplyHeard,
+    Repository, RepositoryId, Rev, Session, SessionId, Subagent, SubagentId, Terminal, TerminalId, ToolServer,
+    ToolServerId, Workspace, WorkspaceId,
 };
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -72,6 +72,10 @@ pub enum RecordKey {
         session_id: SessionId,
         message: MessageId,
     },
+    OpenQuestion {
+        session_id: SessionId,
+        question_id: ApprovalId,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -97,6 +101,7 @@ pub enum Record {
     ModelList(ModelList),
     HubUpdate(HubUpdate),
     Proposal(Proposal),
+    OpenQuestion(OpenQuestion),
     ReplyHeard(ReplyHeard),
 }
 
@@ -123,6 +128,9 @@ impl Record {
             Record::ModelList(list) => RecordKey::ModelList(list.key.clone()),
             Record::HubUpdate(_) => RecordKey::HubUpdate,
             Record::Proposal(proposal) => RecordKey::Proposal { id: proposal.id.clone() },
+            Record::OpenQuestion(q) => {
+                RecordKey::OpenQuestion { session_id: q.session_id.clone(), question_id: q.question_id.clone() }
+            }
             Record::ReplyHeard(heard) => {
                 RecordKey::ReplyHeard { session_id: heard.session_id.clone(), message: heard.message.clone() }
             }
@@ -149,6 +157,7 @@ impl Record {
             Record::ModelList(list) => list.rev,
             Record::HubUpdate(update) => update.rev,
             Record::Proposal(proposal) => proposal.rev,
+            Record::OpenQuestion(q) => q.rev,
             Record::ReplyHeard(heard) => heard.rev,
         }
     }

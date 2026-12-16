@@ -18,6 +18,7 @@ pub(crate) const PAUSE: Duration = Duration::from_millis(500);
 pub enum DraftKey {
     Composer(SessionId),
     Decision(SessionId),
+    Question(SessionId, protocol::model::ApprovalId),
     Comment(WorkspaceId),
     NewWorkspace,
 }
@@ -42,6 +43,7 @@ impl FilesFor {
 pub enum DraftChange {
     Composer(SessionId, DraftToKeep),
     Decision(SessionId, Option<DecisionDraft>),
+    Question(protocol::client::drafts::ChatQuestionAnswers),
     Comment(WorkspaceId, Option<CommentDraft>),
     NewWorkspace(NewWorkspaceDraftToKeep),
 }
@@ -50,6 +52,7 @@ impl DraftChange {
     pub(crate) fn key(&self) -> DraftKey {
         match self {
             Self::Composer(id, _) => DraftKey::Composer(id.clone()),
+            Self::Question(q) => DraftKey::Question(q.id.clone(), q.question_id.clone()),
             Self::Decision(id, _) => DraftKey::Decision(id.clone()),
             Self::Comment(id, _) => DraftKey::Comment(id.clone()),
             Self::NewWorkspace(_) => DraftKey::NewWorkspace,
@@ -67,6 +70,11 @@ impl KeptDraft {
     pub fn composer(session: &Session) -> Self {
         let copy = Agreed { rev: session.rev, said: Said::Composer(session.draft.clone()) };
         Self { key: DraftKey::Composer(session.id.clone()), copy }
+    }
+
+    pub fn question(q: &protocol::model::OpenQuestion) -> Self {
+        let key = DraftKey::Question(q.session_id.clone(), q.question_id.clone());
+        Self { key, copy: Agreed { rev: q.rev, said: Said::Question(q.draft.clone()) } }
     }
 
     pub fn decision(session: &Session) -> Self {
@@ -97,11 +105,11 @@ pub struct Drafts {
 #[derive(Default)]
 pub(super) struct Counted {
     pub(super) unkept: HashMap<DraftKey, usize>,
-    /// The newest text handed over for each composer while it's unkept, which a client shows over the older record.
-    pub(super) on_its_way: HashMap<DraftKey, DraftToKeep>,
+    /// What a recreated composer or question card shows until its record catches up.
+    pub(super) on_its_way: HashMap<DraftKey, DraftChange>,
     /// The hub's copy as it kept a change from here, or one this client took from a record, whichever is newer.
     pub(super) agreed: HashMap<DraftKey, Agreed>,
-    /// Show the record once it includes the change we saw on replay. A refused composer can take any revision.
+    /// Show the record once it includes the change we saw on replay. A refused edit can take any revision.
     pub(super) overruled: HashMap<DraftKey, Rev>,
 }
 
@@ -122,6 +130,7 @@ pub(super) struct Agreed {
 pub(super) enum Said {
     Composer(Draft),
     Decision(Option<DecisionDraft>),
+    Question(Vec<protocol::capability::asking::QuestionAnswer>),
     Comment(Option<CommentDraft>),
     /// With no revision, since a revision belongs to the record rather than to what it says.
     NewWorkspace(NewWorkspaceDraft),
@@ -135,6 +144,7 @@ impl Said {
     pub(super) fn nothing(key: &DraftKey) -> Self {
         match key {
             DraftKey::Composer(_) => Self::Composer(Draft::default()),
+            DraftKey::Question(..) => Self::Question(Vec::new()),
             DraftKey::Decision(_) => Self::Decision(None),
             DraftKey::Comment(_) => Self::Comment(None),
             DraftKey::NewWorkspace => Self::NewWorkspace(NewWorkspaceDraft::default()),
@@ -220,6 +230,14 @@ impl Drafts {
         self.counts.lock().unkept.contains_key(key)
     }
 
+    /// Each question has its own key. Its text can go when the group leaves the chat subscription.
+    pub fn forget_question(&self, question: &protocol::model::OpenQuestion) {
+        let key = DraftKey::Question(question.session_id.clone(), question.question_id.clone());
+        let mut counts = self.counts.lock();
+        counts.agreed.remove(&key);
+        counts.overruled.remove(&key);
+    }
+
     /// Whether a record's draft was made elsewhere, such as in another client, so a client shows it rather than the one
     /// it has. Never while a draft of this client's is on its way, and [`Drafts::caught_up`] says once that's
     /// reached the hub.
@@ -249,7 +267,7 @@ impl Drafts {
     pub fn take_composer(&self, session: &Session) -> DraftToKeep {
         let kept = KeptDraft::composer(session);
         let mut counts = self.counts.lock();
-        if let Some(draft) = counts.on_its_way.get(&kept.key) {
+        if let Some(DraftChange::Composer(_, draft)) = counts.on_its_way.get(&kept.key) {
             return draft.clone();
         }
         counts.overruled.remove(&kept.key);
@@ -259,6 +277,27 @@ impl Drafts {
             files: session.draft.files.iter().map(|file| file.id.clone()).collect(),
             goal_budget_tokens: session.draft.goal_budget_tokens,
         }
+    }
+
+    pub fn take_question(
+        &self,
+        question: &protocol::model::OpenQuestion,
+    ) -> Vec<protocol::capability::asking::QuestionAnswer> {
+        let kept = KeptDraft::question(question);
+        let mut counts = self.counts.lock();
+        if let Some(DraftChange::Question(change)) = counts.on_its_way.get(&kept.key) {
+            return change.answers.clone();
+        }
+        // A save can have returned before the subscription reaches that revision.
+        if let Some(agreed) = counts.agreed.get(&kept.key)
+            && agreed.rev > question.rev
+            && let Said::Question(answers) = &agreed.said
+        {
+            return answers.clone();
+        }
+        counts.overruled.remove(&kept.key);
+        agree(&mut counts, kept.key, kept.copy);
+        question.draft.clone()
     }
 
     /// Says a draft now has nothing on its way, so a change [`Drafts::from_elsewhere`] held back can be shown. Signals
@@ -272,8 +311,8 @@ impl Drafts {
         {
             let mut counts = self.counts.lock();
             count_handed(&mut counts, &key);
-            if let DraftChange::Composer(_, draft) = &change {
-                counts.on_its_way.insert(key, draft.clone());
+            if matches!(change, DraftChange::Composer(..) | DraftChange::Question(_)) {
+                counts.on_its_way.insert(key, change.clone());
             }
         }
         let _ = self.requests.send(Request::Changed { change, now, typed_at_ms: typed_now() });

@@ -19,6 +19,7 @@ mod cached_transcript;
 mod catching_up;
 mod changes;
 mod changes_summary;
+mod chat_questions;
 mod chats;
 mod checkout;
 mod context;

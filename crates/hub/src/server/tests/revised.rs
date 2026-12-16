@@ -67,6 +67,7 @@ fn of_listed(listed: &Listed) -> Vec<(String, Rev)> {
         Listed::Hub(records) => of_records(records),
         Listed::Session(session) => {
             let mut revisions: Vec<_> = (session.subagents.iter().cloned().map(Record::Subagent))
+                .chain(session.open_questions.iter().cloned().map(Record::OpenQuestion))
                 .chain(session.proposals.iter().cloned().map(Record::Proposal))
                 .chain(session.replies_heard.iter().cloned().map(Record::ReplyHeard))
                 .map(|copy| record(&copy))
@@ -113,6 +114,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         C::Session(session) => vec![Record::Session(session.clone())],
         C::PromptSent(PromptSent::Queued { session }) => vec![Record::Session(Session::clone(session))],
         C::Sessions(sessions) => sessions.sessions.iter().cloned().map(Record::Session).collect(),
+        C::OpenQuestion(q) => vec![Record::OpenQuestion(q.clone())],
         C::Proposal(proposal) => vec![Record::Proposal(proposal.clone())],
         C::Account(account)
         | C::AccountSignInEnded(protocol::client::account_sign_ins::AccountSignInEnded::Connected { account }) => {

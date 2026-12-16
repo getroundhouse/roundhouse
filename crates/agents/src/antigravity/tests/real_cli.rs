@@ -19,6 +19,7 @@ use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use crate::antigravity::conformance::gemini::plan_chunk;
 use crate::conformance::http::{self, Server, json_response};
 use crate::testing::Asking;
 use crate::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup};
@@ -100,6 +101,7 @@ pub(super) async fn spawn_real_agy(
             ("NO_PROXY".into(), "127.0.0.1,localhost".into()),
         ],
         tools_token: None,
+        chat_questions: false,
         login: None,
         repository: None,
         interaction: protocol::model::InteractionMode::Typing,
@@ -267,7 +269,7 @@ fn mode_switch_plan_script(readme_path: &str, req: &Value) -> Vec<Value> {
             vec![calls_sse(vec![cmd_call("echo post-approve-$((80+8))", "Execute approved step", 5000)])]
         }
     } else if full.contains("plan-step2-55") {
-        vec![text_sse("1. Run post-approve step")]
+        vec![plan_chunk(req, "1. Run post-approve step")]
     } else if full.contains("plan-bg-33") {
         vec![calls_sse(vec![
             ("read_file", json!({ "Path": readme_path })),
@@ -320,7 +322,7 @@ async fn real_agy_mode_switch_plan_background_mixed_wakeup_and_resumes_full_acce
 
     let plan_approval: ApprovalId = loop {
         if let EventBody::ApprovalRequested { approval_id, request: req, .. } = recv_event(&mut rx).await
-            && matches!(&req.asks, Asks::Plan { plan, .. } if plan.trim() == "1. Run post-approve step")
+            && matches!(&req.asks, Asks::Plan { plan, file: Some(_) } if plan.trim() == "1. Run post-approve step")
         {
             break approval_id;
         }

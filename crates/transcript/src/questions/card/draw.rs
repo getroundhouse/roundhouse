@@ -1,0 +1,204 @@
+use client_ui::{Response, TranscriptCard};
+use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::component::{Icon, Size, h_flex, v_flex};
+use gpui_kit::{
+    Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
+    Styled as _, TestSupportExt as _, Window, div,
+};
+use look::{
+    ButtonKind, ControlSize, IconSize, IconSizing as _, Reach, RowSize, Shaped as _, Space, Type, Typeset as _,
+};
+
+use super::{Page, QuestionCard};
+
+impl Render for QuestionCard {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.draw(None, window, cx)
+    }
+}
+
+impl QuestionCard {
+    pub(crate) fn draw(
+        &self,
+        recording: Option<(Div, Div)>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> TranscriptCard {
+        let page = &self.pages[self.showing];
+        let mut body = v_flex().gap(Space::Medium);
+        if let Some(context) = &page.item.context {
+            body = body.child(div().text_color(look::colors(cx).text_muted).child(context.clone()));
+        }
+        let question = &page.item.question;
+        if !question.options.is_empty() {
+            let rows = (0..question.options.len()).map(|i| page.choice(i, self.sending, window, cx));
+            body = body.child(v_flex().gap(Space::XSmall).children(rows));
+        }
+        let (live, mut controls) = recording.unzip();
+        if let Some(editor) = &page.writing {
+            body = body.child(self.writing_area(editor, page, live, window, cx));
+            let field = &editor.dictation;
+            if let Some(buttons) = dictation_ui::Field::controls(field, ControlSize::Regular, window, cx) {
+                controls = Some(h_flex().child(buttons));
+            }
+        } else {
+            self.links.drawing(cx);
+        }
+        let actions = if let Some(controls) = controls {
+            controls
+        } else {
+            let answered = self.pages.iter().filter(|page| page.answered(cx)).count();
+            if self.pages.len() > 1 {
+                body = body.child(self.pager(answered, window, cx));
+            }
+            self.footer(answered, window, cx)
+        };
+        TranscriptCard {
+            title: question.text.clone().into(),
+            icon: Lucide::MessageCircleQuestionMark,
+            body,
+            response: if let Some(away) = self.away.clone() {
+                Response::Pinned(actions, Box::new(move |side| away.set(side)))
+            } else {
+                Response::Waiting(actions)
+            },
+        }
+    }
+
+    fn writing_area(
+        &self,
+        editor: &client_ui::MessageEditor,
+        page: &Page,
+        live: Option<Div>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let text = editor.writing_area(
+            &self.links,
+            Size::default(),
+            None,
+            |input| input.disabled(self.sending).typeset(Type::Body, window),
+            window,
+            cx,
+        );
+        let field = &editor.dictation;
+        let colors = look::colors(cx);
+        let listening = live.is_some() || field.read(cx).is_dictating();
+        let mut area = v_flex()
+            .w_full()
+            .p(Space::XSmall)
+            .corners(look::Corner::Control)
+            .border(look::EDGE)
+            .border_color(if listening { colors.brand } else { colors.control_edge })
+            .bg(colors.raised);
+        if live.is_some() || field.read(cx).has_live_words() {
+            // The input follows the caret. While speech is interim, follow its last line instead.
+            page.scroll.scroll_to_bottom();
+            let height = Type::Body.default_lines(window) * 6.0 + Size::default().input_py() * 2.0;
+            let words = v_flex()
+                .id("spoken-answer")
+                .test_support()
+                .max_h(height)
+                .track_scroll(&page.scroll)
+                .overflow_y_scroll()
+                .child(text.flex_none())
+                .children(live);
+            area = area.child(words);
+        } else {
+            area = area.child(text);
+        }
+        area
+    }
+
+    fn pager(&self, answered: usize, window: &Window, cx: &Context<Self>) -> Div {
+        let arrow = |id: &'static str, icon, off: bool, by, label| {
+            look::icon_button(id, ButtonKind::Quiet, ControlSize::Small, icon)
+                .off(off || self.sending)
+                .accessibility_label(label)
+                .on_click(cx.listener(move |card, _, window, cx| card.step(by, window, cx)))
+        };
+        let total = self.pages.len();
+        let number = self.showing + 1;
+        let hint = match total - answered {
+            0 => "All answered".to_owned(),
+            _ if answered == 0 => "None answered".to_owned(),
+            1 => "Sending skips 1 question.".to_owned(),
+            count => format!("Sending skips {count} questions."),
+        };
+        h_flex()
+            .gap(Space::XSmall)
+            .typeset(Type::Detail, window)
+            .child(arrow("back", Lucide::ChevronLeft, number == 1, -1, "Previous question"))
+            .child(format!("{number} of {total}"))
+            .child(arrow("next", Lucide::ChevronRight, number == total, 1, "Next question"))
+            .child(div().flex_1())
+            .child(div().text_color(look::colors(cx).text_muted).child(hint))
+    }
+
+    fn footer(&self, answered: usize, window: &Window, cx: &Context<Self>) -> Div {
+        let page = &self.pages[self.showing];
+        let size = ControlSize::Regular;
+        let free = (page.can_write() && page.writing.is_none()).then(|| {
+            let label = if Reach::of(window) == Reach::Handheld { "Write…" } else { "Write an answer…" };
+            look::button("write", ButtonKind::Quiet, size, label)
+                .off(self.sending)
+                .icon(Lucide::MessageSquare)
+                .on_click(cx.listener(|card, _, window, cx| card.start_writing(window, cx)))
+        });
+        let total = self.pages.len();
+        let skip = if total == 1 { "Skip".to_owned() } else { format!("Skip all {total}") };
+        let send = match answered {
+            _ if total == 1 => "Send answer".to_owned(),
+            0 => "Send answers".to_owned(),
+            1 => "Send 1 answer".to_owned(),
+            count => format!("Send {count} answers"),
+        };
+        h_flex()
+            .gap(Space::Small)
+            .children(free)
+            .child(div().flex_1())
+            .child(
+                look::button("skip", ButtonKind::Outlined, size, skip)
+                    .off(self.sending)
+                    .on_click(cx.listener(|card, _, _, cx| card.submit(true, cx))),
+            )
+            .child(
+                look::button("answer", ButtonKind::Main, size, send)
+                    .off(self.sending || answered == 0)
+                    .on_click(cx.listener(|card, _, _, cx| card.submit(false, cx))),
+            )
+    }
+}
+
+impl Page {
+    fn choice(&self, i: usize, sending: bool, window: &Window, cx: &Context<QuestionCard>) -> impl IntoElement + use<> {
+        let colors = look::colors(cx);
+        let question = &self.item.question;
+        let option = &question.options[i];
+        let muted = || div().typeset(Type::Detail, window).text_color(colors.text_muted);
+        let chosen = u32::try_from(i).is_ok_and(|value| self.picked.contains(&value));
+        let first_line = || h_flex().flex_none().h(Type::Body.default_lines(window)).items_center();
+        let prefix = if question.several() {
+            look::checkbox(chosen, window, cx)
+        } else {
+            muted().w(Type::Body.size(window)).text_center().child((i + 1).to_string()).into_any_element()
+        };
+        let detail = option.description.as_ref().map(|words| muted().child(words.clone()));
+        look::list_row(("choice", i), RowSize::Regular)
+            .off(sending)
+            .wraps()
+            .listed(option.label.clone())
+            .chosen(chosen)
+            .on_click(cx.listener(move |card, _, window, cx| {
+                if let Ok(index) = u32::try_from(i) {
+                    card.pick(index, window, cx);
+                }
+            }))
+            .child(first_line().child(prefix))
+            .child(v_flex().min_w_0().flex_1().child(option.label.clone()).children(detail))
+            .children(
+                (chosen && !question.several())
+                    .then(|| first_line().child(Icon::new(Lucide::Check).sized(IconSize::Regular, window))),
+            )
+    }
+}

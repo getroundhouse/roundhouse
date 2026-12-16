@@ -4,7 +4,7 @@ use asks::Asks;
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
     App, Context, FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement, Render,
-    Styled, WeakEntity, Window, div,
+    ScrollHandle, Styled, WeakEntity, Window, div,
 };
 use look::{InRegion as _, Region, Shaped as _};
 use protocol::capability::approvals::Decision;
@@ -56,6 +56,7 @@ pub(super) struct Asked {
     pub(super) choice: Choice,
     /// Made the first time the question shows, since an input needs the window.
     pub(super) other: Option<Other>,
+    pub(super) scroll: ScrollHandle,
 }
 
 impl Asked {
@@ -81,7 +82,9 @@ impl QuestionPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         let questions = asks.questions().into_iter();
-        let asked = questions.map(|question| Asked { question, choice: Choice::default(), other: None }).collect();
+        let asked = questions
+            .map(|question| Asked { question, choice: Choice::default(), other: None, scroll: ScrollHandle::new() })
+            .collect();
         Self {
             links: client_ui::references::Links::for_editor(cx),
             transcript,
@@ -272,16 +275,22 @@ impl Render for QuestionPanel {
         let live = self.dictation().is_some_and(|field| field.read(cx).has_live_words());
         let ready = !self.answered && (live || answered.iter().any(Option::is_some));
         let q = self.showing;
-        let question = self.asked.get(q).map(|asked| asked.question.clone());
-        let heading = heading::heading(self, question.as_ref(), window, cx);
+        let question = self.asked.get(q).map(|asked| &asked.question);
+        let heading = heading::heading(self, question, window, cx);
         let detail = self.asks.detail(window, cx);
         let pager = pager::pager(self, &answered, window, cx)
             .or_else(|| pager::more_waiting(self.around.more_waiting, window, cx));
         self.links.drawing(cx);
-        let options = question.map(|question| {
+        let options = if let Some(asked) = self.asked.get(q) {
+            // The input scrolls to its caret. Live words sit below it in the scrolling list.
+            if live {
+                asked.scroll.scroll_to_bottom();
+            }
             self.other(q, window, cx);
-            options::list(self, &question, window, cx)
-        });
+            Some(options::list(self, window, cx))
+        } else {
+            None
+        };
         // The composer's Send, since this is in the composer's place.
         let send =
             look::icon_button("question-send", look::ButtonKind::Main, look::ControlSize::Small, IconName::ArrowUp)

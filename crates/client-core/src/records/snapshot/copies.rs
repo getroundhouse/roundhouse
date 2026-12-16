@@ -4,8 +4,8 @@ use std::sync::Arc;
 use protocol::client::listed::ProposalListing;
 use protocol::model::{
     Account, AccountId, DiffComment, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey, NewWorkspaceDraft,
-    Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId, Session, SessionId,
-    StartedBy, Subagent, SubagentId, Terminal, ToolServer, ToolUseId, Workspace, WorkspaceId,
+    OpenQuestion, Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId,
+    Session, SessionId, StartedBy, Subagent, SubagentId, Terminal, ToolServer, ToolUseId, Workspace, WorkspaceId,
 };
 
 use super::super::Taken;
@@ -17,13 +17,14 @@ use crate::follows::Subject;
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    pub(super) records: Arc<Listed>,
-    pub(super) observations: Arc<ObservationsListed>,
-    pub(super) subagents: Arc<SessionsListed<Subagent>>,
-    pub(super) proposals: Arc<SessionsListed<Proposal>>,
-    pub(super) replies_heard: Arc<SessionsListed<ReplyHeard>>,
-    pub(super) agents: Arc<Agents>,
-    proposal_listings: Arc<HashMap<ProposalId, Arc<ProposalListing>>>,
+    pub(in super::super) records: Arc<Listed>,
+    pub(in super::super) observations: Arc<ObservationsListed>,
+    pub(in super::super) subagents: Arc<SessionsListed<Subagent>>,
+    pub(in super::super) proposals: Arc<SessionsListed<Proposal>>,
+    pub(in super::super) replies_heard: Arc<SessionsListed<ReplyHeard>>,
+    pub(in super::super) agents: Arc<Agents>,
+    pub(in super::super) open_questions: Arc<SessionsListed<OpenQuestion>>,
+    pub(in super::super) proposal_listings: Arc<HashMap<ProposalId, Arc<ProposalListing>>>,
 }
 
 #[derive(Debug, Default)]
@@ -108,7 +109,7 @@ impl Listed {
                     let its: &mut Vec<_> = terminals.entry(terminal.workspace_id.clone()).or_default();
                     its.push((terminal.clone(), taken));
                 }
-                Record::Subagent(_) | Record::Proposal(_) | Record::ReplyHeard(_) => {}
+                Record::Subagent(_) | Record::Proposal(_) | Record::OpenQuestion(_) | Record::ReplyHeard(_) => {}
             }
         }
         listed.projects.sort_by(Project::by_name);
@@ -147,18 +148,6 @@ impl Listed {
 }
 
 impl Snapshot {
-    pub(in super::super) fn new(
-        records: Arc<Listed>,
-        observations: Arc<ObservationsListed>,
-        subagents: Arc<SessionsListed<Subagent>>,
-        proposals: Arc<SessionsListed<Proposal>>,
-        replies_heard: Arc<SessionsListed<ReplyHeard>>,
-        agents: Arc<Agents>,
-        proposal_listings: Arc<HashMap<ProposalId, Arc<ProposalListing>>>,
-    ) -> Self {
-        Snapshot { records, observations, subagents, proposals, replies_heard, agents, proposal_listings }
-    }
-
     /// None until the hub has answered. The listing itself says whether the proposal exists.
     pub fn proposal_listing(&self, id: &ProposalId) -> Option<&ProposalListing> {
         self.proposal_listings.get(id).map(AsRef::as_ref)
@@ -273,6 +262,10 @@ impl Snapshot {
         self.replies_heard.find(session, message)
     }
 
+    pub fn open_questions(&self, session: &SessionId) -> &[Arc<OpenQuestion>] {
+        self.open_questions.of_session(session)
+    }
+
     pub fn replies_heard(&self, session: &SessionId) -> &[Arc<ReplyHeard>] {
         self.replies_heard.of_session(session)
     }
@@ -295,6 +288,7 @@ impl Changes<'_> {
             || !Arc::ptr_eq(&self.now.subagents, &self.then.subagents)
             || !Arc::ptr_eq(&self.now.proposals, &self.then.proposals)
             || !Arc::ptr_eq(&self.now.proposal_listings, &self.then.proposal_listings)
+            || !Arc::ptr_eq(&self.now.open_questions, &self.then.open_questions)
             || !Arc::ptr_eq(&self.now.replies_heard, &self.then.replies_heard)
             || self.agents()
     }
@@ -330,6 +324,10 @@ impl Changes<'_> {
 
     pub fn proposals(&self, session: &SessionId) -> bool {
         self.now.proposals.copies(session) != self.then.proposals.copies(session)
+    }
+
+    pub fn open_questions(&self, session: &SessionId) -> bool {
+        self.now.open_questions.copies(session) != self.then.open_questions.copies(session)
     }
 
     pub fn replies_heard(&self, session: &SessionId) -> bool {

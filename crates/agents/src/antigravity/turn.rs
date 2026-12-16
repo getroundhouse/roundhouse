@@ -117,14 +117,7 @@ async fn finish_last_ok(shared: &Arc<Shared>, entry: &InFlightPrompt, result: &V
         let event = if cancelled { EventBody::PromptDropped { prompt } } else { EventBody::PromptTaken { prompt } };
         shared.run.event(event, None).await;
     }
-    let held_plan = if !cancelled && parsed.stop_reason == StopReason::EndTurn {
-        take_held_plan(shared, parsed.tokens).await
-    } else {
-        None
-    };
-    if let Some((plan, file)) = held_plan {
-        approvals::ask_plan(shared, plan, file).await;
-        shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
+    if !cancelled && parsed.stop_reason == StopReason::EndTurn && hold_plan_for_approval(shared, parsed.tokens).await {
         return;
     }
     settle_turn(shared).await;
@@ -154,10 +147,7 @@ pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcom
         return true;
     }
     notifications::flush_streams(shared).await;
-    let held_plan = if outcome == TurnOutcome::Success { take_held_plan(shared, None).await } else { None };
-    if let Some((plan, file)) = held_plan {
-        approvals::ask_plan(shared, plan, file).await;
-        shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
+    if outcome == TurnOutcome::Success && hold_plan_for_approval(shared, None).await {
         return true;
     }
     settle_turn(shared).await;
@@ -165,34 +155,29 @@ pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcom
     true
 }
 
-async fn take_held_plan(shared: &Shared, tokens: Option<TokenUsage>) -> Option<(String, Option<String>)> {
-    let (artifact, reply) = {
+async fn hold_plan_for_approval(shared: &Shared, tokens: Option<TokenUsage>) -> bool {
+    let artifact = {
         let mut state = shared.state.lock();
         if !(state.hold_plans
             && state.process_mode.plan
             && state.waiting.is_empty()
             && !state.awaiting_background_work())
         {
-            return None;
+            return false;
         }
-        (state.plan_artifact.take(), state.reply.take())
+        state.plan_artifact.take()
     };
-    let artifact_plan = match artifact {
-        Some(art) => {
-            let content = tokio::fs::read_to_string(&art.path).await.ok().or(art.written_content);
-            content
-                .map(|text| text.trim().to_owned())
-                .filter(|text| !text.is_empty())
-                .map(|text| (text, Some(art.path.to_string_lossy().into_owned())))
-        }
-        None => None,
-    };
-    let held = artifact_plan
-        .or_else(|| reply.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()).map(|text| (text, None)));
-    if held.is_some() {
-        shared.state.lock().add_tokens(tokens);
+    let Some(artifact) = artifact else { return false };
+    let content = tokio::fs::read_to_string(&artifact.path).await.ok().or(artifact.written_content);
+    let Some(plan) = content.as_deref().map(str::trim).filter(|text| !text.is_empty()) else { return false };
+    {
+        let mut state = shared.state.lock();
+        state.reply = None;
+        state.add_tokens(tokens);
     }
-    held
+    approvals::ask_plan(shared, plan.to_owned(), artifact.path.to_string_lossy().into_owned()).await;
+    shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
+    true
 }
 
 pub(super) async fn record_end(

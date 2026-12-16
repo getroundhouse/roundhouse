@@ -131,7 +131,7 @@ fn a_large_chat_keeps_every_link_and_the_failure_explanation() {
         follows: vec![],
         waiting: vec![ApprovalRead::Plan { plan: "long".repeat(4000), file: None }],
     };
-    let body = chats::chat(&read);
+    let body = chats::chat(&read, false);
     assert!(size(&body) <= TARGET_ANSWER_BYTES);
     assert_eq!(body["failure"]["omitted_chars"], 1);
     assert_eq!(body["background"]["wait"], 2);

@@ -62,3 +62,19 @@ pub struct NewWorkspaceDraftFileRead {
 pub struct NewWorkspaceDraftFileRemove {
     pub id: AttachmentId,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ChatQuestionDraft {
+    #[serde(flatten)]
+    pub change: ChatQuestionAnswers,
+    /// Uses the same device clock and conflict rule as `SessionDraft`.
+    pub typed_at_ms: i64,
+}
+
+/// Entries correspond to the questions in order. A draft may end early. In a reply, an empty entry skips one question.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ChatQuestionAnswers {
+    pub id: SessionId,
+    pub question_id: crate::model::ApprovalId,
+    pub answers: Vec<crate::capability::asking::QuestionAnswer>,
+}

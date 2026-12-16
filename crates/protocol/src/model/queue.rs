@@ -33,7 +33,9 @@ impl QueuedPrompt {
             PromptFrom::Person => QueueIntent::PERSON,
             PromptFrom::Session { .. } if self.prompt.separate_turn => QueueIntent::chat(QueueDelivery::Queue),
             PromptFrom::Session { .. } => QueueIntent::chat(QueueDelivery::Steer),
-            PromptFrom::ProposalResponse { .. } | PromptFrom::Follow { .. } => QueueIntent::HUB,
+            PromptFrom::QuestionReply { .. } | PromptFrom::ProposalResponse { .. } | PromptFrom::Follow { .. } => {
+                QueueIntent::HUB
+            }
             PromptFrom::Unknown => QueueIntent { origin: QueueOrigin::Unknown, delivery: QueueDelivery::Unknown },
         })
     }

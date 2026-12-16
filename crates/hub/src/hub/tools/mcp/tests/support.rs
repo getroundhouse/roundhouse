@@ -47,11 +47,16 @@ impl Server {
     pub(super) async fn serve(&self, headers: &Headers, body: &[u8]) -> Reply {
         let session = self.hub.session_get("s".into()).await.unwrap();
         let caller = Caller { hub: &self.hub, session: &session, link: &self.link, key: crate::hub::new_id().into() };
-        wire::serve(&caller, headers, body).await
+        wire::serve(&caller, headers, body, None).await
     }
 
     pub(super) async fn forward(&self, key: &str, headers: Headers, body: &[u8]) -> Value {
-        let ask = ForwardMcp { key: key.into(), headers, body: String::from_utf8(body.to_vec()).unwrap() };
+        let ask = ForwardMcp {
+            question_run: None,
+            key: key.into(),
+            headers,
+            body: String::from_utf8(body.to_vec()).unwrap(),
+        };
         let reply = self.hub.answer_ask(&"w".into(), &self.link, "s".into(), WorkerAsk::ForwardMcp(ask)).await.unwrap();
         let AskReply::Mcp(response) = reply else { panic!("expected an MCP reply") };
         assert_eq!(response.status, 200, "{response:?}");

@@ -2,11 +2,9 @@ use std::sync::Arc;
 
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
-use protocol::client::{ApiError, HubNotice};
+use protocol::client::ApiError;
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{
-    ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, SubagentId, Title,
-};
+use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, Title};
 use protocol::tail::Tail;
 use tracing::{error, info};
 
@@ -220,30 +218,6 @@ impl LiveSession {
         }
     }
 
-    /// Tells clients of the session as `appended` left it, when it `changed` its status or more, of when the person
-    /// was last active in its workspace, and of the accounts it used.
-    async fn announce_recorded(&self, hub: &Arc<Hub>, appended: &[&Appended], changed: bool) {
-        let by_the_person = appended.iter().any(|appended| appended.by_the_person);
-        // A prompt sent while the agent works changes no status, but it does change when the person was last active.
-        // The feed leaves out a copy whose revision didn't move, so one that took none costs only the read.
-        if (changed || by_the_person || changed_beside_status(appended))
-            && let Err(e) = self.announce(hub).await
-        {
-            error!(
-                name: "session.status_untold",
-                session_id = %self.id,
-                error = %e,
-                "Couldn't announce a change of status"
-            );
-        }
-        if by_the_person {
-            hub.announce_workspace(&self.workspace_id).await;
-        }
-        for account in appended.iter().filter_map(|appended| appended.account.clone()) {
-            hub.notify(HubNotice::Account(account));
-        }
-    }
-
     /// Wakes what waits for the agent to be between turns, in the order it comes in: the tool servers to connect to
     /// again, if the agent is on no turn any more or has become idle, then what was kept for the turn's end, then
     /// what's queued.
@@ -256,20 +230,6 @@ impl LiveSession {
         }
         if ready {
             self.wake_queue();
-        }
-    }
-
-    async fn tell_subagents(&self, hub: &Hub, appended: &[&Appended]) {
-        let subagents: Vec<SubagentId> = appended.iter().flat_map(|appended| appended.subagents.clone()).collect();
-        if !subagents.is_empty()
-            && let Err(e) = hub.announce_subagents(self.id.clone(), subagents).await
-        {
-            error!(
-                name: "session.subagent_untold",
-                session_id = %self.id,
-                error = %e,
-                "Couldn't announce a change to a subagent"
-            );
         }
     }
 
@@ -289,19 +249,6 @@ impl LiveSession {
             error!(name: "session.event_unrecorded", session_id = %self.id, error = %e, "Couldn't record an event");
         }
     }
-}
-
-/// A question answered while another is open changes no status, but it takes any answer being typed to it. What the
-/// agent waits on and has yet to take are on the record too, and a run's exit takes its claims off the record whatever
-/// else it changes.
-fn changed_beside_status(appended: &[&Appended]) -> bool {
-    appended.iter().any(|appended| {
-        matches!(appended.event.body, EventBody::ApprovalResolved { .. })
-            || appended.untaken.is_some()
-            || appended.approvals.is_some()
-            || appended.dequeued
-            || appended.claims_taken_off.is_some()
-    })
 }
 
 struct Made {

@@ -2,7 +2,9 @@ use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use protocol::model::{MessageId, Proposal, ProposalId, ReplyHeard, Rev, SessionId, Subagent, SubagentId};
+use protocol::model::{
+    ApprovalId, MessageId, OpenQuestion, Proposal, ProposalId, ReplyHeard, Rev, SessionId, Subagent, SubagentId,
+};
 
 pub(crate) trait OfSession: PartialEq + Debug {
     type Id: Clone + Eq + Hash + Ord + Debug;
@@ -51,6 +53,26 @@ impl OfSession for Proposal {
 
     fn order(&self, other: &Self) -> Ordering {
         (self.created_at_ms, &self.id).cmp(&(other.created_at_ms, &other.id))
+    }
+}
+
+impl OfSession for OpenQuestion {
+    type Id = ApprovalId;
+
+    fn session(&self) -> &SessionId {
+        &self.session_id
+    }
+
+    fn id(&self) -> ApprovalId {
+        self.question_id.clone()
+    }
+
+    fn rev(&self) -> Rev {
+        self.rev
+    }
+
+    fn order(&self, other: &Self) -> Ordering {
+        self.seq.cmp(&other.seq)
     }
 }
 

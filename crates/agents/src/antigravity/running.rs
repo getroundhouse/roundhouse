@@ -23,6 +23,17 @@ pub(super) struct LaunchContext {
     pub(super) env: Vec<(String, String)>,
     pub(super) options: AgentOptions,
     pub(super) purpose: launch::Purpose,
+    primary: Option<super::primary::Primary>,
+}
+
+impl LaunchContext {
+    pub(super) fn args(&self, mode: ApprovalMode) -> Result<Vec<&str>, AgentError> {
+        let mut args = self.purpose.args(mode).to_vec();
+        if let Some(primary) = &self.primary {
+            args.extend(primary.args()?);
+        }
+        Ok(args)
+    }
 }
 
 pub(super) struct ChildSlot {
@@ -123,7 +134,17 @@ pub(super) async fn start_conversation(
     let crate::registry::Launch { model, mode, effort } = crate::registry::launch(spec)?;
     effort_str(&effort)?;
     ensure_model_offers_effort(&model, &effort)?;
-    let args = purpose.args(mode);
+    let context = LaunchContext {
+        bin: bin.to_path_buf(),
+        cwd: PathBuf::from(&spec.cwd),
+        env: spec.env.clone(),
+        options: options.clone(),
+        purpose,
+        primary: match purpose {
+            launch::Purpose::Agent => Some(super::primary::Primary::create(options.questions.enabled())?),
+            launch::Purpose::Title(_) => None,
+        },
+    };
     if let Some(tap) = &tap {
         let conversation = match &spec.start {
             protocol::capability::conversation::Start::Resume { conversation } => Some(conversation),
@@ -131,18 +152,11 @@ pub(super) async fn start_conversation(
             | protocol::capability::conversation::Start::Fork { .. }
             | protocol::capability::conversation::Start::Import { .. } => None,
         };
-        let owned: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let owned: Vec<String> = context.args(mode)?.into_iter().map(str::to_owned).collect();
         tap.launched(conversation.is_some(), conversation, &owned);
     }
-    let context = LaunchContext {
-        bin: bin.to_path_buf(),
-        cwd: PathBuf::from(&spec.cwd),
-        env: spec.env.clone(),
-        options: options.clone(),
-        purpose,
-    };
     let hold_plans = matches!(purpose, launch::Purpose::Agent);
-    let (process, agent_version) = transport(context, args, (model, mode, effort, hold_plans), output, tap).await?;
+    let (process, agent_version) = transport(context, (model, mode, effort, hold_plans), output, tap).await?;
     if let Err(error) = launch::conversation(&process.shared, spec, options, purpose, agent_version).await {
         process.shared.run.stop().await;
         return Err(error);
@@ -152,13 +166,18 @@ pub(super) async fn start_conversation(
 
 async fn transport(
     context: LaunchContext,
-    args: &[&str],
     initial: (ModelName, ApprovalMode, settings::Effort, bool),
     output: mpsc::Sender<AgentOutput>,
     tap: Option<crate::tap::Tap>,
 ) -> Result<(Arc<AntigravityProcess>, Option<String>), AgentError> {
-    let launched =
-        crate::starting::start_piped("Antigravity", &context.bin, args, &context.cwd, &context.env, &context.options)?;
+    let launched = crate::starting::start_piped(
+        "Antigravity",
+        &context.bin,
+        &context.args(initial.1)?,
+        &context.cwd,
+        &context.env,
+        &context.options,
+    )?;
     let run = Run::new(launched.pid, context.options.pid_file.clone(), output);
     let rpc = Arc::new(Rpc::new(launched.stdin, Dialect::JsonRpc2, "Antigravity", tap.clone()));
     let replacing = Arc::new(AtomicBool::new(false));

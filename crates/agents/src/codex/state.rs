@@ -205,23 +205,8 @@ impl Conversation {
 
     pub(super) fn take_plan(&mut self) -> Option<String> {
         let mode = self.turn_mode.take();
-        self.plan.take().or_else(|| {
-            mode.is_some_and(|mode| mode.plan)
-                .then(|| self.reply.take())
-                .flatten()
-                .filter(|text| !text.trim().is_empty())
-                .map(plan_text)
-        })
+        self.plan.take().filter(|text| mode.is_some_and(|m| m.plan) && !text.trim().is_empty())
     }
-}
-
-fn plan_text(reply: String) -> String {
-    if let Some((_, rest)) = reply.split_once("<proposed_plan>")
-        && let Some((plan, _)) = rest.split_once("</proposed_plan>")
-    {
-        return plan.trim().to_owned();
-    }
-    reply
 }
 
 #[cfg(test)]
@@ -241,7 +226,7 @@ mod tests {
         assert_eq!(state.reply.as_deref(), Some("Done"));
         state.turn_mode = Some(plan());
         state.settings.mode = full_access();
-        state.reply = Some("<proposed_plan>Do this</proposed_plan> Please approve".into());
+        state.plan = Some("Do this".into());
         assert_eq!(state.take_plan().as_deref(), Some("Do this"));
     }
 }

@@ -94,6 +94,7 @@ mod tests {
             settings: Settings::default(),
             env: vec![],
             tools_token: Some(ToolsToken::new(SECRET)),
+            chat_questions: false,
             login: Some(login()),
             repository: None,
             interaction: crate::model::InteractionMode::Typing,

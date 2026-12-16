@@ -46,7 +46,7 @@ pub use document::{ChangedBlock, Document, added_block, removed_block};
 pub use file_links::{FileLink, FileLinks};
 pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};
-pub use questions::QuestionPanel;
+pub use questions::{QuestionCard, QuestionEdit, QuestionPages, QuestionPanel};
 pub use read_aloud::{ReadAloud, TurnToRead};
 pub use restore::restore_panel;
 pub use rows::compaction::ICON as COMPACTION_ICON;
@@ -56,7 +56,7 @@ pub use rows::{
 };
 pub use selection::{KEY_CONTEXT, Way};
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};
-pub use transcript::{Transcript, TranscriptEvent};
+pub use transcript::{Headings, Transcript, TranscriptEvent};
 pub use videos::{Still, VideoPlayer, VideoSource, still};
 
 /// Such as its workspace, whose words the field favours after its own hint words.

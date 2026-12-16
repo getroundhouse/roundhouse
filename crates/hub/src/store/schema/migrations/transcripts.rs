@@ -19,16 +19,28 @@ pub(super) fn index(tx: &Transaction<'_>) -> Result<(), StoreError> {
 
          INSERT INTO transcript_grams (rowid, text)
          SELECT m.id, {stored} FROM transcript_messages m
-         CROSS JOIN events e ON e.session_id=m.chat AND e.seq=m.seq;
+         CROSS JOIN events e ON e.session_id=m.chat AND e.seq=m.seq;",
+        previous = searchable("e"),
+        stored = text("e"),
+    ))?;
+    install_trigger(tx)
+}
 
-         CREATE TRIGGER index_transcript AFTER INSERT ON events
+/// Databases with the original index have no question replies to backfill.
+pub(super) fn chat_questions(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(super::questions::CHAT_QUESTIONS)?;
+    tx.execute_batch("DROP TRIGGER index_transcript;")?;
+    install_trigger(tx)
+}
+
+fn install_trigger(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    tx.execute_batch(&format!(
+        "CREATE TRIGGER index_transcript AFTER INSERT ON events
          WHEN NEW.subagent IS NULL AND NEW.kind IN ('user_prompt','turn_ended') AND {incoming}
          BEGIN
              INSERT INTO transcript_messages (chat, seq) VALUES (NEW.session_id, NEW.seq);
              INSERT INTO transcript_grams (rowid, text) VALUES (last_insert_rowid(), {added});
          END;",
-        previous = searchable("e"),
-        stored = text("e"),
         incoming = searchable("NEW"),
         added = text("NEW"),
     ))?;
@@ -39,7 +51,7 @@ fn searchable(row: &str) -> String {
     format!(
         "CASE {row}.kind
             WHEN 'user_prompt' THEN json_type({row}.body,'$.text')='text'
-                AND coalesce(json_extract({row}.body,'$.from.from'),'person') IN ('person','session','proposal_response')
+                AND coalesce(json_extract({row}.body,'$.from.from'),'person') IN ('person','session','proposal_response','question_reply')
             WHEN 'turn_ended' THEN json_type({row}.body,'$.result')='text'
                 AND NOT coalesce(json_extract({row}.body,'$.only_compacted'),0)
          END"

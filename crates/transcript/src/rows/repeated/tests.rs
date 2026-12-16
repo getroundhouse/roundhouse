@@ -167,6 +167,25 @@ fn an_invisible_turn_marker_does_not_break_a_run() {
 }
 
 #[test]
+fn a_reply_drawn_on_an_earlier_question_keeps_calls_together_even_at_delivery() {
+    use protocol::capability::asking::QuestionAnswer;
+    use protocol::model::{Place, PromptFrom, QuestionReply};
+    use protocol::prompt::Prompt;
+
+    let from = PromptFrom::QuestionReply {
+        question_id: "q".into(),
+        asked: Seq::FIRST,
+        asked_at: Place::new(1),
+        reply: Box::new(QuestionReply { by: None, answers: vec![QuestionAnswer::default()] }),
+    };
+    let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Skipped"), from };
+    let mut chat = log([event(Seq::new(10), calls(&["a", "b"])), event(Seq::new(11), answer)]);
+    chat.apply_event(event(Seq::new(12), EventBody::PromptTaken { prompt: Seq::new(11) }));
+    chat.apply_event(event(Seq::new(13), calls(&["c"])));
+    assert_eq!(grouped(&chat), [(10, 0, 3)]);
+}
+
+#[test]
 fn appending_visits_only_new_calls_and_redraws_the_two_ends_of_the_run() {
     let mut log = chat([calls(&["a"]), calls(&["b"]), calls(&["c"]), result("a")]);
     let mut groups = Groups::read(&log, |_| false);

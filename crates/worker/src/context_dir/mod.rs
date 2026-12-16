@@ -6,8 +6,7 @@
 #[cfg(test)]
 use std::io;
 
+pub(crate) use agents::ContextFolder as Folder;
+
 #[cfg(test)]
 mod tests;
-
-mod folder;
-pub(crate) use folder::Folder;

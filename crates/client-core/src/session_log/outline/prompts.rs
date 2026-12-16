@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use protocol::event::SessionEvent;
-use protocol::model::{CompactionLine, Place, PromptLine, Seq};
+use protocol::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq};
 
 use super::super::{Position, SessionLog};
 
@@ -55,6 +55,11 @@ impl Outline {
         self.lines.keys().rev().copied()
     }
 
+    pub(in super::super) fn question_place(&self, seq: Seq) -> Option<Place> {
+        let PromptFrom::QuestionReply { asked_at, .. } = self.lines.get(&seq)?.author() else { return None };
+        Some(*asked_at)
+    }
+
     pub(in super::super) fn is_prompt(&self, seq: Seq) -> bool {
         self.lines.contains_key(&seq)
     }
@@ -89,10 +94,11 @@ impl SessionLog {
 
     pub(crate) fn list_prompts(&mut self, lines: Vec<PromptLine>) {
         for line in lines {
-            if let Some(at) = line.settled() {
-                self.settle(line.seq(), at);
-            }
+            let (seq, settled) = (line.seq(), line.settled());
             self.outline.add(line);
+            if let Some(at) = settled {
+                self.settle(seq, at);
+            }
         }
         self.outline.listing = Listing::Done;
     }

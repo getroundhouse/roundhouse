@@ -41,7 +41,7 @@ pub(super) fn work(body: &EventBody) -> Work {
         | EventBody::TaskChanged { .. }
         | EventBody::AgentOther { .. }
         | EventBody::AgentCompacting { .. }
-        | EventBody::GoalBlocked { .. }
+        | EventBody::QuestionAsked { .. } | EventBody::GoalBlocked { .. }
 | EventBody::GoalResolved { .. }
 | EventBody::GoalMet(_)
         | EventBody::ModelRerouted(_)

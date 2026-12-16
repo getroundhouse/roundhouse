@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::worker::reads::{ReadChat, ReadWorkspace};
+use protocol::worker::reads::{ApprovalRead, ReadChat, ReadWorkspace};
 use serde_json::{Map, Value, json};
 
 use super::super::Caller;
@@ -86,7 +86,10 @@ impl Read {
             Kind::Chat => {
                 let read = ReadChat { chat: input.chat(&session.id)? };
                 let chat = hub.agent_chat(read).await.map_err(chat_error)?;
-                Ok(chats::chat(&chat))
+                let can_answer = chat.standing.chat != session.id
+                    && chat.waiting.iter().any(|a| matches!(a, ApprovalRead::ChatQuestions { .. }))
+                    && hub.ready_workspace(&chat.workspace).await.is_ok();
+                Ok(chats::chat(&chat, can_answer))
             }
             Kind::Transcript => {
                 let read = match input.transcript(&session.id)? {

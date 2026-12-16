@@ -104,7 +104,9 @@ An agent can hand part of its work to a subagent. Its call says what the subagen
 
 ![Two subagents' calls, opened](../../../spec/screens/tool-subagent.png)
 
-A subagent's work is kept out of the chat, so it doesn't bury the conversation it's part of. A subagent that starts working again after it finished, as Claude's does when the agent sends it a message, and Codex's does with follow-up work, says so in the same call, its time counts from when it started again, and its report is the one it gives next. Codex names its subagents by their task paths, and a message to one doesn't by itself start more of its work. What it was asked appears only when Codex supplies it. Antigravity doesn't say what its subagents do, so its subagent's call has no `Open` button, and opens to what it was asked and what came back, and its message to a subagent says only that, as `Message a subagent`.
+A subagent's work is kept out of the chat, so it doesn't bury the conversation it's part of. A subagent that starts working again after it finished, as Claude's does when the agent sends it a message, and Codex's does with follow-up work, says so in the same call, its time counts from when it started again, and its report is the one it gives next. Codex names its subagents by their task paths, and a message to one doesn't by itself start more of its work. What it was asked appears only when Codex supplies it.
+
+Roundhouse turns off Antigravity’s built-in subagents and Dynamic Workflows. You can still ask Antigravity to start another chat or workspace.
 
 ## Proposals
 

@@ -23,6 +23,10 @@ pub struct AgentSpec {
     /// serve the tools.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools_token: Option<ToolsToken>,
+    /// This hub can serve chat questions. An adapter switches off native questions only if it can
+    /// uphold the main-agent restriction too. Absent on launches from older hubs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chat_questions: bool,
     /// The worker keeps it only as long as the agent. `None` runs it under this machine's own login.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<AgentLogin>,

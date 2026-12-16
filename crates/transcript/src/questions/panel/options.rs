@@ -6,7 +6,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
-use protocol::capability::asking::{Question, QuestionOption};
+use protocol::capability::asking::QuestionOption;
 
 use super::QuestionPanel;
 use super::typing::Other;
@@ -22,30 +22,28 @@ struct Colors {
     muted: Hsla,
 }
 
-pub(super) fn list(
-    panel: &QuestionPanel,
-    question: &Question,
-    window: &Window,
-    cx: &mut Context<QuestionPanel>,
-) -> AnyElement {
+pub(super) fn list(panel: &QuestionPanel, window: &Window, cx: &mut Context<QuestionPanel>) -> AnyElement {
     let app = look::colors(cx);
     let colors = Colors { foreground: app.text, muted: app.text_muted };
-    let choice = panel.asked.get(panel.showing).map_or_default(|asked| asked.choice.clone());
+    let asked = &panel.asked[panel.showing];
+    let question = &asked.question;
     let rows: Vec<AnyElement> = question
         .options
         .iter()
         .enumerate()
-        .map(|(o, option)| option_row(o, option, choice.has(o), question.several(), colors, window, cx))
+        .map(|(o, option)| option_row(o, option, asked.choice.has(o), question.several(), colors, window, cx))
         .collect();
     v_flex()
         .id("question-options")
+        .track_scroll(&asked.scroll)
+        .test_support()
         .w_full()
         .max_h(px(OPTIONS_MOST_HEIGHT))
         .overflow_y_scroll()
         .gap(look::Space::XSmall)
         .children(rows)
-        .when_some(panel.asked.get(panel.showing).and_then(|asked| asked.other.as_ref()), |d, other| {
-            d.child(other_row(other, choice.other(), question.several(), colors, &panel.links, window, cx))
+        .when_some(asked.other.as_ref(), |d, other| {
+            d.child(other_row(other, asked.choice.other(), question.several(), colors, &panel.links, window, cx))
         })
         .into_any_element()
 }

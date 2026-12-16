@@ -40,6 +40,10 @@ pub const WAIT_TOOL: &str = "wait_for_pull_request";
 /// this much extra time before applying its usual deadline for an answer.
 pub const PROJECT_REVIEW: std::time::Duration = std::time::Duration::from_mins(30);
 
+pub const ASK_QUESTION: &str = "ask_question";
+pub const ASK_PARENT: &str =
+    "Only the main agent can ask the user questions. Bring this decision to your parent agent.";
+
 pub const UPDATE_PROJECT: &str = "update_project";
 
 /// One authenticated POST to the built-in `roundhouse` server. The worker forwards only the MCP headers.
@@ -48,6 +52,10 @@ pub const UPDATE_PROJECT: &str = "update_project";
 pub struct ForwardMcp {
     pub key: crate::model::AskKey,
     pub headers: crate::mcp::Headers,
+    /// For discovery, the run offering chat questions. For `ask_question`, the run whose adapter
+    /// verified the main agent made this call. Never taken from the agent's arguments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_run: Option<crate::model::RunId>,
     pub body: String,
 }
 

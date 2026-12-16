@@ -98,6 +98,18 @@ impl JsonRpcAgent for Antigravity {
         named
     }
 
+    fn scrub_launch(&self, args: &mut [String]) {
+        if let [.., add, directory, agent, name] = args
+            && add == "--add-dir"
+            && agent == "--agent"
+            && Path::new(directory).file_name().is_some_and(|s| s.to_string_lossy().starts_with("roundhouse-agent-"))
+            && name.starts_with("roundhouse-")
+        {
+            *directory = "/agent-definition".into();
+            *name = "roundhouse-primary".into();
+        }
+    }
+
     fn scrub(&self, entry: &mut Entry) {
         if let Entry::FromCli(value) = entry {
             scrub_times(value);

@@ -13,6 +13,7 @@ use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 
 pub(super) struct Shared {
+    pub(super) questions: crate::ChatQuestions,
     pub(super) rpc: Rpc,
     pub(super) state: Mutex<Conversation>,
     /// Set once the thread is, and opened with again as it's given other servers.
@@ -84,7 +85,8 @@ pub(super) async fn start_conversation(
             | protocol::capability::conversation::Start::Fork { .. }
             | protocol::capability::conversation::Start::Import { .. } => None,
         };
-        tap.launched(conversation.is_some(), conversation, &launch::ARGS.map(str::to_owned));
+        let args: Vec<_> = launch::arguments(options).into_iter().map(str::to_owned).collect();
+        tap.launched(conversation.is_some(), conversation, &args);
     }
     let settings = crate::registry::launch(spec)?;
     let process = transport(bin, Path::new(&spec.cwd), &spec.env, settings, output, options, tap).await?;
@@ -106,6 +108,7 @@ pub(super) async fn transport(
 ) -> Result<Arc<CodexProcess>, AgentError> {
     let (launched, credential) = super::credential::start(bin, cwd, env, options).await?;
     let shared = Arc::new(Shared {
+        questions: options.questions.clone(),
         rpc: Rpc::new(launched.stdin, super::rpc::Dialect::Bare, "Codex", tap.clone()),
         state: Mutex::new(Conversation::new(settings)),
         opened: Mutex::new(None),

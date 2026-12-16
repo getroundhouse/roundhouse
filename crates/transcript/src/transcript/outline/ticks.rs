@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use client_core::follows::{Subject, words};
 use client_core::records::Snapshot;
-use client_core::session_log::SessionLog;
+use client_core::session_log::{PromptState, SessionLog};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -122,9 +122,15 @@ impl Outline {
                 self.names.clear();
                 self.renamed = false;
                 let mut number = 0;
-                let prompts = log.prompt_lines().map(|line| {
+                let prompts = log.prompt_lines().filter_map(|line| {
                     let told = |icon, said| Kind::Told { line: line.clone(), icon, said };
                     let kind = match line.author() {
+                        PromptFrom::QuestionReply { .. } => {
+                            if log.prompt_state(line.seq()) == PromptState::Dropped {
+                                return None;
+                            }
+                            told(IconName::MessageCircleQuestionMark, "Answered".into())
+                        }
                         PromptFrom::ProposalResponse { proposal, revision, .. } => {
                             told(crate::PROPOSAL_ICON, answered(proposals.get(proposal).map(Arc::as_ref), *revision))
                         }
@@ -146,7 +152,7 @@ impl Outline {
                             Kind::Prompt { line: line.clone(), number }
                         }
                     };
-                    Line { row: log.prompt_row(line), kind }
+                    Some(Line { row: log.prompt_row(line), kind })
                 });
                 let compactions = log
                     .compaction_lines()

@@ -1,7 +1,7 @@
 use client_core::session_log::{Position, Row, SessionLog};
 use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
 use protocol::find::Needle;
-use protocol::model::{PromptFrom, Seq};
+use protocol::model::Seq;
 
 use super::super::around::{Around, BlockAround, Opening, blocks_of, drawn_with_its_call};
 use super::super::message::visible_call;
@@ -112,10 +112,9 @@ impl Gather<'_> {
 fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
     let seq = event.seq;
     match &event.body {
-        // One that answered a proposal, or told the agent of a follow, is drawn as a line, which says nothing of what
-        // the prompt said.
+        // Only ordinary prompts show their text. Answers and news have their own presentation.
         EventBody::UserPrompt { client_msg_id, prompt, from }
-            if prompt.says_anything() && around.answers.is_none() && !matches!(from, PromptFrom::Follow { .. }) =>
+            if prompt.says_anything() && from.is_written() =>
         {
             gather.written(&ItemKey::prompt(seq, client_msg_id.as_ref()), Part::Prompt, &prompt.text);
         }
@@ -134,17 +133,16 @@ fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
             gather.written(&ItemKey::Event(seq, 0), Part::FailedRequest, &failure.message);
         }
         // A turn that ended on a failed request draws nothing, since the request's card says why.
-        EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed: false, .. } => {
-            if let Some(error) = errors.first() {
+        EventBody::TurnEnded { outcome: TurnOutcome::Error, errors, request_failed: false, .. } if let Some(error) = errors.first() => {
                 gather.plain(&ItemKey::Event(seq, 0), Part::TurnError, error);
-            }
         }
         EventBody::AgentExited { reason, stderr_tail, .. } => {
             if let Some(printed) = super::super::exit_output(*reason, stderr_tail) {
                 gather.plain(&ItemKey::Event(seq, 0), Part::Exit, printed);
             }
         }
-        EventBody::GoalBlocked { resolution: None, .. }
+        EventBody::QuestionAsked { .. }
+        | EventBody::GoalBlocked { resolution: None, .. }
         | EventBody::GoalResolved { .. }
         | EventBody::UserPrompt { .. }
         | EventBody::RequestFailed { .. }

@@ -3,13 +3,13 @@ use client_ui::LiveChip;
 use client_ui::references::{self, PullRequestChip};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Escape;
-use gpui_kit::component::{Icon, Size, h_flex, v_flex};
+use gpui_kit::component::{Icon, Size, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
+    AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled,
+    TestSupportExt as _, Window, div, px,
 };
-use look::{IconSizing as _, InRegion as _, Lined as _, Region, Shaped as _, Typeset as _};
+use look::{IconSizing as _, Typeset as _};
 use protocol::model::{FollowNews, Proposal, PullRequestNumber, QueuedCompaction, QueuedPrompt, RevisionNumber};
 use protocol::prompt::PromptFrom;
 use protocol::short_text::one_line;
@@ -53,34 +53,7 @@ impl WorkspacePane {
             }
         }
         rows.extend(pending.iter().map(|prompt| self.queued_row(prompt, Row::Pending, window, cx)));
-        let muted = look::colors(cx).text_muted;
-        let heading = if session.queue_held { "Queued, waiting since the agent stopped" } else { "Queued" };
-        Some(
-            v_flex()
-                .region(Region::Queue)
-                .w_full()
-                .child(
-                    div()
-                        .px(look::Space::Medium)
-                        .py(look::Space::Small)
-                        .line_under(cx)
-                        .typeset(look::Type::Detail, window)
-                        .text_color(muted)
-                        .child(heading),
-                )
-                // Its own height, so a long queue scrolls rather than pushing the composer out of the window.
-                .child(
-                    div()
-                        .id("queue-rows")
-                        .test_support()
-                        .max_h(px(client_ui::TRAY_ROWS_MOST_HEIGHT))
-                        .overflow_y_scroll()
-                        .track_scroll(&self.queue_scroll)
-                        .p(look::Space::XSmall)
-                        .children(rows),
-                )
-                .into_any_element(),
-        )
+        Some(client_ui::queued_prompts(rows, session.queue_held, &self.queue_scroll, window, cx))
     }
 
     /// A pending prompt is faint and keeps its row once the hub has it. The person can edit prompts
@@ -94,14 +67,9 @@ impl WorkspacePane {
             Row::Queued { .. } => (colors.text, colors.text_muted, colors.inset),
             Row::Pending => (colors.text_faint, colors.text_muted, colors.pane),
         };
-        h_flex()
+        client_ui::queued_prompt_row()
             .id(ElementId::Name(group.clone()))
             .group(group.clone())
-            .w_full()
-            .items_center()
-            .gap(look::Space::Small)
-            .p(look::Space::Small)
-            .corners(look::Corner::Control)
             .hover(move |style| style.bg(lit))
             .child(self.queued_content(prompt, text, muted, window, cx))
             .child(queued_buttons(prompt, row, prompt.from.is_written(), group, cx))
@@ -127,6 +95,22 @@ impl WorkspacePane {
             .gives_way()
         };
         match &prompt.from {
+            PromptFrom::QuestionReply { reply, .. } => {
+                let by = reply.by.as_ref().and_then(|chat| LiveChip::of_chat(records, chat));
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(look::Space::Small)
+                    .typeset(look::Type::Body, window)
+                    .child(
+                        Icon::new(IconName::MessageCircleQuestionMark)
+                            .sized(look::IconSize::Regular, window)
+                            .text_color(muted),
+                    )
+                    .child("Answered")
+                    .children(by.as_ref().map(linked))
+                    .into_any_element()
+            }
             PromptFrom::ProposalResponse { proposal, revision, by } => {
                 let record = self
                     .session()

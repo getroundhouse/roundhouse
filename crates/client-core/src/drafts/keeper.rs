@@ -161,7 +161,9 @@ impl Keeper {
                             None
                         }
                         Ok(saved) => Some(saved.copy),
-                        Err(error) if matches!(key, DraftKey::Composer(_)) && error.is_conflict() => {
+                        Err(error)
+                            if matches!(key, DraftKey::Composer(_) | DraftKey::Question(..)) && error.is_conflict() =>
+                        {
                             self.counts.lock().overruled.insert(key.clone(), Rev::default());
                             None
                         }

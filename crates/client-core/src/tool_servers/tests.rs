@@ -46,6 +46,7 @@ fn holding(listed: Records, said: Option<Vec<ToolServerState>>) -> Snapshot {
         session_id: "s".into(),
         subagents: Vec::new(),
         proposals: Vec::new(),
+        open_questions: Vec::new(),
         replies_heard: Vec::new(),
         observations,
         rev: Rev::new(1),

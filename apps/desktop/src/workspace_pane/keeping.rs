@@ -264,8 +264,17 @@ impl WorkspacePane {
     /// Each is only worked out as it's asked for, since the sidebar asks on every frame and wants only the first chat.
     fn unsent_chats<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = Unsent> + 'a {
         let answering = move |id: &SessionId| {
-            let any = self.question(id, cx).is_some_and(|question| question.read(cx).has_typed(cx));
-            Typed { any, unkept: self.keeper.unkept(&DraftKey::Decision(id.clone())) }
+            let Some((transcript, _)) = self.chats.get(id).and_then(|chat| chat.transcript.as_ref()) else {
+                return Typed::default();
+            };
+            let transcript = transcript.read(cx);
+            let any = transcript.question().is_some_and(|question| question.read(cx).has_typed(cx));
+            let mut answers = Typed { any, unkept: any && self.keeper.unkept(&DraftKey::Decision(id.clone())) };
+            transcript.for_each_drafted_question(cx, |question| {
+                answers.any = true;
+                answers.unkept |= self.keeper.unkept(&DraftKey::Question(id.clone(), question.clone()));
+            });
+            answers
         };
         let only_here = move |id: &SessionId| self.linked.is_sending(id);
         let showing = std::iter::once_with(move || {
