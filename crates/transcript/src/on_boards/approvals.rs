@@ -203,7 +203,7 @@ pub(super) fn actions(action: &'static str, accepts_words: bool) -> Div {
         .children(accepts_words.then_some(feedback))
         .child(div().flex_1())
         .child(look::button("deny", ButtonKind::Outlined, ControlSize::Regular, "Deny"))
-        .child(look::button("approve", ButtonKind::Main, ControlSize::Regular, action))
+        .child(look::on_boards::main_action(look::button("approve", ButtonKind::Main, ControlSize::Regular, action)))
 }
 
 fn feedback(window: &mut Window, cx: &mut App) -> Div {
@@ -217,7 +217,12 @@ fn feedback(window: &mut Window, cx: &mut App) -> Div {
                 .justify_end()
                 .gap(Space::Small)
                 .child(look::button("cancel", ButtonKind::Quiet, ControlSize::Regular, "Cancel"))
-                .child(look::button("send", ButtonKind::Main, ControlSize::Regular, "Deny and send")),
+                .child(look::on_boards::main_action(look::button(
+                    "send",
+                    ButtonKind::Main,
+                    ControlSize::Regular,
+                    "Deny and send",
+                ))),
         )
 }
 

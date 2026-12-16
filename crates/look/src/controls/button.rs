@@ -82,7 +82,7 @@ impl Button {
         }
     }
 
-    fn kit(mut self, change: impl FnOnce(KitButton) -> KitButton) -> Self {
+    pub(crate) fn kit(mut self, change: impl FnOnce(KitButton) -> KitButton) -> Self {
         self.kit = change(self.kit);
         self
     }

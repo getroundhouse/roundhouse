@@ -17,7 +17,7 @@ pub use approvals::{
 };
 pub use background::{Background, background};
 pub use cards::{Entry, History, badge_question, badge_reminder, entry, history};
-pub use chat::{allow_app, failed_step, from_a_chat, quiet_prompt, refused_step, working, yours};
+pub use chat::{allow_app, failed_step, from_a_chat, quiet_prompt, refused_step, sent_prompt, working, yours};
 pub use plan::plan_tab;
 pub use questions::{Answer, PastQuestion, QuestionView, answer, past_question};
 pub use repeated_calls::{RepeatedCalls, repeated_calls};

@@ -43,6 +43,7 @@ pub fn entry(entry: Entry) -> Undecided {
                 (BOTH, "Check that the same image works for both builds."),
                 ("Only signals", "Focus on the repository that failed."),
             ],
+            look::on_boards::main_action,
             window,
             cx,
         ))
@@ -53,7 +54,7 @@ pub fn entry(entry: Entry) -> Undecided {
 
 pub fn badge_question(steer: Option<&'static str>) -> Undecided {
     Undecided::new(move |window, cx| {
-        let card = question(BADGE, BADGE_CHOICES, window, cx);
+        let card = question(BADGE, BADGE_CHOICES, std::convert::identity, window, cx);
         v_flex()
             .gap(Space::Large)
             .typeset(Type::Body, window)

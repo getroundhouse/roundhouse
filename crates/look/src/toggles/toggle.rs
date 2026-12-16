@@ -54,9 +54,15 @@ impl Toggle {
     }
 }
 
+impl Toggle {
+    pub(crate) fn sized(self, window: &Window) -> Switch {
+        self.drawn().with_size(kit_size(Reach::of(window)))
+    }
+}
+
 impl RenderOnce for Toggle {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        self.drawn().with_size(kit_size(Reach::of(window)))
+        self.sized(window)
     }
 }
 

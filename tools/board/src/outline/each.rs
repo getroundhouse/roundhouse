@@ -90,7 +90,42 @@ macro_rules! by_variant {
     };
 }
 
-by_variant!(ChipKind, ChipSize, IssueState, PullRequestState, Signal);
+by_variant!(
+    ChipKind,
+    ChipSize,
+    IssueState,
+    PullRequestState,
+    Signal,
+    look::ButtonKind,
+    look::ControlSize,
+    look::FieldKind,
+    look::RowSize,
+    look::SwitchKind,
+    look::CardKind,
+    look::CardWidth,
+    look::DialogWidth
+);
+
+/// A state being designed can live in any of the clients. Give its variants the same names in a grid as a kind
+/// in `look`, without the board library depending on the design.
+#[derive(Clone, Copy)]
+pub struct Variant<T>(T);
+
+pub fn variants<T: Copy + std::fmt::Debug + 'static, const N: usize>(states: [T; N]) -> [Variant<T>; N] {
+    states.map(Variant)
+}
+
+impl<T: Copy + std::fmt::Debug + 'static> Named for Variant<T> {
+    fn called(self) -> String {
+        variant(&format!("{:?}", self.0))
+    }
+}
+
+impl<T> Variant<T> {
+    pub fn value(self) -> T {
+        self.0
+    }
+}
 
 /// Where a workspace's pull request stands, and `no-pull-request` where it has none.
 impl Named for Work {

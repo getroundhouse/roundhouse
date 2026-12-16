@@ -4,7 +4,11 @@ use super::{Button, ButtonKind, glyph_button};
 use crate::{ControlSize, Corner, Shaped as _, colors};
 
 pub fn stop_button(id: impl Into<ElementId>, size: ControlSize, cx: &App) -> Button {
-    let square = StopSquare { of: size, fill: colors(cx).on_main };
+    stop_with(id, size, colors(cx).on_main)
+}
+
+pub(crate) fn stop_with(id: impl Into<ElementId>, size: ControlSize, fill: Hsla) -> Button {
+    let square = StopSquare { of: size, fill };
     glyph_button(id, ButtonKind::Main, size, square).accessibility_label("Stop")
 }
 

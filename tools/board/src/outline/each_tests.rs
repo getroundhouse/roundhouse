@@ -54,6 +54,23 @@ fn each_makes_what_its_helper_makes_again_for_each_value_with_the_values_name_be
     assert_eq!(kind, BoxKind::Each { columns: 2, rows: 1 });
 }
 
+#[test]
+fn a_design_can_name_its_own_states_and_draw_their_values_in_order() {
+    #[derive(Clone, Copy, Debug)]
+    enum State {
+        AtRest,
+        Held,
+    }
+    let states = variants([State::AtRest, State::Held]);
+    let cell = |state: Variant<State>| match state.value() {
+        State::AtRest => stack().id("idle").of([words("Ready")]),
+        State::Held => stack().id("busy").of([words("Working")]),
+    };
+    let (_, copies) = copies(board("Actions").of([section("Now").of([each(states).draws(cell)])]));
+    assert_eq!(copies[0].1, ["at-rest.idle"]);
+    assert_eq!(copies[1].1, ["held.busy"]);
+}
+
 fn key(_: Reach, _: Input) -> Part {
     frame("key", look::key(KeyKind::Capped, "cmd-k"))
 }

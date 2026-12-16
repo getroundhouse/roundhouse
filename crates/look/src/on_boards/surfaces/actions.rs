@@ -7,18 +7,18 @@ use crate::colors::lc;
 use crate::{Button, ButtonKind, ControlSize, EDGE, Input, Space, Type, Typeset as _, button, colors, hex};
 
 /// A line inside the existing shape, so words and square icons keep the same room.
-fn line(color: Hsla) -> BoxShadow {
+pub(super) fn line(color: Hsla) -> BoxShadow {
     BoxShadow { color, offset: point(px(0.0), px(0.0)), blur_radius: px(0.0), spread_radius: EDGE, inset: true }
 }
 
-fn painted<B: Styled>(action: B, s: &Surfaces, fill: Hsla) -> B {
+pub(super) fn painted<B: Styled>(action: B, s: &Surfaces, fill: Hsla) -> B {
     action.bg(fill).text_color(s.on_main).emphasis().shadow(vec![line(s.main_edge)])
 }
 
 pub fn main_action(action: Button) -> Undecided {
     Undecided::new(move |window, cx| {
         let s = Surfaces::from(colors(cx));
-        painted(action.drawn(window, cx), &s, s.main).into_any_element()
+        s.primary(action).drawn(window, cx).into_any_element()
     })
 }
 
