@@ -55,8 +55,13 @@ fn a_request_asking_questions_keeps_their_form() {
                 {"label":"Blue"}],"choose":"several","typed":"no"},
             {"text":"Your token?","choose":"one","typed":"secret"}]}}});
 
-    let red = QuestionOption { label: "Red".into(), description: Some("Warm".into()), preview: Some("#f00".into()) };
-    let blue = QuestionOption { label: "Blue".into(), description: None, preview: None };
+    let red = QuestionOption {
+        label: "Red".into(),
+        description: Some("Warm".into()),
+        recommended: false,
+        preview: Some("#f00".into()),
+    };
+    let blue = QuestionOption { label: "Blue".into(), description: None, recommended: false, preview: None };
     let colors = Question {
         text: "Red or blue?".into(),
         header: Some("Color".into()),

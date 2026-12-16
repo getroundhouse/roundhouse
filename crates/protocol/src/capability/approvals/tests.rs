@@ -21,7 +21,8 @@ fn deny(keep: Option<Rule>) -> Decision {
 }
 
 fn question(options: usize, choose: Choose, typed: TypedAnswer) -> Question {
-    let option = |n| QuestionOption { label: format!("Option {n}"), description: None, preview: None };
+    let option =
+        |n| QuestionOption { label: format!("Option {n}"), description: None, recommended: false, preview: None };
     Question { text: "Which?".into(), header: None, options: (0..options).map(option).collect(), choose, typed }
 }
 

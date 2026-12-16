@@ -20,11 +20,12 @@ fn collects_jargon_and_proper_nouns_across_tool_heavy_turns_while_skipping_commo
         header: Some("Database".into()),
         options: vec![
             QuestionOption {
-                label: "(Recommended) Postgres".into(),
+                label: "Postgres".into(),
                 description: Some("Uses `sqlx`.".into()),
+                recommended: true,
                 preview: None,
             },
-            QuestionOption { label: "Redis".into(), description: None, preview: None },
+            QuestionOption { label: "Redis".into(), description: None, recommended: false, preview: None },
         ],
         choose: Choose::One,
         typed: TypedAnswer::Yes,
@@ -51,7 +52,7 @@ fn collects_jargon_and_proper_nouns_across_tool_heavy_turns_while_skipping_commo
     ] {
         assert!(hints.iter().any(|h| h == expected), "missing {expected:?} in {hints:?}");
     }
-    for unwanted in ["src", "crates", "words", "hints", "MAX_HINTS", "Should", "Runs"] {
+    for unwanted in ["src", "crates", "words", "hints", "MAX_HINTS", "Should", "Runs", "Recommended"] {
         assert!(!hints.iter().any(|h| h.eq_ignore_ascii_case(unwanted)), "unexpected {unwanted:?} in {hints:?}");
     }
 }

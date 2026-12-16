@@ -67,7 +67,7 @@ impl ChatAnswers<'_> {
                 });
             };
             if !answer.picked.is_empty() {
-                add("You chose", &choices(question, answer, true));
+                add("You chose", &choices(question, answer));
             }
             if let Some(written) = &answer.typed {
                 add("You wrote", written);
@@ -120,7 +120,7 @@ impl ChatAnswers<'_> {
                 Some(answer) => {
                     if !answer.picked.is_empty() {
                         let label = if self.by_chat() { "Chose" } else { "You chose" };
-                        item = item.child(labeled(label, text(i, Part::Answered, &choices(question, answer, false))));
+                        item = item.child(labeled(label, text(i, Part::Answered, &choices(question, answer))));
                     }
                     if let Some(written) = &answer.typed {
                         let label = if self.by_chat() { "Wrote" } else { "You wrote" };
@@ -134,11 +134,9 @@ impl ChatAnswers<'_> {
     }
 }
 
-fn choices(question: &ChatQuestion, answer: &QuestionAnswer, preview: bool) -> String {
-    let labels = answer.picked.iter().filter_map(|&at| {
-        let label = question.question.options.get(at as usize)?.label.as_str();
-        Some(if preview { label.strip_suffix(" (recommended)").unwrap_or(label) } else { label })
-    });
+fn choices(question: &ChatQuestion, answer: &QuestionAnswer) -> String {
+    let labels =
+        answer.picked.iter().filter_map(|&at| question.question.options.get(at as usize).map(|o| o.label.as_str()));
     labels.collect::<Vec<_>>().join(", ")
 }
 
@@ -149,7 +147,8 @@ mod tests {
     use super::*;
 
     fn places() -> ChatQuestion {
-        let question = question("Where should the badge appear?", &["Sidebar (recommended)", "Home"], true);
+        let mut question = question("Where should the badge appear?", &["Sidebar", "Home"], true);
+        question.options[0].recommended = true;
         ChatQuestion { question, context: Some("Both show your workspaces.".into()) }
     }
 
@@ -158,16 +157,20 @@ mod tests {
     }
 
     #[test]
-    fn the_question_leads_and_only_the_choice_preview_drops_the_recommendation() {
-        let questions = [places()];
+    fn the_question_leads_and_the_preview_keeps_the_exact_labels() {
+        let mut questions = [places()];
+        questions[0].question.options[1].label = "Home (recommended)".into();
         let answer = QuestionAnswer { picked: vec![0, 1], typed: Some("Home (recommended)\nOn mobile only.".into()) };
         let reply = sent(vec![answer]);
         let row = ChatAnswers { questions: &questions, reply: Some(&reply) };
 
         assert_eq!(row.title(false), "Where should the badge appear?");
-        assert_eq!(row.summary().as_deref(), Some("You chose “Sidebar, Home” · You wrote “Home (recommended)”"));
+        assert_eq!(
+            row.summary().as_deref(),
+            Some("You chose “Sidebar, Home (recommended)” · You wrote “Home (recommended)”")
+        );
         assert_eq!(row.title(true), "Question answered");
-        assert_eq!(choices(&questions[0], &reply.answers[0], false), "Sidebar (recommended), Home");
+        assert_eq!(choices(&questions[0], &reply.answers[0]), "Sidebar, Home (recommended)");
     }
 
     #[test]

@@ -84,6 +84,7 @@ fn questions(input: &Value) -> Vec<Question> {
                         Some(QuestionOption {
                             label: text_of(option, "label")?,
                             description: text_of(option, "description"),
+                            recommended: false,
                             preview: text_of(option, "preview"),
                         })
                     })
@@ -124,8 +125,14 @@ mod tests {
 
         let Asks::Questions { questions } = asks("AskUserQuestion", &input) else { panic!() };
 
-        let red = QuestionOption { label: "Red".into(), description: Some("Warm".into()), preview: None };
-        let blue = QuestionOption { label: "Blue".into(), description: None, preview: Some("#00f".into()) };
+        let red =
+            QuestionOption { label: "Red".into(), description: Some("Warm".into()), recommended: false, preview: None };
+        let blue = QuestionOption {
+            label: "Blue".into(),
+            description: None,
+            recommended: false,
+            preview: Some("#00f".into()),
+        };
         let question = |text: &str, header: Option<&str>, options, choose| Question {
             text: text.into(),
             header: header.map(str::to_string),

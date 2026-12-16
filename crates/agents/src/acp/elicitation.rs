@@ -118,7 +118,7 @@ fn choices_of(prop: &Map<String, Value>) -> (Choose, Vec<QuestionOption>, Vec<St
         let Some(val) = entry.get("const").and_then(Value::as_str) else { continue };
         let label = entry.get("title").and_then(Value::as_str).unwrap_or(val).to_owned();
         let description = entry.get("description").and_then(Value::as_str).map(str::to_owned);
-        options.push(QuestionOption { label, description, preview: None });
+        options.push(QuestionOption { label, description, recommended: false, preview: None });
         consts.push(val.to_owned());
     }
     if multi { (Choose::Several, options, consts, true) } else { (Choose::One, options, consts, false) }

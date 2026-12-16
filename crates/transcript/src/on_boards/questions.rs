@@ -55,6 +55,7 @@ struct Form {
     title: &'static str,
     context: Option<&'static str>,
     choices: Choices,
+    recommended: &'static [usize],
     several: bool,
     picked: &'static [u32],
     writing: Writing,
@@ -65,6 +66,7 @@ fn badge() -> Form {
         title: BADGE,
         context: None,
         choices: BADGE_CHOICES,
+        recommended: &[],
         several: false,
         picked: &[0],
         writing: Writing::Offered,
@@ -76,6 +78,7 @@ fn places() -> Form {
         title: "Where should the badge appear?",
         context: None,
         choices: PLACES,
+        recommended: &[],
         several: true,
         picked: &[0, 2],
         writing: Writing::Offered,
@@ -83,7 +86,15 @@ fn places() -> Form {
 }
 
 fn text_answer(title: &'static str, words: &'static str) -> Form {
-    Form { title, context: None, choices: &[], several: false, picked: &[], writing: Writing::Field(words) }
+    Form {
+        title,
+        context: None,
+        choices: &[],
+        recommended: &[],
+        several: false,
+        picked: &[],
+        writing: Writing::Field(words),
+    }
 }
 
 fn group(showing: usize, answered: usize) -> (Vec<Form>, usize) {
@@ -102,7 +113,7 @@ pub fn answer(example: Answer) -> Undecided {
     };
     let single = |form| (vec![form], 0);
     let (forms, showing) = match example {
-        Unselected => single(Form { picked: &[], ..badge() }),
+        Unselected => single(Form { recommended: &[0], picked: &[], ..badge() }),
         Selected => single(badge()),
         PrTitle => single(text_answer("What should the PR title be?", "Show PR status by workspace")),
         Guide => single(Form {
@@ -121,7 +132,9 @@ pub fn answer(example: Answer) -> Undecided {
         FixedChoices => single(Form { writing: Writing::Unavailable, ..badge() }),
         Custom => single(Form { picked: &[], writing: Writing::Field("Just the PR number"), ..badge() }),
         Several => single(Form { writing: Writing::Unavailable, ..places() }),
-        WithText => single(Form { writing: Writing::Field("On Home, hide merged PRs."), ..places() }),
+        WithText => {
+            single(Form { recommended: &[0, 1], writing: Writing::Field("On Home, hide merged PRs."), ..places() })
+        }
         Listening => single(Form {
             writing: Writing::Live {
                 saved: "Only show open PRs.\nKeep the badge on the right.",
@@ -191,9 +204,11 @@ impl Form {
             options: self
                 .choices
                 .iter()
-                .map(|&(label, detail)| QuestionOption {
+                .enumerate()
+                .map(|(index, &(label, detail))| QuestionOption {
                     label: label.into(),
                     description: (!detail.is_empty()).then(|| detail.into()),
+                    recommended: self.recommended.contains(&index),
                     preview: None,
                 })
                 .collect(),
@@ -242,7 +257,8 @@ fn submitted(example: PastQuestion) -> (Vec<Form>, Option<&'static str>) {
                 context: Some(
                     "The build log shows the first error. The check page also lists earlier runs and lets you retry the check.",
                 ),
-                choices: &[("Build log in a new tab (recommended)", ""), ("Check page", "")],
+                choices: &[("Build log in a new tab", ""), ("Check page", "")],
+                recommended: &[0],
                 ..badge()
             };
             (vec![form], None)

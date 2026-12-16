@@ -68,6 +68,7 @@ fn answer_sample(label: &str, id: &'static str, answer: Answer, width: u16) -> P
 fn kinds() -> Part {
     section("Ways to answer").id("answers").of([
         says("Pick one numbered option or check several boxes. When there’s a Write button, you can also use your own words, alone or alongside a choice."),
+        says("Show the same plain Recommended badge as in a proposal beside the option the agent suggests. Several checkboxes can have the badge. Only your own picks get a checkmark."),
         stack().id("choices").gap(Space::XLarge).align(Align::Start).of([
             answer_sample("Before choosing", "unselected", Answer::Unselected, 896),
             answer_sample("Pick one of the options", "picked", Answer::FixedChoices, 896),
@@ -112,7 +113,7 @@ fn answers_at(width: u16) -> Part {
 fn after_answering() -> Part {
     section("After answering").id("after-answering").of([
         says("Keep the question first so a short answer still makes sense. Follow it with “You chose” for a selection or “You wrote” for a written answer. On a phone the answer has its own line."),
-        says("Open the line to read the full question, its explanation and the answer. Omit a trailing “(recommended)” from the choice preview only. Keep the full label when open and leave written answers intact."),
+        says("Open the line to read the full question, its explanation and the answer. Keep the option labels as written in both views. The Recommended badge belongs only on the open question card."),
         across()
             .gap(Space::XXLarge)
             .align(Align::Start)

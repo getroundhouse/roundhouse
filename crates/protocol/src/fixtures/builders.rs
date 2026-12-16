@@ -273,7 +273,8 @@ impl From<ApprovalRequest> for EventBody {
 }
 
 pub fn question(text: &str, labels: &[&str], several: bool) -> Question {
-    let option = |label: &&str| QuestionOption { label: (*label).into(), description: None, preview: None };
+    let option =
+        |label: &&str| QuestionOption { label: (*label).into(), description: None, recommended: false, preview: None };
     Question {
         text: text.into(),
         header: None,

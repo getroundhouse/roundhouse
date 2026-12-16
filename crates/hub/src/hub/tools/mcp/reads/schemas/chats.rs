@@ -84,7 +84,7 @@ fn wait_summary() -> Value {
 }
 
 fn approval() -> Value {
-    let option = object(&["label"], json!({"label":text(),"description":text(),"preview":text()}));
+    let option = object(&["label"], json!({"label":text(),"description":text(),"recommended":flag(),"preview":text()}));
     let question = object(
         &["text", "choose", "typed"],
         json!({

@@ -69,6 +69,8 @@ pub enum QuestionProblem {
     NoAnswer,
     #[error("each option needs a distinct, nonempty label")]
     Label,
+    #[error("recommend at most one option unless the question allows several choices")]
+    Recommendations,
     #[error("give one answer or an explicit skip for each question")]
     Incomplete,
     #[error("the answer contains a choice or writing the question doesn’t allow")]
@@ -94,6 +96,9 @@ impl ChatQuestion {
             }
             if q.options.is_empty() && q.typed == TypedAnswer::No {
                 return Err(QuestionProblem::NoAnswer);
+            }
+            if !q.several() && q.options.iter().filter(|option| option.recommended).count() > 1 {
+                return Err(QuestionProblem::Recommendations);
             }
             let mut labels = HashSet::new();
             for option in &q.options {
@@ -176,6 +181,18 @@ mod tests {
         ] {
             assert!(ChatQuestion::check_group(&[item(bad.clone())]).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_a_question_with_checkboxes_can_recommend_several_options() {
+        let mut q = item(json!({
+            "text":"Which builds?",
+            "options":[{"label":"Linux","recommended":true},{"label":"Mac","recommended":true}]
+        }));
+        assert_eq!(ChatQuestion::check_group(std::slice::from_ref(&q)), Err(QuestionProblem::Recommendations));
+        q.question.choose = Choose::Several;
+        ChatQuestion::check_group(std::slice::from_ref(&q)).unwrap();
+        assert_eq!(q.by_label(&["Mac".into()], None).unwrap().picked, [1]);
     }
 
     #[test]

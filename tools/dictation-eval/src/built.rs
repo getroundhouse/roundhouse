@@ -133,6 +133,7 @@ fn question(case: &QuestionCase) -> Question {
     let option = |option: &crate::case::QuestionOptionCase| QuestionOption {
         label: option.label.clone(),
         description: option.description.clone(),
+        recommended: false,
         preview: None,
     };
     Question {
