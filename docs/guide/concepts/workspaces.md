@@ -34,7 +34,7 @@ Closing a chat stops its agent and keeps its history, so it can be reopened.
 
 ## When to make a new workspace
 
-Make a new workspace when the work should end as its own pull request. Make a new chat when it's part of the same change.
+Make a new workspace when the work should end as its own pull request. Make a new chat when it's part of the same change. You can [ask an agent to start either one](orchestration.md).
 
 ## From a prompt to a merge
 

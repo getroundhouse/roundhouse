@@ -1,7 +1,3 @@
----
-published: false
----
-
 # Agents working together
 
 Agents can use Roundhouse as you do: start workspaces and chats, follow how they're doing, and send them prompts. That lets them work together however suits the job, splitting it up, working in parallel, and reviewing each other's work.
@@ -19,11 +15,9 @@ Agents can use Roundhouse as you do: start workspaces and chats, follow how they
 
 An agent can hand out work in three ways, and which it picks decides what the work shares:
 
-- **A new workspace** has its own worktree and branch, and ends as its own pull request. It's for work that should land on its own, or that changes files while other agents change theirs.
+- **A new workspace** has a separate worktree and branch. Use one when the change needs a separate pull request or when agents would otherwise edit the same files.
 - **A chat in the same workspace** shares its files and branch. It's for work on the same change: a review, a second opinion from another model, something to look into, or the next step once this one is done.
 - **A subagent** works inside the turn of the Claude or Codex agent that started it. It’s useful for a quick search or a second opinion.
-
-Work that needs a separate checkout is always a workspace, so you can see its chat, its diff and its pull request. Agents don't make other worktrees: Roundhouse refuses a Claude subagent that would start in a separate worktree, and tells Claude to start a workspace instead.
 
 > [!TIP]
 > Unlike a subagent, a chat an agent starts can be with [any agent supported by Roundhouse](../reference/chats/models-and-plan-mode.md#choose-the-agent), such as Codex reviewing what Claude wrote. It can also run on [another of your accounts](../reference/settings.md#put-chats-on-accounts-automatically), so a big job spreads across your subscriptions.
@@ -38,7 +32,7 @@ Tell your agent which questions and proposals to answer in other chats and which
 
 ## How it works
 
-Roundhouse gives every agent the same set of tools through its built-in MCP server, `roundhouse`. Each agent can reach every workspace and chat on the same hub, including yours.
+Agents share a set of tools through Roundhouse’s built-in MCP server, `roundhouse`. Each agent can reach every workspace and chat on the same hub, including yours.
 
 An agent can list workspaces and search chats across all projects or in a single project. A new workspace starts in the agent’s project unless you specify another.
 
@@ -77,7 +71,7 @@ Start a chat with Codex in this workspace to review what you changed. Fix what i
 
 ### Trying it several ways
 
-Several workspaces take the same task, each on a different model or with a different approach, and none sees the others' work. Then you, or the chat that started them, compare the results and keep the best. It suits a task with no clear best approach, such as a stubborn bug or a new screen.
+Give several workspaces the same task, each with a different model or approach. Then you, or the chat that started them, compare the results and keep the best. It suits a task with no clear best approach, such as a stubborn bug or a new screen.
 
 ```prompt
 Start three workspaces to make search faster, each with a different agent. When all three are done, compare their pull requests and tell me which you'd keep and why. Archive the others once I've chosen.

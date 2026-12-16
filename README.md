@@ -38,7 +38,7 @@ A web client isn't a target, since nothing depends on one, but nothing rules one
 
 ## What it does
 
-- **One task, one workspace.** Its own worktree, branch, ten ports and chats, so agents never share files. You describe the task as you create the workspace, and the agent starts on it at once. A prompt sent while the workspace is setting up waits, then sends.
+- **One task, one workspace.** Each workspace gets a git worktree, a branch and ten ports. [Agents working together](docs/guide/concepts/orchestration.md) in the same workspace share files. You describe the task as you create the workspace, and the agent starts on it at once. A prompt sent while the workspace is setting up waits, then sends.
 - **Quiet until it needs you.** Every workspace has a mark: a light while its agent works, red when it stopped short, and its pull request's colour. A name turns bright when there's a reply you haven't read, or an agent is waiting on you. Nothing else moves.
 - **From the prompt to the merge.** Read the diff beside the chat, comment on a changed line, and have the agent read the comments. A bar above the changes says the first thing in the way of merging the pull request, and offers the one thing to do about it, such as Push, Fix checks, Resolve or Merge. Every row in the sidebar shows where its pull request stands.
 - **Hand over the work.** Agents have full access, so one doesn't stall on a question while you're with another. When you'd rather see the route first, plan mode has an agent work out a plan, and ask before it changes anything. You can answer questions in the chat while the agent works. A tool that needs permission waits for you.
