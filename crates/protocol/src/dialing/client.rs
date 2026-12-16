@@ -1,4 +1,7 @@
+use rrpc::Profile;
+
 use super::CLIENT_ALPN;
+use crate::client::admin_v1::RecoveryV1;
 
 /// The hub selects the first protocol it shares with the client. Keep every admin version available
 /// across application breaks so an older client can still inspect and restart a newer hub.
@@ -18,7 +21,7 @@ impl ClientProtocol {
     pub const fn alpn(self) -> &'static [u8] {
         match self {
             Self::V6 => b"roundhouse/client/6",
-            Self::Admin1 => b"roundhouse/admin/1",
+            Self::Admin1 => RecoveryV1::WIRE.id().as_bytes(),
             Self::Legacy => CLIENT_ALPN,
         }
     }

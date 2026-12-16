@@ -2,13 +2,13 @@ use std::time::Instant;
 
 use client_core::{AdminConnection, ClientError, Connection, Ends, HubAdmin, Result, Transport};
 use client_endpoint::{Closer, Negotiated};
-use protocol::client::admin_v1::{AdminClient, AdminV1, FRAME_BYTES};
+use protocol::client::admin_v1::{AdminClient, AdminV1, RecoveryV1};
 use protocol::client::{ApiError, HubRefusing, HubStatus};
 use protocol::versions::Versions;
-use rrpc_runtime::{Limits, Session};
+use rrpc_iroh::Iroh;
 
 use crate::paired::{not_paired, refused_by_key};
-use crate::wire::{Link, block_on, wire};
+use crate::wire::{Link, block_on, runtime, wire};
 
 /// Keep the connection and its endpoint together until the selected protocol takes ownership.
 pub struct Channel {
@@ -32,7 +32,7 @@ impl Channel {
             Negotiated::Client(dialed) => Ok(wire(dialed, self.endpoint, self.hub_runs)),
             Negotiated::Admin(connection) => {
                 let link = Link::new(connection, self.endpoint, self.hub_runs);
-                let status = Recovery::new(link, deadline).inspect()?;
+                let status = Recovery::new(link, deadline)?.inspect()?;
                 let speaks = Versions::from_hello(status.protocol_version, status.oldest_protocol_version);
                 let message = format!("Hub {} speaks {speaks}, which this client doesn't support.", status.hub_version);
                 Err(ApiError::versions_differ(message, HubRefusing { version: status.hub_version, speaks }).into())
@@ -48,7 +48,7 @@ impl Channel {
             }
             Negotiated::Admin(connection) => {
                 let link = Link::new(connection, self.endpoint, self.hub_runs);
-                Ok(HubAdmin::over(Recovery::new(link, None)))
+                Ok(HubAdmin::over(Recovery::new(link, None)?))
             }
         }
     }
@@ -56,16 +56,18 @@ impl Channel {
 
 struct Recovery {
     client: AdminClient,
+    _connection: rrpc_runtime::Connection<RecoveryV1>,
     link: Link,
 }
 
 impl Recovery {
-    fn new(link: Link, deadline: Option<Instant>) -> Self {
-        let limits = Limits { frame_bytes: FRAME_BYTES, ..Limits::default() };
-        let session = Session::new(rrpc_iroh::Iroh::new(link.connection.clone()), limits);
-        let client = AdminV1::client(session);
+    fn new(link: Link, deadline: Option<Instant>) -> Result<Self> {
+        // The caller may have no runtime, or one that ends before the next admin request.
+        let connection = rrpc_runtime::Connection::<RecoveryV1>::builder(Iroh::new(link.connection.clone()))
+            .start_on(runtime()?.handle().clone())?;
+        let client = connection.client::<AdminV1>()?;
         let client = if let Some(deadline) = deadline { client.until(deadline) } else { client };
-        Self { client: AdminClient::new(client), link }
+        Ok(Self { client: AdminClient::new(client), _connection: connection, link })
     }
 
     fn failure(&self, error: ClientError) -> ClientError {

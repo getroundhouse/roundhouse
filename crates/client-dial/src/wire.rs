@@ -13,7 +13,7 @@ use tokio::runtime::{Handle, Runtime};
 /// the connection idles out.
 const CLOSE_WITHIN: Duration = Duration::from_secs(1);
 
-fn runtime() -> io::Result<&'static Runtime> {
+pub(super) fn runtime() -> io::Result<&'static Runtime> {
     static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
     let started = RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()

@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use connection_iroh::{Connection, RecvStream, SendStream};
 use protocol::client::HubStatus;
-use protocol::client::admin_v1::{Admin, AdminV1, FRAME_BYTES};
+use protocol::client::admin_v1::{Admin, AdminV1, RecoveryV1};
 use rrpc::{Context, Error, HandlerResult};
-use rrpc_runtime::{Compression, Limits, Server};
+use rrpc_iroh::Iroh;
 use tokio::sync::watch;
-use tokio::task::JoinSet;
+use tracing::warn;
 
 use crate::hub::{Counted, Hub};
 use crate::incoming::AdmittedClient;
@@ -20,35 +20,24 @@ pub(super) async fn serve(
 ) {
     let _in_use = hub.updates.clients.connection();
     let mut revoked = client.revoked();
-    let limits = Limits { frame_bytes: FRAME_BYTES, ..Limits::default() };
     let service = Service { hub: hub.clone(), revoked: revoked.clone() };
-    let server = Server::new(AdminV1::server(service), limits);
-    let mut calls = JoinSet::new();
-    calls.spawn(call(server.clone(), first, limits));
-    loop {
-        tokio::select! {
-            biased;
-            _ = revoked.wait_for(|value| *value) => {
-                connection.close(protocol::dialing::REVOKED.into(), b"revoked");
-                break;
-            }
-            _ = connection.closed() => break,
-            Some(_) = calls.join_next(), if !calls.is_empty() => {}
-            pair = connection.accept_bi(), if calls.len() < limits.calls => {
-                let Ok(pair) = pair else { break };
-                calls.spawn(call(server.clone(), pair, limits));
-            }
+    let transport = Iroh::new(connection.clone()).with_accepted(first);
+    let builder = rrpc_runtime::Connection::<RecoveryV1>::builder(transport);
+    let admin = match builder.serve(AdminV1::server(service)).start() {
+        Ok(admin) => admin,
+        Err(error) => {
+            warn!(name: "admin.failed", %error, "Could not serve an admin connection");
+            return;
         }
+    };
+    tokio::select! {
+        biased;
+        _ = revoked.wait_for(|value| *value) => {}
+        _ = admin.closed() => return,
     }
-    calls.shutdown().await;
-}
-
-async fn call(server: Server, (send, mut recv): (SendStream, RecvStream), limits: Limits) {
-    let mut prefix = [0; rrpc_iroh::PREFIX.len()];
-    let read = tokio::time::timeout(limits.io_timeout, recv.read_exact(&mut prefix)).await;
-    if matches!(read, Ok(Ok(()))) && prefix == rrpc_iroh::PREFIX {
-        let _ = rrpc_iroh::serve_stream(server, send, recv, Compression::Plain).await;
-    }
+    // Send the refusal before the runtime tears down any pending replies.
+    connection.close(protocol::dialing::REVOKED.into(), b"revoked");
+    admin.closed().await;
 }
 
 struct Service {

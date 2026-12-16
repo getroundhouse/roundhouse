@@ -10,6 +10,7 @@ license.workspace = true
 rrpc-runtime.workspace = true
 rrpc-core.workspace = true
 iroh.workspace = true
+parking_lot.workspace = true
 tokio.workspace = true
 
 [lints]
