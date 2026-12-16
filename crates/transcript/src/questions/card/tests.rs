@@ -51,6 +51,53 @@ fn a_note_stays_with_the_question_when_the_choice_changes(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn a_single_choice_moves_to_the_next_blank_but_never_sends(cx: &mut TestAppContext) {
+    let one = item(&["App", "Site"], false);
+    let words = QuestionAnswer { typed: Some("After tests.".to_owned()), ..Default::default() };
+    let items = vec![one.clone(), item(&[], false), one];
+    let (card, cx) = open(items, &[QuestionAnswer::default(), words.clone()], cx);
+
+    press(("choice", 0usize), cx);
+    assert_eq!(card.read_with(cx, QuestionCard::draft).0, 2);
+    press("back", cx);
+    press("back", cx);
+    press(("choice", 0usize), cx);
+    assert_eq!(card.read_with(cx, QuestionCard::draft).0, 0, "clearing a choice stays put");
+
+    press("next", cx);
+    press("next", cx);
+    press(("choice", 1usize), cx);
+    assert_eq!(card.read_with(cx, QuestionCard::draft).0, 0, "the only blank is earlier");
+    press(("choice", 0usize), cx);
+    let (index, draft) = card.read_with(cx, QuestionCard::draft);
+    assert_eq!(index, 0);
+    assert_eq!(draft[0].picked, [0]);
+    assert_eq!(draft[1], words);
+    assert_eq!(draft[2].picked, [1]);
+    assert!(!card.read_with(cx, |card, _| card.sending));
+}
+
+#[gpui_kit::test]
+fn the_arrow_keys_move_the_cursor_inside_an_answer(cx: &mut TestAppContext) {
+    let items = vec![item(&[], false), item(&[], false), item(&[], false)];
+    let (card, cx) = open(items, &[], cx);
+    press("next", cx);
+    press("input-state", cx);
+    cx.update(|window, cx| {
+        window.input("Site.", cx);
+        window.press("left", cx);
+        window.input(" first", cx);
+        window.press("right", cx);
+        window.input(" Then app.", cx);
+    });
+    cx.run_until_parked();
+
+    let (index, draft) = card.read_with(cx, QuestionCard::draft);
+    assert_eq!(index, 1);
+    assert_eq!(draft[1].typed.as_deref(), Some("Site first. Then app."));
+}
+
+#[gpui_kit::test]
 fn changing_pages_keeps_each_draft_and_send_skips_blank_pages(cx: &mut TestAppContext) {
     let items = vec![item(&["App", "Site"], true), item(&[], false), item(&[], false), item(&[], false)];
     let blank = QuestionAnswer { typed: Some("   ".to_owned()), ..Default::default() };

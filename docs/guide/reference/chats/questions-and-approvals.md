@@ -6,7 +6,9 @@ What an agent can ask you, and how each is answered.
 
 A question in the chat leaves the composer free. **Review** takes you to a card outside the window. The count includes every question on those cards. On a phone, tap the title behind a blocked goal to bring the questions forward.
 
-**Send answers** sends the whole card. Questions you leave blank count as skipped. To skip the whole card, choose **Skip** or **Skip all**. See [Answer its questions](../../guides/answer-its-questions.md).
+Choosing a numbered option takes you to the next unanswered question on the card. Use the left and right arrow keys to move between questions when the card has focus. In an answer or note, those keys move the cursor.
+
+**Send answers** or `Cmd-Enter` on the focused card sends all its answers. Questions you leave blank count as skipped. To skip the whole card, choose **Skip** or **Skip all**. See [Answer its questions](../../guides/answer-its-questions.md).
 
 Stopping the agent keeps the card and your draft. Your answer waits in the queue until you resume sending. Removing a queued answer reopens the card. Closing the chat clears your draft. Reopen the chat to answer.
 

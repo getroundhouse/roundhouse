@@ -12,11 +12,11 @@ use std::rc::Rc;
 
 use gpui_kit::base::actions::{SelectDown, SelectLeft, SelectRight, SelectUp};
 use gpui_kit::component::input::{
-    MoveDown, MovePageDown, MovePageUp, MoveToEnd, MoveToStart, MoveUp, SelectAll, SelectToNextWordEnd,
-    SelectToPreviousWordStart,
+    MoveDown, MoveLeft, MovePageDown, MovePageUp, MoveRight, MoveToEnd, MoveToStart, MoveUp, SelectAll,
+    SelectToNextWordEnd, SelectToPreviousWordStart,
 };
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
-use transcript::{SelectStepBack, SelectStepOn, StepBack, StepOn};
+use transcript::{QuestionCard, SelectStepBack, SelectStepOn, StepBack, StepOn};
 
 use crate::app::hubs::SwitchHub;
 use crate::workspace_pane::CHAT_KEY_CONTEXT;
@@ -57,6 +57,7 @@ fn set_keys_off_a_mac(outside_a_terminal: &str, cx: &mut App) {
 pub(crate) fn set(cx: &mut App) {
     set_keys_only_a_mac_has(cx);
     bind_hubs(cx);
+    bind_question_card(cx);
     let outside_a_terminal = (!cx.platform_info().is_mac()).then(|| format!("!{}", terminal_view::KEY_CONTEXT));
     if crate::menus::System::THIS.draws_the_menus() {
         // GPUI can bind Alt pressed alone, but sends it for any press of Alt let go with no key between, even over a
@@ -136,6 +137,15 @@ pub(crate) fn set(cx: &mut App) {
     {
         bind(cx);
     }
+}
+
+fn bind_question_card(cx: &mut App) {
+    let card = Some(QuestionCard::KEY_CONTEXT);
+    cx.bind_keys([
+        key("secondary-enter", QuestionCard::SEND, card, cx),
+        key("left", MoveLeft, card, cx),
+        key("right", MoveRight, card, cx),
+    ]);
 }
 
 fn bind_hubs(cx: &mut App) {

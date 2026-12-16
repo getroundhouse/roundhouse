@@ -238,7 +238,16 @@ fn other_areas(cx: &App) -> Vec<Section> {
 }
 
 fn dialogs(cx: &App) -> Vec<Section> {
-    let mut question = Section::new("Questions from the agent", Lucide::CircleQuestionMark);
+    let mut card = Section::new("Question cards in the chat", Lucide::MessageCircleQuestionMark);
+    card.in_context(
+        "Previous or next question when outside the text field",
+        transcript::QuestionCard::KEY_CONTEXT,
+        &[&input::MoveLeft, &input::MoveRight],
+        cx,
+    );
+    card.action("Send answers on the focused card", &transcript::QuestionCard::SEND, cx);
+    card.action("Add a line to an answer or note", &SEND, cx);
+    let mut question = Section::new("Questions in the composer’s place", Lucide::CircleQuestionMark);
     question.input("Choose a numbered option", &["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
     question.input("Type another answer", &["0"]);
     question.input("Previous or next question", &["left", "right"]);
@@ -256,7 +265,7 @@ fn dialogs(cx: &App) -> Vec<Section> {
     project.input("Previous or next repository", &["up", "down"]);
     project.input("Add selected repositories", &["enter"]);
     project.input("Close", &["escape"]);
-    let mut sections = vec![question, workspace, project];
+    let mut sections = vec![card, question, workspace, project];
     if crate::dictating::runs_here(cx) {
         let mut voice = Section::new("Dictation", Lucide::Mic);
         voice.input("Hold to dictate after a pause", &["space"]);

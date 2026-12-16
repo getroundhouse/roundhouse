@@ -132,6 +132,10 @@ impl QuestionPanel {
         self.asked.iter().map(|asked| asked.answer(cx)).collect()
     }
 
+    fn next_unanswered(&self, cx: &App) -> Option<usize> {
+        next_unanswered(&self.asked, self.showing, |asked| asked.answer(cx).is_some())
+    }
+
     /// Chooses `option` in the question showing. With one answer allowed, that answers it, so the next question without
     /// an answer shows.
     pub(super) fn pick(&mut self, option: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -142,7 +146,7 @@ impl QuestionPanel {
         let multiple = asked.question.several();
         asked.choice.pick(option, multiple);
         self.answering(true, cx);
-        let next = if multiple { None } else { next_unanswered(&self.answers_so_far(cx), self.showing) };
+        let next = if multiple { None } else { self.next_unanswered(cx) };
         self.show(next.unwrap_or(self.showing), window, cx);
     }
 
@@ -176,7 +180,7 @@ impl QuestionPanel {
         if self.once_dictated(super::dictating::Then::GoOn, cx) {
             return;
         }
-        match next_unanswered(&self.answers_so_far(cx), self.showing) {
+        match self.next_unanswered(cx) {
             Some(q) => self.show(q, window, cx),
             None => self.send(cx),
         }

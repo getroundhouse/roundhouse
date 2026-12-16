@@ -116,6 +116,16 @@ Stopping the agent is for a chat, so it does nothing unless the chat shows, such
 
 ## A question from the agent
 
+On a question card in the chat, the keys apply to the card you’re answering. The composer keeps its usual shortcuts.
+
+| Key | Action |
+|---|---|
+| Left and right arrows | Move between questions on the card. In an answer or note, move the cursor |
+| `Cmd-Enter` | Send the answers on this card and skip any blank questions |
+| `Enter` | Start a new line in an answer or note |
+
+When a question takes the composer’s place, use these keys.
+
 | Key | Action |
 |---|---|
 | A number | Choose that option |
