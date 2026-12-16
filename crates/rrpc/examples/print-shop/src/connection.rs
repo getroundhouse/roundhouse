@@ -1,7 +1,7 @@
 use iroh::endpoint::Connection;
 use rrpc::{Error, Result};
 use rrpc_iroh::{Iroh, PREFIX, serve_stream};
-use rrpc_runtime::{Limits, Server, Session};
+use rrpc_runtime::{Compression, Limits, Server, Session};
 
 // Bound a peer that opens a stream without identifying the exchange.
 const PREFIX_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
@@ -31,7 +31,7 @@ pub async fn accept(connection: Connection, server: Server) -> Result<()> {
             if prefix != PREFIX {
                 return Err(Error::Incompatible);
             }
-            serve_stream(server, send, recv).await
+            serve_stream(server, send, recv, Compression::Plain).await
         });
     }
     Ok(())

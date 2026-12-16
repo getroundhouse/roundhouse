@@ -18,13 +18,13 @@ use tokio::sync::oneshot;
 
 use super::{Hub, HubDirs};
 use crate::github_logins::Connect;
+use crate::incoming::Endpoints;
 use crate::provider_link::ProgramProvider;
 use crate::provider_set::ProviderSet;
 use crate::session::{CarriedOver, Item, LiveSession, Starting};
 use crate::store::Store;
 use crate::store::tests::{open_in, store_with_session};
 use crate::timers::Timers;
-use crate::worker_dial::Endpoints;
 use crate::worker_link::WorkerLink;
 
 /// A chat nobody has chosen for runs on Sonnet at High, so a test can tell what the description gave it. Its token
@@ -165,7 +165,7 @@ pub(super) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: V
 pub(super) fn hub_provided_in_memory(
     dir: &Path,
     provider: Arc<dyn Provider>,
-    dial: crate::worker_dial::InMemoryDial,
+    dial: crate::incoming::InMemoryDial,
     agents: Vec<AgentDescription>,
 ) -> Hub {
     dialing_in_memory(hub_provided_by(dir, provider, agents), dial)
@@ -176,7 +176,7 @@ pub(super) fn hub_provided_in_memory(
 pub(super) fn hub_reading_in_memory(
     dir: &Path,
     provider: Arc<dyn Provider>,
-    dial: crate::worker_dial::InMemoryDial,
+    dial: crate::incoming::InMemoryDial,
     api: String,
     again: bool,
 ) -> Hub {
@@ -188,8 +188,8 @@ pub(super) fn hub_reading_in_memory(
     )
 }
 
-fn dialing_in_memory(mut hub: Hub, dial: crate::worker_dial::InMemoryDial) -> Hub {
-    hub.dial = Arc::new(crate::worker_dial::WorkerDial::in_memory(Arc::clone(&hub.store), dial));
+fn dialing_in_memory(mut hub: Hub, dial: crate::incoming::InMemoryDial) -> Hub {
+    hub.incoming = crate::incoming::Incoming::in_memory(Arc::clone(&hub.store), dial);
     hub
 }
 

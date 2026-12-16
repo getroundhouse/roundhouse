@@ -17,10 +17,10 @@ use providers::local::{LocalConfig, LocalProvider};
 use super::*;
 use crate::hub::HubDirs;
 use crate::hub::tests::{NO_GITHUB, pushed, reading_as_ada, serving};
+use crate::incoming::Endpoints;
 use crate::provider_set::ProviderSet;
 use crate::store::tests::store_with_session;
 use crate::timers::Timers;
-use crate::worker_dial::Endpoints;
 
 fn a_workspace() -> Serves {
     Serves::Workspace { id: "w".into(), project: "r".into() }

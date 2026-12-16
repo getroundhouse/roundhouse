@@ -6,9 +6,12 @@
 mod tests;
 
 mod admission;
+mod client;
 mod ticket;
 
 pub use admission::{
-    Admission, Admitted, CLIENT_ALPN, DevicePaired, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED, WORKER_ALPN,
+    Admission, Admitted, CLIENT_ALPN, DevicePaired, HubProtocol, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED,
+    WORKER_ALPN,
 };
+pub use client::ClientProtocol;
 pub use ticket::{HubAddress, Ticket, TicketError, TicketSecret, WorkerTicket};

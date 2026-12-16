@@ -7,35 +7,69 @@ use super::{ClientError, Connection, Result, hub_is_missing};
 /// Longer than a hub waits for a stuck worker, which is 15 seconds.
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The operations shared by a normal client connection and the independent admin protocol.
+pub trait AdminConnection: Send + Sync {
+    fn inspect(&self) -> Result<HubStatus>;
+    fn request_restart(&self) -> Result<()>;
+    fn request_shutdown(&self) -> Result<()>;
+    fn is_disconnected(&self) -> bool;
+    fn hub_has_gone(&self, deadline: Instant) -> bool;
+}
+
+impl AdminConnection for Connection {
+    fn inspect(&self) -> Result<HubStatus> {
+        self.hub_status()
+    }
+
+    fn request_restart(&self) -> Result<()> {
+        self.call(admin::HubRestart)
+    }
+
+    fn request_shutdown(&self) -> Result<()> {
+        self.hub_shutdown()
+    }
+
+    fn is_disconnected(&self) -> bool {
+        self.is_disconnected()
+    }
+
+    fn hub_has_gone(&self, deadline: Instant) -> bool {
+        self.hub_has_gone(deadline)
+    }
+}
+
 /// A connection that doesn't say hello, so it works across a protocol break, when a hello is refused. It can only see
 /// the hub and stop it, since those requests never change.
 pub struct HubAdmin {
-    connection: Connection,
+    connection: Box<dyn AdminConnection>,
 }
 
 impl HubAdmin {
     /// Uses a `connection` that hasn't said hello.
     #[must_use]
-    pub fn over(connection: Connection) -> Self {
-        Self { connection }
+    pub fn over(connection: impl AdminConnection + 'static) -> Self {
+        Self { connection: Box::new(connection) }
     }
 
     pub fn status(&self) -> Result<HubStatus> {
-        self.connection.hub_status()
+        self.connection.inspect()
     }
 
     pub fn restart(self) -> Result<Restart> {
-        restart_hub(&self.connection)
+        restart(self.connection.as_ref())
     }
 
     /// Returns once the hub has exited and let go of its lock, so a new one can start straight away.
     pub fn stop(self) -> Result<()> {
-        self.connection.hub_shutdown()?;
-        wait_for_exit(&self.connection)
+        match self.connection.request_shutdown() {
+            Err(e) if hub_is_missing(&e) => {}
+            other => other?,
+        }
+        wait_for_exit(self.connection.as_ref())
     }
 }
 
-fn wait_for_exit(connection: &Connection) -> Result<()> {
+fn wait_for_exit(connection: &dyn AdminConnection) -> Result<()> {
     if exited_within(connection, STOP_TIMEOUT) {
         Ok(())
     } else {
@@ -47,7 +81,7 @@ fn wait_for_exit(connection: &Connection) -> Result<()> {
     clippy::disallowed_methods,
     reason = "the pace a client looks again whether the hub it asked to stop has closed the connection"
 )]
-fn exited_within(connection: &Connection, wait: Duration) -> bool {
+fn exited_within(connection: &dyn AdminConnection, wait: Duration) -> bool {
     let deadline = Instant::now() + wait;
     while !connection.is_disconnected() {
         if Instant::now() >= deadline {
@@ -69,8 +103,12 @@ pub enum Restart {
 /// [`HubStatus::keeps_workers`] knows how. It waits first for a setup script that's running, so with one, this returns
 /// at once.
 pub fn restart_hub(connection: &Connection) -> Result<Restart> {
-    let setups = connection.hub_status()?.running_setups;
-    match connection.call(admin::HubRestart) {
+    restart(connection)
+}
+
+fn restart(connection: &dyn AdminConnection) -> Result<Restart> {
+    let setups = connection.inspect()?.running_setups;
+    match connection.request_restart() {
         Err(e) if hub_is_missing(&e) => {}
         other => other?,
     }

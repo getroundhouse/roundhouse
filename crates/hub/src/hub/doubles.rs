@@ -20,11 +20,11 @@ use super::tests::NO_GITHUB;
 use super::{FilesInMemory, InMemoryHub};
 use crate::clock::Clock;
 use crate::gh::{Gh, GhRead, GhTokens, GhUnread};
+use crate::incoming::InMemoryDial;
 use crate::remote::PairingHost;
 use crate::ssh::Ssh;
 use crate::store::migrated_for_memory;
 use crate::timers::Timers;
-use crate::worker_dial::InMemoryDial;
 
 /// Where an in-memory dial's workers are told the hub is.
 pub(crate) fn in_memory_dial() -> InMemoryDial {

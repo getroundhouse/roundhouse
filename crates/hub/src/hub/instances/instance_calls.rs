@@ -2,15 +2,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use protocol::client::ApiError;
-use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
 use providers::Provider;
 use tracing::{info, warn};
 
 use super::super::Hub;
 use crate::error::provider_failed;
+use crate::incoming::Endpoint;
 use crate::store::{RecordedInstance, Store};
-use crate::worker_dial::Endpoint;
 
 impl Hub {
     /// Run once the hub is serving, so a slow provider can't keep clients waiting. An instance it can't destroy stays
@@ -58,14 +57,10 @@ impl Hub {
             .filter_map(|provider| Endpoint::dialed_by(provider.workers_reach()))
             .collect();
         for endpoint in endpoints {
-            if let Err(e) = self.dial.ensure_listening(endpoint).await {
+            if let Err(e) = self.incoming.ensure_listening(endpoint).await {
                 warn!(name: "dialed.unbound", ?endpoint, error = e.message, "Workers can't dial the hub");
             }
         }
-    }
-
-    pub(crate) async fn worker_ticket(&self, id: &InstanceId, endpoint: Endpoint) -> Result<WorkerTicket, ApiError> {
-        self.dial.ticket(id, endpoint).await
     }
 
     /// Marked as being destroyed first, so a destroy cut short is finished when the hub next starts.

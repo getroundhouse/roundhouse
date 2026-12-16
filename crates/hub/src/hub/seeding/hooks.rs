@@ -43,8 +43,7 @@ impl Hub {
         self.file_add(FileFor::Session(session.clone()), id, name, media_type, data, AddedBy::Agent).await
     }
 
-    /// Ensures `workspace_id`'s worker is connected through the real provider and [`WorkerDial`](crate::worker_dial::WorkerDial)
-    /// path without exposing internal link types.
+    /// Connects the workspace's worker through its provider without exposing the hub's worker link.
     pub async fn ensure_workspace_worker(self: &Arc<Self>, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
         self.ensure_worker(workspace_id).await.map(|_| ())
     }

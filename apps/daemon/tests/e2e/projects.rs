@@ -43,7 +43,7 @@ async fn dial(daemon: &TestDaemon, endpoint: &ClientEndpoint, pilot: bool) -> Di
     let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
     let mut peer = endpoint.dial(&address).await.unwrap();
     let request = ClientRequest::Hello(Hello {
-        rrpc_projects_v1: pilot,
+        rrpc: protocol::client::Rrpc { projects_v1: pilot, zstd_v1: true },
         durable_retries_v1: true,
         streams: true,
         protocol_version: CLIENT_PROTOCOL_VERSION,
@@ -53,7 +53,8 @@ async fn dial(daemon: &TestDaemon, endpoint: &ClientEndpoint, pilot: bool) -> Di
     });
     let ClientResponse::Hello(answer) = call(&mut peer, 1, request).await else { panic!() };
     assert!(answer.streams && answer.durable_retries_v1);
-    assert_eq!(answer.rrpc_projects_v1, pilot);
+    assert_eq!(answer.rrpc.projects_v1, pilot);
+    assert!(!answer.rrpc.zstd_v1, "the loopback endpoint stays plain even with an offer");
     peer
 }
 

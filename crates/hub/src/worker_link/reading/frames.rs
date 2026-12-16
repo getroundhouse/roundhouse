@@ -71,7 +71,7 @@ pub(in super::super) async fn read_frames(
     reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
 ) {
     let mut incoming = FrameReader::new(reader);
-    let dialed_again = hub.dial.dialed_again(&instance_id);
+    let dialed_again = hub.incoming.workers().dialed_again(&instance_id);
     tokio::pin!(dialed_again);
     loop {
         // The worker's own timer can say its connection has dropped before the hub's does, and it then dials again.

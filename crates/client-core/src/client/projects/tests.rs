@@ -87,6 +87,7 @@ fn only_a_fresh_call_on_an_older_connection_can_use_json() {
 struct Negotiating {
     _open: crate::Open,
     close: crate::PipeClose,
+    local: bool,
     typed: flume::Sender<rrpc::Request>,
     json: flume::Sender<Vec<u8>>,
 }
@@ -97,7 +98,7 @@ impl crate::Ends for Negotiating {
     }
 
     fn on_this_machine(&self) -> bool {
-        true
+        self.local
     }
 
     fn streams(&self) -> Option<&dyn crate::Streams> {
@@ -106,8 +107,11 @@ impl crate::Ends for Negotiating {
 }
 
 impl crate::Streams for Negotiating {
-    fn projects(&self) -> Option<ProjectLink> {
-        Some(timed_out(self.typed.clone(), "hub", "cli"))
+    fn projects(&self) -> Option<Box<dyn FnOnce(bool) -> ProjectLink + '_>> {
+        Some(Box::new(|zstd| {
+            assert!(!zstd, "this hub never agreed to compression");
+            timed_out(self.typed.clone(), "hub", "cli")
+        }))
     }
 
     fn follow(&self, _: Box<dyn Fn(protocol::client::HubFrame) -> bool + Send + Sync>) -> std::io::Result<()> {
@@ -125,34 +129,57 @@ impl crate::Streams for Negotiating {
     }
 }
 
-#[test]
-fn a_supported_hub_can_accept_streams_and_ignore_the_pilot_offer() {
+fn older_hub(
+    local: bool,
+    projects: bool,
+) -> (crate::Connection, flume::Receiver<Vec<u8>>, flume::Receiver<rrpc::Request>) {
     use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientResponse, HelloReply, HubFrame, ReplyOutcome};
-    use protocol::frame::{self, Invocation};
+    use protocol::frame;
 
     let (transport, server) = crate::pipe();
     let (reader, writer, open) = transport.into_parts();
     let control = server.into_channels();
     let (json, calls) = flume::unbounded();
     let (typed, admitted) = flume::unbounded();
-    let link = Negotiating { _open: open, close: control.closer.clone(), typed, json };
+    let link = Negotiating { _open: open, close: control.closer.clone(), local, typed, json };
     let client = crate::Connection::over(crate::Transport::new(reader, writer, link)).unwrap();
     std::thread::scope(|scope| {
         scope.spawn(|| client.hello("test".into()).unwrap());
         let offer = control.rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         let hello = frame::read_call::<ClientRequest>(&offer).unwrap();
-        assert!(matches!(hello.request, Ok(ClientRequest::Hello(hello)) if hello.rrpc_projects_v1));
+        let Ok(ClientRequest::Hello(offer)) = hello.request else { panic!() };
+        assert!(offer.rrpc.projects_v1);
+        assert_eq!(offer.rrpc.zstd_v1, !local);
         let outcome = ReplyOutcome::Response(ClientResponse::Hello(HelloReply {
             streams: true,
             durable_retries_v1: true,
-            rrpc_projects_v1: false,
+            rrpc: protocol::client::Rrpc { projects_v1: projects, zstd_v1: false },
             protocol_version: CLIENT_PROTOCOL_VERSION,
             hub_version: "older".into(),
         }));
         let reply = frame::encode(&HubFrame::Reply { id: hello.id, outcome }).unwrap();
-        assert!(!String::from_utf8_lossy(&reply).contains("rrpc_projects_v1"));
+        assert_eq!(String::from_utf8_lossy(&reply).contains("rrpc_projects_v1"), projects);
+        assert!(!String::from_utf8_lossy(&reply).contains("rrpc_zstd_v1"));
         control.tx.send(reply).unwrap();
     });
+    (client, calls, admitted)
+}
+
+#[test]
+fn a_remote_hub_can_accept_binary_requests_and_ignore_the_compression_offer() {
+    let (client, calls, admitted) = older_hub(false, true);
+    let request = Rename { project: "a".into(), name: "Beta".into() };
+    let prepared = client.prepare_project_rename(request).unwrap();
+    assert_eq!(client.send_project_rename(&prepared), Err(Error::Timeout));
+    assert_eq!(admitted.len(), 1);
+    assert!(calls.is_empty());
+}
+
+#[test]
+fn a_supported_hub_can_accept_streams_and_ignore_the_pilot_offer() {
+    use protocol::frame::{self, Invocation};
+
+    let (client, calls, admitted) = older_hub(true, false);
     assert_eq!(client.watch_projects().current(), Err(Error::Unsupported));
     client.save_project_name("a".into(), "Beta".into()).unwrap();
     let invocation = frame::decode::<Invocation<ClientRequest>>(&calls.try_recv().unwrap()).unwrap();

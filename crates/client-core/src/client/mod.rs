@@ -28,6 +28,7 @@ pub(crate) use projects::ProjectViews;
 pub use projects::{PreparedRename, ProjectLink, ProjectWatch, Scheduled, Work};
 mod prompts;
 mod queueing;
+mod rrpc_error;
 mod sent_call;
 mod terminals;
 mod tool_server;
@@ -36,7 +37,9 @@ mod tool_sign_in;
 mod typed;
 mod workspace_level;
 
-pub use admin::{HubAdmin, IdleStop, Restart, restart_hub, stop_hub_by, stop_hub_if_idle, stop_hub_if_still_by};
+pub use admin::{
+    AdminConnection, HubAdmin, IdleStop, Restart, restart_hub, stop_hub_by, stop_hub_if_idle, stop_hub_if_still_by,
+};
 pub use api::{new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
 pub use chips::{ChipFeed, ChipKey, ChipView};
 pub use commands::{Commands, Reply};

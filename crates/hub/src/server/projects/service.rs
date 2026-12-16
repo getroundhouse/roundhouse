@@ -8,8 +8,7 @@ use rrpc_runtime::{Limits, Server};
 use tokio::sync::{Mutex, watch};
 
 use crate::hub::projects::{ProjectAccess, changes};
-use crate::hub::{Hub, off_thread};
-use crate::server::counted::Counted;
+use crate::hub::{Counted, Hub, off_thread};
 use crate::store::{Renaming, SavedRename};
 
 pub(super) struct Service {

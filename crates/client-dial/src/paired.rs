@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result};
-use client_endpoint::{ClientKey, DialError, PairedEndpoint, Route, not_listed};
+use client_endpoint::{ClientKey, DialError, Offer, PairedEndpoint, Route, not_listed};
 use connection_iroh::TransportError;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
@@ -12,7 +12,7 @@ use protocol::model::HubKey;
 use protocol::pairing::PairingLink;
 use serde::{Deserialize, Serialize};
 
-use crate::wire::{block_on, wire};
+use crate::{Channel, block_on};
 
 /// How long pairing, or a dial and its hello, gets, through a relay across networks.
 const WITHIN: Duration = Duration::from_secs(20);
@@ -84,13 +84,35 @@ fn connect_within(
     within: Duration,
 ) -> Result<Connection> {
     let deadline = Instant::now() + within;
+    let (channel, dialed) = reach(hub, key, route, Offer::Application, within)?;
+    let connection = Connection::over(channel.application(Some(deadline))?)?;
+    // A hub that doesn't list the key may close the connection just as we open the first stream.
+    connection
+        .hello_until(Introduction::on(client, client), Some(deadline))
+        .map_err(|e| if refused_by_key(&dialed) { not_paired() } else { e })?;
+    Ok(connection)
+}
+
+/// Inspect or manage a paired hub even when the application protocols no longer overlap.
+pub fn admin(hub: &PairedHub, key: &ClientKey, route: Route) -> Result<client_core::HubAdmin> {
+    let (channel, _) = reach(hub, key, route, Offer::Admin, WITHIN)?;
+    channel.admin()
+}
+
+fn reach(
+    hub: &PairedHub,
+    key: &ClientKey,
+    route: Route,
+    offer: Offer,
+    within: Duration,
+) -> Result<(Channel, connection_iroh::Connection)> {
     let (address, dialing_as) = (hub.address(), key.clone());
-    let (transport, dialed) = block_on(async move {
+    block_on(async move {
         let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
-        let dialed = match tokio::time::timeout(within, endpoint.dial(&address)).await {
+        let dialed = match tokio::time::timeout(within, endpoint.negotiate(&address, offer)).await {
             Ok(Ok(dialed)) => {
-                let connection = dialed.connection.clone();
-                Ok((wire(dialed, endpoint.closer(), None), connection))
+                let connection = dialed.connection().clone();
+                Ok((Channel::new(dialed, endpoint.closer(), None), connection))
             }
             Ok(Err(e)) => Err(e),
             Err(_) => Err(TransportError::Dial(format!("no handshake within {within:?}")).into()),
@@ -98,24 +120,17 @@ fn connect_within(
         endpoint.let_go().await;
         dialed
     })?
-    .map_err(refused_or_unreached)?;
-    let connection = Connection::over(transport)?;
-    // A hub that doesn't list the key refuses it in the handshake, which the connection says by closing, so the first
-    // thing said fails, with whatever it fails with as it's cut off.
-    connection
-        .hello_until(Introduction::on(client, client), Some(deadline))
-        .map_err(|e| if refused_in_the_handshake(&dialed) { not_paired() } else { e })?;
-    Ok(connection)
+    .map_err(refused_or_unreached)
 }
 
 /// The close can reach the client just after the stream failed, so a closing connection is given a moment to say so.
-fn refused_in_the_handshake(dialed: &connection_iroh::Connection) -> bool {
+pub(crate) fn refused_by_key(dialed: &connection_iroh::Connection) -> bool {
     const SAYS_WITHIN: Duration = Duration::from_secs(1);
     let closed = block_on(async { tokio::time::timeout(SAYS_WITHIN, dialed.closed()).await });
     closed.ok().and_then(std::result::Result::ok).is_some_and(|reason| not_listed(&reason))
 }
 
-fn not_paired() -> ClientError {
+pub(crate) fn not_paired() -> ClientError {
     ApiError::new(ErrorCode::Unauthorized, "this device isn't paired with this hub, or was revoked. Pair it again")
         .into()
 }
@@ -131,21 +146,97 @@ fn refused_or_unreached(e: DialError) -> ClientError {
 #[cfg(test)]
 mod tests {
     use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, client_list};
+    use protocol::dialing::ClientProtocol;
 
     use super::*;
 
     async fn loopback(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, HubEndpoint) {
+        offering(dir, listed, &[ClientProtocol::Legacy]).await
+    }
+
+    async fn offering(
+        dir: &std::path::Path,
+        listed: Option<&ClientKey>,
+        protocols: &'static [ClientProtocol],
+    ) -> (PairedHub, HubEndpoint) {
         let list = dir.join("authorized-clients");
         if let Some(key) = listed {
             client_list::add(&list, &key.public(), "test").unwrap();
         }
-        let clients = Clients { list, pairing: false };
+        let clients = Clients { protocols, list, pairing: false };
         let hub =
             HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
         let address = hub.address().await;
         let paired =
             PairedHub { hub_name: "Studio".into(), hub_key: address.key.into(), relay: None, direct: address.direct };
         (paired, hub)
+    }
+
+    /// A future hub still speaks admin v1. Keep this peer independent of the rrpc codec so a change
+    /// to the envelope or the first request can't silently strand clients on the other side of a break.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn only_admin_is_shared_so_the_first_stream_inspects_the_hub_to_identify_the_older_side() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ClientKey::make();
+        let (paired, hub) = offering(dir.path(), Some(&key), ClientProtocol::ADMIN).await;
+        let serving = tokio::spawn(async move {
+            let peer = hub.accept().await.unwrap().await.unwrap();
+            assert_eq!(peer.alpn(), b"roundhouse/admin/1");
+            let (mut send, mut recv) = peer.accept_bi().await.unwrap();
+            let mut header = [0; 8];
+            recv.read_exact(&mut header).await.unwrap();
+            assert_eq!(&header[..4], b"rrp\x01");
+            let len = u32::from_be_bytes(header[4..].try_into().unwrap()) as usize;
+            assert!(len < 100);
+            let mut request = vec![0; len];
+            recv.read_exact(&mut request).await.unwrap();
+            // Only the time remaining in the last field varies.
+            assert!(
+                request.starts_with(b"\xa5\x01\x67AdminV1\x02\x6dAdmin.inspect\x03\x41\x80\x06\xf4\x07\x82"),
+                "{request:?}"
+            );
+            // A plain Reply<HubStatus> with version "v" and only protocol 20.
+            let reply = [
+                0x82, 2, 0xa1, 1, 0x58, 40, 0xa1, 1, 0xb1, 1, 1, 2, 0x61, b'v', 3, 20, 4, 4, 5, 5, 6, 6, 7, 7, 8, 0xf5,
+                9, 0x82, 2, 0xa0, 10, 10, 11, 11, 12, 12, 13, 0xf4, 14, 0xf5, 15, 20, 16, 16, 17, 17,
+            ];
+            send.write_all(&46_u32.to_be_bytes()).await.unwrap();
+            send.write_all(&reply).await.unwrap();
+            send.finish().unwrap();
+            peer.closed().await;
+        });
+        let error = connect(&paired, &key, Route::Any, "client").err().unwrap();
+        tokio::time::timeout(WITHIN, serving).await.unwrap().unwrap();
+        assert_eq!(error.older_side(), Some(client_core::OlderSide::Client { hub_version: "v".into() }));
+        assert!(error.needs_a_person());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn admin_inspects_an_unversioned_hub_without_a_hello() {
+        use connection_iroh::{read_frame, write_frame};
+        use serde_json::{Value, json};
+
+        let dir = tempfile::tempdir().unwrap();
+        let key = ClientKey::make();
+        let (paired, hub) = loopback(dir.path(), Some(&key)).await;
+        let serving = tokio::spawn(async move {
+            let peer = hub.accept().await.unwrap().await.unwrap();
+            assert_eq!(peer.alpn(), b"roundhouse/client");
+            let (mut send, mut recv) = peer.accept_bi().await.unwrap();
+            let first: Value = read_frame(&mut recv).await.unwrap();
+            assert_eq!(first["request"], json!({"method": "hub_status"}));
+            let reply = json!({
+                "frame": "reply", "id": first["id"],
+                "response": {"result": "hub_status", "pid": 7, "hub_version": "older", "protocol_version": 3,
+                    "started_at_ms": 1, "workers": 0, "running_sessions": 0, "clients": 1}
+            });
+            write_frame(&mut send, &reply).await.unwrap();
+            peer.closed().await;
+        });
+        let status = admin(&paired, &key, Route::Any).unwrap().status().unwrap();
+        assert_eq!(status.hub_version, "older");
+        assert!(!status.keeps_workers);
+        tokio::time::timeout(WITHIN, serving).await.unwrap().unwrap();
     }
 
     /// An older hub ignores the offer in hello. It only knows how to answer a numbered call on that same stream.

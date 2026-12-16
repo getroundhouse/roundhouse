@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use client_core::{ClientError, Connection, HubAdmin, Introduction, Transport};
-use client_endpoint::{ClientEndpoint, DialError};
+use client_endpoint::{ClientEndpoint, DialError, Offer};
 use connection_iroh::Connection as Dialed;
 use hub_endpoint::client_list;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
@@ -48,7 +48,7 @@ pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
 }
 
 pub fn admin(paths: &Paths) -> client_core::Result<HubAdmin> {
-    Ok(HubAdmin::over(open_local(paths)?))
+    reach(paths, Offer::Admin)?.admin()
 }
 
 /// Returns once the hub has exited.
@@ -64,6 +64,10 @@ pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
 /// its lock is dialed, since one that has gone leaves its address file behind. An error of kind
 /// [`io::ErrorKind::NotFound`] is no hub, or one that hasn't bound its endpoint, as one that's starting hasn't.
 pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
+    reach(paths, Offer::Application)?.application(None)
+}
+
+fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channel> {
     let other = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
     if !hub_runs(&paths.lock) {
         return Err(io::Error::new(io::ErrorKind::NotFound, "no hub is running").into());
@@ -77,7 +81,7 @@ pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
     let transport = client_dial::block_on(async move {
         let endpoint = ClientEndpoint::bind(&key).await.map_err(|e| other(&e))?;
         client_list::add(&list, &endpoint.key(), &name).map_err(|e| other(&e))?;
-        let dialed = match endpoint.dial(&address_file).await {
+        let dialed = match endpoint.negotiate(&address_file, offer).await {
             Ok(dialed) => dialed,
             Err(e) => {
                 let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
@@ -90,8 +94,8 @@ pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
             }
         };
         let hub = Hub::of(&lock);
-        close_when_the_hub_goes(hub.clone(), dialed.connection.clone());
-        Ok(client_dial::wire(dialed, endpoint.closer(), Some(Box::new(move || hub.is_there()))))
+        close_when_the_hub_goes(hub.clone(), dialed.connection().clone());
+        Ok(client_dial::Channel::new(dialed, endpoint.closer(), Some(Box::new(move || hub.is_there()))))
     })??;
     Ok(transport)
 }

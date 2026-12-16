@@ -466,6 +466,7 @@ windows-sys = "0.61.2"
 windows = "0.62.2"
 # Only what Chrome for Testing's archives need, as the version velopack is on.
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zstd = { version = "0.14.5", default-features = false }
 
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }

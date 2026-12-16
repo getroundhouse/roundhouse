@@ -1,6 +1,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod client;
+mod compression;
 mod frame;
 mod limits;
 mod order;
@@ -9,6 +10,7 @@ mod processing;
 mod server;
 mod session;
 
+pub use compression::Compression;
 pub use frame::{Pipe, Transport};
 pub use limits::Limits;
 pub use server::Server;

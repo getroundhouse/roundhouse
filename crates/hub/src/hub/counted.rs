@@ -1,22 +1,22 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::hub::Hub;
+use super::Hub;
 
 /// Counts one in a count of the hub's for as long as it lives, so the count comes down however what it counts ends:
 /// finished, dropped where it waited, or unwinding from a panic.
-pub(super) struct Counted {
+pub(crate) struct Counted {
     hub: Arc<Hub>,
     count: fn(&Hub) -> &AtomicU32,
 }
 
 impl Counted {
-    pub(super) fn client(hub: &Arc<Hub>) -> Counted {
+    pub(crate) fn client(hub: &Arc<Hub>) -> Counted {
         Counted::new(hub, |hub| &hub.clients)
     }
 
     /// Counts a request from when it's read until its reply is queued.
-    pub(super) fn request(hub: &Arc<Hub>) -> Counted {
+    pub(crate) fn request(hub: &Arc<Hub>) -> Counted {
         Counted::new(hub, |hub| &hub.requests)
     }
 

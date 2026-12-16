@@ -4,6 +4,8 @@ use minicbor::{Decode, Decoder, Encode};
 use rrpc_core::{Error, OperationId, Request, Result, Task, decode, encode};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+use crate::Compression;
+
 pub trait Transport: Send + Sync + 'static {
     fn peer(&self) -> Vec<u8>;
     fn open(&self) -> Task<'_, Pipe>;
@@ -13,20 +15,28 @@ pub trait Transport: Send + Sync + 'static {
 pub struct Pipe {
     pub(crate) send: Option<Box<dyn AsyncWrite + Unpin + Send>>,
     pub(crate) recv: Box<dyn AsyncRead + Unpin + Send>,
+    compression: Compression,
 }
 
 impl Pipe {
     pub fn new(send: impl AsyncWrite + Unpin + Send + 'static, recv: impl AsyncRead + Unpin + Send + 'static) -> Self {
-        Self { send: Some(Box::new(send)), recv: Box::new(recv) }
+        Self { send: Some(Box::new(send)), recv: Box::new(recv), compression: Compression::Plain }
+    }
+
+    /// Enable only the framing agreed by both peers for this connection.
+    #[must_use]
+    pub fn with_compression(mut self, compression: Compression) -> Self {
+        self.compression = compression;
+        self
     }
 
     pub(crate) fn writer(&mut self) -> Result<Self> {
-        Ok(Self::new(self.send.take().ok_or(Error::Disconnected)?, tokio::io::empty()))
+        Ok(Self::new(self.send.take().ok_or(Error::Disconnected)?, tokio::io::empty())
+            .with_compression(self.compression))
     }
 
     pub(crate) async fn write(&mut self, value: impl Encode<()>, limit: usize) -> Result<()> {
-        let data = bounded(value, limit)?;
-        let length = u32::try_from(data.len()).map_err(|_| Error::TooLarge)?;
+        let (length, data) = self.compression.pack(bounded(value, limit)?).await?;
         // Dropping a cancelled write closes this stream. Only a complete frame
         // returns the writer to the pipe for the next value or error.
         let mut send = self.send.take().ok_or(Error::Disconnected)?;
@@ -84,12 +94,16 @@ impl Pipe {
         self.next(limits).await.map(|(_, frame)| frame)
     }
 
-    async fn body(&mut self, len: u32, limit: usize) -> Result<Vec<u8>> {
-        if len as usize > limit {
+    async fn body(&mut self, header: u32, limit: usize) -> Result<Vec<u8>> {
+        let (compression, len) = self.compression.body(header);
+        if len > limit {
             return Err(Error::TooLarge);
         }
-        let mut data = vec![0; len as usize];
+        let mut data = vec![0; len];
         self.recv.read_exact(&mut data).await.map_err(|_| Error::Disconnected)?;
+        if compression == Compression::Zstd {
+            data = crate::compression::unpack(data, limit).await?;
+        }
         Ok(data)
     }
 }

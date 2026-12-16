@@ -11,8 +11,8 @@ use tokio::time::timeout;
 use super::stand_in::{Connected, WAIT};
 use crate::hub::Hub;
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
-use crate::server::admit::Greeting;
 use crate::server::dispatch;
+use crate::server::hello::Greeting;
 use crate::server::tests::{unread_connection, unread_greeting};
 use crate::worker_link::WorkerLink;
 

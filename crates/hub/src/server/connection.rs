@@ -3,24 +3,22 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
-use admit::{Admit, Gate, Greeting};
 use parking_lot::Mutex;
-use protocol::client::{ClientRequest, HubFrame, Outcome, ReplyOutcome};
-use protocol::dialing::{DevicePaired, PAIR_ALPN, PairRequest};
+use protocol::client::{ClientRequest, HubFrame, ReplyOutcome};
+use protocol::dialing::ClientProtocol;
 use protocol::frame;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Notify, OwnedSemaphorePermit, mpsc, watch};
-use tracing::{Instrument as _, debug, warn};
+use tracing::{Instrument as _, debug};
 
-use super::counted::Counted;
+use super::dispatch;
+use super::hello::{Greeting, HelloAction, HelloState};
 use super::in_order::{Answering, Subscribes, in_order};
 use super::subscribing::Served;
-use super::{admit, dispatch};
-use crate::hub::{Hub, InUse};
+use crate::hub::{Counted, Hub, InUse};
+use crate::incoming::AdmittedClient;
 use crate::spans;
-use crate::worker_dial::{Arrived, Endpoint};
 
 /// How many events a page a subscriber is fed holds at most, up to [`protocol::client::log::ReadLimit::BYTES`].
 pub(crate) const PUMP_PAGE_EVENTS: u32 = 256;
@@ -29,90 +27,6 @@ static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 
 /// Bounded, so a client that stops reading holds back only its own subscriptions.
 const CONNECTION_QUEUE: usize = 1024;
-
-/// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
-const STREAM_WITHIN: Duration = Duration::from_secs(10);
-
-/// How long a device that's pairing has, from connecting, to say its code and be answered.
-const PAIR_WITHIN: Duration = Duration::from_secs(10);
-
-/// How long the hub gives a client that's been served to close its end, which it does once it has read the last
-/// of what the hub sent, before the hub closes it, so that last isn't cut off.
-const CLOSED_WITHIN: Duration = Duration::from_secs(1);
-
-/// Serves each client the hub's endpoints admitted by its key, and pairs each device that asks to, each on its own
-/// task.
-pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedReceiver<Arrived>) {
-    while let Some(Arrived { connection, endpoint }) = arrived.recv().await {
-        if connection.alpn() == PAIR_ALPN {
-            tokio::spawn(pair_dialed(hub.clone(), connection));
-        } else {
-            tokio::spawn(serve_dialed(hub.clone(), connection, endpoint));
-        }
-    }
-}
-
-/// Admit the first stream by key. Its hello can enable additional streams until it ends or the key is revoked.
-async fn serve_dialed(hub: Arc<Hub>, connection: connection_iroh::Connection, endpoint: Endpoint) {
-    let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
-        connection.close(0u32.into(), b"no stream opened");
-        return;
-    };
-    let Ok((link, revoke)) = hub.admit_listed(&connection_iroh::remote_key(&connection)).await else {
-        connection.close(protocol::dialing::NOT_LISTED.into(), b"not listed");
-        return;
-    };
-    let mut gate = Gate::dialed(&hub, link, revoke, endpoint);
-    gate.dialed = Some(connection.clone());
-    serve_connection(hub.clone(), recv, send, gate).await;
-    if connection.close_reason().is_some() {
-        return;
-    }
-    let _ = tokio::time::timeout(CLOSED_WITHIN, connection.closed()).await;
-    connection.close(0u32.into(), b"served");
-}
-
-/// Lists the key a device's connection proved, if the pairing code it says is live. The code alone admits it: its key
-/// is on no list yet, and this is the only ALPN the endpoint takes for such a key.
-async fn pair_dialed(hub: Arc<Hub>, connection: connection_iroh::Connection) {
-    let key = connection_iroh::remote_key(&connection);
-    // Held until it's answered, so connections that never say a code can't use up the hub's descriptors.
-    let Ok(_unproven) = hub.remote.pairing.clone().try_acquire_owned() else {
-        connection.close(0u32.into(), b"too many are pairing");
-        return;
-    };
-    // The time allowed limits only what a device that never says its code can hold up, which is reading its request.
-    // Once it has one, pairing it is all or nothing, so a device that's listed is never told it wasn't, because of a
-    // clock.
-    let asked = tokio::time::timeout(PAIR_WITHIN, async {
-        let (send, mut recv) = connection.accept_bi().await.map_err(|e| e.to_string())?;
-        let request: PairRequest = connection_iroh::read_frame(&mut recv).await.map_err(|e| e.to_string())?;
-        Ok::<_, String>((send, request))
-    })
-    .await;
-    match asked {
-        Ok(Ok((mut send, request))) => {
-            let outcome = match hub.pair_by_key(&request.code, &request.device_name, &key).await {
-                Ok(device) => Outcome::Response(DevicePaired { device_id: device.id }),
-                Err(refused) => Outcome::Error(refused),
-            };
-            let answered = tokio::time::timeout(PAIR_WITHIN, async {
-                connection_iroh::write_frame(&mut send, &outcome).await.map_err(|e| e.to_string())?;
-                let _ = send.finish();
-                // So the device reads the answer before the connection closes.
-                let _ = tokio::time::timeout(CLOSED_WITHIN, send.stopped()).await;
-                Ok::<_, String>(())
-            })
-            .await;
-            if !matches!(answered, Ok(Ok(()))) {
-                warn!(name: "device.pairing_unanswered", "A device that paired wasn't told so");
-            }
-        }
-        Ok(Err(e)) => warn!(name: "device.pairing_failed", error = %e, "A device's pairing didn't finish"),
-        Err(_) => warn!(name: "device.pairing_late", "A device said no code within the time allowed"),
-    }
-    connection.close(0u32.into(), b"done");
-}
 
 pub(super) struct Connection {
     pub(super) id: u64,
@@ -164,25 +78,37 @@ enum Ending {
     Revoked,
 }
 
-/// Serves the client protocol over a stream from a client on the hub's machine, which is the device `key` is, as the
-/// loopback endpoint serves one it admits by `key`. One whose key isn't listed is closed at once, and revoking the
-/// key closes it.
-pub async fn serve_stream(
-    hub: Arc<Hub>,
-    key: &str,
-    read: impl AsyncRead + Unpin,
-    write: impl AsyncWrite + Unpin + Send + 'static,
+pub(crate) async fn serve_dialed(
+    hub: &Arc<Hub>,
+    client: &AdmittedClient,
+    protocol: ClientProtocol,
+    connection: &connection_iroh::Connection,
+    (send, recv): (connection_iroh::SendStream, connection_iroh::RecvStream),
 ) {
-    let Ok((link, revoke)) = hub.admit_listed(key).await else { return };
-    let gate = Gate::dialed(&hub, link, revoke, Endpoint::Loopback);
-    serve_connection(hub, read, write, gate).await;
+    let versions = match protocol {
+        ClientProtocol::Admin1 => return super::admin::serve(hub, client, connection, (send, recv)).await,
+        ClientProtocol::V6 => protocol::versions::Versions::only(6),
+        ClientProtocol::Legacy => crate::versions::CLIENTS,
+    };
+    let hello = HelloState::new(client, versions, Some(connection.clone()));
+    serve_connection(hub.clone(), recv, send, hello).await;
 }
 
-pub(super) async fn serve_connection(
+pub(crate) async fn serve_local(
     hub: Arc<Hub>,
     read: impl AsyncRead + Unpin,
     write: impl AsyncWrite + Unpin + Send + 'static,
-    mut gate: Gate,
+    client: &AdmittedClient,
+) {
+    let hello = HelloState::new(client, crate::versions::CLIENTS, None);
+    serve_connection(hub, read, write, hello).await;
+}
+
+async fn serve_connection(
+    hub: Arc<Hub>,
+    read: impl AsyncRead + Unpin,
+    write: impl AsyncWrite + Unpin + Send + 'static,
+    mut hello: HelloState<'_>,
 ) {
     let (frames, queued) = mpsc::channel::<Outgoing>(CONNECTION_QUEUE);
     let mut writer = tokio::spawn(write_frames(write, queued));
@@ -190,7 +116,10 @@ pub(super) async fn serve_connection(
     let subscriptions = Mutex::new(HashMap::new());
     let connection = Arc::new(Connection {
         id,
-        access: crate::hub::projects::ProjectAccess { key: gate.link().device_id.clone(), revoked: gate.revoked() },
+        access: crate::hub::projects::ProjectAccess {
+            key: hello.client.link.device_id.clone(),
+            revoked: hello.client.revoked(),
+        },
         feeds: std::sync::OnceLock::new(),
         frames,
         subscriptions,
@@ -198,15 +127,15 @@ pub(super) async fn serve_connection(
         closer: Closer::default(),
         in_use: hub.updates.clients.connection(),
     });
-    let revoked = gate.revoked();
+    let revoked = hello.client.revoked();
     let mut revoking = revoked.clone();
 
     // Hello takes the dialed connection to serve independent streams.
-    let dialed = gate.dialed.clone();
+    let dialed = hello.dialed.clone();
     let ending = tokio::select! {
         biased;
         Ok(_) = revoking.wait_for(|revoked| *revoked) => Ending::Revoked,
-        ending = read_requests(&hub, &connection, &mut gate, BufReader::new(read), &revoked) => ending,
+        ending = read_requests(&hub, &connection, &mut hello, BufReader::new(read), &revoked) => ending,
     };
     connection.closed.send_replace(true);
     connection.in_use.end();
@@ -229,15 +158,12 @@ pub(super) async fn serve_connection(
         }
         writer.abort();
     }
-    hub.device_disconnected(gate.link()).await;
-    // Last, so it stops counting among the hub's clients once everything else is done.
-    drop(gate);
 }
 
 async fn read_requests<R>(
     hub: &Arc<Hub>,
     connection: &Arc<Connection>,
-    gate: &mut Gate,
+    hello: &mut HelloState<'_>,
     mut reader: R,
     revoked: &watch::Receiver<bool>,
 ) -> Ending
@@ -278,26 +204,26 @@ where
             Ok(asked) => (asked, None),
             Err(error) => (ClientRequest::Unknown, Some(error)),
         };
-        let (outcome, close) = match gate.admit(hub, asked) {
-            Admit::Handle(handled) => {
+        let (outcome, close) = match hello.receive(hub.build(), asked) {
+            HelloAction::Handle(handled) => {
                 let read = unreadable.map_or(Ok(handled), Err);
-                let mut greeting = gate.greeting();
+                let mut greeting = hello.greeting();
                 // Goes at client protocol 8 if 7 requires operation IDs. A client on 6 can omit them.
-                if gate.durable {
+                if hello.durable {
                     greeting.operation_id = operation_id;
                 }
                 answer(hub, connection, &subscribes, greeting, request.id, read).await;
                 continue;
             }
-            Admit::Answer(outcome) => {
-                if let Some(dialed) = gate.dialed.take() {
+            HelloAction::Answer(outcome) => {
+                if let Some(dialed) = hello.dialed.take() {
                     let _ = connection.feeds.set(connection_rpc::feeds::Feeds::new(dialed.clone()));
-                    let serving = super::streams::serve(dialed, hub.clone(), connection.clone(), gate);
+                    let serving = super::streams::serve(dialed, hub.clone(), connection.clone(), hello);
                     calls.spawn(serving);
                 }
                 (outcome, false)
             }
-            Admit::Refuse(outcome) => (outcome, true),
+            HelloAction::Refuse(outcome) => (outcome, true),
         };
         let _ = connection.frames.send(HubFrame::Reply { id: request.id, outcome }.into()).await;
         if close {

@@ -7,7 +7,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use iroh::endpoint::{AfterHandshakeOutcome, Connection, EndpointHooks, VarInt};
-use protocol::dialing::{CLIENT_ALPN, NOT_LISTED};
+use protocol::dialing::{HubProtocol, NOT_LISTED};
 use tracing::{info, warn};
 
 use crate::EndpointError;
@@ -158,7 +158,7 @@ fn is_listed(path: &Path, key: &str) -> std::io::Result<bool> {
     Ok(parse(&text).iter().any(|listed| listed.key == key))
 }
 
-/// Lets through a worker's connection, which the hub admits by the ticket it says on its first stream.
+/// Checks listed keys early. Workers and pairing devices prove their authority on their own protocols.
 #[derive(Debug)]
 pub(crate) struct OnTheList {
     path: PathBuf,
@@ -172,8 +172,15 @@ impl OnTheList {
 
 impl EndpointHooks for OnTheList {
     async fn after_handshake<'a>(&'a self, connection: &'a Connection) -> AfterHandshakeOutcome {
-        if connection.alpn() != CLIENT_ALPN {
-            return AfterHandshakeOutcome::Accept;
+        match HubProtocol::selected(connection.alpn()) {
+            Some(HubProtocol::Worker | HubProtocol::Pair) => return AfterHandshakeOutcome::Accept,
+            Some(HubProtocol::Listed(_)) => {}
+            None => {
+                return AfterHandshakeOutcome::Reject {
+                    error_code: VarInt::from_u32(1),
+                    reason: b"unknown protocol".to_vec(),
+                };
+            }
         }
         let key = connection_iroh::remote_key(connection);
         let path = self.path.clone();

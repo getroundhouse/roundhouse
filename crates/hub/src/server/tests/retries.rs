@@ -6,8 +6,8 @@ use protocol::rpc::StreamReply;
 
 use super::{unread_connection, unread_greeting};
 use crate::hub::tests::{hub_in, hub_in_again};
-use crate::server::admit::Greeting;
 use crate::server::dispatch;
+use crate::server::hello::Greeting;
 
 fn comment(key: &str, text: &str) -> ClientRequest {
     ClientRequest::CommentAdd(CommentAdd {

@@ -10,10 +10,9 @@ use tokio::sync::mpsc;
 use tracing::Instrument as _;
 
 use super::Connection;
-use super::counted::Counted;
 use super::subscribe::subscribe;
 use crate::error::internal;
-use crate::hub::Hub;
+use crate::hub::{Counted, Hub};
 use crate::spans;
 
 type Queued = std::pin::Pin<Box<dyn Future<Output = Result<ClientResponse, protocol::client::ApiError>> + Send>>;

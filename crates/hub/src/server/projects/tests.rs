@@ -10,10 +10,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, duplex, split};
 use tokio::sync::{Notify, watch};
 
 use super::service::Service;
-use crate::hub::Hub;
 use crate::hub::projects::ProjectAccess;
 use crate::hub::tests::hub_in;
-use crate::server::counted::Counted;
+use crate::hub::{Counted, Hub};
 use crate::server::tests::WAIT;
 
 fn service(hub: &Arc<Hub>) -> Service {

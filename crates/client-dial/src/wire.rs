@@ -49,13 +49,24 @@ where
 /// connection lasts. Over it, the connection is closed and the client connects again.
 const WRITE_WITHIN: Duration = Duration::from_secs(10);
 
-struct Link {
+pub(crate) struct Link {
     calls: connection_rpc::Calls,
-    connection: Dialed,
+    pub(crate) connection: Dialed,
     /// Closes the endpoint the connection was dialed from as the link is dropped, if nothing else holds it.
     endpoint: Option<Closer>,
     /// For a hub on this machine, whether it's still running, which its lock says.
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+}
+
+impl Link {
+    pub(crate) fn new(
+        connection: Dialed,
+        endpoint: Closer,
+        hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    ) -> Self {
+        let calls = connection_rpc::Calls::new(connection.clone());
+        Self { calls, connection, endpoint: Some(endpoint), hub_runs }
+    }
 }
 
 struct Reader {
@@ -79,8 +90,7 @@ pub fn wire(
     let connection = dialed.connection;
     let reader = Reader { recv: dialed.recv, connection: connection.clone() };
     let writer = Writer { send: dialed.send, connection: connection.clone() };
-    let calls = connection_rpc::Calls::new(connection.clone());
-    Transport::new(reader, writer, Link { calls, connection, endpoint: Some(endpoint), hub_runs })
+    Transport::new(reader, writer, Link::new(connection, endpoint, hub_runs))
 }
 
 struct Running(tokio::task::JoinHandle<()>);
@@ -96,16 +106,18 @@ fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
 }
 
 impl client_core::Streams for Link {
-    fn projects(&self) -> Option<client_core::ProjectLink> {
+    fn projects(&self) -> Option<Box<dyn FnOnce(bool) -> client_core::ProjectLink + '_>> {
+        use rrpc_runtime::{Compression, Limits, Session};
+
         let hub = connection_iroh::remote_key(&self.connection);
         let caller = self.endpoint.as_ref()?.key();
-        // Hello can run outside Tokio. Drive calls on the runtime that owns the connection.
-        let session = rrpc_runtime::Session::with_executor(
-            rrpc_iroh::Iroh::new(self.connection.clone()),
-            rrpc_runtime::Limits::default(),
-            runtime().ok()?.handle().clone(),
-        );
-        Some(client_core::ProjectLink::new(hub.into(), caller.into(), session, schedule))
+        let executor = runtime().ok()?.handle().clone();
+        Some(Box::new(move |zstd| {
+            let compression = if zstd { Compression::Zstd } else { Compression::Plain };
+            let transport = rrpc_iroh::Iroh::new(self.connection.clone()).with_compression(compression);
+            let session = Session::with_executor(transport, Limits::default(), executor);
+            client_core::ProjectLink::new(hub.into(), caller.into(), session, schedule)
+        }))
     }
 
     fn follow(&self, take: Box<dyn Fn(protocol::client::HubFrame) -> bool + Send + Sync>) -> io::Result<()> {

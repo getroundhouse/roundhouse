@@ -7,8 +7,9 @@ type FeedItem = <Subscribe as Subscription>::Item;
 
 /// A transport that can dedicate a stream to one request.
 pub trait Streams: Send + Sync {
-    /// Offered only by streams with authenticated endpoints and a runtime for the typed service.
-    fn projects(&self) -> Option<super::ProjectLink> {
+    /// Only authenticated transports with a runtime offer the service. Build the link
+    /// after hello tells us whether the peer also agreed to Zstandard frames.
+    fn projects(&self) -> Option<Box<dyn FnOnce(bool) -> super::ProjectLink + '_>> {
         None
     }
 

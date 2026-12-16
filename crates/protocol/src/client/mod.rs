@@ -4,6 +4,7 @@
 pub mod account_sign_ins;
 pub mod accounts;
 pub mod admin;
+pub mod admin_v1;
 pub mod agent;
 pub mod attachments;
 pub mod comments;
@@ -39,7 +40,7 @@ pub mod waits;
 pub mod workspaces;
 
 pub use feed::{HubNotice, ObservationNotice, RecordNotice};
-pub use hello::{Hello, HelloReply, HubRefusing};
+pub use hello::{Hello, HelloReply, HubRefusing, Rrpc};
 pub use request::{ClientRequest, Incoming, Respond};
 
 mod errors;

@@ -1,29 +1,67 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
-use hub_endpoint::{Clients, HubEndpoint, Ports, Relays};
+use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports, Relays};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, LOOPBACK_WORKER_ENDPOINT_FILE, WORKER_ENDPOINT_FILE};
+use providers::WorkerReach;
 use tokio::sync::{OnceCell, mpsc};
 use tracing::warn;
 
-use super::arrivals::Arrivals;
-use super::dial::{Arrived, Endpoint, EndpointPorts};
+use super::routing::{self, Arrived, Routes};
+use crate::hub::Hub;
 use crate::store::Store;
 
-/// The hub's two iroh endpoints, loopback and relayed, each bound as it's first needed. Each admits the workers whose
-/// tickets the hub recorded, for the [`WorkerDial`](super::WorkerDial) made over them to hand on, and the clients
-/// listed in the client list, with the devices that are pairing, for whoever serves them.
+/// Where a connection arrives at the hub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Endpoint {
+    /// With no relay and no port mapping, so a hub whose workers are all on its machine reaches nothing beyond
+    /// loopback.
+    Loopback,
+    Relayed,
+}
+
+impl Endpoint {
+    /// `None` for workers that don't dial.
+    pub(crate) fn dialed_by(reach: WorkerReach) -> Option<Self> {
+        match reach {
+            WorkerReach::Loopback => Some(Self::Loopback),
+            WorkerReach::Relayed => Some(Self::Relayed),
+            WorkerReach::Command => None,
+        }
+    }
+}
+
+/// Where it has no relays, as the loopback one never has, and a test's relayed one hasn't either.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndpointPorts {
+    pub loopback: Ports,
+    pub relayed: Ports,
+}
+
+impl EndpointPorts {
+    #[cfg(any(test, feature = "testing"))]
+    pub const FOR_A_TEST: u16 = 4;
+    pub const PRODUCT: Self = Self { loopback: LOOPBACK_PORTS, relayed: LOOPBACK_PORTS };
+
+    /// Ports no other hub of the run is given, since a test's hub could otherwise take the port another's kept while it
+    /// restarts, and a provider's worker, with no address file and no relay in a test, would never find that hub again.
+    /// Two each, so one taken by something outside the run leaves the other. `None` past the last port.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn for_a_test(first: u16) -> Option<Self> {
+        let half = Self::FOR_A_TEST / 2;
+        let (middle, end) = (first.checked_add(half)?, first.checked_add(Self::FOR_A_TEST)?);
+        Some(Self { loopback: Ports::new(first..middle)?, relayed: Ports::new(middle..end)? })
+    }
+}
+
+/// Each endpoint binds on first use. Both share one set of routes for the lifetime of the hub.
 pub(crate) struct Endpoints {
     loopback: OneEndpoint,
     relayed: OneEndpoint,
-    pub(super) store: Arc<Store>,
-    pub(super) arrivals: Arc<Arrivals>,
-    /// Set as the hub begins to stop, from when no worker is admitted.
-    pub(super) refusing: Arc<AtomicBool>,
-    clients: mpsc::UnboundedSender<Arrived>,
+    pub(super) routes: Arc<Routes>,
     arrived: Mutex<Option<mpsc::UnboundedReceiver<Arrived>>>,
 }
 
@@ -45,7 +83,11 @@ impl Endpoints {
             relays,
             ports,
             address_file: address_file.map(|file| dir.join(file)),
-            clients: Clients { list: client_list.to_path_buf(), pairing },
+            clients: Clients {
+                protocols: protocol::dialing::ClientProtocol::SUPPORTED,
+                list: client_list.to_path_buf(),
+                pairing,
+            },
             bound: OnceCell::new(),
         };
         let (clients, arrived) = mpsc::unbounded_channel();
@@ -58,10 +100,7 @@ impl Endpoints {
                 false,
             ),
             relayed: one(WORKER_ENDPOINT_FILE, relays, ports.relayed, None, true),
-            store,
-            arrivals: Arc::default(),
-            refusing: Arc::default(),
-            clients,
+            routes: Arc::new(Routes::new(store, clients)),
             arrived: Mutex::new(Some(arrived)),
         }
     }
@@ -90,20 +129,18 @@ impl Endpoints {
                         warn!(name: "endpoint.address_unwritten", error = %e, "Couldn't write where the hub's loopback endpoint is");
                     }
                 }
-                let (store, arrivals, refusing) = (self.store.clone(), self.arrivals.clone(), self.refusing.clone());
-                let clients = self.clients.clone();
-                tokio::spawn(super::admitting::admit(bound.clone(), endpoint, store, arrivals, refusing, clients));
+                tokio::spawn(self.routes.clone().accept(bound.clone(), endpoint));
                 Ok::<_, hub_endpoint::EndpointError>(bound)
             })
             .await
             .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}")))
     }
 
-    /// The clients that either endpoint admits from now on, each with the connection it dialed, which carries the
-    /// client protocol on the first stream it opens, and the devices that are pairing. Given once, to whoever serves
-    /// them.
-    pub(crate) fn take_clients(&self) -> Option<mpsc::UnboundedReceiver<Arrived>> {
-        self.arrived.lock().take()
+    /// The hub takes this receiver once, when it is ready to serve clients and pairing requests.
+    /// Worker admission can run before then.
+    pub(crate) fn serve_clients(&self, hub: Arc<Hub>) -> Option<tokio::task::JoinHandle<()>> {
+        let arrived = self.arrived.lock().take()?;
+        Some(tokio::spawn(routing::serve_clients(hub, arrived)))
     }
 
     #[cfg(test)]
@@ -120,5 +157,18 @@ impl Endpoints {
                 bound.close().await;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EndpointPorts;
+
+    #[test]
+    fn a_tests_ports_past_the_last_port_are_none() {
+        assert!(EndpointPorts::for_a_test(u16::MAX - 2).is_none());
+        let ports = EndpointPorts::for_a_test(10_000).unwrap();
+        assert!(ports.loopback.contains(10_001) && !ports.loopback.contains(10_002));
+        assert!(ports.relayed.contains(10_002) && ports.relayed.contains(10_003));
     }
 }

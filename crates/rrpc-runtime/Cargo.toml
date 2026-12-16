@@ -12,8 +12,10 @@ tokio.workspace = true
 uuid.workspace = true
 parking_lot.workspace = true
 minicbor.workspace = true
+zstd.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 rrpc-views.workspace = true
 rrpc.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

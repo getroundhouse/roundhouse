@@ -27,6 +27,7 @@ use crate::browser_sessions::BrowserSessions;
 use crate::gh::Gh;
 use crate::github_cache::GithubCache;
 use crate::github_logins::GithubLogins;
+use crate::incoming::Incoming;
 use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
@@ -36,7 +37,6 @@ use crate::ssh::Ssh;
 use crate::store::Store;
 use crate::timers::Timers;
 use crate::tool_servers::ToolServers;
-use crate::worker_dial::WorkerDial;
 
 /// Every externally-backed subsystem handed into [`Hub::from_parts`], constructed for disk/OS by [`Hub::new`] or
 /// strictly in memory by [`Hub::in_memory`].
@@ -65,7 +65,7 @@ pub(super) struct HubParts {
     pub(super) keeps_workers: bool,
     pub(super) timers: Timers,
     pub(super) started_at_ms: i64,
-    pub(super) dial: Arc<WorkerDial>,
+    pub(super) incoming: Incoming,
     pub(super) authorized_clients: AuthorizedClients,
     pub(super) pairing_host: Arc<dyn PairingHost>,
 }
@@ -76,7 +76,7 @@ impl Hub {
         let sign_in = Arc::new(parts.tool_sign_in);
         Self {
             remote: Remote::new(),
-            dial: parts.dial,
+            incoming: parts.incoming,
             authorized_clients: parts.authorized_clients,
             pairing_host: parts.pairing_host,
             build: parts.build,

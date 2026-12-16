@@ -6,7 +6,7 @@ use std::time::Duration;
 use connection_iroh::TransportError;
 use iroh::endpoint::{PortmapperConfig, presets};
 use iroh::{Endpoint, RelayMode};
-use protocol::dialing::{CLIENT_ALPN, HubAddress, PAIR_ALPN, WORKER_ALPN};
+use protocol::dialing::{ClientProtocol, HubAddress, PAIR_ALPN, WORKER_ALPN};
 use tracing::{info, warn};
 
 use crate::{EndpointError, Relays, client_list, key_file};
@@ -41,10 +41,12 @@ const LOOPBACK_TRIES: u16 = 64;
 /// device that's pairing.
 #[derive(Clone, Debug)]
 pub struct Clients {
+    /// In order of preference, including recovery and legacy connections.
+    pub protocols: &'static [ClientProtocol],
     /// The same list for every endpoint, so a key is admitted on each or on none.
     pub list: PathBuf,
     /// Whether it also accepts [`PAIR_ALPN`], on which a device that isn't listed says its pairing code. That doesn't
-    /// loosen the list: a key on no list is still refused on [`CLIENT_ALPN`].
+    /// loosen the list: a key on no list is still refused on the client protocols.
     pub pairing: bool,
 }
 
@@ -55,8 +57,8 @@ pub struct HubEndpoint {
 
 impl HubEndpoint {
     /// Binds the UDP port it bound last, kept with the key at `key_file`, which is made if there's none, so a worker
-    /// dialing again finds it. `ports` is used only with no relays. Given `clients`, it also accepts [`CLIENT_ALPN`],
-    /// and refuses a client not on its list, as [`client_list`] says, in the handshake.
+    /// dialing again finds it. `ports` is used only with no relays. Given `clients`, it also accepts the listed client
+    /// protocols, and refuses a client not on its list, as [`client_list`] says, in the handshake.
     pub async fn bind(
         key_file: &Path,
         relays: Relays,
@@ -160,7 +162,7 @@ async fn bind(
     let mut alpns = vec![WORKER_ALPN.to_vec()];
     let mut builder = Endpoint::builder(presets::Minimal).secret_key(key.clone());
     if let Some(clients) = clients {
-        alpns.push(CLIENT_ALPN.to_vec());
+        alpns.extend(clients.protocols.iter().map(|protocol| protocol.alpn().to_vec()));
         if clients.pairing {
             alpns.push(PAIR_ALPN.to_vec());
         }

@@ -118,7 +118,9 @@ check_hub_bundle() {
 check() {
   local app=$1 signed=$2 notarized=$3 bins=$1/Contents/MacOS file value
   check_versions "$app"
-  cmp "$HERE/minicbor.txt" "$bins/minicbor.txt" || die "the app is missing the minicbor notice"
+  for file in "${NOTICES[@]}"; do
+    cmp "$HERE/$file" "$bins/$file" || die "the app is missing $file"
+  done
   [ ! -e "$bins/roundhoused" ] || die "the app holds roundhoused beside $HUB_BUNDLE, which holds it too"
   for file in roundhouse-desktop roundhouse "$NOW_PLAYING"; do
     check_arm64 "$bins/$file"

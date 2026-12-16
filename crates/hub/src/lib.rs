@@ -17,6 +17,7 @@ mod gh;
 mod github_cache;
 mod github_logins;
 mod hub;
+mod incoming;
 mod jobs;
 mod lasting;
 mod login_files;
@@ -40,7 +41,6 @@ mod timers;
 mod tool_servers;
 mod versions;
 mod watchers;
-mod worker_dial;
 mod worker_link;
 
 pub use github::GithubConfig;
@@ -64,15 +64,14 @@ pub use crate::clock::Clock;
 pub use crate::error::HubError;
 pub use crate::gh::{Gh, GhRead, GhTokens, GhUnread};
 pub use crate::hub::{FilesInMemory, Hub, InMemoryHub, ModelPreflight, UpdateFeed};
+pub use crate::incoming::{EndpointPorts, InMemoryDial, serve_stream};
 pub use crate::login_files::SecretsInMemory;
 pub use crate::published_workers::ReleasedHubs;
 pub use crate::remote::{ClientListInMemory, PairingHost};
 pub use crate::run::{Ended, HubConfig, run};
-pub use crate::server::serve_stream;
 pub use crate::ssh::Ssh;
 pub use crate::timers::Timers;
 pub use crate::watchers::Watchers;
-pub use crate::worker_dial::{EndpointPorts, InMemoryDial};
 
 #[cfg(any(test, feature = "testing"))]
 #[must_use]

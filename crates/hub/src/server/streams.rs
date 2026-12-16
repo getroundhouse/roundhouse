@@ -4,10 +4,9 @@ use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use tokio::sync::mpsc;
 use tracing::Instrument as _;
 
-use super::admit::Gate;
-use super::counted::Counted;
+use super::hello::HelloState;
 use super::{Connection, Outgoing, dispatch};
-use crate::hub::Hub;
+use crate::hub::{Counted, Hub};
 use crate::spans;
 
 /// Only started once this connection's key and hello have been accepted. A revoked client can have a request already
@@ -16,11 +15,14 @@ pub(super) fn serve(
     dialed: connection_iroh::Connection,
     hub: Arc<Hub>,
     connection: Arc<Connection>,
-    gate: &Gate,
+    hello: &HelloState<'_>,
 ) -> impl Future<Output = ()> + use<> {
-    let (greeting, revoked) = (gate.greeting(), gate.revoked());
-    let durable = gate.durable;
-    let server = gate.projects.then(|| super::projects::server(hub.clone(), connection.access.clone()));
+    let (greeting, revoked) = (hello.greeting(), hello.client.revoked());
+    let durable = hello.durable;
+    let server = hello.projects.map(|compression| {
+        let server = super::projects::server(hub.clone(), connection.access.clone());
+        (server, compression)
+    });
     let handle = move |read: Result<protocol::frame::Invocation<ClientRequest>, serde_json::Error>, id| {
         let (hub, connection, greeting, revoked) = (hub.clone(), connection.clone(), greeting.clone(), revoked.clone());
         async move {
@@ -47,8 +49,8 @@ pub(super) fn serve(
                 move |send, recv| {
                     let server = server.clone();
                     async move {
-                        if let Some(server) = server {
-                            let _ = rrpc_iroh::serve_stream(server, send, recv).await;
+                        if let Some((server, compression)) = server {
+                            let _ = rrpc_iroh::serve_stream(server, send, recv, compression).await;
                         }
                     }
                 },

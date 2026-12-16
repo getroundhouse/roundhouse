@@ -3,9 +3,15 @@ use std::path::Path;
 
 use crate::{cargo, git};
 
-/// Besides the app's crates: the build inputs and the notice Xcode copies into the app.
-const BUILT_WITH: [&str; 5] =
-    ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo", "tools/package/minicbor.txt"];
+/// The build inputs and notices Xcode copies into the app, besides the app's crates.
+const BUILT_WITH: [&str; 6] = [
+    "Cargo.lock",
+    "Cargo.toml",
+    "rust-toolchain.toml",
+    ".cargo",
+    "tools/package/minicbor.txt",
+    "tools/package/zstd.txt",
+];
 
 /// The crates the app builds for an iPhone, as HEAD's `Cargo.lock` has them, include its own crate and so its Xcode
 /// project.

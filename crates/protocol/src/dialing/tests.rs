@@ -38,3 +38,26 @@ fn base64_of(text: &str) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text)
 }
+
+#[test]
+fn client_protocols_keep_their_names_across_releases() {
+    assert_eq!(crate::client::CLIENT_PROTOCOL_VERSION, 6);
+    assert!(crate::client::HUB_SPEAKS.speaks(6));
+    assert_eq!(ClientProtocol::V6.alpn(), b"roundhouse/client/6");
+    assert_eq!(ClientProtocol::Admin1.alpn(), b"roundhouse/admin/1");
+    assert_eq!(ClientProtocol::Legacy.alpn(), b"roundhouse/client");
+    assert_eq!(ClientProtocol::selected(PAIR_ALPN), None);
+    assert_eq!(ClientProtocol::selected(WORKER_ALPN), None);
+}
+
+#[test]
+fn only_the_worker_and_pairing_protocols_can_start_without_a_listed_key() {
+    assert_eq!(HubProtocol::selected(WORKER_ALPN), Some(HubProtocol::Worker));
+    assert_eq!(HubProtocol::selected(PAIR_ALPN), Some(HubProtocol::Pair));
+    for &client in ClientProtocol::SUPPORTED {
+        assert_eq!(HubProtocol::selected(client.alpn()), Some(HubProtocol::Listed(client)));
+    }
+    for unknown in ["", "roundhouse/client/unknown", "roundhouse/pair/2", "roundhouse/worker-extra"] {
+        assert_eq!(HubProtocol::selected(unknown.as_bytes()), None);
+    }
+}

@@ -13,10 +13,8 @@ pub struct Hello {
     /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
-    /// Goes at client protocol 8 if 7 requires the Projects service. Only a mutual offer over
-    /// authenticated streams enables its binary prefix and replay contract.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub rrpc_projects_v1: bool,
+    #[serde(flatten)]
+    pub rrpc: Rrpc,
     pub client: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
@@ -24,6 +22,17 @@ pub struct Hello {
     /// this says, and shows the name only for a client on its machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::model::ClientDevice>,
+}
+
+/// The client offers these in its hello. Only the options the hub accepts apply to this connection.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rrpc {
+    /// Goes at client protocol 8 if 7 requires Projects. The service needs authenticated streams and durable retries.
+    #[serde(rename = "rrpc_projects_v1", default, skip_serializing_if = "std::ops::Not::not")]
+    pub projects_v1: bool,
+    /// Independent Zstandard frames on binary streams. The hub declines on its loopback endpoint.
+    #[serde(rename = "rrpc_zstd_v1", default, skip_serializing_if = "std::ops::Not::not")]
+    pub zstd_v1: bool,
 }
 
 /// What a hub that refuses a hello for its versions says of itself, so the client can say which of the two is older.
@@ -44,9 +53,7 @@ pub struct HelloReply {
     /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
-    /// Goes at client protocol 8 if 7 requires the Projects service. Only a mutual offer over
-    /// authenticated streams enables its binary prefix and replay contract.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub rrpc_projects_v1: bool,
+    #[serde(flatten)]
+    pub rrpc: Rrpc,
     pub hub_version: String,
 }

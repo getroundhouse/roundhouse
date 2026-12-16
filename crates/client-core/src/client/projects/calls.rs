@@ -111,7 +111,7 @@ impl Connection {
         let mut attempt = self.inner.lasting.lock().recorder.begin::<ProjectRename>(retry);
         let result = call.enqueue().and_then(Pending::wait);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
-            attempt.failed(&client_error(*error));
+            attempt.failed(&ClientError::from(*error));
         }
         result
     }
@@ -133,8 +133,8 @@ impl Connection {
             self.call(ProjectRename { id: project, name })?;
             return Ok(());
         }
-        let call = self.prepare_project_rename(Rename { project, name }).map_err(client_error)?;
-        let answer = self.send_project_rename(&call).map_err(client_error)?;
+        let call = self.prepare_project_rename(Rename { project, name })?;
+        let answer = self.send_project_rename(&call)?;
         match answer.value {
             RenameOutcome::Renamed { .. } => Ok(()),
             RenameOutcome::ProjectMissing => Err(ApiError::new(ErrorCode::NotFound, "No such project.").into()),
@@ -150,20 +150,4 @@ impl Hub {
     pub fn rename_project(&self, id: ProjectId, name: String) -> crate::Reply<()> {
         self.start(move |connection| connection.save_project_name(id, name))
     }
-}
-
-fn client_error(error: Error) -> ClientError {
-    let code = match error {
-        Error::Unauthorized => ErrorCode::Unauthorized,
-        Error::Conflict => ErrorCode::Conflict,
-        Error::TooLarge => ErrorCode::InvalidRequest,
-        Error::Unsupported | Error::Incompatible => ErrorCode::Unsupported,
-        Error::Timeout => return ClientError::Io(std::io::ErrorKind::TimedOut.into()),
-        Error::Disconnected => return ClientError::Disconnected,
-        Error::Internal | Error::Malformed => ErrorCode::Internal,
-        Error::Overloaded | Error::Unavailable | Error::Expired | Error::Lagged | Error::GenerationLost => {
-            ErrorCode::Unavailable
-        }
-    };
-    ApiError::new(code, error.to_string()).into()
 }

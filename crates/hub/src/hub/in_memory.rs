@@ -29,6 +29,7 @@ use crate::clock::Clock;
 use crate::gh::Gh;
 use crate::github_cache::GithubCache;
 use crate::github_logins::GithubLogins;
+use crate::incoming::{InMemoryDial, Incoming};
 use crate::login_files::SecretsInMemory;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
@@ -38,7 +39,6 @@ use crate::ssh::Ssh;
 use crate::store::{Store, StoreError};
 use crate::timers::Timers;
 use crate::tool_servers::ToolServers;
-use crate::worker_dial::{InMemoryDial, WorkerDial};
 
 pub struct InMemoryHub {
     pub build: Build,
@@ -94,7 +94,7 @@ impl Hub {
             started_at_ms,
             github_secrets,
         ));
-        let dial = Arc::new(WorkerDial::in_memory(Arc::clone(&store), config.dial));
+        let incoming = Incoming::in_memory(Arc::clone(&store), config.dial);
         let mut names = vec![config.provider.name()];
         names.extend(config.extra_providers.iter().map(|(provider, _)| provider.name()));
         store.register_providers(&names)?;
@@ -126,7 +126,7 @@ impl Hub {
             keeps_workers: config.keeps_workers,
             timers: config.timers,
             started_at_ms,
-            dial,
+            incoming,
             authorized_clients: AuthorizedClients::in_memory(client_list),
             pairing_host: config.pairing,
             store,

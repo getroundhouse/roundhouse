@@ -8,6 +8,12 @@ Declare wire values with `#[rrpc::message]`. A field or variant keeps its number
 
 Agree on framing and authenticate the peer before creating a session. [The example](examples/print-shop/src/connection.rs) negotiates with ALPN. One accept loop reads the four-byte prefix and hands each stream to the same server. A pipe transport uses `rrpc_stdio::negotiate` with complementary sides.
 
+**Compression is optional on each connection.** After both peers agree, use `Compression::Zstd` with `Iroh::with_compression` and `serve_stream`, or with `Pipe::with_compression` on a custom transport. Negotiate again before replacing a connection. Keep secrets separate from peer-controlled data in compressed frames.
+
+Roundhouse offers `rrpc_zstd_v1` on paired connections, including direct LAN paths. The hub declines on loopback. Either peer can omit the field to keep the original framing.
+
+With this option, the high bit of the four-byte big-endian length marks one independent Zstandard frame. The other bits count the following bytes. The Zstandard header must give the decoded size. Both sizes must fit the frame limit. Snapshot pagination and retry fingerprints use the original bytes.
+
 ## Unary calls
 
 A generated method returns an inert `Call<T>`. Await it for `Result<T>`. Use `.with_reply()` to keep the full `Reply<T>`, including any committed revision. The same wire reply serves both. A generic function taking a future can use `.into_future()`.

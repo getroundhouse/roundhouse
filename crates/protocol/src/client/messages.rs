@@ -158,55 +158,77 @@ crate::rpc::shared_responses! {
     Subscribed(super::subscriptions::Subscribed),
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubStatus {
+    #[n(1)]
     pub pid: u32,
+    #[n(2)]
     pub hub_version: String,
+    #[n(3)]
     pub protocol_version: u32,
+    #[n(4)]
     pub started_at_ms: i64,
+    #[n(5)]
     pub workers: u32,
     /// How many sessions [`crate::model::SessionStatus::counts_as_running`] is true of. A hub from before waits counts
     /// every session at work.
+    #[n(6)]
     pub running_sessions: u32,
     /// Including the one asking.
+    #[n(7)]
     pub clients: u32,
     #[serde(default)]
+    #[n(8)]
     pub on_demand: bool,
     /// `None` from a hub from before this, which says only `on_demand`. A new kind of start would leave a client from
     /// before it unable to read the status, across a break too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(9)]
     pub started_by: Option<HubStart>,
     #[serde(default)]
+    #[n(10)]
     pub build_number: Option<u64>,
     #[serde(default)]
+    #[n(11)]
     pub running_setups: u32,
     /// Including the one asking. These carry on after their client has gone.
     #[serde(default)]
+    #[n(12)]
     pub requests: u32,
     #[serde(default)]
+    #[n(13)]
     pub keeping_awake: bool,
     /// Whether `hub_restart` leaves its workers running. A hub from before stops them, so a client replaces it only
     /// once nothing is running on it.
     #[serde(default)]
+    #[n(14)]
     pub keeps_workers: bool,
     /// `protocol_version` is the newest it speaks. `None` from a hub from before this, which speaks only that version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(15)]
     pub oldest_protocol_version: Option<u32>,
     /// Counting its own build's, since it starts one whenever something asks. The app takes no update whose hub
     /// doesn't speak it. `None` from a hub from before this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(16)]
     pub oldest_running_worker_protocol: Option<u32>,
     /// Including those being opened. A hub from before terminals has none.
     #[serde(default)]
+    #[n(17)]
     pub open_terminals: u32,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum HubStart {
+    #[n(1)]
     ByHand,
     /// A client started it because it needed one, so a client may restart it.
+    #[n(2)]
     OnDemand,
+    #[n(3)]
     AsService,
 }
 

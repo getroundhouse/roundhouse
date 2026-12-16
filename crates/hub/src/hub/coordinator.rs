@@ -37,6 +37,7 @@ use crate::error::internal;
 use crate::gh::{Gh, GhProgram};
 use crate::github_cache::{self, GithubCache};
 use crate::github_logins::GithubLogins;
+use crate::incoming::{Endpoints, Incoming};
 use crate::jobs::Jobs;
 use crate::logins::Logins;
 use crate::machine_environment::MachineEnvironment;
@@ -48,7 +49,6 @@ use crate::store::{MadeByRequest, Store, StoreError};
 use crate::timers::Timers;
 use crate::tool_servers::ToolServers;
 use crate::versions;
-use crate::worker_dial::{Endpoints, WorkerDial};
 use crate::worker_link::WorkerLink;
 
 pub struct Hub {
@@ -132,7 +132,7 @@ pub struct Hub {
     /// Asked to stop, which stops its workers and their agents, even once it was asked to restart.
     pub(super) stopping: AtomicBool,
     pub(crate) remote: crate::remote::Remote,
-    pub(crate) dial: Arc<WorkerDial>,
+    pub(crate) incoming: Incoming,
     pub(super) authorized_clients: AuthorizedClients,
     pub(super) pairing_host: Arc<dyn PairingHost>,
     pub(crate) clients: AtomicU32,
@@ -162,7 +162,7 @@ impl Hub {
         let github_cache = Arc::new(GithubCache::open(file, store.clock().clone()));
         let github_logins =
             Arc::new(GithubLogins::new(Arc::clone(&store), Arc::clone(&observations), &dirs.data, started_at_ms));
-        let dial = Arc::new(WorkerDial::over(Arc::clone(endpoints)));
+        let incoming = Incoming::Network(Arc::clone(endpoints));
         let authorized_clients = AuthorizedClients::on_disk(dirs.client_list);
         Self::from_parts(HubParts {
             build,
@@ -189,7 +189,7 @@ impl Hub {
             timers: *timers,
             started_at_ms,
             pairing_host: Arc::new(ThisMachine::new(Arc::clone(endpoints))),
-            dial,
+            incoming,
             authorized_clients,
             store,
         })
