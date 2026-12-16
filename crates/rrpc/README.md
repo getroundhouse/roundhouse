@@ -46,6 +46,20 @@ A reply with a valid frame and matching number completes its turn even if the ca
 
 Use `rrpc_runtime::register` to start required and optional subscriptions together. The optional result has its own wait. The host owns the handshake, groups readers by role and installs each receiver before publishing data. [The stock example](examples/print-shop/tests/consumer/setup.rs) exposes dependent calls only after required admission. The host serializes replacement with admission, checks `Watch::ready()` and applies the replacement baseline before resuming those calls. A readiness check alone cannot reserve a connection for dispatch.
 
+## Shared views
+
+For a state or live subscription, implement `rrpc::Apply<Change>` on its snapshot beside the declaration. Consumers that need a shared copy can add `rrpc-views` and import `ViewExt`. The [catalog](examples/print-shop/src/catalog.rs) keeps the current title. [Two readers](examples/print-shop/tests/consumer/main.rs) share each complete value.
+
+`let (view, driver) = catalog.titles().view().await?;` opens the watch. For a service that can refuse, match `Admission` to obtain the pair. The host schedules the driver once on its executor and keeps it running. Dropping the last view stops the driver.
+
+Clone the view for independent observers. Read `current()` after subscribing and after each `changed()` notification. Slow observers skip intermediate values. Each publication shares one immutable value, its applied revision and its freshness.
+
+Each batch or progress update normally clones the snapshot once because the previous publication stays readable during application. Changes to a clone must leave published values intact. For large snapshots, share immutable parts so that copying the snapshot stays cheap.
+
+Use `.at_least(revision)` before opening or `wait_through(revision, deadline)` on a consumer thread. A local timeout leaves a committed write intact. During watch recovery, the last value remains visible but stale until a complete replacement passes `validate`. A failed change ends the driver. Reopen to recover.
+
+A host can create `View::new()` before connecting. Schedule the future returned by `view.connect(read.view())` on each new session. A new session can supply a lower revision unless the read specifies a minimum. Call `disconnect()` for a transient interruption and `invalidate(error)` before changing authenticated peers, callers or access scopes.
+
 ## Receipts
 
 Use the generated `prepare_rename` to keep a deduplicated command's exact inputs and ID, including its issue time. The prepared value holds no connection. Use `.send_on(&client)` to construct a new call on a compatible client for the same target. A new wait can supply a new deadline. Bind the key to the authenticated caller, target and qualified method. Reauthorize before lookup. Record the fingerprint, original outcome and revision with the change in one transaction.

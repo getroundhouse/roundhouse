@@ -8,6 +8,7 @@ members = [
     "crates/rrpc-core",
     "crates/rrpc-macros",
     "crates/rrpc-runtime",
+    "crates/rrpc-views",
     "crates/rrpc-iroh",
     "crates/rrpc-stdio",
     "crates/rrpc-jobs",
@@ -106,6 +107,7 @@ default-members = [
     "crates/rrpc-core",
     "crates/rrpc-macros",
     "crates/rrpc-runtime",
+    "crates/rrpc-views",
     "crates/rrpc-iroh",
     "crates/rrpc-stdio",
     "crates/rrpc-jobs",
@@ -203,6 +205,7 @@ rrpc = { path = "crates/rrpc" }
 rrpc-core = { path = "crates/rrpc-core" }
 rrpc-macros = { path = "crates/rrpc-macros" }
 rrpc-runtime = { path = "crates/rrpc-runtime" }
+rrpc-views = { path = "crates/rrpc-views" }
 rrpc-iroh = { path = "crates/rrpc-iroh" }
 rrpc-stdio = { path = "crates/rrpc-stdio" }
 rrpc-jobs = { path = "crates/rrpc-jobs" }

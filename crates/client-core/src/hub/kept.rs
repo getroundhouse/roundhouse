@@ -4,7 +4,7 @@ use parking_lot::Mutex;
 use protocol::model::DeviceId;
 
 use super::in_use::InUse;
-use crate::client::{Carried, Lasting};
+use crate::client::{Carried, Lasting, ProjectViews};
 use crate::{Connection, Drafts, RecordsFeed};
 
 pub(crate) struct Kept {
@@ -29,6 +29,7 @@ pub(crate) struct Kept {
 struct Opened {
     /// Caught up or not, since what's followed starts again from where it stands on it.
     connection: Option<Connection>,
+    projects: ProjectViews,
     each: Vec<Box<dyn Carried>>,
 }
 
@@ -126,8 +127,19 @@ impl Kept {
         self.in_use.connected(connection);
         let mut opened = self.opened.lock();
         opened.connection = Some(connection.clone());
+        opened.projects.reconnect(connection);
         opened.each.retain(|open| open.carry_on(connection));
         self.feed.clone()
+    }
+
+    pub(crate) fn watch_projects(&self) -> crate::ProjectWatch {
+        let mut opened = self.opened.lock();
+        let Opened { connection, projects, .. } = &mut *opened;
+        projects.watch(connection.as_ref())
+    }
+
+    pub(crate) fn forget_projects(&self) {
+        self.opened.lock().projects.forget();
     }
 
     pub(crate) fn set_ready(&self, ready: Option<Connection>) {

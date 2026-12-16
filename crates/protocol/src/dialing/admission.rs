@@ -14,6 +14,9 @@ pub const CLIENT_ALPN: &[u8] = b"roundhouse/client";
 /// QUIC application error code for refusing an unlisted key at admission, including a new dial after revocation.
 pub const NOT_LISTED: u32 = 2;
 
+/// QUIC application error code for revoking a key on an admitted connection.
+pub const REVOKED: u32 = 3;
+
 /// What a device that is pairing says it speaks, as iroh's ALPN, which only the hub's endpoint with relays accepts. The
 /// hub doesn't admit the device's key by it: the device says [`PairRequest`] on its one stream, with the single-use
 /// code from the pairing link, and the hub lists its key so that it dials [`CLIENT_ALPN`] from then on.

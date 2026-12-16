@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::{Client, Error, Message, Request, Result, Task, decode, encode};
@@ -7,6 +8,23 @@ use crate::{Client, Error, Message, Request, Result, Task, decode, encode};
 pub enum Admission<T, R> {
     Accepted(T),
     Refused(R),
+}
+
+/// How one domain maintains a complete state or live picture. A view discards
+/// the entire candidate on error, even if the change has already mutated it.
+/// Mutations on a clone must leave the original value intact.
+pub trait Apply<U>: Clone {
+    /// Check the initial value and every replacement against its delivered position.
+    fn validate(&self, _through: u64) -> Result<()> {
+        Ok(())
+    }
+
+    fn apply(&mut self, change: U, through: u64) -> Result<()>;
+
+    /// Advance a position stored in the value itself, if any.
+    fn progress(&mut self, _through: u64) -> Result<()> {
+        Ok(())
+    }
 }
 
 pub enum Change<U> {
@@ -75,7 +93,19 @@ pub enum Response {
     Feed { initial: Vec<u8>, through: u64, next: Option<Source> },
 }
 
+/// A baseline stays obsolete once recovery starts, even if a replacement
+/// arrives at the same position before the consumer finishes applying it.
+pub trait Generation: Send + Sync {
+    fn current(&self) -> bool;
+    fn ended(&self) -> Task<'_, ()>;
+}
+
 pub trait Incoming: Send {
+    /// Views require a signal that outlives the borrow of the stream.
+    fn generation(&self) -> Result<Arc<dyn Generation>> {
+        Err(Error::Unsupported)
+    }
+
     fn ready(&self) -> bool;
     fn next(&mut self) -> Task<'_, Delivery>;
 }
@@ -89,25 +119,48 @@ pub enum Opening {
 #[must_use]
 pub struct Watch<S, U> {
     pub initial: S,
+    updates: Updates<S, U>,
+}
+
+pub struct Updates<S, U> {
     through: u64,
     next: Option<Box<dyn Incoming>>,
-    marker: std::marker::PhantomData<fn() -> U>,
+    marker: std::marker::PhantomData<fn() -> (S, U)>,
 }
 
 impl<S: Message, U: Message> Watch<S, U> {
     /// False during recovery or after failure. A host gates dependent calls on
     /// this signal and on applying the delivered baseline to its local state.
     pub fn ready(&self) -> bool {
-        self.next.as_ref().is_some_and(|stream| stream.ready())
+        self.updates.next.as_ref().is_some_and(|stream| stream.ready())
     }
 
     /// Last delivered position. Advance an application visibility barrier only after applying the value.
     pub fn through(&self) -> u64 {
-        self.through
+        self.updates.through
     }
 
     /// A refused recovery ends the watch with `Error::Unavailable` and leaves
     /// its position unchanged. Open again for the current typed admission result.
+    pub async fn next(&mut self) -> Result<Update<S, U>> {
+        self.updates.next().await
+    }
+
+    /// Move the initial value into local storage without retaining a second copy.
+    pub fn into_parts(self) -> (S, Updates<S, U>) {
+        (self.initial, self.updates)
+    }
+}
+
+impl<S: Message, U: Message> Updates<S, U> {
+    pub fn generation(&self) -> Result<Arc<dyn Generation>> {
+        self.next.as_ref().ok_or(Error::Disconnected)?.generation()
+    }
+
+    pub fn through(&self) -> u64 {
+        self.through
+    }
+
     pub async fn next(&mut self) -> Result<Update<S, U>> {
         let item = self.next.as_mut().ok_or(Error::Disconnected)?.next().await;
         let result = item.and_then(|delivery| self.apply(delivery));
@@ -180,9 +233,7 @@ impl<S: Message, U: Message, R: Message> AdmittedRead<S, U, R> {
         match self.client.link.exchange(request).await? {
             Opening::Accepted { initial, through, next: Some(next) } => Ok(Admission::Accepted(Watch {
                 initial: decode(&initial)?,
-                through,
-                next: Some(next),
-                marker: std::marker::PhantomData,
+                updates: Updates { through, next: Some(next), marker: std::marker::PhantomData },
             })),
             Opening::Refused(bytes) => Ok(Admission::Refused(decode(&bytes)?)),
             Opening::Reply(_) | Opening::Accepted { next: None, .. } => Err(Error::Malformed),

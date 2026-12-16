@@ -130,7 +130,15 @@ fn only_what_trying_again_cant_fix_needs_a_person() {
 
     for (name, error, needs_a_person) in cases {
         assert_eq!(error.needs_a_person(), needs_a_person, "{name}");
+        let unauthorized = error.is_unauthorized();
+        let dial = Refused::by(&error, ());
+        let lost = Lost::Following(crate::FollowError::Following(error)).refusal(());
+        for refusal in [dial, lost] {
+            assert_eq!(refusal.again, !needs_a_person, "{name}");
+            assert_eq!(refusal.unauthorized, unauthorized, "{name}");
+        }
     }
+    assert!(!Refused::for_a_person(()).unauthorized);
 }
 
 #[test]

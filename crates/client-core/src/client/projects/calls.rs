@@ -1,4 +1,5 @@
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -9,15 +10,23 @@ use protocol::client_to_hub::{ClientToHub, INITIAL_READ};
 use protocol::model::{DeviceId, HubKey, ProjectId, Rev};
 use rrpc::{Error, Pending, Prepared, Reply, Result};
 
+use super::watch::Watches;
 use crate::{ClientError, Connection, Hub};
 
 /// The dialer runs these futures on its existing runtime. Dropping the handle cancels the wait.
 pub type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
 pub type Scheduled = Box<dyn Send + Sync>;
 
-pub struct ProjectLink {
+/// Every admitted device sees all projects. Only keys proved by the transport identify that scope.
+#[derive(PartialEq, Eq)]
+pub(super) struct Scope {
     hub: HubKey,
     caller: DeviceId,
+}
+
+pub struct ProjectLink {
+    pub(super) scope: Arc<Scope>,
+    pub(super) watches: Watches,
     client: rrpc::Client,
     start: fn(Work) -> std::io::Result<Scheduled>,
 }
@@ -29,7 +38,12 @@ impl ProjectLink {
         link: impl rrpc::Link,
         start: fn(Work) -> std::io::Result<Scheduled>,
     ) -> Self {
-        Self { hub, caller, client: ClientToHub::client(link), start }
+        Self {
+            scope: Arc::new(Scope { hub, caller }),
+            watches: Watches::default(),
+            client: ClientToHub::client(link),
+            start,
+        }
     }
 
     pub(super) fn client(&self, deadline: Instant) -> ProjectsClient {
@@ -56,8 +70,7 @@ impl ProjectLink {
 /// A retry keeps the same authenticated endpoints, original spelling, operation ID and expiry.
 /// It can only be sent on a connection that agreed to the same service.
 pub struct PreparedRename {
-    hub: HubKey,
-    caller: DeviceId,
+    scope: Arc<Scope>,
     rename: Prepared<RenameOutcome>,
     attempted: AtomicBool,
 }
@@ -80,19 +93,14 @@ impl Connection {
     pub fn prepare_project_rename(&self, request: Rename) -> Result<PreparedRename> {
         let link = self.project_link()?;
         let rename = ProjectsClient::new(link.client.clone()).prepare_rename(request)?;
-        Ok(PreparedRename {
-            hub: link.hub.clone(),
-            caller: link.caller.clone(),
-            rename,
-            attempted: AtomicBool::new(false),
-        })
+        Ok(PreparedRename { scope: link.scope.clone(), rename, attempted: AtomicBool::new(false) })
     }
 
     /// Blocks a caller thread for one attempt. A later retry gets a fresh wait with the same operation ID.
     pub fn send_project_rename(&self, prepared: &PreparedRename) -> Result<Reply<RenameOutcome>> {
         let until = Instant::now() + RPC_TIMEOUT;
         let link = self.project_link()?;
-        if link.caller != prepared.caller || link.hub != prepared.hub {
+        if link.scope != prepared.scope {
             return Err(Error::Unauthorized);
         }
         // An edit already outside the retry window doesn't count as an attempt in Performance Stats.

@@ -295,6 +295,26 @@ async fn a_client_served_over_a_stream_is_admitted_by_its_listed_key_and_closed_
 }
 
 #[tokio::test]
+async fn revoking_a_client_interrupts_a_writer_blocked_draining_the_final_reply() {
+    use tokio::io::AsyncReadExt as _;
+
+    let config = in_memory_hub(Clock::fixed(10_000));
+    config.files.client_list.list("the-key", "the app");
+    let hub = Hub::in_memory(config).await.unwrap();
+    let (mut client, server) = tokio::io::duplex(1);
+    let (read, write) = tokio::io::split(server);
+    let serving = tokio::spawn(crate::serve_stream(hub.clone(), "the-key", read, write));
+
+    // No hello. The hub stops reading and drains the refusal into a one-byte pipe.
+    let request = ClientFrame { id: 1, request: ClientRequest::DeviceList };
+    client.write_all(&protocol::frame::encode(&request).unwrap()).await.unwrap();
+    let within = Duration::from_secs(10);
+    assert_eq!(tokio::time::timeout(within, client.read_u8()).await.unwrap().unwrap(), b'{');
+    hub.device_revoke(DeviceId::from("the-key")).await.unwrap();
+    tokio::time::timeout(within, serving).await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn a_client_served_over_a_stream_whose_key_isnt_listed_is_closed_at_once() {
     let hub = Hub::in_memory(in_memory_hub(Clock::fixed(10_000))).await.unwrap();
     let (mut replies, _requests, serving) = served(&hub, "unlisted");

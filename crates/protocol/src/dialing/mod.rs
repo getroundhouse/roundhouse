@@ -8,5 +8,7 @@ mod tests;
 mod admission;
 mod ticket;
 
-pub use admission::{Admission, Admitted, CLIENT_ALPN, DevicePaired, NOT_LISTED, PAIR_ALPN, PairRequest, WORKER_ALPN};
+pub use admission::{
+    Admission, Admitted, CLIENT_ALPN, DevicePaired, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED, WORKER_ALPN,
+};
 pub use ticket::{HubAddress, Ticket, TicketError, TicketSecret, WorkerTicket};

@@ -41,3 +41,11 @@ pub trait Labels {
     #[rpc(timeout = INTERACTIVE, retry = deduplicated)]
     fn rename(request: Title) -> Command<Rename>;
 }
+
+impl rrpc::Apply<Title> for Vec<Title> {
+    fn apply(&mut self, title: Title, _: u64) -> rrpc::Result<()> {
+        self.clear();
+        self.push(title);
+        Ok(())
+    }
+}

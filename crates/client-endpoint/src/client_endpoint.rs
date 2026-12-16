@@ -8,7 +8,7 @@ use connection_iroh::{TransportError, address_file, direct_address, loopback_onl
 use iroh::endpoint::{ConnectOptions, Connection, ConnectionError, RecvStream, SendStream, presets};
 use iroh::{Endpoint, EndpointAddr, RelayMap, RelayMode};
 use protocol::client::Outcome;
-use protocol::dialing::{CLIENT_ALPN, DevicePaired, HubAddress, NOT_LISTED, PAIR_ALPN, PairRequest};
+use protocol::dialing::{CLIENT_ALPN, DevicePaired, HubAddress, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED};
 
 use crate::{ClientKey, DialError};
 
@@ -212,7 +212,8 @@ async fn open(connection: Connection) -> Result<Dialed, DialError> {
 /// Whether the hub closed the connection because it no longer lists this client's key.
 #[must_use]
 pub fn not_listed(error: &ConnectionError) -> bool {
-    matches!(error, ConnectionError::ApplicationClosed(closed) if closed.error_code == NOT_LISTED.into())
+    matches!(error, ConnectionError::ApplicationClosed(closed)
+        if closed.error_code == NOT_LISTED.into() || closed.error_code == REVOKED.into())
 }
 
 /// [`DialError::NotListed`] if the hub closed the connection because it doesn't list the client's key, wherever in the
