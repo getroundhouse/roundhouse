@@ -4,22 +4,11 @@ use std::time::Duration;
 use protocol::capability::settings::{Effort, ModelCatalog, Models};
 use protocol::client::ErrorCode;
 use protocol::client::admin::{ModelTarget, ModelsFor};
-use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Observation, Observed};
+use protocol::model::{ModelList, ModelListKey, ModelLookup, Observation, Observed};
 
+use super::preflight_key;
 use crate::hub::Hub;
 use crate::hub::tests::{described, hub_describing, hub_in, hub_in_again, store_of};
-
-fn key(cli_version: Option<&str>) -> ModelListKey {
-    let cli_version = cli_version.map(|v| serde_json::from_value(v.into()).unwrap());
-    ModelListKey::Preflight {
-        repository: Some("repo-r".into()),
-        agent: AgentKind::Codex,
-        project: "r".into(),
-        provider: "local".into(),
-        account: None,
-        cli_version,
-    }
-}
 
 fn offered() -> ModelCatalog {
     ModelCatalog {
@@ -56,7 +45,7 @@ async fn a_repository_from_another_project_is_refused_before_publishing_a_model_
 #[tokio::test]
 async fn what_an_agent_offered_is_kept_across_a_restart_and_serves_at_once() {
     let dir = tempfile::tempdir().unwrap();
-    let installed = key(Some("0.170.0"));
+    let installed = preflight_key(Some("0.170.0"));
     let hub = hub_in(dir.path());
     hub.model_list_answered(&installed, offered()).await;
     hub.observations_written().await;
@@ -76,7 +65,7 @@ async fn what_an_agent_offered_is_kept_across_a_restart_and_serves_at_once() {
 #[tokio::test]
 async fn what_the_machine_s_own_cli_offered_serves_at_once_and_is_asked_again() {
     let dir = tempfile::tempdir().unwrap();
-    let own = key(None);
+    let own = preflight_key(None);
     let hub = hub_in(dir.path());
     hub.model_list_answered(&own, offered()).await;
     hub.observations_written().await;
@@ -96,7 +85,7 @@ async fn what_the_machine_s_own_cli_offered_serves_at_once_and_is_asked_again() 
 #[tokio::test]
 async fn letting_go_of_a_list_lets_go_of_what_was_offered_there() {
     let dir = tempfile::tempdir().unwrap();
-    let (held, kept) = (key(Some("0.170.0")), key(Some("0.171.0")));
+    let (held, kept) = (preflight_key(Some("0.170.0")), preflight_key(Some("0.171.0")));
     let hub = hub_in(dir.path());
     hub.model_list_answered(&kept, offered()).await;
     hub.observations_written().await;
@@ -113,7 +102,7 @@ async fn letting_go_of_a_list_lets_go_of_what_was_offered_there() {
 #[tokio::test]
 async fn an_answer_that_lands_as_its_list_is_let_go_of_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
-    let installed = key(Some("0.170.0"));
+    let installed = preflight_key(Some("0.170.0"));
     let hub = hub_in(dir.path());
     let asked = hub.model_list_asking(&installed).await;
     // A change to an observation under way, which the answer waits behind.
@@ -144,7 +133,7 @@ async fn an_answer_that_lands_as_its_list_is_let_go_of_is_dropped() {
 #[tokio::test]
 async fn an_answer_the_hub_couldnt_keep_leaves_its_list_failed() {
     let dir = tempfile::tempdir().unwrap();
-    let installed = key(Some("0.170.0"));
+    let installed = preflight_key(Some("0.170.0"));
     let hub = hub_in(dir.path());
     let asked = hub.model_list_asking(&installed).await;
     store_of(&hub).refuse_revisions();
@@ -162,7 +151,7 @@ async fn an_answer_the_hub_couldnt_keep_leaves_its_list_failed() {
 #[tokio::test]
 async fn a_list_asked_again_as_its_failed_lookup_ends_is_asked_for_once_it_has() {
     let dir = tempfile::tempdir().unwrap();
-    let installed = key(Some("0.170.0"));
+    let installed = preflight_key(Some("0.170.0"));
     let hub = hub_in(dir.path());
     let asked = hub.model_list_asking(&installed).await;
     let ending = hub.model_lookup_ending(&installed);

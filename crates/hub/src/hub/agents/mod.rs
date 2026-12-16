@@ -3,6 +3,7 @@ mod tests;
 
 mod catalog;
 mod discovery;
+mod lookup;
 mod model_lists;
 mod preflight;
 

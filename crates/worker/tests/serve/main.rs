@@ -198,10 +198,7 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
         state_dir: dir.join("state"),
         clones_dir: dir.join("clones"),
         home: None,
-        path: None,
-        claude_bin,
-        codex_bin: None,
-        antigravity_bin: None,
+        clis: agents_managed::AgentClis::new(None, claude_bin, None, None),
         scratch_dir: std::env::temp_dir(),
         deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
         // Never run here, since nothing these start asks git for a credential.

@@ -114,9 +114,15 @@ pub(crate) fn resolve_on_path(program: &OsStr, path: Option<&OsStr>) -> PathBuf 
 
 /// A file anyone may run.
 #[cfg(unix)]
-pub(crate) fn runs(path: &std::path::Path) -> bool {
+pub fn runs(path: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+}
+
+/// Windows goes by a file's extension, which the names looked for already have.
+#[cfg(windows)]
+pub fn runs(path: &std::path::Path) -> bool {
+    path.is_file()
 }
 
 pub trait TakesEnvironment {

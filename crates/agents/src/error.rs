@@ -13,6 +13,8 @@ pub enum AgentError {
     UnknownKind,
     #[error("could not find the `claude` CLI. Install it, or set {ENV_CLAUDE_BIN} to its path")]
     NotInstalled,
+    #[error("couldn't install {agent} {version} on the worker")]
+    Install { agent: &'static str, version: String, source: io::Error },
     #[error("could not start {bin} in {cwd}")]
     Start { bin: String, cwd: String, source: io::Error },
     #[error("{bin} started without its pipes")]

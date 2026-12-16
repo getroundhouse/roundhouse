@@ -11,19 +11,14 @@ use tokio::time::Instant;
 use tracing::warn;
 
 use super::super::{Hub, observations};
-use crate::jobs::{Ended, JobKind, Jobs, Limits, NotStarted, step, uncut};
+use super::lookup;
+use crate::jobs::{Ended, Jobs, NotStarted, step, uncut};
 use crate::store::Store;
 
 /// A service or a machine's own CLI can change what it offers without telling the hub. Ask again on the next
 /// use of a list this old. *Unconfirmed.*
 const ASK_AGAIN_AFTER: Duration = Duration::from_hours(1);
 const FIRST_RETRY: Duration = Duration::from_mins(1);
-
-/// Allow time for a service to refuse a token and answer again after renewal. For a CLI lookup this also covers
-/// the provider's answer to `OpenPreflight`, preflight's own limit and the grace its process has to end.
-const LOOKUP: Limits = Limits { work: Duration::from_secs(60), after: Duration::from_secs(5) };
-
-const WAIT_FOR_LOOKUP: Duration = LOOKUP.work.saturating_add(LOOKUP.after).saturating_add(Duration::from_secs(1));
 
 pub(crate) struct ModelLists {
     /// Held while a list changes and takes its revision, and while every record is listed, so a list of records has
@@ -174,7 +169,9 @@ impl Hub {
         let Some(mut list) = self.model_lists.held.lock().get(&key).map(|held| held.list.subscribe()) else {
             return Err(ApiError::new(ErrorCode::Unavailable, "the hub let go of the list of models meanwhile"));
         };
-        let answered = tokio::time::timeout(WAIT_FOR_LOOKUP, list.wait_for(|list| list.lookup != ModelLookup::Asking));
+        let (_, limits) = lookup::job(&key);
+        let wait = limits.work + limits.after + Duration::from_secs(1);
+        let answered = tokio::time::timeout(wait, list.wait_for(|list| list.lookup != ModelLookup::Asking));
         let unavailable = |why: String| ApiError::new(ErrorCode::Unavailable, why);
         let list = match answered.await {
             Ok(Ok(list)) => list.clone(),
@@ -238,7 +235,8 @@ impl Hub {
                 hub.settle_model_list(&ending, asked, Err(failed)).await;
             }
         };
-        self.model_lists.lookups.start(JobKind::LookUpModels, key, LOOKUP, work, after)
+        let (kind, limits) = lookup::job(&key);
+        self.model_lists.lookups.start(kind, key, limits, work, after)
     }
 
     /// The answer is kept as an observation first, so a client told the list answered has what it offers. That's before
@@ -311,7 +309,8 @@ impl Hub {
     pub(crate) fn model_lookup_ending(&self, key: &ModelListKey) -> tokio::sync::oneshot::Sender<()> {
         let (end, ended) = tokio::sync::oneshot::channel::<()>();
         let work = async move { drop(ended.await) };
-        let started = self.model_lists.lookups.start(JobKind::LookUpModels, key.clone(), LOOKUP, work, |_| async {});
+        let (kind, limits) = lookup::job(key);
+        let started = self.model_lists.lookups.start(kind, key.clone(), limits, work, |_| async {});
         assert_eq!(started, Ok(()), "a lookup's job about {key}");
         end
     }
@@ -325,19 +324,8 @@ impl Hub {
 mod tests {
     use protocol::model::{AgentKind, Rev};
 
+    use super::super::tests::preflight_key;
     use super::*;
-
-    fn key(cli_version: Option<&str>) -> ModelListKey {
-        let cli_version = cli_version.map(|v| serde_json::from_value(v.into()).unwrap());
-        ModelListKey::Preflight {
-            repository: None,
-            agent: AgentKind::Codex,
-            project: "r".into(),
-            provider: "local".into(),
-            account: None,
-            cli_version,
-        }
-    }
 
     fn held(lists: &ModelLists, key: &ModelListKey, lookup: ModelLookup) {
         lists.set(ModelList { key: key.clone(), lookup, rev: Rev::new(1) });
@@ -368,7 +356,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn the_agent_is_asked_for_a_list_it_hasnt_given_one_asked_for_again_or_an_old_one_of_the_machines_cli() {
-        let (own, installed) = (key(None), key(Some("0.170.0")));
+        let (own, installed) = (preflight_key(None), preflight_key(Some("0.170.0")));
         let failed = ModelLookup::Failed { message: "logged out".into() };
         let asked = |lists: &ModelLists, key, again| matches!(lists.due(key, again, false), Due::Yes);
 

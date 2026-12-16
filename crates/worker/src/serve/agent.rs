@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use agents::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup, DrainGrace, Instructions, ToolServers};
+use agents::{AgentOptions, AgentOutput, AgentProcess, DrainGrace, Instructions, ToolServers};
 use parking_lot::Mutex;
 use protocol::attachment::NewAttachment;
 use protocol::capability::Control;
@@ -29,28 +29,29 @@ pub(crate) async fn title_for(
     prompt: &Prompt<NewAttachment>,
     login: Option<AgentLogin>,
 ) -> Result<TitleReply, ApiError> {
-    let options = one_off(state, agent, "title", login);
+    let options = one_off(state, agent, "title", login).await?;
     let title = agents::title_for(agent, prompt, &options, &state.config.scratch_dir);
     let title = until_stopping(state, title).await?;
     Ok(TitleReply { title: title?.to_string() })
 }
 
 /// Each call gets its own numbered pid file, so the provider can stop it if this worker is killed.
-fn one_off(state: &State, agent: AgentKind, what: &str, login: Option<AgentLogin>) -> AgentOptions {
+async fn one_off(
+    state: &State,
+    agent: AgentKind,
+    what: &str,
+    login: Option<AgentLogin>,
+) -> Result<AgentOptions, ApiError> {
+    let cli = until_stopping(state, state.config.clis.prepare(agent)).await??;
     let call = state.calls.fetch_add(1, Ordering::Relaxed);
     let given = state.git_environment.current();
-    AgentOptions {
-        binary: binary(state, agent),
+    Ok(AgentOptions {
         pid_file: Some(state.config.state_dir.join(AGENTS_DIR).join(format!("{what}-{call}.pid"))),
-        tools: None,
-        questions: agents::ChatQuestions::default(),
-        instructions: None,
         login,
-        renewal: None,
-        environment: (*given).clone(),
         required_environment: required_environment(&given),
         drain_grace: DrainGrace(state.config.timers.agent_drain),
-    }
+        ..cli.options(state.config.home.as_deref(), (*given).clone())
+    })
 }
 
 /// Stopping drops the call, which stops what it started, since nobody is left to hear the answer.
@@ -69,7 +70,7 @@ pub(crate) async fn account_for(
     agent: AgentKind,
     login: Option<AgentLogin>,
 ) -> Result<protocol::model::AgentAccount, ApiError> {
-    let options = one_off(state, agent, "account", login);
+    let options = one_off(state, agent, "account", login).await?;
     let account = agents::account(agent, &options, &state.config.scratch_dir);
     Ok(until_stopping(state, account).await??)
 }
@@ -91,6 +92,8 @@ pub(crate) async fn start_agent(
     forwarders: &Arc<tokio::sync::Mutex<JoinSet<()>>>,
     mut spec: AgentSpec,
 ) -> Result<AgentStarted, ApiError> {
+    // A first download can take minutes. Allow other starts and shutdown meanwhile.
+    let cli = until_stopping(state, state.config.clis.prepare(spec.agent)).await??;
     let _guard = state.start_lock.lock().await;
     if state.shutting_down.load(Ordering::SeqCst) {
         return Err(ApiError::new(ErrorCode::Worker, "the worker is shutting down"));
@@ -114,7 +117,6 @@ pub(crate) async fn start_agent(
     let given = state.workspace_environment(&worktree, &state.git_environment.current()).await?;
     let questions = agents::ChatQuestions::for_launch(&spec);
     let options = AgentOptions {
-        binary: binary(state, spec.agent),
         pid_file: Some(agent_file("pid")),
         tools: tools_for(state, &mut spec, agent_file("mcp.json"), listings, questions.clone()).await?,
         questions,
@@ -126,8 +128,8 @@ pub(crate) async fn start_agent(
         renewal: spec.login.as_ref().map(|_| renewals(state, session_id.clone(), run)),
         login: spec.login.take(),
         required_environment: temporary::required_environment(&given),
-        environment: given,
         drain_grace: DrainGrace(state.config.timers.agent_drain),
+        ..cli.options(state.config.home.as_deref(), given)
     };
     let tools: Given = Arc::new(Mutex::new(options.tools.clone()));
     let span = error_span!(parent: None, "agent", %session_id, %run);
@@ -239,19 +241,6 @@ pub(crate) async fn stop_agent(state: &State, session_id: &SessionId) -> Result<
             Ok(Delivery::Delivered)
         }
         None => Ok(Delivery::AgentNotRunning),
-    }
-}
-
-fn binary(state: &State, agent: AgentKind) -> BinaryLookup {
-    BinaryLookup {
-        explicit: match agent {
-            AgentKind::Claude => state.config.claude_bin.clone(),
-            AgentKind::Codex => state.config.codex_bin.clone(),
-            AgentKind::Antigravity => state.config.antigravity_bin.clone(),
-            AgentKind::Unknown => None,
-        },
-        path: state.config.path.clone(),
-        home: state.config.home.clone(),
     }
 }
 

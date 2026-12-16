@@ -6,6 +6,10 @@ use crate::capability::conversation::Start;
 use crate::capability::settings::Settings;
 use crate::model::{AgentKind, AgentLogin, GithubRepositoryName, InteractionMode, RunId, SessionId};
 
+/// One budget for another worker's install, fetching the package and preparing it. At 3 Mbps a 200 MB
+/// download alone takes about nine minutes.
+pub const CLI_PREPARATION: std::time::Duration = std::time::Duration::from_mins(10);
+
 /// Starts the session's agent, unless it's running already.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentSpec {

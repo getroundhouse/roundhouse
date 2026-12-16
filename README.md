@@ -22,7 +22,7 @@
 
 Give each task a workspace: its own git worktree, branch and chats, with an agent at work in it. Roundhouse shows which agents are working, which have finished and which are waiting on you, and takes each one's work from the first prompt to a merged pull request. The workspace is the unit of delegation, and the branch and pull request are the unit of integration.
 
-**It's early.** It runs on a Mac with Apple silicon, with first previews for Windows and Linux, and it runs Claude, Codex and Antigravity through their installed CLIs. The desktop can [connect to a paired hub on another machine](docs/guide/guides/connect-another-hub.md). More agents and cloud providers are designed for and not built. An app for iPhone and iPad, built from source, pairs with hubs, works in their chats and shows workspace diffs. [Where it stands](#where-it-stands) has the rest.
+**It's early.** It runs on a Mac with Apple silicon, with first previews for Windows and Linux, and it runs Claude, Codex and Antigravity through [CLIs Roundhouse downloads](docs/guide/concepts/the-hub.md#agent-downloads). The desktop can [connect to a paired hub on another machine](docs/guide/guides/connect-another-hub.md). More agents and cloud providers are designed for and not built. An app for iPhone and iPad, built from source, pairs with hubs, works in their chats and shows workspace diffs. [Where it stands](#where-it-stands) has the rest.
 
 Roundhouse is named after the round building where a railway services its locomotives, each in its own stall around one turntable. Rail is the theme for naming, and the mark beside every workspace is a roundhouse seen from above.
 
@@ -70,7 +70,7 @@ You need:
 
 - A Mac with Apple silicon.
 - Git. You can create a repository when you add a project.
-- The CLI for your agent, `claude`, `codex` or `agy`, installed. Sign in on the worker’s machine or connect Claude Code or [Codex](docs/guide/guides/connect-codex.md) in Settings → Agents. An added default takes priority over the machine’s login.
+- A login for your agent. Sign in through its CLI on the worker’s machine or connect Claude Code or [Codex](docs/guide/guides/connect-codex.md) in Settings → Agents. An added default takes priority over the machine’s login.
 - GitHub's CLI, `gh`, for pull requests, with a GitHub account added in Settings → Git, or logged in. Everything else works without it.
 
 Then:
@@ -140,7 +140,7 @@ What's left is on GitHub: [issues](https://github.com/getroundhouse/roundhouse/i
                    │
                 Workers     One per workspace: git, the worktree, scripts and diffs
                    │
-                Agents      Your own Claude, Codex or Antigravity CLI
+                Agents      Claude, Codex or Antigravity CLI
 ```
 
 - **A hub owns the state.** Clients only talk to hubs, and only draw what a hub has recorded, so every client shows the same thing, and agents carry on with none open.

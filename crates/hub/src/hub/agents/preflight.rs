@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use async_trait::async_trait;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, Outcome};
@@ -9,11 +7,10 @@ use protocol::provider::OpenPreflight;
 use providers::Provider;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
+use super::lookup::PREFLIGHT_TIMEOUT;
 use crate::child_process::{self, Stderr};
 use crate::error::provider_failed;
 use crate::machine_environment::MachineEnvironment;
-
-const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(45);
 
 /// Asks an agent, as `provider` runs it, which models it offers.
 #[async_trait]

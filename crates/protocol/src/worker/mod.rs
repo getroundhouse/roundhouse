@@ -19,7 +19,7 @@ mod tools;
 mod workspaces;
 mod worktree;
 
-pub use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop, Delivery};
+pub use agents::{AgentControl, AgentSpec, AgentStarted, AgentStop, CLI_PREPARATION, Delivery};
 pub use archived::{ArchivedBranch, ArchivedBundle, ArchivedGit, CaptureArchive, MAX_ARCHIVED_BUNDLE_BYTES};
 pub use ask::{
     Answer, AnswerWith, Ask, AskAnswer, AskForToolAccess, AskId, AskOutcome, AskReply, BrowserAnswer, BrowserElement,

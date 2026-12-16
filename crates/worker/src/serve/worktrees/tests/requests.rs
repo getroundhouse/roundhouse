@@ -180,7 +180,10 @@ async fn a_base_image_is_prepared_by_the_script_the_hub_sends_and_a_workspace_ta
 #[tokio::test]
 async fn a_base_image_script_runs_beside_both_worktrees_and_a_workspace_takes_over_just_one() {
     let dir = tempfile::tempdir().unwrap();
-    let worker = Worker::new(config(dir.path()));
+    let mut config = config(dir.path());
+    // With no cache directory, Codex can't be installed.
+    config.clis = agents_managed::AgentClis::new(None, Some("claude".into()), None, Some("agy".into()));
+    let worker = Worker::new(config);
     let ask = |request| handle::<WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
     let source =
         |owner: &str| RepoSource::Clone { url: dir.path().join(owner).join("repo").to_string_lossy().into_owned() };
@@ -195,6 +198,8 @@ async fn a_base_image_script_runs_beside_both_worktrees_and_a_workspace_takes_ov
 
         let Ok(WorkerResponse::BaseImagePrepared(prepared)) = prepared else { panic!("not prepared: {prepared:?}") };
         assert_eq!(prepared.code, Some(0));
+        let failures = prepared.warnings.iter().filter(|warning| warning.contains("codex")).count();
+        assert_eq!(failures, usize::from(owner == "acme"), "try each CLI once per image");
         assert_eq!(run(&origin, &["rev-parse", "HEAD"]), prepared.commit.as_str());
         assert_eq!(run(&root.join(name), &["rev-parse", "HEAD"]), prepared.commit.as_str());
     }

@@ -204,6 +204,21 @@ fn agent_binary(variable: &str) -> Option<PathBuf> {
     std::env::var_os(variable).filter(|bin| !bin.is_empty()).map(PathBuf::from)
 }
 
+fn agent_clis() -> agents_managed::AgentClis {
+    let root = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else {
+        let folder = if cfg!(target_os = "macos") { "Library/Caches" } else { ".cache" };
+        std::env::var_os(protocol::paths::HOME_VAR).map(|home| PathBuf::from(home).join(folder))
+    };
+    agents_managed::AgentClis::new(
+        root.map(|root| root.join(protocol::paths::DIR_NAME).join(protocol::paths::AGENTS_DIR)),
+        agent_binary(worker::ENV_CLAUDE_BIN),
+        agent_binary(worker::ENV_CODEX_BIN),
+        agent_binary(worker::ENV_ANTIGRAVITY_BIN),
+    )
+}
+
 pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     // First, whatever this runs as, so nothing it starts has them.
     forget_a_parent_claude_session();
@@ -220,9 +235,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         service_log::begin_anew_if_long(&paths.log);
     }
     start_log(&args.role)?;
-    let codex_bin = agent_binary(worker::ENV_CODEX_BIN);
-    let claude_bin = agent_binary(worker::ENV_CLAUDE_BIN);
-    let antigravity_bin = agent_binary(worker::ENV_ANTIGRAVITY_BIN);
+    let clis = agent_clis();
     // A worker that detaches runs nothing in a workspace, and passes them on to the worker it starts, which forgets
     // them itself.
     let detaches = matches!(args.role, Role::Worker { detach: true, .. });
@@ -240,7 +253,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             std::io::stdout(),
             std::io::stderr(),
         )?),
-        Role::Preflight { agent, checkout } => preflight::run(agent, &checkout, claude_bin, codex_bin, antigravity_bin),
+        Role::Preflight { agent, checkout } => preflight::run(agent, &checkout, &clis),
         Role::WorkerVersions => say_worker_versions(),
         Role::EndWorker { state_dir, now } => {
             Ok(crate::runtime::run_to_end(providers::local::end_worker_in(&state_dir, now))?)
@@ -254,15 +267,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         ))??),
         Role::Worker { reach, log, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
             reach.transport(log.filter(|_| detach)),
-            worker_role::Given {
-                workspaces_root,
-                state_dir,
-                clones_dir,
-                claude_bin,
-                codex_bin,
-                antigravity_bin,
-                config,
-            },
+            worker_role::Given { workspaces_root, state_dir, clones_dir, clis, config },
         ),
     };
     // Its stderr may not be kept, so it says why it stopped where it says the rest.

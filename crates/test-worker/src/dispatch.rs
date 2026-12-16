@@ -140,6 +140,7 @@ fn sync_dispatch(
         R::WorktreeThere(_) => Ok(W::WorktreeThere(WorktreeThereReply { there: true })),
         R::AddChildWorktree(_) => Err(ApiError::new(ErrorCode::Unsupported, "child worktree creation not scripted")),
         R::PrepareBaseImage(_) => Ok(W::BaseImagePrepared(BaseImagePrepared {
+            warnings: vec![],
             code: Some(0),
             base_ref: "origin/main".into(),
             commit: "0000000".into(),

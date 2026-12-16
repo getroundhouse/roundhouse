@@ -238,6 +238,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "agents-managed"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "anyhow",
+ "fetching",
+ "flate2",
+ "private-files",
+ "process",
+ "protocol",
+ "ring",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3094,6 +3114,7 @@ name = "daemon"
 version = "0.1.0"
 dependencies = [
  "agents",
+ "agents-managed",
  "anyhow",
  "chrome-standin",
  "clap",
@@ -18163,6 +18184,7 @@ name = "worker"
 version = "0.1.0"
 dependencies = [
  "agents",
+ "agents-managed",
  "anyhow",
  "base64 0.23.1",
  "computer",

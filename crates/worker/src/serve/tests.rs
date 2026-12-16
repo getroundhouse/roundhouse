@@ -18,10 +18,7 @@ pub(super) fn config(dir: &Path) -> Config {
         state_dir: dir.join("state"),
         clones_dir: dir.join("clones"),
         home: None,
-        path: None,
-        claude_bin: None,
-        codex_bin: None,
-        antigravity_bin: None,
+        clis: agents_managed::AgentClis::new(None, Some("claude".into()), Some("codex".into()), Some("agy".into())),
         scratch_dir: dir.to_path_buf(),
         deleter: Deleter(Program::new("/bin/rm", ["-rf", "--"])),
         // Never run here, since nothing these start asks git for a credential.

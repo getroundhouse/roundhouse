@@ -43,6 +43,10 @@ In it:
 | `speaking/` | The voice conversation mode speaks with, and a turn's speaker reads aloud with, about 65 MB, downloaded once speech is on, in a folder for the version it is. Time Machine leaves it out, since it can be fetched again |
 | `recordings/` | What you dictate, once you turn on Keep recordings in [Settings](settings.md): a folder for each recording, which only you can open, with its audio, about 4 MB a minute, and a file of what was written, the words it was heard with, and what those were picked from: what you'd typed, the question or proposal you were answering, and the names of your files, branches, workspace, repository and pull request. Beside them is what you sent from where you dictated, which what you only typed isn't in. What you dictate in another app says which app, and what went in. There's no limit on how much room they take, and backups copy them. Turning it off keeps them, and **Delete recordings** deletes them |
 
+## Agent downloads
+
+Workers share a [cache of agent CLIs](../concepts/the-hub.md#agent-downloads) for your user account on each machine. It’s in `~/Library/Caches/roundhouse/agents` on a Mac, `~/.cache/roundhouse/agents` on Linux and `%LOCALAPPDATA%\roundhouse\agents` on Windows. When a worker prepares a CLI, it can remove other versions installed at least a day ago. It keeps any version another worker is using.
+
 ## On an iPhone or iPad
 
 The app keeps its own files in its Application Support folder, which only it can open:
@@ -81,6 +85,7 @@ Two environment variables move them, for a hub started with them set:
 
 - **The app's check for updates,** and, once you turn [dictation](../guides/dictate-a-prompt.md) on, its download of the model from Hugging Face, and once you turn speech on, to [talk with an agent](../guides/talk-with-the-agent.md) or hear a reply, of the voice. What you dictate or say is heard on your computer, and what the agent says is spoken there, so no sound leaves it. Recordings you chose to keep stay on it too.
 - **The hub’s request for models and efforts** goes directly to OpenAI when a Codex chat uses a [connected ChatGPT plan](../guides/connect-codex.md). It includes the plan’s access token and sends no prompt or project files.
+- **Agent downloads** from Anthropic for Claude Code, GitHub for Codex and Google for Antigravity. The worker fetches a missing package directly from its publisher.
 - **What your agent sends,** to its model provider, through the Claude, Codex or Antigravity CLI under its login. Codex and Antigravity keep their native sign-ins and conversation files in their own data directories.
 - **Your prompts' words and their first images, to write a title,** in a separate call through that chat’s CLI and login: Haiku for Claude, Luna at Low effort for Codex, and Gemini 3.8 Flash at Low effort for Antigravity.
 - **What `git` and `gh` send** to your remotes and to GitHub with [the workspace’s GitHub login](../concepts/who-agents-are-on-github.md). That can be a hub account or the machine’s own login.

@@ -62,4 +62,4 @@ Context, limits, compacting and cache estimates depend on what the agent reports
 - **Agents can use a browser,** once you turn it on: a Chrome on the hub's computer, for pages a fetch can't read, which they can click and type in. See [The browser](../concepts/the-browser.md).
 - **A command line talks to the same hub.** See [The command line](../reference/command-line.md).
 - **A repository set up for Conductor works unchanged.** See [Coming from Conductor](coming-from-conductor.md).
-- **Your agent, your login.** It runs the Claude, Codex or Antigravity CLI you already have. There's no Roundhouse account, and nothing is sent to us. See [Where data is kept](../reference/where-data-is-kept.md).
+- **Your agent, your login.** Roundhouse downloads the Claude, Codex or Antigravity CLI and uses your login. There's no Roundhouse account, and nothing is sent to us. See [Where data is kept](../reference/where-data-is-kept.md).

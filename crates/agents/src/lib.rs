@@ -40,5 +40,5 @@ pub use interface::AgentProcess;
 pub use options::{AgentOptions, BinaryLookup, DrainGrace, Instructions, RenewLogin};
 pub use output::AgentOutput;
 pub use protocol::paths::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
-pub use registry::{account, descriptions, spawn, title_for};
+pub use registry::{account, descriptions, package_manifest, spawn, title_for};
 pub use tool_servers::{HubToolServer, ToolServers};

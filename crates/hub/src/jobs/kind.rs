@@ -6,6 +6,7 @@ pub(crate) enum JobKind {
     ReadOwnPullRequests,
     WaitForGithubSignIn,
     LookUpModels,
+    PreflightModels,
     ReadWorkspaceChanges,
 }
 
@@ -28,8 +29,8 @@ impl JobKind {
             // A few let a second client or account sign in at once, without a client that keeps starting them having
             // the hub ask GitHub after many for their codes' fifteen minutes. *Unconfirmed.*
             Self::WaitForGithubSignIn => 4,
-            // Service calls share this limit with preflight, which can start a CLI for each lookup.
-            Self::LookUpModels => 4,
+            // A preflight can wait for a CLI download. Leave service calls their own slots meanwhile.
+            Self::LookUpModels | Self::PreflightModels => 4,
             // Each waits on its own workspace's worker, so one that hangs holds up no other, and a read refused would
             // leave its changes as of an older read.
             Self::ReadWorkspaceChanges => usize::MAX,
@@ -47,7 +48,7 @@ impl JobKind {
             Self::WaitForGithubSignIn => AskedAgain::Refused,
             // A list says it's asking while its lookup runs, so nothing asks for another meanwhile. But a lookup says
             // what it found before its job ends, so a person can ask again in between, as Retry does.
-            Self::LookUpModels => AskedAgain::RunsOnceMore,
+            Self::LookUpModels | Self::PreflightModels => AskedAgain::RunsOnceMore,
             // The read under way may have begun before what said the changes may have changed, so it can't stand for
             // the one asked for meanwhile, which reads them from the worker the last one asked named.
             Self::ReadWorkspaceChanges => AskedAgain::RunsOnceMore,
@@ -60,7 +61,8 @@ impl fmt::Display for JobKind {
         f.write_str(match self {
             Self::ReadOwnPullRequests => "reading workspaces' pull requests in turn",
             Self::WaitForGithubSignIn => "waiting for a sign-in with GitHub",
-            Self::LookUpModels => "asking an agent which models it offers",
+            Self::LookUpModels => "asking a service which models it offers",
+            Self::PreflightModels => "asking an agent CLI which models it offers",
             Self::ReadWorkspaceChanges => "reading a workspace's changes from its worker",
         })
     }

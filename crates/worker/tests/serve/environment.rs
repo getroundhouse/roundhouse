@@ -15,7 +15,8 @@ async fn codex_commands_are_given_the_workspaces_real_temporary_folder() {
     std::fs::create_dir(&worktree).unwrap();
     std::fs::write(worktree.join("native-script.json"), "[]").unwrap();
     let mut config = config(root.path(), None);
-    config.codex_bin = Some(PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin")));
+    let codex = PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"));
+    config.clis = agents_managed::AgentClis::new(None, None, Some(codex), None);
     let Worker { read, mut write, running } = start_worker(config);
     let mut frames = BufReader::new(read).lines();
     let mut spec = agent_start("s", &worktree, None);

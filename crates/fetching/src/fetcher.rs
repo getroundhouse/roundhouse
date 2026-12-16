@@ -53,7 +53,15 @@ impl Fetcher {
     /// A fetcher for a big file, from a host that may redirect to its storage, as Hugging Face does: a request goes on
     /// for as long as each read comes within `stalled`.
     pub fn for_big_files(stalled: Duration) -> Self {
-        let config = ureq::Agent::config_builder().timeout_connect(Some(stalled)).timeout_per_read(Some(stalled));
+        Self::for_big_files_within(stalled, None)
+    }
+
+    /// Also bound the whole request, redirects and response body included, for a caller with a deadline.
+    pub fn for_big_files_within(stalled: Duration, within: Option<Duration>) -> Self {
+        let config = ureq::Agent::config_builder()
+            .timeout_connect(Some(stalled))
+            .timeout_per_read(Some(stalled))
+            .timeout_global(within);
         Self { agent: config.http_status_as_error(false).build().into() }
     }
 

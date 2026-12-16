@@ -76,7 +76,12 @@ fn every_reply_about_the_workspace_keeps_its_form() {
     answered(WorkerResponse::SetupDone(worker::SetupDone { code: None }), r#"{"result":"setup_done","code":null}"#);
     let log = WorkerResponse::SetupLog(worker::SetupLogReply { text: "Running the setup script\n".into() });
     answered(log, r#"{"result":"setup_log","text":"Running the setup script\n"}"#);
-    let prepared = worker::BaseImagePrepared { code: Some(0), base_ref: "origin/main".into(), commit: "abc123".into() };
+    let prepared = worker::BaseImagePrepared {
+        warnings: vec![],
+        code: Some(0),
+        base_ref: "origin/main".into(),
+        commit: "abc123".into(),
+    };
     answered(
         WorkerResponse::BaseImagePrepared(prepared),
         r#"{"result":"base_image_prepared","code":0,"base_ref":"origin/main","commit":"abc123"}"#,
