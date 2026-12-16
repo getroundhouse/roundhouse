@@ -7,4 +7,4 @@ mod drawn;
 mod words;
 
 pub(crate) use drawn::{OpenGit, card, drawn, sign};
-pub(crate) use words::{Answer, Warning, sentence};
+pub(crate) use words::{Answer, Warning, sentence, separate_sentence};

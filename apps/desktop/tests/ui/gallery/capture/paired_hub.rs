@@ -12,7 +12,7 @@ impl Driver {
     pub(super) fn across_a_break(&mut self, older: OlderSide) {
         let view = self.view.clone();
         let failure = ConnectionFailure::RemoteProtocolBreak(older);
-        self.cx.update(|cx| view.update(cx, |view, cx| view.show_failed(studio(), failure, cx)));
+        self.cx.update(|cx| view.update(cx, |view, cx| view.show_failed(Some(studio()), failure, cx)));
     }
 
     pub(super) fn on_a_paired_hub(&mut self) {

@@ -23,7 +23,7 @@ Always fetch the cheap summary. Fetch checks, reviews, stack or comments only wh
 Keep secrets for the hub and outside systems out of the database, worktree and command line. Migration backups would retain revoked logins. Agents and git can read the worktree.
 
 - Hubs and workers use files only their user can read. The hub keeps GitHub logins in `github-logins/` and tool server credentials in `tool-servers/`. Workers hold tool server credentials only in memory. The hub resends them on connection.
-- Apps keep device keys and pairing tokens in the system credential store. The CLI keeps its key in a user-only file outside the hub's data directory.
+- Apps keep device keys in the system credential store. The CLI keeps its key in a user-only file outside the hub's data directory.
 - Providers keep the credentials for running instances. The hub never stores them.
 - The worker strips credentials from repository addresses before storing, sending or logging them. The hub rejects addresses that still contain credentials.
 

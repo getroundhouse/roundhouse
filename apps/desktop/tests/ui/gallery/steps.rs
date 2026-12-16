@@ -120,6 +120,8 @@ pub(crate) enum Step {
     HubStopped,
     /// The hub's service is installed and stopped, as Try again finds it once someone has installed one.
     ServiceStopped,
+    /// The system's credential store didn't give the app its key, saying this, so it can't reach this computer's hub.
+    NoKey(&'static str),
     /// Chooses About Roundhouse, as from the Help menu.
     About,
     OpenSettings,

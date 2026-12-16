@@ -3412,6 +3412,7 @@ dependencies = [
  "conversation",
  "daemon-for-tests",
  "desktop",
+ "device-key",
  "dictation",
  "dictation-ui",
  "fake-claude",
@@ -3425,6 +3426,7 @@ dependencies = [
  "image",
  "image-view",
  "kept-recordings",
+ "keyring-core",
  "libc",
  "local-hub",
  "logging",
@@ -3465,10 +3467,28 @@ dependencies = [
  "velopack",
  "video",
  "waiting",
+ "windows-native-keyring-store",
  "windows-resources",
  "windows-sys 0.61.2",
  "worker",
  "written-counts",
+ "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "device-key"
+version = "0.1.0"
+dependencies = [
+ "apple-native-keyring-store",
+ "client-endpoint",
+ "keyring-core",
+ "parking_lot 0.12.5",
+ "protocol",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows-native-keyring-store",
+ "zbus-secret-service-keyring-store",
 ]
 
 [[package]]
@@ -9003,6 +9023,7 @@ dependencies = [
  "client-ui",
  "code-view",
  "daemon-for-tests",
+ "device-key",
  "dictation",
  "dictation-ui",
  "fake-claude",
@@ -9022,7 +9043,6 @@ dependencies = [
  "parking_lot 0.12.5",
  "process",
  "protocol",
- "security-framework",
  "serde",
  "serde_json",
  "spec-screens",

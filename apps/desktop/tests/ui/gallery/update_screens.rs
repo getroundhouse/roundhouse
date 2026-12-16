@@ -26,6 +26,12 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
     Screen { name: "service-stopped", hub: None, frame: Frame::Layout, steps: &[Step::ServiceStopped] },
     Screen {
+        name: "no-key",
+        hub: None,
+        frame: Frame::Layout,
+        steps: &[Step::NoKey("the Keychain is locked or refused the app: User canceled the operation.")],
+    },
+    Screen {
         name: "hub-older",
         hub: None,
         frame: Frame::Layout,

@@ -7,13 +7,8 @@ use crate::paired_hubs::PairedHubs;
 
 #[derive(Debug, thiserror::Error)]
 pub enum VaultError {
-    /// The Keychain refused, while it was `doing` this with the phone's key, such as reading it.
-    #[error("couldn't {doing} this phone's key in the Keychain: {source}")]
-    Keychain {
-        doing: &'static str,
-        #[source]
-        source: Box<dyn std::error::Error + Send + Sync>,
-    },
+    #[error(transparent)]
+    Key(#[from] device_key::KeyError),
     #[error("couldn't {doing} {path}: {source}")]
     File {
         doing: &'static str,
@@ -23,8 +18,6 @@ pub enum VaultError {
     },
     #[error(transparent)]
     Encode(#[from] serde_json::Error),
-    #[error("the phone's key in the Keychain can't be read: {0}")]
-    BadKey(String),
 }
 
 pub trait Vault: Send + Sync {
@@ -93,15 +86,10 @@ mod device {
     use std::path::{Path, PathBuf};
 
     use client_endpoint::ClientKey;
-    use security_framework::access_control::{ProtectionMode, SecAccessControl};
-    use security_framework::passwords::{get_generic_password, set_generic_password_options};
-    use security_framework::passwords_options::PasswordOptions;
+    use device_key::DeviceKey;
 
     use super::{Vault, VaultError};
     use crate::paired_hubs::PairedHubs;
-
-    /// What the Keychain says when there's no item to read: `errSecItemNotFound`.
-    const NOT_FOUND: i32 = -25300;
 
     /// Where in the Keychain this phone's key is kept. There's one, whichever hub it's paired with. Keychain items
     /// outlive the app, so a reinstalled app finds the key it had.
@@ -110,19 +98,17 @@ mod device {
 
     pub struct DeviceVault {
         file: PathBuf,
-        /// The key, once read or made, since the Keychain gives it only while the phone is unlocked, and a reconnect
-        /// can come while it's locked. Held while it's read or made, so two that ask at once get one.
-        key: parking_lot::Mutex<Option<ClientKey>>,
+        /// Kept once read or made, since the Keychain gives it only while the phone is unlocked, and a reconnect can
+        /// come while it's locked.
+        key: DeviceKey,
     }
 
     impl DeviceVault {
         pub fn new(data_dir: &Path) -> DeviceVault {
-            DeviceVault { file: data_dir.join("hubs.json"), key: parking_lot::Mutex::new(None) }
+            let key =
+                DeviceKey::in_the_system_store(KEY_SERVICE.to_string(), ACCOUNT, data_dir.join("client-key.lock"));
+            DeviceVault { file: data_dir.join("hubs.json"), key }
         }
-    }
-
-    fn keychain(doing: &'static str) -> impl Fn(security_framework::base::Error) -> VaultError + Copy {
-        move |source| VaultError::Keychain { doing, source: Box::new(source) }
     }
 
     impl Vault for DeviceVault {
@@ -140,36 +126,7 @@ mod device {
         }
 
         fn key(&self) -> Result<ClientKey, VaultError> {
-            let mut kept = self.key.lock();
-            if let Some(key) = &*kept {
-                return Ok(key.clone());
-            }
-            let key = read_or_make()?;
-            *kept = Some(key.clone());
-            Ok(key)
-        }
-    }
-
-    fn read_or_make() -> Result<ClientKey, VaultError> {
-        match get_generic_password(KEY_SERVICE, ACCOUNT) {
-            Ok(text) => {
-                let text = String::from_utf8(text).map_err(|e| VaultError::BadKey(e.to_string()))?;
-                ClientKey::from_text(&text).map_err(|e| VaultError::BadKey(e.to_string()))
-            }
-            Err(e) if e.code() == NOT_FOUND => {
-                let key = ClientKey::make();
-                // The key is only this phone's, so it stays out of backups that could restore it onto another.
-                let access = SecAccessControl::create_with_protection(
-                    Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
-                    0,
-                )
-                .map_err(keychain("save"))?;
-                let mut options = PasswordOptions::new_generic_password(KEY_SERVICE, ACCOUNT);
-                options.set_access_control(access);
-                set_generic_password_options(key.to_text().as_bytes(), options).map_err(keychain("save"))?;
-                Ok(key)
-            }
-            Err(e) => Err(keychain("read")(e)),
+            Ok(self.key.key()?)
         }
     }
 }

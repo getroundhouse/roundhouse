@@ -45,6 +45,8 @@ chmod +x Roundhouse-linux-amd64.AppImage
 
 It updates itself. It needs glibc 2.35 or newer, as on Ubuntu 22.04 and later, Vulkan, and FUSE.
 
+The app also needs a Secret Service, which GNOME Keyring or KWallet provides on most desktops, running and unlocked. Every hub, including this computer's, knows the app by a key it keeps there. Without one, the app connects to no hub and says why. Start or unlock it, then choose **Try again**. The command line and a hub installed as a service don't need one.
+
 What differs from the Mac:
 
 - The app's keys have `Ctrl` where a Mac's have `Cmd`, as [Keys](../reference/keys.md) says.

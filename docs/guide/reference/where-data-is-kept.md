@@ -2,7 +2,7 @@
 
 Each hub keeps its workspaces and chats on its machine. A desktop connected to another hub reads and controls that machine's state. There's no Roundhouse account, and nothing is sent to us.
 
-Saved hubs, each with its name, its key and the relay it was reached by, and the selected hub are in the desktop's `settings.json`. The app's own key, which every hub it's paired with knows it by, is in its operating system's credential store. A hub keeps the keys of the clients it admits, with their names, in `authorized-clients` in its data directory, and its database holds only when each device paired and was last seen.
+Saved hubs, each with its name, its key and the relay it was reached by, and the selected hub are in the desktop's `settings.json`. The app's own key, which every hub knows it by, this computer's included, is in its operating system's credential store: the Keychain on a Mac, Credential Manager on Windows, and the Secret Service on Linux. A hub keeps the keys of the clients it admits, with their names, in `authorized-clients` in its data directory, and its database holds only when each device paired and was last seen.
 
 ## The hub's data
 

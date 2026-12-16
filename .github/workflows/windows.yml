@@ -83,7 +83,7 @@ jobs:
           version: v0.21.0
       # Not --all-targets, since most tests only build on Unix.
       - run: cargo clippy --workspace --locked -- -D warnings
-      - run: cargo test --locked -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
+      - run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
       - name: Prepare and start Chrome for Testing
         run: cargo run --locked -p browser --example chrome_for_tests
       # Two at a time, since most start a Chrome. With four on the runner's four cores, a Chrome answered nothing for up

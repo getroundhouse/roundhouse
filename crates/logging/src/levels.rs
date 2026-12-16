@@ -10,6 +10,7 @@ pub const OURS: &[&str] = &[
     "computer_helper",
     "daemon",
     "desktop",
+    "device_key",
     "dictation",
     "dictation_ui",
     "github",

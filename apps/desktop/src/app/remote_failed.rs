@@ -6,6 +6,7 @@ use super::view::{switch_to_local, try_again};
 use super::{AppView, ConnectionFailure, pairing};
 use crate::names::MACHINE;
 use crate::updates::{self, OwnUpdate};
+use crate::warnings::separate_sentence;
 
 struct Failed {
     heading: String,
@@ -55,13 +56,13 @@ impl AppView {
 
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
-    /// Shows `hub` as failed with `failure`, as if the app had tried to connect to it. Connecting takes another
-    /// machine's hub, reached over the network by a key from the system's credential store, neither of which a test
-    /// has.
-    pub fn show_failed(&mut self, hub: super::PairedHub, failure: ConnectionFailure, cx: &mut Context<Self>) {
-        // The link is still this machine's hub's, so what it says next would show in its place.
+    /// Shows `hub`, or this computer's hub where it's `None`, as failed with `failure`, as if the app had tried to
+    /// connect to it. Connecting takes a key from the system's credential store, and for another machine's hub the
+    /// network, neither of which a test has.
+    pub fn show_failed(&mut self, hub: Option<super::PairedHub>, failure: ConnectionFailure, cx: &mut Context<Self>) {
+        // The link may still be trying this machine's hub, so what it says next would show in its place.
         self.following = None;
-        self.hub.remote = Some(hub);
+        self.hub.remote = hub;
         self.set_linking(super::Linking::Failed(failure), cx);
         cx.notify();
     }
@@ -87,10 +88,7 @@ fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate
         },
         ConnectionFailure::NoKey(detail) => Failed {
             heading: "Can’t use this computer’s key".to_string(),
-            says: format!(
-                "{detail}. A paired hub knows this computer by a key the system keeps for the app, so it can’t reach \
-                 {hub_name} until that’s fixed."
-            ),
+            says: format!("{} The app needs it to reach {hub_name}.", separate_sentence(detail)),
             then: Then::TryAgain,
         },
         ConnectionFailure::RemoteProtocolBreak(older) => across_a_break(hub_name, app, older, own),

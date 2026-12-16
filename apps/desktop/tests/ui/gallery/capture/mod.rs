@@ -3,6 +3,7 @@
 mod dictating;
 mod files;
 mod finding;
+mod no_key;
 mod opening;
 mod paired_hub;
 mod picture;

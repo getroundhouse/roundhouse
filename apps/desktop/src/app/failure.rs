@@ -59,7 +59,8 @@ pub enum ConnectionFailure {
     /// Remote hub shares no protocol version with this app, with which of the two is older. Retried automatically while
     /// the hub is.
     RemoteProtocolBreak(OlderSide),
-    /// This device's key couldn't be had, such as where the system's credential store refuses it. Waits for Try again.
+    /// This device's key couldn't be had, such as where the system's credential store is locked or isn't running, so
+    /// no hub, this computer's included, can be reached. Waits for Try again, which asks the store again.
     NoKey(String),
     /// Any other failure talking to a remote hub, which is tried again by itself.
     RemoteOther(String),
@@ -67,7 +68,8 @@ pub enum ConnectionFailure {
 
 impl ConnectionFailure {
     pub(super) fn of(local: bool, error: &ClientError) -> Self {
-        if local {
+        // Without this device's key no hub can be reached, this computer's included, so that's said the same of either.
+        if local && !matches!(error, ClientError::NoKey(_)) {
             return Self::Local(error.to_string());
         }
         if let Some(older) = error.older_side() {
@@ -97,5 +99,27 @@ impl ConnectionFailure {
 
     pub(crate) fn needs_attention(&self) -> bool {
         matches!(self, Self::Revoked | Self::NoKey(_) | Self::RemoteProtocolBreak(_))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without this device's key no hub can be dialed, so that's said of this computer's hub as of a paired one, and
+    /// with Try again, which asks the store again.
+    #[test]
+    fn no_key_is_said_of_this_computers_hub_as_of_a_paired_one() {
+        let no_key = ClientError::NoKey("the Keychain is locked".into());
+        let unreachable = ClientError::Io(std::io::ErrorKind::ConnectionRefused.into());
+
+        for local in [true, false] {
+            assert_eq!(
+                ConnectionFailure::of(local, &no_key),
+                ConnectionFailure::NoKey("the Keychain is locked".into())
+            );
+        }
+        assert!(matches!(ConnectionFailure::of(true, &unreachable), ConnectionFailure::Local(_)));
+        assert_eq!(ConnectionFailure::of(false, &unreachable), ConnectionFailure::Unreachable);
     }
 }

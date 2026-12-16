@@ -246,7 +246,7 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         main_window::quit_once_it_closes(|cx| cx.quit(), cx);
         why_quit::say(checkout.as_ref(), cx);
         if let Ok(paths) = &paths {
-            app::client_key::start(&paths.data_dir, cx);
+            app::client_key::start(paths);
         }
         let hub = paths.and_then(|paths| {
             let daemon = local_hub::Daemon::find(build).context("finding the daemon next to this binary")?;

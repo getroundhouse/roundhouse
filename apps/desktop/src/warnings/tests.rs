@@ -1,6 +1,6 @@
 use protocol::model::{GithubLoginKind, GithubRepositoryName, InstalledApp, RepositoryUnseen};
 
-use super::{Answer, Warning};
+use super::{Answer, Warning, separate_sentence};
 
 const APPROVE_AT: &str = "https://github.com/settings/connections/applications/an-app";
 
@@ -68,4 +68,11 @@ fn a_github_app_is_given_the_repository_where_it_s_installed() {
     );
     assert!(elsewhere.then.contains("Its app is installed only on ada"), "{}", elsewhere.then);
     assert_eq!(elsewhere.answers, [Answer::OpenGit]);
+}
+
+#[test]
+fn what_another_system_said_reads_as_a_separate_sentence() {
+    let keychain = "the Keychain is locked or refused the app: User canceled the operation.";
+    assert_eq!(separate_sentence(keychain), "The Keychain is locked or refused the app: User canceled the operation.");
+    assert_eq!(separate_sentence("the Secret Service isn't working "), "The Secret Service isn't working.");
 }
