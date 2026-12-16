@@ -42,7 +42,7 @@ pub fn settings_navigation() -> Board {
         )
         .name("Q3 · Where app settings belong"),
         decided(
-            "2026-12-16",
+            "2026-12-16, #4059",
             "B · This device is a heading like Hub settings and Projects. All three sections keep the same layout even in the narrowest sidebar.",
         )
         .name("Q4 · How App settings sits below search"),
