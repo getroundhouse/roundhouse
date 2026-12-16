@@ -10,20 +10,16 @@ use tokio::sync::mpsc;
 
 use crate::conformance::capture::Tap;
 use crate::conformance::http::Server;
-use crate::conformance::json_rpc::{self, JsonRpcAgent, Options};
+use crate::conformance::json_rpc::{self, JsonRpcAgent};
 use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Report};
 use crate::conformance::{quoted, replay as replayer};
 use crate::jsonrpc::Dialect;
-use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, BinaryLookup};
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 
 struct Codex;
 
-pub fn find_cli(lookup: &BinaryLookup) -> Option<PathBuf> {
-    crate::binary::resolve_binary("codex", &[], lookup)
-}
-
-pub async fn live(scenario: &'static Scenario, against: Against, options: &Options) -> Live {
+pub(crate) async fn live(scenario: &'static Scenario, against: Against, options: &AgentOptions) -> Live {
     json_rpc::live(&Codex, scenario, against, options).await
 }
 
@@ -54,11 +50,12 @@ impl JsonRpcAgent for Codex {
         bin: PathBuf,
         spec: AgentSpec,
         output: mpsc::Sender<AgentOutput>,
+        options: AgentOptions,
         tap: Option<Tap>,
     ) -> Result<Arc<dyn AgentProcess>, AgentError> {
         match tap {
-            Some(tap) => crate::codex::spawn_tapped(bin, spec, output, AgentOptions::default(), tap).await,
-            None => crate::codex::spawn_at(bin, spec, output, AgentOptions::default()).await,
+            Some(tap) => crate::codex::spawn_tapped(bin, spec, output, options, tap).await,
+            None => crate::codex::spawn_at(bin, spec, output, options).await,
         }
     }
 
@@ -69,11 +66,13 @@ impl JsonRpcAgent for Codex {
     fn prepare(
         &self,
         room: &Path,
-        options: &Options,
+        options: &AgentOptions,
         model: Option<&Server>,
     ) -> std::io::Result<(PathBuf, Vec<(String, String)>)> {
-        let Some(model) = model else { return Ok((options.cli.clone(), Vec::new())) };
-        sandboxed(room, options, model)
+        let cli = crate::binary::resolve_binary("codex", &[], &options.binary)
+            .ok_or_else(|| std::io::Error::other("codex CLI not found"))?;
+        let Some(model) = model else { return Ok((cli, Vec::new())) };
+        sandboxed(room, &cli, options.binary.home.as_deref(), model)
     }
 
     fn named(&self, room: &Path) -> Vec<(String, String)> {
@@ -85,17 +84,17 @@ impl JsonRpcAgent for Codex {
     }
 
     /// Deletes only the conversation this trial created. No history of the person's is listed.
-    async fn forget(&self, options: &Options, work: &Path, id: &AgentSessionId) -> Result<(), Failed> {
+    async fn forget(&self, bin: &Path, options: &AgentOptions, work: &Path, id: &AgentSessionId) -> Result<(), Failed> {
         let (output, mut receiver) = mpsc::channel(64);
         let reader = tokio::spawn(async move { while receiver.recv().await.is_some() {} });
         let process = super::super::running::transport(
-            &options.cli,
+            bin,
             work,
             &[],
             crate::registry::on(AgentKind::Codex, super::super::one_off::ONE_OFF_MODEL)
                 .map_err(|e| Failed(e.to_string()))?,
             output,
-            &AgentOptions::default(),
+            options,
             None,
         )
         .await
@@ -110,10 +109,12 @@ impl JsonRpcAgent for Codex {
 
 /// Codex in macOS's sandbox, able to reach only `model` and not this machine's home, and the environment it's launched
 /// with.
-fn sandboxed(room: &Path, options: &Options, model: &Server) -> std::io::Result<(PathBuf, Vec<(String, String)>)> {
-    if !cfg!(target_os = "macos") {
-        return Err(std::io::Error::other("scripted Codex trials need macOS's sandbox-exec"));
-    }
+fn sandboxed(
+    room: &Path,
+    cli: &Path,
+    machine_home: Option<&Path>,
+    model: &Server,
+) -> std::io::Result<(PathBuf, Vec<(String, String)>)> {
     let home = room.join("home");
     std::fs::create_dir_all(home.join(".codex"))?;
     let settings = json!({"model_provider":"scripted","features.code_mode_host":true,"features.shell_snapshot":false,
@@ -125,28 +126,12 @@ fn sandboxed(room: &Path, options: &Options, model: &Server) -> std::io::Result<
     for (key, value) in settings.as_object().into_iter().flatten() {
         let _ = write!(args, " -c {}", quoted(Path::new(&format!("{key}={value}"))));
     }
-    let mut sandbox = format!(
-        "(version 1)\n(allow default)\n(deny network-outbound)\n(allow network-outbound (remote ip \"localhost:{}\"))\n",
-        model.port()
-    );
-    let cli = options.cli.canonicalize()?;
-    if let Some(home) = &options.home {
-        let install = cli
-            .parent()
-            .and_then(Path::parent)
-            .ok_or_else(|| std::io::Error::other("Codex has no installation directory"))?;
-        let _ = write!(
-            sandbox,
-            "(deny file-read* file-write* (subpath {:?}))\n(allow file-read* (subpath {:?}))\n",
-            home.display().to_string(),
-            install.display().to_string()
-        );
-    }
-    let profile = room.join("sandbox.sb");
-    std::fs::write(&profile, sandbox)?;
-    let body = format!("#!/bin/sh\nexec /usr/bin/sandbox-exec -f {} {} \"$@\"{args}\n", quoted(&profile), quoted(&cli));
-    let bin = room.join("codex");
-    process::testing::write_program(&bin, body)?;
+    let cli = cli.canonicalize()?;
+    let install = cli
+        .parent()
+        .and_then(Path::parent)
+        .ok_or_else(|| std::io::Error::other("Codex has no installation directory"))?;
+    let bin = crate::conformance::sandboxed(room, &cli, machine_home, model.port(), Some(install), &args)?;
     Ok((
         bin,
         vec![

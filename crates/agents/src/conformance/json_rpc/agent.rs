@@ -8,12 +8,11 @@ use protocol::model::{AgentDescription, AgentSessionId, InteractionMode, ModelNa
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 
-use super::live::Options;
 use crate::conformance::capture::{Entry, Tap};
 use crate::conformance::http::Server;
 use crate::conformance::scenario::{Failed, Scenario};
 use crate::jsonrpc::Dialect;
-use crate::{AgentError, AgentOutput, AgentProcess};
+use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 
 #[async_trait]
 pub(crate) trait JsonRpcAgent: Send + Sync {
@@ -27,6 +26,7 @@ pub(crate) trait JsonRpcAgent: Send + Sync {
         bin: PathBuf,
         spec: AgentSpec,
         output: mpsc::Sender<AgentOutput>,
+        options: AgentOptions,
         tap: Option<Tap>,
     ) -> Result<Arc<dyn AgentProcess>, AgentError>;
 
@@ -36,7 +36,7 @@ pub(crate) trait JsonRpcAgent: Send + Sync {
     fn prepare(
         &self,
         room: &Path,
-        options: &Options,
+        options: &AgentOptions,
         model: Option<&Server>,
     ) -> std::io::Result<(PathBuf, Vec<(String, String)>)>;
 
@@ -48,7 +48,7 @@ pub(crate) trait JsonRpcAgent: Send + Sync {
 
     fn scrub(&self, _entry: &mut Entry) {}
 
-    async fn forget(&self, options: &Options, work: &Path, id: &AgentSessionId) -> Result<(), Failed>;
+    async fn forget(&self, bin: &Path, options: &AgentOptions, work: &Path, id: &AgentSessionId) -> Result<(), Failed>;
 }
 
 pub(super) fn spec(

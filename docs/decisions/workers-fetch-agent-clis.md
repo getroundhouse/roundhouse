@@ -5,7 +5,7 @@
 
 When a worker needs a managed CLI, it looks in a cache on its machine for the [version its adapter pins](agent-cli-version.md). If the package is missing, the worker downloads it directly from the publisher. It checks the download against the digest its build carries for that package and platform.
 
-The [agents-managed crate](../../crates/agents-managed/) keeps the [complete package](../reference/conformance.md#choosing-a-cli-package) together. Codex, for example, needs a helper beside its executable to run commands. Versions sit side by side so a download leaves running agents alone.
+The [agents-managed crate](../../crates/agents-managed/) keeps the [complete package](../reference/agent-contract-tests.md#choosing-a-cli-package) together. Codex, for example, needs a helper beside its executable to run commands. Versions sit side by side so a download leaves running agents alone.
 
 Local workers share a cache per user outside the worktrees. Choosing the executable leaves the user's CLI settings, login and conversations in their usual locations.
 

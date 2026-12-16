@@ -541,9 +541,11 @@ jobs:
       - run: .github/mac-tools/nextest.sh
       - run: git config --global user.name ci && git config --global user.email ci@example.com
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # `chrome_for_tests` to refresh Chrome below, and `mac-tests`, which picks the tests to run.
+      # Prepare the external programs before nextest times each test, including on a cold cache.
       - if: ${{ !cancelled() }}
-        run: cargo build --workspace --example chrome_for_tests --bin mac-tests --locked
+        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --bin mac-tests --locked
+      - if: ${{ !cancelled() }}
+        run: target/debug/examples/agents_for_tests
       # Brings the build of Chrome the real browser's test starts, kept on the sticky disk, up to Stable's, and starts
       # it once, so the test, whose time is limited, only starts it.
       - if: ${{ !cancelled() }}

@@ -10,7 +10,26 @@ use super::driver::INTERRUPTED;
 use super::scenario::{BOTH, Check, SCRIPTED_ONLY, Scenario};
 use super::trial::Trial;
 
-pub static ALL: &[&Scenario] = &[&PLAIN_TURN, &CANCEL_COMMAND, &RESUME, &THINKING, &PLAN_APPROVED];
+/// Keep the individual tests nextest can select and the list the fixture recorder plays in step.
+#[macro_export]
+macro_rules! agent_contract_scenarios {
+    ($cases:ident) => {
+        $cases! {
+            plain_turn => PLAIN_TURN,
+            cancel_command => CANCEL_COMMAND,
+            resume => RESUME,
+            thinking => THINKING,
+            plan_approved => PLAN_APPROVED,
+        }
+    };
+}
+
+macro_rules! list {
+    ($($name:ident => $scenario:ident,)*) => {
+        pub static ALL: &[&Scenario] = &[$(&$scenario,)*];
+    };
+}
+agent_contract_scenarios!(list);
 
 pub static PLAIN_TURN: Scenario = Scenario {
     name: "plain_turn",

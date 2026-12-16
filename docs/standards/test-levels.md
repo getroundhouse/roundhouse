@@ -19,7 +19,7 @@ Where each kind of test goes, and the hub a test of the hub or the window runs o
 | Dictation's hint words | Which terms each made-up case's field hints, against a baseline | `tools/dictation-eval/` |
 | Dictation's model | How it hears real recordings, with hints and without, against a baseline, and how long it takes. By hand, with Core ML on a Mac, or with ONNX Runtime and the ONNX export on any machine | `tools/speech-eval/` |
 | The browser | That Chrome for Testing looks ordinary to a page, keeps cookies to each context and off the disk, and writes no download. That a tab is read, numbered, clicked, typed in, scrolled and screenshotted, and a page can't send it to `file:` or `chrome:`. Run in CI and by `cargo test`, which fetches a missing build into `target/tmp/chrome-for-testing`. *Unconfirmed* | `crates/browser/tests/browser/real_chrome/` |
-| An agent's CLI | That a version of it does what Roundhouse needs, as `docs/reference/conformance.md` says | `crates/agents/src/conformance/` |
+| An agent | That it behaves as Roundhouse expects when driven through its adapter, as the [agent contract tests](../reference/agent-contract-tests.md) check | `crates/agents-managed/tests/contracts/`, `crates/agents/src/conformance/` |
 | The real CLI | That the fake agent is still honest. By hand, since it costs money | `tools/smoke/` |
 
 - **A rule the hub decides by itself is a unit test in the hub,** on a hub from `hub_with_stand_in_workers`, whose stand-in answers as a worker would and says what it was asked.

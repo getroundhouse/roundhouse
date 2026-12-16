@@ -194,7 +194,7 @@ stream_max_retries = 0
 
 The stand-in needed no real key or sign-in. It answered HTTP POSTs with `text/event-stream`: a `response.created`, `response.output_item.added` and `response.output_item.done` for each item, text deltas for a message, then `response.completed` containing the response ID, output items and usage. A tool call caused another model request carrying its output. This was enough to run real CLI commands, steer, resume, ask questions and exercise approval and error paths. The HTTP-only provider had received no request when `thread/start` returned in the read-file trial; this doesn't establish that starting a thread on a real provider is free of model traffic.
 
-The isolation follows the scripted Claude trials in [conformance.md](conformance.md):
+These trials used the same isolation as the [scripted agent contract tests](agent-contract-tests.md).
 
 - Start the CLI with an allowlisted environment, a scratch `HOME` and an existing scratch `CODEX_HOME`. A missing `CODEX_HOME` directory makes app-server exit before initialization. Keep the scratch git repository outside all checkouts, so their instructions don't reach the model.
 - Use macOS `sandbox-exec` to deny outbound networking except the stand-in's loopback port, and to deny reading or writing the person's home except for reading the installed CLI release. Keep proxy variables pointed at a refusing loopback port, with only the scripted API bypassing them. The sandbox was checked to refuse access to the person's home directory and a separate listening loopback port while allowing the scripted API.
@@ -283,7 +283,7 @@ Observed on 0.171.0 as above, with stand-in servers given an `Authorization` hea
 
 ## Compacting when asked
 
-Read from 0.170.0 against a scripted model, with the isolation of the conformance binding's scripted trials. `thread/compact/start` takes only `threadId`, so there's nothing to say what to keep, and answers `{}`. Codex then compacts in a new turn: `turn/started`, a `contextCompaction` item started and completed, and `turn/completed`, with no `userMessage` item and no `thread/compacted`, which the schema calls deprecated in favor of the item. A `turn/steer` sent once that turn had ended was refused as `no active turn to steer`, as any is between turns.
+This trial used 0.170.0 with a scripted model and the same isolation as the agent contract tests. `thread/compact/start` takes only `threadId`, so there's nothing to say what to keep, and answers `{}`. Codex then compacts in a new turn: `turn/started`, a `contextCompaction` item started and completed, and `turn/completed`, with no `userMessage` item and no `thread/compacted`, which the schema calls deprecated in favor of the item. A `turn/steer` sent once that turn had ended was refused as `no active turn to steer`, as any is between turns.
 
 | Observed | Roundhouse rule |
 |---|---|

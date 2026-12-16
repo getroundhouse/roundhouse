@@ -1,48 +1,26 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use protocol::model::{AgentLogin, AgentSessionId, LoginToken, RunId};
+use protocol::model::{AgentSessionId, RunId};
 use tokio::sync::mpsc;
 
 use super::messages::ScriptedModel;
 use super::{MODEL, fixture, project_folder, scripts, spec};
 use crate::conformance::capture::{Entry, Tap};
 use crate::conformance::driver::{Driver, Launcher};
-use crate::conformance::quoted;
+use crate::conformance::sandboxed;
 use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Played, Report, Trial};
-use crate::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup};
-
-/// Only what the CLI and its tools need, and what macOS gives every process, so nothing of the machine's login,
-/// settings or providers reaches the CLI. A program that plays scripted trials starts their process with only these.
-pub const KEPT_ENV: &[&str] =
-    &["PATH", "TMPDIR", "LANG", "TERM", "USER", "LOGNAME", "SHELL", "__CF_USER_TEXT_ENCODING"];
+use crate::{AgentOptions, AgentOutput, AgentProcess};
 
 /// The scripted model answers at once, so this is only the CLI's own work, such as starting.
 const SCRIPTED_PATIENCE: Duration = Duration::from_secs(30);
 /// The real model can take minutes, as it plans.
 const REAL_PATIENCE: Duration = Duration::from_secs(180);
 
-pub fn find_cli(lookup: &BinaryLookup) -> Option<PathBuf> {
-    crate::claude::process::resolve_binary(lookup)
-}
-
-#[derive(Clone, Debug)]
-pub struct Options {
-    pub cli: PathBuf,
-    /// This machine's home, which a scripted trial's CLI can't read, and where a trial on the real model without a
-    /// token leaves the files it's cleared of. `None` leaves both alone.
-    pub home: Option<PathBuf>,
-    /// Made by `claude setup-token`, for trials on the real model. Without one, they run under this machine's login
-    /// and config.
-    pub token: Option<LoginToken>,
-}
-
-/// A trial on the scripted model has to be played in a process whose environment holds only [`KEPT_ENV`].
-pub async fn live(scenario: &'static Scenario, against: Against, options: &Options) -> Live {
+pub(crate) async fn live(scenario: &'static Scenario, against: Against, options: &AgentOptions) -> Live {
     let started = Instant::now();
     let played = Played::Live(against);
     let (scratch, model, bin) = match prepare(scenario, against, options).await {
@@ -52,15 +30,15 @@ pub async fn live(scenario: &'static Scenario, against: Against, options: &Optio
             return Live { report, fixture: None, requests: Vec::new() };
         }
     };
-    let token = options.token.clone().filter(|_| against == Against::RealModel);
+    let token = options.login.is_some();
     let (tap, mut entries) = Tap::new();
     let session = uuid::Uuid::new_v4().to_string();
     let real_cli = RealCli {
         scenario,
         bin,
-        env: env(&scratch, model.as_ref(), token.is_some()),
+        env: env(&scratch, model.as_ref(), token),
         work: scratch.work(),
-        token: token.clone(),
+        options: options.clone(),
         session: AgentSessionId::from(session),
         tap,
         against,
@@ -82,7 +60,7 @@ pub async fn live(scenario: &'static Scenario, against: Against, options: &Optio
     let report = Report::of(scenario, played, &trial, steps.and(stopped), also, started);
     let fixture =
         (against == Against::ScriptedModel).then(|| fixture::fixture(&captured, scratch.named(), &scratch.plans()));
-    if let Some(home) = options.home.as_deref().filter(|_| against == Against::RealModel && token.is_none()) {
+    if let Some(home) = options.binary.home.as_deref().filter(|_| against == Against::RealModel && !token) {
         forget(home, &scratch.work(), &captured);
     }
     Live { report, fixture, requests: model.map_or_default(|model| model.requests()) }
@@ -91,18 +69,19 @@ pub async fn live(scenario: &'static Scenario, against: Against, options: &Optio
 async fn prepare(
     scenario: &'static Scenario,
     against: Against,
-    options: &Options,
+    options: &AgentOptions,
 ) -> Result<(Scratch, Option<ScriptedModel>, PathBuf), String> {
+    let cli = crate::claude::process::resolve_binary(&options.binary).ok_or("Claude CLI not found")?;
     let scratch = Scratch::make().map_err(|e| format!("making the scratch project: {e}"))?;
     match against {
         Against::ScriptedModel => {
             let script = scripts::script(scenario).ok_or("the scenario has no script for Claude's scripted model")?;
             let model = ScriptedModel::start(script).await.map_err(|e| format!("starting the scripted model: {e}"))?;
-            let bin = sandboxed(&scratch, &options.cli, model.port(), options.home.as_deref())
+            let bin = sandboxed(scratch.dir.path(), &cli, options.binary.home.as_deref(), model.port(), None, "")
                 .map_err(|e| format!("sandboxing the CLI: {e}"))?;
             Ok((scratch, Some(model), bin))
         }
-        Against::RealModel => Ok((scratch, None, options.cli.clone())),
+        Against::RealModel => Ok((scratch, None, cli)),
     }
 }
 
@@ -120,7 +99,7 @@ impl Scratch {
         std::fs::create_dir_all(scratch.config())?;
         std::fs::create_dir(scratch.work())?;
         std::fs::write(scratch.work().join("README.md"), "A scratch project.\n")?;
-        let git = Command::new("git").args(["init", "-q"]).arg(scratch.work()).env("HOME", scratch.home()).status()?;
+        let git = process::testing::git_in(&scratch.work()).args(["init", "-q"]).status()?;
         if !git.success() {
             return Err(std::io::Error::other("git init failed"));
         }
@@ -159,41 +138,6 @@ impl Scratch {
         let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         [resolved, path.to_path_buf()]
     }
-}
-
-/// Denies Unix sockets too, such as another Claude session's.
-fn profile(port: &str, home: Option<&Path>, cli: &Path) -> String {
-    let mut profile = format!(
-        "(version 1)\n(allow default)\n(deny network-outbound)\n(allow network-outbound (remote ip \"localhost:{port}\"))\n(deny network-bind (local unix-socket))\n"
-    );
-    if let Some(home) = home {
-        let resolved = cli.canonicalize().unwrap_or_else(|_| cli.to_path_buf());
-        let literal = |path: &Path| format!("(literal {:?})", path.display().to_string());
-        let home = home.display().to_string();
-        let (cli, resolved) = (literal(cli), literal(&resolved));
-        profile += &[
-            format!("(deny file-read* file-write* (subpath {home:?}))"),
-            format!("(allow file-read* {cli} {resolved})"),
-        ]
-        .join("\n");
-        profile.push('\n');
-    }
-    profile
-}
-
-/// The script execs the CLI, so the process the adapter starts becomes the CLI.
-fn sandboxed(scratch: &Scratch, cli: &Path, port: &str, home: Option<&Path>) -> std::io::Result<PathBuf> {
-    if !cfg!(target_os = "macos") {
-        return Err(std::io::Error::other(
-            "a scripted trial needs macOS's sandbox-exec, which keeps it off the network",
-        ));
-    }
-    let profile_file = scratch.dir.path().join("sandbox.sb");
-    std::fs::write(&profile_file, profile(port, home, cli))?;
-    let body = format!("#!/bin/sh\nexec /usr/bin/sandbox-exec -f {} {} \"$@\"\n", quoted(&profile_file), quoted(cli));
-    let bin = scratch.dir.path().join("claude");
-    process::testing::write_program(&bin, body)?;
-    Ok(bin)
 }
 
 fn env(scratch: &Scratch, model: Option<&ScriptedModel>, own_home: bool) -> Vec<(String, String)> {
@@ -244,7 +188,7 @@ struct RealCli {
     bin: PathBuf,
     env: Vec<(String, String)>,
     work: PathBuf,
-    token: Option<LoginToken>,
+    options: AgentOptions,
     session: AgentSessionId,
     tap: Tap,
     against: Against,
@@ -259,9 +203,8 @@ impl Launcher for RealCli {
         output: mpsc::Sender<AgentOutput>,
     ) -> Result<Arc<dyn AgentProcess>, Failed> {
         let spec = spec(self.scenario, run, &self.work, &self.session, resume, self.env.clone())?;
-        let options =
-            AgentOptions { login: self.token.clone().map(|token| AgentLogin { token }), ..AgentOptions::default() };
-        let spawned = crate::claude::spawn_tapped(self.bin.clone(), spec, output, options, self.tap.clone()).await;
+        let spawned =
+            crate::claude::spawn_tapped(self.bin.clone(), spec, output, self.options.clone(), self.tap.clone()).await;
         spawned.map_err(|e| Failed(format!("launching the CLI: {e}")))
     }
 

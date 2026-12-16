@@ -15,20 +15,13 @@ use crate::conformance::capture::{self, Entry, Tap};
 use crate::conformance::driver::{Driver, Launcher};
 use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Played, Report, Trial};
-use crate::{AgentOutput, AgentProcess};
-
-pub struct Options {
-    pub cli: PathBuf,
-    /// A scripted trial's Codex can't read it, and a trial of Antigravity on the real model leaves the files of its
-    /// conversation there, which are removed once it ends. `None` leaves both alone.
-    pub home: Option<PathBuf>,
-}
+use crate::{AgentOptions, AgentOutput, AgentProcess};
 
 pub(crate) async fn live(
     agent: &'static dyn JsonRpcAgent,
     scenario: &'static Scenario,
     against: Against,
-    options: &Options,
+    options: &AgentOptions,
 ) -> Live {
     let started = Instant::now();
     match play(agent, scenario, against, options, started).await {
@@ -52,7 +45,7 @@ async fn play(
     agent: &'static dyn JsonRpcAgent,
     scenario: &'static Scenario,
     against: Against,
-    options: &Options,
+    options: &AgentOptions,
     started: Instant,
 ) -> Result<Live, String> {
     let prefix = format!("{}-conformance-", agent.name().to_lowercase());
@@ -68,14 +61,23 @@ async fn play(
     let (bin, env) = agent.prepare(room.path(), options, model.as_ref()).map_err(|e| e.to_string())?;
     let (tap, mut captured) = Tap::new();
     let conversation = Arc::new(Mutex::new(None));
-    let launcher =
-        RealCli { agent, bin, work: work.clone(), env, scenario, against, conversation: conversation.clone(), tap };
+    let launcher = RealCli {
+        agent,
+        bin: bin.clone(),
+        work: work.clone(),
+        env,
+        options: options.clone(),
+        scenario,
+        against,
+        conversation: conversation.clone(),
+        tap,
+    };
     let mut driver = Driver::new(Box::new(launcher));
     let steps = (scenario.steps)(&mut driver).await;
     let (trial, stopped) = driver.finish().await;
     let left = (against == Against::RealModel).then(|| conversation.lock().clone()).flatten();
     let forgotten = match left {
-        Some(id) => agent.forget(options, &work, &id).await,
+        Some(id) => agent.forget(&bin, options, &work, &id).await,
         None => Ok(()),
     };
     let mut entries = Vec::new();
@@ -96,6 +98,7 @@ async fn play(
 struct RealCli {
     agent: &'static dyn JsonRpcAgent,
     bin: PathBuf,
+    options: AgentOptions,
     work: PathBuf,
     env: Vec<(String, String)>,
     scenario: &'static Scenario,
@@ -132,7 +135,7 @@ impl Launcher for RealCli {
             }
         });
         self.agent
-            .start(self.bin.clone(), spec, sender, Some(self.tap.clone()))
+            .start(self.bin.clone(), spec, sender, self.options.clone(), Some(self.tap.clone()))
             .await
             .map_err(|e| Failed(e.to_string()))
     }

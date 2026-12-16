@@ -78,7 +78,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/launchd.md` | What launchd does to a hub run as a launch daemon, and to the processes it starts, as found by experiment |
 | `docs/reference/microsandbox.md` | How microsandbox behaves under the provider, and how to set the provider up on a hub's machine |
 | `docs/reference/media-remote.md` | What MediaRemote, the private framework that says what a Mac is playing, does, as found by experiment |
-| `docs/reference/conformance.md` | How a version of an agent's CLI is checked against what Roundhouse needs of it, and how to play the scenarios that check it |
+| `docs/reference/agent-contract-tests.md` | What Roundhouse expects from agents, how to run the contract tests and how to record fixtures |
 | `docs/reference/performance.md` | How to measure the desktop app's speed, and what helps it meet the bars |
 | `docs/reference/inspiration.md` | What Conductor does, as a source of ideas |
 | `apps/mobile-ios/README.md` | How the iPhone app is tested, built and run on a phone or in the Simulator, and how it's put together |

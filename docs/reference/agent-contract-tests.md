@@ -1,29 +1,51 @@
-# Conformance
+# Agent contract tests
 
-How a version of an agent's CLI is checked against what Roundhouse needs of it, by playing scenarios through its adapter, and how to play them.
+An agent contract test runs a scenario through the agent’s adapter and checks the behavior Roundhouse relies on. For example, after a person cancels a command, the agent must report the turn as cancelled and accept the next prompt.
+
+Every Mac CI run tests the pinned Claude Code, Codex and Antigravity packages through their Roundhouse adapters. Each CLI talks to a scripted model on the loopback interface. The tests need no login, make no paid requests and never update fixtures.
+
+## Running the tests
+
+Run all 15 contracts on a Mac, or rerun one by its nextest name with either runner.
+
+```sh
+cargo nextest run --locked -p agents-managed --test contracts
+cargo nextest run --locked -p agents-managed --test contracts scripted::codex::resume
+cargo test --locked -p agents-managed --test contracts scripted::codex::resume
+```
+
+The tests use the [worker’s installer](../../crates/agents-managed/src/launch.rs) and its launch settings. A test fetches a missing package into `target/tmp/agent-clis`. [Mac CI](../../.github/workflows/ci.yml) runs [`agents_for_tests`](../../crates/agents-managed/examples/agents_for_tests.rs) first so downloads don’t count against individual tests’ time limits. The regular nextest run selects each contract separately.
+
+The [shared scenarios](../../crates/agents/src/conformance/scenarios.rs) cover command output, cancellation, resume, thinking and plan approval. The [managed agent tests](../../crates/agents-managed/tests/contracts/scripted.rs) run each scenario once per agent.
+
+Each scripted CLI gets a clean environment, scratch home and project. On macOS, `sandbox-exec` allows outbound connections only to that test’s model port and prevents binding Unix sockets. It denies access to the user’s home except for the scratch directory and read access to the executable or Codex package. Files outside the home, including system settings, still follow the machine’s permissions.
+
+## What a trial checks
 
 A scenario is the same whatever it's played against: the steps a driver takes, driving the agent through `AgentProcess` as the worker does, and checks of what the adapter made of the trial, in Roundhouse's terms, such as a command call's `CallKind` rather than the CLI's name for its tool. Each agent's binding gives each scenario a script, which says what the scripted model replies. A trial plays a scenario once, against one of two models:
 
 | Against | What the CLI talks to | Costs | Its capture |
 |---|---|---|---|
-| The scripted model | A stand-in for the model's API on 127.0.0.1, whose every reply the script makes | Nothing, and it goes the same way every time | A fixture, which `cargo test` replays |
+| The scripted model | A stand-in for the model's API on 127.0.0.1, whose every reply the script makes | Nothing, and it goes the same way every time | Can be saved as a fixture for replay |
 | The real model | The real API, on the binding’s selected small model | Billed by the provider | Never kept, since it says what the account is and has used |
 
 A scenario played against both checks that the script does what a real model does, closely enough that the checks hold on both. One only a script can make happen, such as a model that thinks on cue, is played only against the scripted model.
 
 Every trial whose steps all ran is also checked against the capability laws. The driver keeps a log as a hub would, numbered as a hub numbers it: each prompt and decision, recorded before it's sent, each launch and exit, and each of the agent's events under its run. `capability::laws` then checks that log against what each run claimed, as its `AgentProcess` says, so a trial fails when the adapter settles something twice, ends a turn with one of its requests open, or records something its run doesn't claim.
 
-## Playing them
+## Inspecting a failure or recording fixtures
+
+The `conformance` example runs the same scenarios by hand. It finds a locally installed CLI by default. To reproduce a CI failure, pass the absolute path to the executable in the test cache with `--cli`. Select `claude` (the default), `codex` or `antigravity` with `--agent`. Omit scenario names to run all five.
 
 ```sh
-cargo run -p agents --example conformance                    # Every scenario, against the scripted model, on a locally installed CLI
-cargo run -p agents --example conformance -- --paid          # Then each that plays there, against the real model
-cargo run -p agents --example conformance -- --save          # Keeps each passing scripted trial's capture as its fixture
-cargo run -p agents --example conformance -- --out .context/conformance plan_approved   # Keeps a scripted trial's fixture, failed or not, and what the model was asked
-cargo test -p agents --test claude conformance               # Replays the fixtures through the adapter, with no CLI
+cargo run --locked -p agents --example conformance -- --agent codex --cli PATH --out .context/conformance resume
+cargo run --locked -p agents --example conformance -- --agent codex --cli PATH --save
+cargo test --locked -p agents --test conformance codex
 ```
 
-The runner looks for a locally installed CLI. Use `--cli PATH` to run both models’ trials on a specific executable, such as [the one a worker downloads](../decisions/workers-fetch-agent-clis.md). Names after the options play only those scenarios.
+- `--out DIR` keeps scripted captures and model requests for inspection, including failed trials.
+- `--save` replaces the fixtures for passing scripted trials. Review the changes before accepting them.
+- `--paid` also runs four scenarios against the vendor’s service using a real login. Only a script can make a model think on cue. Vendor calls can incur charges and their captures are never saved.
 
 ### Choosing a CLI package
 
@@ -43,29 +65,19 @@ So a replay fails when a scenario's check doesn't hold of what the adapter made 
 
 ## Claude's binding
 
-`claude::conformance` has Claude's scripted model, a stand-in for the Messages API, each scenario's script, and what a replay needs to know of stream-json. A trial plays on Haiku, the cheapest model, by its full ID, since by its alias a plan comes from Sonnet, as the plan-mode row of `docs/reference/claude-cli.md` says, and at the lowest effort.
+`claude::conformance` scripts the Messages API and captures stream-json. It selects Haiku by full ID at the lowest effort because the alias can switch to Sonnet in [plan mode](claude-cli.md). Scripted trials use a scratch Git repository, a private `CLAUDE_CONFIG_DIR`, a synthetic key and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`.
 
-A scripted trial's CLI is kept from this machine:
-
-- It runs under macOS's `sandbox-exec`, so a scripted trial needs a Mac. The sandbox lets it reach the scripted model's port and nothing else, not even a Unix socket, such as another Claude session's, and it can't make one. It can neither look up, list, read nor write anything in this machine's home, the home itself included, but for reading the CLI. Outside the home it can read what this machine lets it, such as the managed settings an administrator puts there, which it still follows, and write what this machine lets it, such as its scratch directory.
-- The example plays scripted trials in a separate process, whose environment holds only what the CLI and its tools need to run, such as `PATH`, and it refuses any other.
-- Its home and `CLAUDE_CONFIG_DIR` are a scratch directory, and so is its project, a git repository outside every checkout, so it finds no repository's instructions. It signs in with a key that's no one's, and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` turns off what it fetches and reports as it starts.
-
-A trial against the real model isn't sandboxed. It uses this machine's login, settings and environment, but for a parent Claude session's variables, which the example takes out of its environment as it starts, and removes the conversation and the plans it leaves in `~/.claude`. With `ROUNDHOUSE_CONFORMANCE_TOKEN` set to a token `claude setup-token` made, it signs in with that, and keeps to its own home and config directory, though it still has the rest of this machine's environment.
+A vendor trial uses this machine’s login and settings. The example removes a parent Claude session’s variables before starting and cleans up the trial’s conversation and plans. Set `ROUNDHOUSE_CONFORMANCE_TOKEN` to a token from `claude setup-token` to use a separate home and config directory. Vendor trials run outside the sandbox.
 
 ## Codex's binding
 
-Codex and Antigravity play a trial the same way, live or replayed, with `conformance::json_rpc`. Each binding gives only what's particular to its agent as a `JsonRpcAgent`: its scripted model, how its CLI is prepared, what its fixtures call the scratch directory, and what a trial on the real model leaves to remove.
+Codex and Antigravity share the `conformance::json_rpc` driver for live trials and replays. Each binding supplies the scripted model, launch settings, fixture normalization and cleanup.
 
-`codex::conformance` uses the same scenarios and replay driver, with an HTTP Responses stand-in and native app-server JSON-RPC captures. Select it with `cargo run -p agents --example conformance -- --agent codex`; `--save` records synthetic fixtures and `--paid` also uses the worker machine's Codex sign-in, on `gpt-6-luna` at Low effort. Real captures are never saved, and a real trial deletes its own native thread when it finishes.
-
-Scripted trials use a scratch project and separate `HOME` and `CODEX_HOME`. On macOS, `sandbox-exec` denies outbound traffic except the scripted model's loopback port, and denies the user's home except the installed CLI's directory. Fixtures cover native text, tools, reasoning summaries, resume, cancellation and plan approval; `cargo test -p agents --test conformance codex` replays them without the CLI. The [adapter tests](../../crates/agents/src/codex/tests/plans.rs) check that a plain reply in plan mode ends the turn without asking for approval.
+`codex::conformance` scripts the HTTP Responses API and captures app-server JSON-RPC. It uses a scratch `CODEX_HOME`. The [adapter tests](../../crates/agents/src/codex/tests/plans.rs) also check that a plain reply in plan mode ends the turn without asking for approval. Vendor trials use the machine’s Codex sign-in, run `gpt-6-luna` at Low effort and delete the trial’s native thread afterward.
 
 ## Antigravity's binding
 
-`antigravity::conformance` uses the same scenarios and replay driver, with a loopback Gemini `streamGenerateContent` SSE stand-in and ACP JSON-RPC 2.0 captures. Select it with `cargo run -p agents --example conformance -- --agent antigravity`; `--save` records synthetic fixtures and `--paid` also uses the worker machine's Antigravity sign-in, on `gemini-4-hydrogen` at Low effort, removing each trial's local conversation files under `~/.gemini/antigravity-cli/` when `Options.home` is set.
-
-Scripted trials use a scratch project, a scratch `HOME`, `GOOGLE_GEMINI_BASE_URL` pointed at the loopback stand-in, a synthetic `GEMINI_API_KEY`, and proxy variables pointed at a refusing loopback port with `127.0.0.1` and `localhost` bypassing them via `NO_PROXY`. Fixtures normalize scratch paths, local ports, UUIDs and `Created At:`/`Completed At:` tool timestamps, and `cargo test -p agents --test conformance antigravity` replays the scenarios without the CLI.
+`antigravity::conformance` points `GOOGLE_GEMINI_BASE_URL` at a scripted Gemini `streamGenerateContent` endpoint and supplies a synthetic `GEMINI_API_KEY`. It captures ACP JSON-RPC 2.0 and normalizes local ports and tool timestamps. Vendor trials use the machine’s Antigravity sign-in, run `gemini-4-hydrogen` at Low effort and remove the trial’s conversation files under `~/.gemini/antigravity-cli/` when the home is known.
 
 ## After a CLI upgrade
 
@@ -73,6 +85,4 @@ Renovate can propose a new Claude Code, Codex or Antigravity release on any run.
 
 If the publisher hasn't released every platform yet, rerun the failed refresh when they're available. If the update needs a fix, push it to the same PR. Turn off auto-merge first if you want to review the result before it queues. The refresh workflow skips pushes by people, so [refresh the packages locally](../decisions/agent-cli-version.md#changing-a-pin) if the manifest still needs updating.
 
-CI replays existing fixtures. It doesn't run the new CLI through these scenarios before merging.
-
-Play the upgraded agent's scenarios against its scripted and real model with `--agent claude`, `--agent codex` or `--agent antigravity`. Record native behavior changes in `docs/reference/claude-cli.md`, `docs/reference/codex-cli.md` or `docs/reference/antigravity-cli.md`, and adapt the binding when Roundhouse should follow them. For a Claude upgrade, also run `tools/smoke/capture_claude_fixture.py`, since its other fixtures come from that tool. Once the scenarios pass, `--save` refreshes synthetic conformance fixtures, and `cargo test -p agents` checks all three adapters without a paid model.
+The bot’s push triggers the regular PR checks, including the scripted contracts for all three agents. Vendor trials remain manual. When a CLI changes behavior, document it in [Claude Code](claude-cli.md), [Codex](codex-cli.md) or [Antigravity](antigravity-cli.md). Update the binding as needed, refresh synthetic fixtures with the pinned package and run `cargo test --locked -p agents` to check the replays. Claude also has separate fixtures from `tools/smoke/capture_claude_fixture.py`.
