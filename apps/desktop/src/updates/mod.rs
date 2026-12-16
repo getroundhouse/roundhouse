@@ -4,6 +4,7 @@
 mod answer;
 mod location;
 mod problem;
+mod report;
 #[cfg(test)]
 mod signing;
 mod source;
@@ -19,6 +20,8 @@ use problem::OutOfReach;
 pub(crate) use problem::Said;
 use problem::problem;
 pub use problem::{Kind, Problem, Refusal, Step};
+pub use report::Download;
+use report::Report;
 #[cfg(test)]
 use source::{SignedSource, ToKeep};
 #[cfg(test)]
@@ -39,4 +42,4 @@ use updater::{apply, keep_looking, keep_up_to_date, newest, options};
 pub use updater::{check_now, run_hooks, start};
 pub(crate) use updater::{keep, keep_without_the_hub, observe, own_update, ready, restart_to_update, said};
 #[cfg(any(test, feature = "testing"))]
-pub use updater::{show_checking, show_problem, show_ready, show_up_to_date};
+pub use updater::{show_checking, show_download, show_problem, show_ready, show_up_to_date};

@@ -98,12 +98,22 @@ impl Fetcher {
     }
 
     /// What's written of a body that isn't `size_bytes` long is left for the caller to remove.
-    pub fn to_file(&self, url: &str, to: &Path, size_bytes: u64) -> Result<(), FetchError> {
+    /// Reports the total bytes saved after each write, after decompression.
+    pub fn to_file(
+        &self,
+        url: &str,
+        to: &Path,
+        size_bytes: u64,
+        mut progress: impl FnMut(u64),
+    ) -> Result<(), FetchError> {
         let response = self.call(url)?;
         let saving = |source| FetchError::Save { path: to.to_path_buf(), source };
         let mut file = File::create(to).map_err(saving)?;
+        let mut written = 0;
         let ControlFlow::Continue(got_bytes) = read_at_most(url, response, size_bytes, |chunk| {
             file.write_all(chunk).map_err(saving)?;
+            written += chunk.len() as u64;
+            progress(written);
             Ok(ControlFlow::<Infallible>::Continue(()))
         })?;
         if got_bytes < size_bytes {

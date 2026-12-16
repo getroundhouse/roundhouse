@@ -1,4 +1,5 @@
 mod controls;
+mod download;
 mod update_card;
 mod update_details;
 

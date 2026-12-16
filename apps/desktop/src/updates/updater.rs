@@ -8,13 +8,14 @@ use problem::{Kind, OutOfReach, Problem, Said, Shown, Step};
 use source::{Heard, Kept, SignedSource, ToKeep};
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions, VelopackApp};
 
-use super::{answer, location, problem, source};
+use super::report::Found;
+use super::{Download, Report, answer, location, problem, source};
 use crate::appimage;
 
 /// Often enough that a release shows within minutes of being published.
 const CHECK_EVERY: Duration = Duration::from_mins(10);
 
-type Look = (Result<Option<UpdateInfo>, Problem>, Duration);
+type Reports = (flume::Sender<Report>, flume::Receiver<Report>);
 
 struct Updater {
     pub(super) manager: UpdateManager,
@@ -47,7 +48,8 @@ pub(super) fn options() -> UpdateOptions {
 pub fn start(data_dir: &Path, cx: &mut App) {
     let paths = location::paths(data_dir);
     let keeping = ToKeep::until_heard();
-    let source = SignedSource::new(update_feed::URL, update_feed::KEY, keeping.clone());
+    let reports = flume::unbounded();
+    let source = SignedSource::new(update_feed::URL, update_feed::KEY, keeping.clone(), reports.0.clone());
     let manager = match UpdateManager::new(source, Some(options()), paths.clone()) {
         Ok(manager) => manager,
         Err(velopack::Error::NotInstalled(_)) => return,
@@ -62,7 +64,7 @@ pub fn start(data_dir: &Path, cx: &mut App) {
         async {}
     })
     .detach();
-    keep_up_to_date(manager, keeping, OutOfReach::in_dir(data_dir), cx);
+    keep_up_to_date(manager, keeping, OutOfReach::in_dir(data_dir), reports, cx);
 }
 
 /// Says what it found in the sidebar, never in an alert.
@@ -107,18 +109,29 @@ fn look_again(kept: Kept, cx: &mut App) {
     }
 }
 
-pub(super) fn keep_up_to_date(manager: UpdateManager, keeping: ToKeep, out_of_reach: OutOfReach, cx: &mut App) {
+pub(super) fn keep_up_to_date(
+    manager: UpdateManager,
+    keeping: ToKeep,
+    out_of_reach: OutOfReach,
+    (reports, reported): Reports,
+    cx: &mut App,
+) {
     // Asking again before a look starts adds nothing, so one is enough.
     let (look_now, asked) = flume::bounded(1);
     cx.set_global(Shown::default());
     cx.set_global(Updater { manager: manager.clone(), ready: None, look_now, keeping: keeping.clone() });
     // A separate thread, since a look blocks, a download can take minutes, and GPUI's background threads are the
     // ones the app's calls to its hub go through.
-    let (looks, looked) = flume::unbounded();
-    std::thread::spawn(move || keep_looking(&manager, &keeping, &asked, &looks, &out_of_reach));
+    std::thread::spawn(move || keep_looking(&manager, &keeping, &asked, &reports, &out_of_reach));
     cx.spawn(async move |cx| {
-        while let Ok(look) = looked.recv_async().await {
-            cx.update(|cx| record(look, cx));
+        while let Ok(report) = reported.recv_async().await {
+            cx.update(|cx| match report {
+                Report::Download(step) => cx.update_global::<Shown, _>(|shown, _| {
+                    shown.answer = None;
+                    shown.download = Some(step);
+                }),
+                Report::Finished { found, out_of_reach } => record(found, out_of_reach, cx),
+            });
         }
     })
     .detach();
@@ -149,7 +162,7 @@ pub(crate) fn own_update(cx: &App) -> OwnUpdate<'_> {
     let shown = cx.try_global::<Shown>();
     if let Some(next) = ready(cx) {
         OwnUpdate::Ready(next)
-    } else if shown.is_some_and(|shown| shown.checking) {
+    } else if shown.is_some_and(|shown| shown.checking || shown.download.is_some()) {
         OwnUpdate::Checking
     } else if shown.is_some_and(|shown| shown.nothing_newer) {
         OwnUpdate::NothingNewer
@@ -197,6 +210,11 @@ pub fn show_checking(cx: &mut App) {
 }
 
 #[cfg(any(test, feature = "testing"))]
+pub fn show_download(step: Download, cx: &mut App) {
+    cx.set_global(Shown { download: Some(step), ..Shown::default() });
+}
+
+#[cfg(any(test, feature = "testing"))]
 pub fn show_up_to_date(cx: &mut App) {
     cx.set_global(Shown { answer: Some(Answer::UpToDate), nothing_newer: true, ..Shown::default() });
 }
@@ -211,7 +229,7 @@ pub(super) fn keep_looking(
     manager: &UpdateManager,
     to_keep: &ToKeep,
     asked: &flume::Receiver<()>,
-    looks: &flume::Sender<Look>,
+    reports: &flume::Sender<Report>,
     out_of_reach: &OutOfReach,
 ) {
     loop {
@@ -220,7 +238,8 @@ pub(super) fn keep_looking(
         let reached = !matches!(&found, Err(problem) if problem.kind == Kind::Unreachable);
         // Whoever has asked by now hears what this look found, so whoever asks from here on waits for the next look.
         let _ = asked.drain();
-        if looks.send((found, out_of_reach.note(reached, SystemTime::now()))).is_err() {
+        let elapsed = out_of_reach.note(reached, SystemTime::now());
+        if reports.send(Report::Finished { found, out_of_reach: elapsed }).is_err() {
             return;
         }
         if to_keep.now() != keeping {
@@ -232,23 +251,23 @@ pub(super) fn keep_looking(
     }
 }
 
-pub(super) fn newest(manager: &UpdateManager) -> Result<Option<UpdateInfo>, Problem> {
+pub(super) fn newest(manager: &UpdateManager) -> Found {
     match manager.check_for_updates().map_err(|e| problem(Step::Check, &e))? {
         UpdateCheck::UpdateAvailable(info) => {
             manager.download_updates(&info, None).map_err(|e| problem(Step::Download, &e))?;
-            Ok(Some(*info))
+            Ok(Some(info))
         }
         UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty => Ok(None),
     }
 }
 
-fn record((found, out_of_reach): Look, cx: &mut App) {
+fn record(found: Found, out_of_reach: Duration, cx: &mut App) {
     // What the newest look found is what installs, even when that's nothing, as when an earlier look's update would
     // no longer keep the workers at work.
     let mut ready = None;
     let outcome = found.map(|found| {
         ready = Some(found.as_ref().map(|info| info.TargetFullRelease.Version.clone()));
-        cx.global_mut::<Updater>().ready = found;
+        cx.global_mut::<Updater>().ready = found.map(|info| *info);
     });
     let up_to_date = cx.global::<Shown>().checking && outcome.is_ok() && cx.global::<Updater>().ready.is_none();
     cx.update_global::<Shown, _>(|shown, _| {

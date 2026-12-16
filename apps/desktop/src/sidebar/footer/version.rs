@@ -8,10 +8,10 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Lined as _, Region, TaskRing, Tooltipped as _, Typeset as _};
 
-use super::{controls, update_card};
+use super::{controls, download, update_card};
 use crate::app::{AppView, BuildLine};
 use crate::checkout::Checkout;
-use crate::updates::{Answer, Kind, Said};
+use crate::updates::{Answer, Download, Kind, Said};
 
 /// Whatever it says, so a check for updates never moves the sidebar above it.
 const SIZE: look::RowSize = look::RowSize::Small;
@@ -63,6 +63,23 @@ fn about_updating(said: Said<'_>, window: &Window, cx: &App) -> AnyElement {
             let words = "Checking for updates…";
             let ring = look::task_ring(TaskRing::Running, cx);
             in_the_versions_place("checking-for-updates", ring, words, Pointed::Words, colors.text_faint, window)
+        }
+        Said::Download(Download::Percent(percent)) => download::FanDots(percent).into_any_element(),
+        Said::Download(Download::UnknownSize) => {
+            let words = if download::compact(cx) { "Downloading…" } else { "Downloading update…" };
+            let ring = look::task_ring(TaskRing::Running, cx);
+            in_the_versions_place("update-downloading", ring, words, Pointed::Words, colors.text_muted, window)
+        }
+        Said::Download(Download::Verifying) => {
+            let ring = look::task_ring(TaskRing::Running, cx);
+            in_the_versions_place(
+                "update-verifying",
+                ring,
+                "Verifying update…",
+                Pointed::Words,
+                colors.text_muted,
+                window,
+            )
         }
         Said::Answer(answer) => {
             let icon = match answer {

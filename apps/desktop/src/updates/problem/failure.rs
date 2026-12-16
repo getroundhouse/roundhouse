@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use fetching::FetchError;
 use gpui_kit::Global;
 
+use super::super::Download;
 use super::super::answer::Answer;
 use super::super::source::SourceError;
 
@@ -92,7 +93,9 @@ pub(in super::super) fn problem(step: Step, error: &velopack::Error) -> Problem 
 #[derive(Default)]
 pub(in super::super) struct Shown {
     pub(in super::super) problem: Option<Problem>,
+    /// Only a check someone asked for needs an answer, even when a background download is visible.
     pub(in super::super) checking: bool,
+    pub(in super::super) download: Option<Download>,
     pub(in super::super) ready: Option<String>,
     pub(in super::super) nothing_newer: bool,
     pub(in super::super) answer: Option<Answer>,
@@ -106,15 +109,17 @@ impl Global for Shown {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Said<'a> {
     Checking,
+    Download(Download),
     Answer(Answer),
     Problem(&'a Problem),
 }
 
 impl Shown {
-    /// A check someone asked for comes first, since they're waiting on it. A problem lasts until a later look works,
-    /// so a check under way hides it until the check ends.
+    /// Checking again during a download leaves its progress in place. Both hide any earlier problem.
     pub(in super::super) fn said(&self) -> Option<Said<'_>> {
-        if self.checking {
+        if let Some(download) = self.download {
+            Some(Said::Download(download))
+        } else if self.checking {
             Some(Said::Checking)
         } else if let Some(answer) = self.answer {
             Some(Said::Answer(answer))
@@ -125,6 +130,7 @@ impl Shown {
 
     /// Being out of reach only shows once it has lasted, unless someone checked, and anything else at once.
     pub(in super::super) fn record(&mut self, outcome: Result<(), Problem>, out_of_reach: Duration) {
+        self.download = None;
         let asked = std::mem::take(&mut self.checking);
         match outcome {
             Ok(()) => self.problem = None,
