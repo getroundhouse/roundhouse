@@ -52,7 +52,7 @@ async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and
     }
     let after = hub.project_list().await.unwrap();
     assert_eq!(after.repositories, before.repositories);
-    assert_eq!(after.projects, [latest.clone()]);
+    assert_eq!(after.projects, [*latest]);
     assert_eq!(hub.project_summaries(&access).await.unwrap().projects[0].name, "Beta");
     assert_eq!(hub.store().current_rev().unwrap(), before_retry);
     assert!(!waiting.has_changed().unwrap());
@@ -97,6 +97,7 @@ async fn an_id_only_receipt_can_answer_the_record_request_but_cannot_prove_the_o
 #[tokio::test]
 async fn a_rename_during_listing_only_replaces_the_changed_name() {
     use protocol::client::machines::{ChangeMachine, MachineChange};
+    use protocol::model::MachineSettings;
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -113,7 +114,7 @@ async fn a_rename_during_listing_only_replaces_the_changed_name() {
                 project: added.id,
                 provider: "remote".into(),
                 expected: added.rev,
-                change: MachineChange::Save { settings: Default::default() },
+                change: MachineChange::Save { settings: MachineSettings::default() },
             })
             .unwrap()
     );

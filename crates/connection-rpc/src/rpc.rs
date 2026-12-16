@@ -233,6 +233,10 @@ mod tests {
     use super::*;
 
     #[tokio::test(start_paused = true)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "on tokio's paused clock the first byte arrives halfway through the deadline"
+    )]
     async fn a_split_discriminator_uses_one_deadline_and_leaves_the_next_byte_alone() {
         let prefix = *b"rrp\x01";
         let (mut write, mut read) = duplex(8);

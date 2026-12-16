@@ -141,9 +141,9 @@ mod tests {
         let both = records.snapshot();
         names.projects.push(Summary { id: a.id.clone(), name: "Alpha".into(), revision: a.rev });
         let first = (a.id, "Alpha".to_string());
-        assert_eq!(project_choices(&both, Some(&names)), [first.clone()]);
+        assert_eq!(project_choices(&both, Some(&names)), std::slice::from_ref(&first));
         names.projects.push(Summary { id: b.id.clone(), name: "Beta".into(), revision: b.rev });
-        assert_eq!(project_choices(&only_a, Some(&names)), [first.clone()]);
+        assert_eq!(project_choices(&only_a, Some(&names)), std::slice::from_ref(&first));
         let offered = project_choices(&both, Some(&names));
         assert_eq!(offered, [first, (b.id.clone(), "Beta".into())]);
         assert_eq!(both.project(&offered[1].0), Some(&b));

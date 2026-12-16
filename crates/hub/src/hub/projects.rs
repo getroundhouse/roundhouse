@@ -90,7 +90,7 @@ impl Hub {
     ) -> Result<Renaming, ApiError> {
         let result = self.store.rename_project(request, key, deadline, || access.authorize())?;
         if let Renaming::Applied(project) = &result {
-            self.notify(HubNotice::Project(project.clone()));
+            self.notify(HubNotice::Project(project.as_ref().clone()));
         }
         access.authorize()?;
         Ok(result)
@@ -109,7 +109,7 @@ impl Hub {
         let key = id.map(|id| access.rename_key(id.as_str().as_bytes(), None, said, &request)).transpose()?;
         match self.apply_rename(access.clone(), request, key).await? {
             Renaming::TimedOut => Err(ApiError::new(ErrorCode::Unavailable, "The rename timed out.")),
-            Renaming::Applied(project) => Ok(project),
+            Renaming::Applied(project) => Ok(*project),
             Renaming::Historical | Renaming::Recorded(SavedRename::Renamed { .. }) => {
                 let current = self.blocking(move |store| store.get_project(&asked.id)).await?;
                 access.authorize()?;

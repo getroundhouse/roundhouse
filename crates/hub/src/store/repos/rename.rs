@@ -28,7 +28,7 @@ pub(crate) struct RenameKey {
 
 pub(crate) enum Renaming {
     TimedOut,
-    Applied(Project),
+    Applied(Box<Project>),
     Recorded(SavedRename),
     Historical,
 }
@@ -70,7 +70,7 @@ impl Store {
         if let Some(key) = key {
             for op in std::iter::once(&key.operation).chain(&key.historical) {
                 match self.previous_on(&tx, *op)? {
-                    Previous::New => continue,
+                    Previous::New => {}
                     Previous::Conflict => {
                         return Err(ApiError::new(ErrorCode::Conflict, "That rename ID is already in use."));
                     }
@@ -96,7 +96,7 @@ impl Store {
             .and_then(|name| if exists { Ok(name) } else { Err(SavedRename::ProjectMissing) });
         let operation = key.map(|key| key.operation);
         match name {
-            Ok(name) => Ok(Renaming::Applied(self.write_rename(tx, &request.project, name, operation)?)),
+            Ok(name) => Ok(Renaming::Applied(Box::new(self.write_rename(tx, &request.project, name, operation)?))),
             Err(reason) => {
                 if operation.is_some_and(|op| op.issued_ms().is_some()) {
                     self.commit_operation(tx, operation, || Saved::Rename(reason.clone()))?;

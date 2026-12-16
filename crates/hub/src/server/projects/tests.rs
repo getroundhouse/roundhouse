@@ -1,13 +1,18 @@
+use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
-use protocol::client::projects::ProjectsClient;
-use rrpc::{OperationId, Update};
-use rrpc_runtime::{Pipe, Session, Transport};
+use protocol::client::ErrorCode;
+use protocol::client::projects::{ClientToHub, Projects, ProjectsClient, Rename, RenameOutcome};
+use rrpc::{Context, Error, OperationId, Reply, Update};
+use rrpc_runtime::{Limits, Pipe, Server, Session, Transport};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, duplex, split};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
-use super::*;
+use super::service::Service;
+use crate::hub::Hub;
+use crate::hub::projects::ProjectAccess;
 use crate::hub::tests::hub_in;
+use crate::server::counted::Counted;
 use crate::server::tests::WAIT;
 
 fn service(hub: &Arc<Hub>) -> Service {
@@ -268,9 +273,9 @@ async fn a_large_update_relists_or_stops_without_claiming_unapplied_progress() {
     let update = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap();
     let Update::Replace(list) = update else { panic!() };
     assert_eq!(list.projects[0].name.len(), 512);
-    let last = watch.through();
+    let applied = watch.through();
     let _ = hub.apply_rename(access, rename(&"B".repeat(1024)), None).await.unwrap();
     assert!(matches!(tokio::time::timeout(WAIT, watch.next()).await.unwrap(), Err(Error::TooLarge)));
-    assert_eq!(watch.through(), last);
+    assert_eq!(watch.through(), applied);
     assert_eq!(api.summaries().snapshot().await, Err(Error::TooLarge));
 }
