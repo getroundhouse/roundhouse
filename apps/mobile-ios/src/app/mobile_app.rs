@@ -277,6 +277,15 @@ impl MobileApp {
         cx.notify();
     }
 
+    #[cfg(feature = "testing")]
+    pub fn unsaid_references(&self, cx: &App) -> Vec<String> {
+        let Some(feed) = self.ready_hub(cx).and_then(|hub| hub.records()).filter(client_core::RecordsFeed::connected)
+        else {
+            return Vec::new();
+        };
+        feed.chips().unsaid(&feed.snapshot())
+    }
+
     /// The first connection gives the workspace screen a snapshot before the hub sends its list.
     #[cfg(feature = "testing")]
     pub fn has_snapshot(&self, cx: &App) -> bool {
