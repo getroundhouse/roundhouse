@@ -3,15 +3,24 @@
 
 use board::prelude::*;
 
+fn request_icons(_: Reach) -> Part {
+    stack().width(280).of([frame("request-icons", client_ui::on_boards::request_icons())])
+}
+
 pub fn brand() -> Board {
     board("Brand").status(Status::Exploring).of([
         says("Who Roundhouse is wherever someone meets it: what it stands for, its name, its mark, its colour, its pictures and how it sounds."),
+        decided(
+            "2026-12-15",
+            "B · Subtle satin. Keep 30% of the light and shade on copper request icons. Thin strokes stay copper at desk size and the curves still catch the light on a phone.",
+        )
+        .name("Q1 · Request icons"),
         section("What it stands for").id("stands-for").of([
             says("Running many agents should feel calm, native and under control."),
             stack().of([
                 explained(
                     "Calm",
-                    "Quiet until it needs you. A light while an agent works, a brighter name when one needs you, and nothing else moves.",
+                    "A light while an agent works, a brighter name when one needs you. The surrounding controls stay still so you can follow the work across a busy window.",
                 ),
                 explained(
                     "Native",
@@ -74,8 +83,21 @@ pub fn brand() -> Board {
         section("Copper").id("copper").of([stack().of([
             explained("The brand's colour", "The app icon's fan and the mark beside the name are copper."),
             explained(
-                "A material, not only a colour",
-                "Where the brand is shown large, as on the site, copper has a sheen that crosses it as the fan's light crosses the fan, and the main button is brushed copper. The app draws it flat.",
+                "Where the mark leads",
+                "On the site, a sheen crosses the fan with its light and the main button is brushed copper. The mark can carry that much detail because it has room around it.",
+            ),
+            explained(
+                "Where the work leads",
+                "Inside a window, keep surfaces flat and give the largest areas the least colour. A trace of copper picks out your words as you scroll. A stronger fill and a fine line bring one action forward.",
+            ),
+            explained(
+                "Subtle satin on request icons",
+                "Copper picks out a request among tool calls. Keep the broad, still highlight at 30% strength on the icon beside the heading. The card, its controls and the surrounding text stay flat.",
+            )
+            .of([each(Reach::ALL).draws(request_icons)]),
+            explained(
+                "Each use has a shape",
+                "A line for keyboard focus, words for a link, a small filled control for the next step. A status keeps its own mark and colour. You can find what needs you without reading every copper label.",
             ),
         ])]),
         section("Pictures").id("pictures").of([stack().of([explained(

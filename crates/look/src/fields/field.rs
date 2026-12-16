@@ -2,8 +2,8 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ElementId, Entity, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, RenderOnce, SharedString, Styled as _, TestSupportExt as _, Window, div,
+    AnyElement, App, ElementId, Entity, Focusable as _, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, RenderOnce, SharedString, Styled, TestSupportExt as _, Window, div,
 };
 
 use super::FieldKind;
@@ -72,6 +72,18 @@ impl Field {
 
 impl RenderOnce for Field {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.drawn(window, cx, colors(cx).brand, std::convert::identity)
+    }
+}
+
+impl Field {
+    pub(crate) fn drawn(
+        self,
+        window: &Window,
+        cx: &App,
+        focus_edge: Hsla,
+        layout: impl FnOnce(Input) -> Input,
+    ) -> impl IntoElement + Styled {
         let colors = colors(cx);
         let size = self.size;
         let focused = !self.off && self.input.read(cx).focus_handle(cx).contains_focused(window, cx);
@@ -87,7 +99,8 @@ impl RenderOnce for Field {
             .px_0()
             .py_0()
             .h_full()
-            .typeset(size.text(), window);
+            .typeset(size.text(), window)
+            .map(layout);
         let text = div().flex_1().min_w_0().h_full().flex().items_center().child(input);
         let icon = self.icon.map(|icon| Icon::new(icon).sized(size.icon(), window).text_color(colors.text_muted));
         // A press on the icon or what's at the end puts the cursor in it too, as a press on the text does.
@@ -103,7 +116,7 @@ impl RenderOnce for Field {
                 field
                     .corners(Corner::Control)
                     .border(EDGE)
-                    .border_color(if focused { colors.brand } else { colors.control_edge })
+                    .border_color(if focused { focus_edge } else { colors.control_edge })
                     .bg(Strength::Strong.of(colors.control_edge))
             })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {

@@ -44,8 +44,19 @@ pub(super) fn color(made: impl Into<Made>, recipe: &Recipe) -> Hsla {
 impl Recipe {
     pub(super) fn tint(&self, contrast: Contrast) -> Srgb {
         let page = self.greys.grey(self.page);
-        let (brand, text) = (Oklab::from(self.brand), Oklab::from(self.greys.text(self.text, page)));
-        least_reaching(contrast, page, (0.0, 1.0), |share| brand.toward(text, share).srgb())
+        tint_on(self.brand, self.greys.text(self.text, page), contrast, page)
+    }
+}
+
+fn tint_on(brand: Srgb, text: Srgb, contrast: Contrast, fill: Srgb) -> Srgb {
+    let (brand, text) = (Oklab::from(brand), Oklab::from(text));
+    least_reaching(contrast, fill, (0.0, 1.0), |share| brand.toward(text, share).srgb())
+}
+
+impl super::Colors {
+    /// Keep as much copper as the contrast against this fill allows.
+    pub(crate) fn copper_on(&self, fill: Hsla, minimum_lc: f64) -> Hsla {
+        tint_on(self.brand.into(), self.text.into(), Contrast(minimum_lc), fill.into()).into()
     }
 }
 

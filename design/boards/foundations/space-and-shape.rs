@@ -36,7 +36,7 @@ pub fn space_and_shape() -> Board {
                 "Corners match what they're on",
                 "A control has a control's corners and a card a card's, and a row inside a card a smaller one that fits. Each is named for what it's on, so two that match today can change apart.",
             )
-            .of([screen("card-kinds").id("card").cut(368, 170, 544, 147)]),
+            .of([screen("phone/questions-further-up").id("card").cut(16, 164, 370, 358)]),
             explained(
                 "Edges are drawn inside",
                 "So the room inside starts inside the edge. A line on one side only, such as a quote's rule, the line under the showing tab or the bar beside a changed line, is twice an edge's width.",
@@ -51,6 +51,23 @@ pub fn space_and_shape() -> Board {
                 "On a handheld, controls, bars, rows and icons are larger, to be touched, and what has a fixed size, such as a chip, a key or a toggle, grows with its text. Spaces and corners stay the same, except spacing set by the text, such as between a reply's paragraphs.",
             ),
         ])]),
+        section("Groups and boundaries").id("surfaces").of([
+            says("For review with Surfaces."),
+            stack().of([
+                explained(
+                    "Group by the gap",
+                    "In a bar, use XSmall between related filters, Medium between groups and Large at the sides. Give the search field and the main action the same height. Align the tools between them by their centres. A single rule can separate the bar from the rows.",
+                ),
+                explained(
+                    "The outer shape belongs to the whole",
+                    "A prompt or a panel takes Card corners. A button or a field inside takes Control. When a field and its actions belong to one composer, one edge encloses them. Separate the parts with space first, then a rule if the boundary would be hard to see.",
+                ),
+                explained(
+                    "An edge takes no extra room on press",
+                    "Hold the outer size, the padding and the centre of the label steady. A fine line follows the inside of the corner. A second line along the bottom would suggest a moving key.",
+                ),
+            ]),
+        ]),
         section("Every step, corner and size").id("values").of([stack().of([
             explained("Every space, by name", "Each as the room between two squares, the same at every reach.").of([frame("spaces", values::spaces())]),
             explained("Every corner, by what it's on", "The same at every reach.").of([frame("corner-values", values::corners())]),

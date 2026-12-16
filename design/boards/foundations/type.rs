@@ -59,6 +59,23 @@ pub fn r#type() -> Board {
                 "Text of different sizes or fonts on one line shares a baseline, as a sentence's words do. Icons stay centred, and so does text on a shape such as a button.",
             ),
         ])]),
+        section("Emphasis in controls").id("surfaces").of([
+            says("For review with Surfaces."),
+            stack().of([
+                explained(
+                    "One point of emphasis per group",
+                    "Give the main action medium weight at the size of the control. Keep the alternatives regular. A stronger fill needs no larger label. Hover, focus and press keep the same letter widths, so neighbours stay put.",
+                ),
+                explained(
+                    "Reading and writing share a voice",
+                    "A prompt, a reply and the text you are composing all use ordinary body text. Position and the ground behind the words tell you who wrote them. A label such as a line range is secondary text and can stand on its own.",
+                ),
+                explained(
+                    "Keep hints separate from instructions",
+                    "Faint is for hints you can do without. A shortcut, a filter value or a reason you cannot continue must still read on the surface behind it. Check the label with its icon and shortcut in the same state.",
+                ),
+            ]),
+        ]),
         section("How a kind of text is built").id("built").of([
             says("A kind of text is a font, a size and a weight. Where it's used sets its line spacing."),
             stack().of([

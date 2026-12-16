@@ -11,6 +11,7 @@ mod sizing;
 mod stop;
 pub use button::{Button, MenuButton, Side, button, glyph_button, icon_button};
 pub use kinds::ButtonKind;
+pub(crate) use kinds::filled_states;
 pub use select::select;
 pub use sizing::Sizing;
 pub use stop::stop_button;

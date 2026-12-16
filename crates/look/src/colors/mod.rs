@@ -15,6 +15,7 @@ mod srgb;
 mod strength;
 mod tint;
 
+pub(crate) use contrast::lc;
 #[cfg(any(test, feature = "testing"))]
 pub use named::{Grey, NamedColor};
 #[cfg(test)]
