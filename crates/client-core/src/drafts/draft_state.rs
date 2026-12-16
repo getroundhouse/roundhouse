@@ -262,20 +262,28 @@ impl Drafts {
         agree(&mut counts, kept.key, kept.copy);
     }
 
-    /// The draft this client last handed over, while it hasn't reached the hub, since `session`'s record is older.
-    /// Otherwise the record's draft, which this client then shows, as [`Drafts::took`] says.
+    /// Show an edit on its way first, then the newest draft from the hub. A save can return before the feed
+    /// reaches that revision, so reopening from the record alone could lose a just-pasted image.
     pub fn take_composer(&self, session: &Session) -> DraftToKeep {
         let kept = KeptDraft::composer(session);
         let mut counts = self.counts.lock();
         if let Some(DraftChange::Composer(_, draft)) = counts.on_its_way.get(&kept.key) {
             return draft.clone();
         }
-        counts.overruled.remove(&kept.key);
-        agree(&mut counts, kept.key, kept.copy);
+        let draft = if let Some(agreed) = counts.agreed.get(&kept.key)
+            && agreed.rev > session.rev
+            && let Said::Composer(draft) = &agreed.said
+        {
+            draft
+        } else {
+            counts.overruled.remove(&kept.key);
+            agree(&mut counts, kept.key, kept.copy);
+            &session.draft
+        };
         DraftToKeep {
-            text: session.draft.text.clone(),
-            files: session.draft.files.iter().map(|file| file.id.clone()).collect(),
-            goal_budget_tokens: session.draft.goal_budget_tokens,
+            text: draft.text.clone(),
+            files: draft.files.iter().map(|file| file.id.clone()).collect(),
+            goal_budget_tokens: draft.goal_budget_tokens,
         }
     }
 

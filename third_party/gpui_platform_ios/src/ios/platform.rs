@@ -18,9 +18,10 @@ use futures::{
 };
 use gpui::{
     Action, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor, ClipboardItem, CursorStyle,
-    DummyKeyboardMapper, ForegroundExecutor, Keymap, Menu, MenuItem, PathPromptOptions, Platform,
-    PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem,
-    PlatformWindow, PowerMode, Result, Task, ThermalState, WindowAppearance, WindowParams,
+    DummyKeyboardMapper, ForegroundExecutor, Image, ImageFormat, Keymap, Menu, MenuItem,
+    PathPromptOptions, Platform, PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper,
+    PlatformTextSystem, PlatformWindow, PowerMode, Result, Task, ThermalState, WindowAppearance,
+    WindowParams,
 };
 use gpui_platform_apple::{
     AppleDispatcher, keychain, main_thread_marker,
@@ -432,9 +433,20 @@ impl Platform for IosPlatform {
 
     fn read_from_clipboard(&self) -> Option<ClipboardItem> {
         let pasteboard = UIPasteboard::generalPasteboard();
-        Some(ClipboardItem::new_string(
-            unsafe { pasteboard.string() }?.to_string(),
-        ))
+        // Changed for Roundhouse: offer a screenshot to image-aware inputs, keeping
+        // the text representation for other inputs when the item has both.
+        let mut entries = Vec::new();
+        // SAFETY: GPUI reads these non-atomic pasteboard properties on the main thread.
+        if unsafe { pasteboard.hasImages() }
+            && let Some(image) = pasteboard_image(&pasteboard)
+        {
+            entries.push(image.into());
+        }
+        // SAFETY: As above, the pasteboard is only accessed on the main thread.
+        if let Some(text) = unsafe { pasteboard.string() } {
+            entries.push(text.to_string().into());
+        }
+        (!entries.is_empty()).then_some(ClipboardItem { entries })
     }
 
     fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
@@ -486,6 +498,22 @@ impl Platform for IosPlatform {
     fn keyboard_mapper(&self) -> Rc<dyn PlatformKeyboardMapper> {
         Rc::new(DummyKeyboardMapper)
     }
+}
+
+// Changed for Roundhouse: keep the original encoded bytes when possible.
+// UIKit can also supply an image in a format GPUI doesn't decode, such as HEIC.
+fn pasteboard_image(pasteboard: &UIPasteboard) -> Option<Image> {
+    for (kind, format) in [
+        ("public.png", ImageFormat::Png),
+        ("public.jpeg", ImageFormat::Jpeg),
+    ] {
+        if let Some(data) = pasteboard.dataForPasteboardType(&NSString::from_str(kind)) {
+            return Some(Image::from_bytes(format, data.to_vec()));
+        }
+    }
+    // SAFETY: Called on the main thread by read_from_clipboard.
+    let data = unsafe { pasteboard.image() }?.png_representation()?;
+    Some(Image::from_bytes(ImageFormat::Png, data.to_vec()))
 }
 
 impl Drop for IosPlatformState {

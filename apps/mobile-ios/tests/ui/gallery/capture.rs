@@ -26,6 +26,8 @@ use test_hub::TestHub;
 
 use super::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
+mod paste;
+
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SAME_IN_A_ROW: usize = 3;
@@ -171,7 +173,8 @@ impl Phone {
                 self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
             }
             Step::WaitFor(id) => self.wait_for(&id_of(id)),
-            Step::PressLong(id) => self.press_long(id_of(id)),
+            Step::PasteScreenshot => self.paste_screenshot(),
+            Step::PressLong(id) => self.press_long(id_of(id), MENU),
             Step::PressLongNumbered(name) => {
                 let first = move |window: &gpui_kit::Window| {
                     let ids = window.elements().into_iter().filter_map(|e| e.path().last().cloned());
@@ -181,7 +184,7 @@ impl Phone {
                     phone.cx.update_window(phone.handle, |_, window, _| first(window).is_some()).unwrap()
                 });
                 let found = self.cx.update_window(self.handle, |_, window, _| first(window).unwrap()).unwrap();
-                self.press_long(found);
+                self.press_long(found, MENU);
             }
             Step::TapStarting(part) => self.tap_starting(part),
             Step::Choose(label) => self.choose(label),
@@ -239,13 +242,13 @@ impl Phone {
         });
     }
 
-    fn press_long(&mut self, id: ElementId) {
+    fn press_long(&mut self, id: ElementId, wait_for: &'static str) {
         self.wait_for(&id);
         let at = self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds().center()).unwrap();
         self.touch(TouchPhase::Started, at);
         // The app's clock is the test's, which moves only when it's told to.
         self.cx.advance_clock(GestureTuning::default().long_press_duration + Duration::from_millis(1));
-        self.wait_for(&id_of(MENU));
+        self.wait_for(&id_of(wait_for));
         self.touch(TouchPhase::Ended, at);
     }
 

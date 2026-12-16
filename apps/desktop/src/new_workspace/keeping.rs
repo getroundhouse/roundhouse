@@ -39,9 +39,7 @@ impl NewWorkspaceDialog {
     /// been given goes first.
     pub(super) fn keep(&mut self, at_once: bool, cx: &App) {
         let keeper = self.keeping.keeper.clone();
-        for file in self.attached.not_yet_given(&FilesFor::NewWorkspace) {
-            keeper.attach(FilesFor::NewWorkspace, file);
-        }
+        self.attached.keep(&keeper, &FilesFor::NewWorkspace);
         let draft = DraftChange::NewWorkspace(self.to_keep(cx));
         if at_once {
             keeper.set(draft);

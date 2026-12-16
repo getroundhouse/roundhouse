@@ -85,6 +85,19 @@ fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
 }
 
 #[test]
+fn reopening_a_composer_keeps_the_saved_files_until_the_feed_catches_up() {
+    let drafts = Drafts::started(None);
+    let mut saved = told("a", 2, "Look here");
+    saved.draft.files.push(file("image").attachment);
+    drafts.took(KeptDraft::composer(&saved));
+
+    let shown = drafts.take_composer(&told("a", 1, ""));
+    assert_eq!(shown.files, [saved.draft.files[0].id.clone()]);
+    assert_eq!(shown.text, "Look here");
+    assert!(drafts.take_composer(&told("a", 3, "")).files.is_empty());
+}
+
+#[test]
 fn reopening_a_question_keeps_the_local_answer_until_the_feed_catches_up() {
     use protocol::capability::asking::QuestionAnswer;
     use protocol::client::drafts::ChatQuestionAnswers;

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use client_core::{Hub, Round};
+use client_ui::attached::bitmap_format;
 use client_ui::references::Waiter;
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{
@@ -16,7 +17,7 @@ use protocol::model::FileContents;
 
 use super::drawn;
 use super::sources::{ReadFrom, Source, embedded};
-use crate::attachments::{bitmap_format, size_of};
+use crate::attachments::size_of;
 use crate::diagrams::{self, NotDrawn};
 use crate::images_that_open::{Decoded, Picture};
 use crate::videos::{Still, VideoPlayer, VideoSource, still};
