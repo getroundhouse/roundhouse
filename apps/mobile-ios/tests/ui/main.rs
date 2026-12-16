@@ -2,6 +2,7 @@
 extern crate gpui_kit as gpui;
 
 mod agent_selection;
+mod attachments;
 mod catching_up;
 mod changes;
 mod chat;

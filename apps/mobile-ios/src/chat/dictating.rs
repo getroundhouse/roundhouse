@@ -59,7 +59,8 @@ impl ChatView {
         let workspace = shown.as_ref().map(|shown| Workspace { shown, pull_request, changed: Vec::new() });
         let chat = self.shown.as_ref().map(|shown| shown.transcript.read(cx).log());
         let around = Around { workspace, chat };
-        let picked = HintsField::Composer { typed, attached: &[], open_file: None, around }.picked();
+        let attached = self.kept.files.names();
+        let picked = HintsField::Composer { typed, attached: &attached, open_file: None, around }.picked();
         dictation_ui::About::new(self.dictated_within(), picked)
     }
 
@@ -92,9 +93,9 @@ impl ChatView {
 
     /// Whether Send waits for the last words dictated, which it sends once they're in.
     pub(super) fn send_once_dictated(&mut self, cx: &mut Context<Self>) -> bool {
-        let typed = !self.composer.text(cx).trim().is_empty();
+        let ready = self.can_send(cx);
         let field = self.composer.dictation.clone();
-        self.dictation.then_send.wait(&field, typed, (), cx)
+        self.dictation.then_send.wait(&field, ready, (), cx)
     }
 
     pub(super) fn sent_from_composer(&self, text: String, cx: &mut Context<Self>) {

@@ -5,20 +5,18 @@ use std::io::Cursor;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::attachment::{
-    Attachment as Card, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle,
-};
-use gpui_kit::component::{Icon, IconName, Sizable as _, h_flex};
+use client_ui::attached::{bitmap_format, file_card};
+use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, Image, ImageFormat, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Stateful, Styled, StyledImage as _, TestSupportExt as _, WeakEntity, Window, div, img, px,
+    AnyElement, App, Div, Image, InteractiveElement, IntoElement, ObjectFit, ParentElement, Stateful, Styled,
+    StyledImage as _, TestSupportExt as _, WeakEntity, Window, div, img, px,
 };
 use image::ImageDecoder as _;
 use image::metadata::Orientation;
 use image_view::PixelSize;
-use look::{Hand as _, IconSizing as _, Shaped as _, Typeset as _};
-use protocol::attachment::{Attachment, Bitmap, MediaType, describe_size};
+use look::{Hand as _, Shaped as _, Typeset as _};
+use protocol::attachment::{Attachment, Bitmap, MediaType};
 use protocol::model::Seq;
 
 use crate::images_that_open::{self, Drawable, Picture};
@@ -66,15 +64,6 @@ impl Loaded {
             Loaded::Ready(picture) => image_view::fits_one_picture(picture.size),
             Loaded::Loading | Loaded::Unreadable => true,
         }
-    }
-}
-
-pub fn bitmap_format(bitmap: Bitmap) -> ImageFormat {
-    match bitmap {
-        Bitmap::Png => ImageFormat::Png,
-        Bitmap::Jpeg => ImageFormat::Jpeg,
-        Bitmap::Gif => ImageFormat::Gif,
-        Bitmap::Webp => ImageFormat::Webp,
     }
 }
 
@@ -214,19 +203,4 @@ fn not_ready(file: &Carried, window: &Window, cx: &App) -> AnyElement {
         .text_color(look::colors(cx).text_faint)
         .when(unreadable, |d| d.child(format!("Couldn't show {}", file.attachment.name)))
         .into_any_element()
-}
-
-pub fn file_card(id: impl Into<ElementId>, attachment: &Attachment, window: &Window) -> Card {
-    let name = attachment.name.clone();
-    Card::new()
-        .id(id)
-        .small()
-        .corners(look::Corner::Control)
-        .when_some(look::tooltip_words(name.clone(), window), Card::tooltip)
-        .media(AttachmentMedia::new().child(Icon::new(IconName::FileText).sized(look::IconSize::Large, window)))
-        .content(
-            AttachmentContent::new()
-                .title(AttachmentTitle::new(name))
-                .description(AttachmentDescription::new(describe_size(attachment.size_bytes))),
-        )
 }

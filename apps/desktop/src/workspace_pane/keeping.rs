@@ -74,9 +74,7 @@ impl WorkspacePane {
             None => (String::new(), &mut none),
         };
         let kept_for = FilesFor::Chat(id.clone());
-        for file in files.not_yet_given(&kept_for) {
-            self.keeper.attach(kept_for.clone(), file);
-        }
+        files.keep(&self.keeper, &kept_for);
         let files = coming_back.into_iter().chain(files.ids()).collect();
         let draft = DraftChange::Composer(id.clone(), DraftToKeep { text, files, ..DraftToKeep::default() });
         if at_once {

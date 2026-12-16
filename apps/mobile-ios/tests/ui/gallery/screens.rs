@@ -56,6 +56,7 @@ pub(super) enum Step {
     OpenChat(&'static str),
     OpenSubagent(&'static str),
     Type(&'static str),
+    PasteScreenshot { caption: &'static str },
     WaitFor(&'static str),
     PressLong(&'static str),
     PressLongNumbered(&'static str),
@@ -106,6 +107,14 @@ pub(super) const SCREENS: &[Screen] = &[
             Step::OpenChat(worlds::FOCUS_ROW),
             Step::Tap("composer"),
             Step::Type("And show it in Home too, in the same colours."),
+        ],
+    },
+    Screen {
+        name: "chat-paste",
+        hub: Hub::Holds(worlds::hub),
+        steps: &[
+            Step::OpenChat(worlds::FOCUS_ROW),
+            Step::PasteScreenshot { caption: "How can we make this easier to read?" },
         ],
     },
     Screen { name: "chat-working", hub: Hub::Holds(worlds::working), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },

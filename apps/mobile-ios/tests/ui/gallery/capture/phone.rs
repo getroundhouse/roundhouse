@@ -12,9 +12,8 @@ use dictation::{DoesntRunHere, empty_model};
 use fetching::serving::{Reply, serve};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, Bounds, Edges, ElementId, Entity, GestureTuning, HeadlessAppContext, InputEvent as _, Pixels,
-    PlatformTextSystem, Point, SharedString, TouchEvent, TouchId, TouchPhase, WindowBounds, WindowOptions, point, px,
-    size,
+    AnyWindowHandle, Bounds, Edges, ElementId, Entity, HeadlessAppContext, PlatformTextSystem, SharedString,
+    WindowBounds, WindowOptions, point, px, size,
 };
 use image::RgbaImage;
 use mobile::{MemoryVault, MobileApp, PairedHubs, Vault as _};
@@ -24,17 +23,17 @@ use protocol::versions::Versions;
 use spec_screens::Picture;
 use test_hub::TestHub;
 
-use super::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
+use crate::gallery::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SAME_IN_A_ROW: usize = 3;
 const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
-pub(super) const HUB_NAME: &str = "Ada’s Mac mini";
-pub(super) const HUB_RELAY: &str = "https://usw1.relay.getroundhouse.dev/";
+const HUB_NAME: &str = "Ada’s Mac mini";
+const HUB_RELAY: &str = "https://usw1.relay.getroundhouse.dev/";
 
-pub(super) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
+pub(in crate::gallery) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut phone = Phone::open(&screen.hub, device, text_system);
     // The app holds dictation, asking first, as it does once it starts, unless the screen gives it a model.
     let own_model = screen.steps.iter().any(|step| matches!(step, Step::Model(_)));
@@ -49,9 +48,9 @@ pub(super) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn Platfo
     picture
 }
 
-struct Phone {
-    cx: HeadlessAppContext,
-    handle: AnyWindowHandle,
+pub(super) struct Phone {
+    pub(super) cx: HeadlessAppContext,
+    pub(super) handle: AnyWindowHandle,
     app: Entity<MobileApp>,
     reachable: Arc<AtomicBool>,
     network: mobile::Told,
@@ -151,7 +150,7 @@ impl Phone {
         }
     }
 
-    fn step(&mut self, step: &Step) {
+    pub(super) fn step(&mut self, step: &Step) {
         match step {
             Step::Tap(id) => self.tap(id),
             Step::OpenChat(row) => {
@@ -171,6 +170,7 @@ impl Phone {
                 self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
             }
             Step::WaitFor(id) => self.wait_for(&id_of(id)),
+            Step::PasteScreenshot { caption } => self.paste_screenshot(caption),
             Step::PressLong(id) => self.press_long(id_of(id)),
             Step::PressLongNumbered(name) => {
                 let first = move |window: &gpui_kit::Window| {
@@ -239,16 +239,6 @@ impl Phone {
         });
     }
 
-    fn press_long(&mut self, id: ElementId) {
-        self.wait_for(&id);
-        let at = self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds().center()).unwrap();
-        self.touch(TouchPhase::Started, at);
-        // The app's clock is the test's, which moves only when it's told to.
-        self.cx.advance_clock(GestureTuning::default().long_press_duration + Duration::from_millis(1));
-        self.wait_for(&id_of(MENU));
-        self.touch(TouchPhase::Ended, at);
-    }
-
     fn tap_starting(&mut self, part: &'static str) {
         let first = |window: &gpui_kit::Window| {
             let ids = window.elements().into_iter().filter_map(|e| e.path().last().cloned());
@@ -278,21 +268,14 @@ impl Phone {
         self.cx.update_window(self.handle, |_, window, cx| window.within(scope).within(place).click(row, cx)).unwrap();
     }
 
-    fn touch(&mut self, phase: TouchPhase, at: Point<Pixels>) {
-        let touch = TouchEvent { id: TouchId(1), phase, position: at, predicted_position: None, force: None };
-        self.cx
-            .update_window(self.handle, |_, window, cx| window.dispatch_event(touch.to_platform_input(), cx))
-            .unwrap();
-    }
-
     /// Something drawn from what's still loading can't be tapped until it's there.
-    fn tap(&mut self, id: &'static str) {
+    pub(super) fn tap(&mut self, id: &'static str) {
         let id = id_of(id);
         self.wait_for(&id);
         self.cx.update_window(self.handle, |_, window, cx| window.click(id, cx)).unwrap();
     }
 
-    fn wait_for(&mut self, id: &ElementId) {
+    pub(super) fn wait_for(&mut self, id: &ElementId) {
         self.until(&format!("{id:?} to be drawn"), |phone| {
             let found = id.clone();
             phone.cx.update_window(phone.handle, |_, window, _| window.try_find(found).is_some()).unwrap()
@@ -323,7 +306,7 @@ impl Phone {
         self.cx.capture_screenshot(self.handle).unwrap()
     }
 
-    fn frame(&mut self) {
+    pub(super) fn frame(&mut self) {
         self.cx.run_until_parked();
         self.cx.update_window(self.handle, |_, window, cx| window.render_frame(cx)).unwrap();
         self.cx.run_until_parked();
@@ -336,9 +319,9 @@ impl Phone {
     }
 }
 
-const MENU: &str = "popup-menu";
+pub(super) const MENU: &str = "popup-menu";
 
-fn id_of(id: &'static str) -> ElementId {
+pub(super) fn id_of(id: &'static str) -> ElementId {
     SharedString::from(id).into()
 }
 

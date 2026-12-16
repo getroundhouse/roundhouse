@@ -40,7 +40,6 @@ mod texts;
 mod transcript;
 mod videos;
 
-pub use attachments::{bitmap_format, file_card};
 pub use client_core::calls::agent::shown_kind;
 pub use document::{ChangedBlock, Document, added_block, removed_block};
 pub use file_links::{FileLink, FileLinks};

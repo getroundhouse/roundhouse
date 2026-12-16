@@ -29,7 +29,7 @@ impl ChatView {
 
     pub(super) fn submit_goal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(shown) = &mut self.shown else { return false };
-        let Some(effect) = shown.goal.submit(&self.composer.text(cx), !shown.session.draft.files.is_empty()) else {
+        let Some(effect) = shown.goal.submit(&self.composer.text(cx), !self.kept.files.is_empty()) else {
             return false;
         };
         self.goal_effect(effect, window, cx);

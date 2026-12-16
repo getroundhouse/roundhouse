@@ -162,7 +162,7 @@ impl ChatView {
             shown.transcript.update(cx, |transcript, cx| transcript.records_changed(records, cx));
         }
         self.sync_steps(records, cx);
-        self.take_draft_from_elsewhere(cx);
+        self.take_draft_from_elsewhere(reconnected, cx);
         self.showing_changed(cx);
         self.follow_models(false, cx);
         self.over_records_changed(records, cx);
@@ -232,8 +232,8 @@ impl ChatView {
 
     pub(super) fn show(&mut self, session: Session, cx: &mut Context<Self>) {
         self.end_dictation(cx);
-        let typed = !self.composer.text(cx).trim().is_empty();
-        let keep_typed = self.shown.is_none() && typed && session.draft.text.is_empty();
+        let opening = self.shown.is_none();
+        let pasted = std::mem::take(&mut self.kept.files);
         let (hub, records, feed) = (self.hub.clone(), self.feed.snapshot(), self.feed.clone());
         let agent = self.agents.of(session.agent);
         let transcript = cx.new(|cx| {
@@ -252,10 +252,15 @@ impl ChatView {
         if let Some((id, proposal)) = self.pending_proposal.take() {
             self.open_linked_proposal(id, proposal, cx);
         }
-        if keep_typed {
+        self.take_draft(cx);
+        if opening {
+            if self.put_back.as_deref() == Some("") && !self.composer.text(cx).trim().is_empty() {
+                self.put_back = None;
+            }
+            for problem in self.kept.files.append(pasted) {
+                self.say(&problem, cx);
+            }
             self.keep_typed(true, cx);
-        } else {
-            self.take_draft();
         }
         self.showing_changed(cx);
         self.models.reset();
@@ -271,10 +276,15 @@ impl ChatView {
     fn heard(&mut self, event: &TranscriptEvent, cx: &mut Context<Self>) {
         match event {
             TranscriptEvent::Error(message) => self.error = Some(message.clone().into()),
-            // What was typed comes back when nothing new has been typed since, so it can be sent again.
             TranscriptEvent::NotSent { message, prompt } => {
-                self.error = Some(message.clone().into());
-                self.put_back = (self.composer.text(cx).is_empty()).then(|| prompt.text.clone());
+                let mut problems = vec![message.clone()];
+                problems.extend(self.kept.files.put_back(prompt.files.clone()));
+                self.error = Some(problems.join("\n").into());
+                if !prompt.text.is_empty() {
+                    let since = self.put_back.take().unwrap_or_else(|| self.composer.text(cx));
+                    self.put_back = Some(client_ui::attached::joined(prompt.text.clone(), &since));
+                }
+                self.keep_typed(true, cx);
             }
             // Drawn in the composer's place, or gone from it, which dictation follows.
             TranscriptEvent::Asking { .. } => self.showing_changed(cx),
