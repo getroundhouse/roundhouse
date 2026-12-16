@@ -3,7 +3,8 @@ use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use parking_lot::{Condvar, Mutex};
-use protocol::client::projects::{Change, Edit, INITIAL_READ, ProjectList, Summary};
+use protocol::client::projects::{Change, Edit, ProjectList, Summary};
+use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::Rev;
 use rrpc::{Error, Result, Update};
 

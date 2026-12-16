@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rrpc::{Context, Cursor, Domain, Error, EventFeed, Handling, Inbox, Reply, Result, RetentionClient};
+use rrpc::{Context, Cursor, Domain, Error, EventFeed, HandlerResult, Handling, Inbox, Result, RetentionClient};
 
 use crate::tests::channel;
 use crate::{Limits, Outbox, Server, Session, Timeline};
@@ -71,8 +71,8 @@ impl Reports for Owner {
 }
 
 impl rrpc::Retention for Owner {
-    fn release(&self, _: Context, cursor: Cursor) -> impl Future<Output = Result<Reply<Cursor>>> + Send {
-        std::future::ready(self.printed.release(cursor).map(Reply::new))
+    fn release(&self, cx: Context, cursor: Cursor) -> impl Future<Output = HandlerResult<Cursor>> + Send {
+        std::future::ready(self.printed.release(cursor).and_then(|released| cx.reply(released)))
     }
 }
 
@@ -101,7 +101,7 @@ async fn independent_releases_wait_for_local_gaps_and_replay_respects_shared_ste
     assert!(matches!(restored.handle(&snapshot.events[0],policy).unwrap(),Handling::Apply(c) if c==second));
     assert!(matches!(restored.handle(&bound.events[0], &ReportsService::bound()).unwrap(), Handling::Apply(_)));
     for _ in 0..2 {
-        assert_eq!(release.release(second).await.unwrap().value, second);
+        assert_eq!(release.release(second).await.unwrap(), second);
     }
     assert_eq!(owner.bound.released().through, 0);
     assert_eq!(snapshot.end().unwrap(), second);

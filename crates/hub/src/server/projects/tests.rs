@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use protocol::client::ErrorCode;
-use protocol::client::projects::{ClientToHub, Projects, ProjectsClient, Rename, RenameOutcome};
+use protocol::client::projects::{Projects, ProjectsClient, Rename, RenameOutcome};
+use protocol::client_to_hub::ClientToHub;
 use rrpc::{Context, Error, OperationId, Reply, Update};
 use rrpc_runtime::{Limits, Pipe, Server, Session, Transport};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, duplex, split};
@@ -26,6 +27,10 @@ fn service(hub: &Arc<Hub>) -> Service {
 
 fn rename(name: &str) -> Rename {
     Rename { project: "r".into(), name: name.into() }
+}
+
+async fn local_rename(service: &Service, cx: Context, request: Rename) -> rrpc::Result<Reply<RenameOutcome>> {
+    service.rename(cx, request).await?.into_reply()
 }
 
 fn context(key: &[u8], request: &Rename) -> Context {
@@ -58,12 +63,12 @@ async fn a_rename_waiting_for_the_writer_expires_without_a_change() {
     let request = rename("Too late");
     let deadline = Instant::now() + std::time::Duration::from_millis(50);
     let cx = context_until(b"queued", &request, deadline);
-    let result = tokio::time::timeout(WAIT / 2, service.rename(cx.clone(), request.clone())).await;
+    let result = tokio::time::timeout(WAIT / 2, local_rename(&service, cx.clone(), request.clone())).await;
     release.send(()).unwrap();
     writer.await.unwrap();
     assert_eq!(result.expect("the deadline releases the waiting task"), Err(Error::Timeout));
     // The blocking pool itself may have consumed the budget before the lock was even attempted.
-    assert_eq!(service.rename(cx, request).await, Err(Error::Timeout));
+    assert_eq!(local_rename(&service, cx, request).await, Err(Error::Timeout));
     assert_eq!(hub.store().project_summaries().unwrap(), before);
     assert!(!waiting.has_changed().unwrap());
 }
@@ -98,7 +103,7 @@ async fn an_admitted_rename_still_counts_for_shutdown_after_its_waiter_leaves() 
     let service = service(&hub);
     let request = rename("Admitted");
     let cx = context(b"admitted", &request);
-    let call = tokio::spawn(async move { service.rename(cx, request).await });
+    let call = tokio::spawn(async move { local_rename(&service, cx, request).await });
     tokio::time::timeout(WAIT, start.notified()).await.unwrap();
     call.abort();
     assert!(call.await.unwrap_err().is_cancelled());
@@ -125,11 +130,11 @@ async fn the_reply_envelope_must_fit_before_the_writer_can_commit() {
     let outcome = RenameOutcome::Renamed { name: request.name.clone() };
     service.limits.frame_bytes = rrpc::encode(Reply::committed(outcome, u64::MAX)).unwrap().len();
     let cx = context(b"oversized", &request);
-    assert_eq!(service.rename(cx.clone(), request.clone()).await, Err(Error::TooLarge));
+    assert_eq!(local_rename(&service, cx.clone(), request.clone()).await, Err(Error::TooLarge));
     assert!(!waiting.has_changed().unwrap());
     assert_eq!(hub.project_summaries(&service.access).await.unwrap(), old);
     service.limits = Limits::default();
-    assert!(service.rename(cx, request).await.unwrap().revision.is_some());
+    assert!(local_rename(&service, cx, request).await.unwrap().revision.is_some());
 }
 
 #[tokio::test]
@@ -140,16 +145,16 @@ async fn refused_renames_keep_their_answers_after_the_project_appears() {
     let missing = Rename { project: "later".into(), name: "Alpha".into() };
     let cx = context(b"missing", &missing);
     let refused = Ok(Reply::new(RenameOutcome::ProjectMissing));
-    assert_eq!(service.rename(cx.clone(), missing.clone()).await, refused);
+    assert_eq!(local_rename(&service, cx.clone(), missing.clone()).await, refused);
     let added = hub.store().add_project(&missing.project, &"rep".into(), "original", "/later", 0).unwrap();
     let waiting = hub.project_changes();
-    assert_eq!(service.rename(cx, missing).await, refused);
+    assert_eq!(local_rename(&service, cx, missing).await, refused);
     for (name, reason) in [("   ", RenameOutcome::EmptyName), ("a\nb", RenameOutcome::ControlCharacter)] {
         let request = rename(name);
         let cx = context(name.as_bytes(), &request);
-        let reply = service.rename(cx.clone(), request.clone()).await.unwrap();
+        let reply = local_rename(&service, cx.clone(), request.clone()).await.unwrap();
         assert_eq!(reply, Reply::new(reason));
-        assert_eq!(service.rename(cx, request).await.unwrap(), reply);
+        assert_eq!(local_rename(&service, cx, request).await.unwrap(), reply);
     }
     assert!(!waiting.has_changed().unwrap());
     assert_eq!(hub.store().get_project(&added.id).unwrap(), added);
@@ -174,13 +179,13 @@ async fn neither_protocol_may_repeat_a_rename_without_its_original_evidence() {
     let first = context(b"old", &alpha);
     let beta = rename("Beta");
     let second = context(b"new", &beta);
-    let accepted = service.rename(second.clone(), beta.clone()).await.unwrap();
+    let accepted = local_rename(&service, second.clone(), beta.clone()).await.unwrap();
     let waiting = hub.project_changes();
-    assert_eq!(service.rename(first, alpha).await, Err(Error::Unavailable));
+    assert_eq!(local_rename(&service, first, alpha).await, Err(Error::Unavailable));
     let json = ProjectRename { name: beta.name.clone(), ..old };
     let refused = hub.rename_for_record(&service.access, None, Some(&"new".into()), json).await.unwrap_err();
     assert_eq!(refused.code, ErrorCode::Conflict);
-    assert_eq!(service.rename(second, beta).await.unwrap(), accepted);
+    assert_eq!(local_rename(&service, second, beta).await.unwrap(), accepted);
     assert!(!waiting.has_changed().unwrap());
 }
 
@@ -243,7 +248,7 @@ async fn the_page_in_flight_keeps_its_old_name_and_one_edit_reorders_the_list() 
     let writer = client(service(&hub), None);
     let opening = tokio::spawn(reader.summaries().watch());
     tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
-    let reply = writer.prepare_rename(rename("Alpha")).unwrap().send().await.unwrap();
+    let reply = writer.rename(rename("Alpha")).with_reply().await.unwrap();
     let latest = writer.summaries().at_least(reply.revision.unwrap()).snapshot().await.unwrap();
     assert_eq!(latest.projects[0].name, "Alpha");
     assert_eq!(latest.projects[1].name, "Beta");
@@ -266,8 +271,7 @@ async fn a_large_update_relists_or_stops_without_claiming_unapplied_progress() {
     let api = client(handler, None);
     let mut watch = api.summaries().watch().await.unwrap();
     let large = rename(&"A".repeat(512));
-    let call = api.prepare_rename(large.clone()).unwrap();
-    assert_eq!(call.send().await, Err(Error::TooLarge));
+    assert_eq!(api.rename(large.clone()).await, Err(Error::TooLarge));
     assert_eq!(api.summaries().snapshot().await.unwrap(), watch.initial);
     let _ = hub.apply_rename(access.clone(), large, None).await.unwrap();
     let update = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap();

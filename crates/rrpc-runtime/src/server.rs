@@ -5,24 +5,27 @@ use tokio::io::AsyncReadExt;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
-use crate::frame::{Frame, Start};
+use crate::frame::{First, Frame, Start};
 use crate::limits::within;
+use crate::pipeline::Gates;
 use crate::{Limits, Pipe};
 
 #[derive(Clone)]
 pub struct Server {
-    router: Arc<Router>,
-    limits: Limits,
-    calls: Arc<Semaphore>,
+    pub(crate) router: Arc<Router>,
+    pub(crate) limits: Limits,
+    pub(crate) calls: Arc<Semaphore>,
     watches: Arc<Semaphore>,
-    lanes: Arc<parking_lot::Mutex<crate::order::Lanes>>,
+    pub(crate) gates: Arc<Gates>,
+    pub(crate) streams: Arc<Semaphore>,
 }
 
 impl Server {
     pub fn new(router: Router, limits: Limits) -> Self {
         Self {
             router: Arc::new(router),
-            lanes: Arc::default(),
+            gates: Arc::default(),
+            streams: Arc::new(Semaphore::new(limits.calls.saturating_mul(2))),
             limits,
             calls: Arc::new(Semaphore::new(limits.calls)),
             watches: Arc::new(Semaphore::new(limits.watches)),
@@ -44,34 +47,19 @@ impl Server {
     }
 
     async fn exchange(&self, pipe: &mut Pipe, start: Instant) -> Result<()> {
-        let permit = self.calls.try_acquire().map_err(|_| Error::Overloaded)?;
+        let permit = self.calls.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?;
         let limit = self.limits.frame_bytes;
-        let request: Start = within(start + self.limits.io_timeout, pipe.read(limit)).await?;
-        let spec = &self.router.spec;
-        if request.direction != spec.direction {
-            return Err(Error::Incompatible);
-        }
-        let method = spec.method(&request.name)?;
-        let is_call = matches!(method.kind, Kind::Command(_) | Kind::Query(_));
-        if is_call && (request.watching || request.minimum.is_some()) {
-            return Err(Error::Malformed);
-        }
-        let budget = method.timeout.unwrap_or(spec.read_timeout).min(request.remaining);
-        let deadline = start.checked_add(budget).ok_or(Error::Malformed)?;
-        let open = if is_call { deadline } else { deadline.min(start + spec.open_timeout) };
-        let incremental = request.incremental.unwrap_or(false);
-        if incremental && (!request.watching || !matches!(method.kind,Kind::Events(p) if p.retained())) {
-            return Err(Error::Unsupported);
-        }
-        let cx = Context::incoming(
-            method,
-            deadline.into_std(),
-            request.id,
-            &request.input,
-            request.minimum,
-            request.watching,
-        )?
-        .with_incremental(incremental);
+        let request = match within(start + self.limits.io_timeout, pipe.read(limit)).await? {
+            First::Ordered(request) => return self.pipeline(pipe, start, request, permit).await,
+            First::Single(request) => request,
+        };
+        let (cx, deadline) = self.context(&request, start)?;
+        let open = if matches!(cx.method().kind, Kind::Command(_) | Kind::Query(_)) {
+            deadline
+        } else {
+            deadline.min(start + self.router.spec.open_timeout)
+        };
+        let incremental = cx.incremental();
         let watch = if request.watching {
             Some(self.watches.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?)
         } else {
@@ -79,6 +67,10 @@ impl Server {
         };
         let response = within(open, self.handle(&request.name, cx, request.input)).await?;
         match response {
+            Response::Pending(result) => {
+                let data = within(deadline, result).await?;
+                within(deadline, pipe.write(Frame::Reply(data), limit)).await
+            }
             Response::Reply(data) => within(deadline, pipe.write(Frame::Reply(data), limit)).await,
             Response::Refused(data) => within(open, pipe.write(Frame::Refused(data), limit)).await,
             Response::Feed { initial, through, next } => {
@@ -103,13 +95,40 @@ impl Server {
         }
     }
 
+    pub(crate) fn context(&self, request: &Start, start: Instant) -> Result<(Context, Instant)> {
+        let spec = &self.router.spec;
+        if request.direction != spec.direction {
+            return Err(Error::Incompatible);
+        }
+        let method = spec.method(&request.name)?;
+        let is_call = matches!(method.kind, Kind::Command(_) | Kind::Query(_));
+        if is_call && (request.watching || request.minimum.is_some()) {
+            return Err(Error::Malformed);
+        }
+        let budget = method.timeout.unwrap_or(spec.read_timeout).min(request.remaining);
+        let deadline = start.checked_add(budget).ok_or(Error::Malformed)?;
+        let incremental = request.incremental.unwrap_or(false);
+        if incremental && (!request.watching || !matches!(method.kind,Kind::Events(p) if p.retained())) {
+            return Err(Error::Unsupported);
+        }
+        let cx = Context::incoming(
+            method,
+            deadline.into_std(),
+            request.id.clone(),
+            &request.input,
+            request.minimum,
+            request.watching,
+        )?
+        .with_incremental(incremental);
+        Ok((cx, deadline))
+    }
+
     async fn handle(&self, name: &str, cx: Context, input: Vec<u8>) -> Result<Response> {
-        let _guard = if let Some(key) = self.router.order(name, &input)? {
-            let lane = self.lanes.lock().lane(key, self.limits.calls)?;
-            Some(lane.lock_owned().await)
-        } else {
-            None
+        let Some(key) = self.router.order(name, &input)? else {
+            return self.router.dispatch(name, cx, input).await;
         };
+        let gate = self.gates.get(key, self.limits);
+        let _guard = gate.lock.lock().await;
         self.router.dispatch(name, cx, input).await
     }
 

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use print_shop::{Catalog, Labels, Rename, Title};
-use rrpc::{Change, Context, Error, Feed, Operation, Receipt, Reply, Result, Transaction};
+use rrpc::{Change, Context, Error, Feed, HandlerResult, Operation, Receipt, Reply, Result, Transaction};
 use tokio::sync::{Mutex, broadcast};
 
 pub(super) fn title(name: &str) -> Title {
@@ -50,7 +50,7 @@ impl Shop {
 }
 
 impl Catalog for Shop {
-    async fn rename(&self, cx: Context, request: Title) -> Result<Reply<Rename>> {
+    async fn rename(&self, cx: Context, request: Title) -> HandlerResult<Rename> {
         let mut records = self.0.lock().await;
         if records.revoked {
             return Err(Error::Unauthorized);
@@ -72,11 +72,11 @@ impl Catalog for Shop {
             committed.send(()).unwrap();
             return std::future::pending().await;
         }
-        Ok(reply)
+        Ok(reply.into())
     }
 
-    async fn current(&self, _: Context) -> Result<Reply<Title>> {
-        Ok(Reply::new(self.0.lock().await.name.clone().ok_or(Error::Unavailable)?))
+    async fn current(&self, cx: Context) -> HandlerResult<Title> {
+        cx.reply(self.0.lock().await.name.clone().ok_or(Error::Unavailable)?)
     }
 
     async fn titles(&self, cx: Context) -> Result<Feed<Vec<Title>, Title>> {
@@ -98,8 +98,8 @@ impl Catalog for Shop {
 }
 
 impl Labels for Shop {
-    async fn rename(&self, cx: Context, request: Title) -> Result<Reply<Rename>> {
+    async fn rename(&self, cx: Context, request: Title) -> HandlerResult<Rename> {
         let mut records = self.0.lock().await;
-        cx.operation()?.resolve(&mut *records, |_| Ok(Reply::new(Rename::Accepted(request))))
+        cx.operation()?.resolve(&mut *records, |_| Ok(Reply::new(Rename::Accepted(request)))).map(Into::into)
     }
 }

@@ -4,6 +4,7 @@ mod client;
 mod frame;
 mod limits;
 mod order;
+mod pipeline;
 mod processing;
 mod server;
 mod session;
@@ -18,6 +19,15 @@ mod tests;
 
 #[cfg(test)]
 mod sequencing;
+
+#[cfg(test)]
+mod relay_tests;
+
+#[cfg(test)]
+mod wake_tests;
+
+#[cfg(test)]
+mod refusal_tests;
 
 mod outbox;
 pub use outbox::{Outbox, Timeline};

@@ -10,6 +10,12 @@
 - Keep GPUI and gpui-kit in `transcript`, `client-ui`, `dictation-ui`, `terminal-view`, `code-view`, `image-view`, `look` and the graphical apps.
 - `test-worker` and `test-hub` are development dependencies only. `test-worker` implements the worker protocol in memory without `hub` or `client-core`. `test-hub` connects all three for tests and galleries.
 
+## rrpc services
+
+By default, group each domain's service trait, request and result types, and delivery guarantees in one shared module in `protocol`. Use a separate lightweight shared crate for independent reuse or when dependency boundaries require it. Neither peer depends on the other's implementation.
+
+Each direction explicitly composes the services it offers. Handlers live in the receiving process.
+
 ## Clients
 
 **Put shared client logic in `client-core`.** Use product terms. `client-core` writes the error messages people see when a hub request fails. Views draw state and forward input. Blocking calls and channels keep the core independent of GPUI and async runtimes.

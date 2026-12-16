@@ -26,6 +26,7 @@ pub struct Method {
     pub name: &'static str,
     pub kind: Kind,
     pub timeout: Option<Duration>,
+    pub ordered: bool,
     pub input: &'static str,
     pub output: &'static str,
 }

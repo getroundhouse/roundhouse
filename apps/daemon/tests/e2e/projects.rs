@@ -3,8 +3,9 @@
 use std::time::Instant;
 
 use client_endpoint::{ClientEndpoint, Dialed};
-use protocol::client::projects::{ClientToHub, ProjectsClient, Rename, RenameOutcome};
+use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, Hello, HubFrame, Outcome};
+use protocol::client_to_hub::ClientToHub;
 use protocol::model::Rev;
 use rrpc::{Error, Reply};
 use rrpc_runtime::{Limits, Pipe, Session, Transport};
@@ -83,7 +84,7 @@ async fn the_original_cli_receipt_survives_a_lost_reply_a_later_save_and_a_hub_r
     let losing = Session::new(LoseReply(peer.connection.clone(), heard), Limits::default());
     let api = ProjectsClient::new(ClientToHub::client(losing));
     let call = api.prepare_rename_with(prepared.id().clone(), request).unwrap();
-    assert_eq!(call.send().await, Err(Error::Disconnected));
+    assert_eq!(call.send_on(&api).await, Err(Error::Disconnected));
     assert!(observed.try_recv().is_ok(), "the server wrote a reply before it was lost");
     let alpha = watch.wait_through(Rev::new(first.through.get() + 1), Instant::now() + TIMEOUT).unwrap();
     assert_eq!(alpha.projects[0].name, "Alpha");
@@ -94,9 +95,9 @@ async fn the_original_cli_receipt_survives_a_lost_reply_a_later_save_and_a_hub_r
     assert_eq!(api.summaries().snapshot().await.unwrap().projects, alpha.projects);
     let changed = Rename { project: project.id.clone(), name: "Alpha".into() };
     let conflict = api.prepare_rename_with(prepared.id().clone(), changed).unwrap();
-    assert_eq!(conflict.send().await, Err(Error::Conflict));
+    assert_eq!(conflict.send_on(&api).await, Err(Error::Conflict));
 
-    hub.rename_project(project.id.clone(), "Beta".into()).wait().unwrap();
+    hub.rename_project(project.id.clone(), "Beta".into()).recv().await.unwrap();
     let beta = watch.wait_through(Rev::new(alpha.through.get() + 1), Instant::now() + TIMEOUT).unwrap();
     assert_eq!(beta.projects[0].name, "Beta");
     let round = hub.round();
@@ -104,19 +105,23 @@ async fn the_original_cli_receipt_survives_a_lost_reply_a_later_save_and_a_hub_r
     wait_until("the app to reconnect", || hub.caught_up() && hub.round() != round);
 
     let fresh = daemon.client();
-    let replay = fresh.send_project_rename(&prepared).unwrap();
-    assert_eq!(replay, Reply::committed(RenameOutcome::Renamed { name: "Alpha".into() }, receipt.get()));
-    let snapshot = fresh.project_summaries(receipt).unwrap();
-    assert_eq!(snapshot.projects, beta.projects);
-    assert_eq!(watch.wait_through(beta.through, Instant::now() + TIMEOUT).unwrap().projects, beta.projects);
-    assert_eq!(fresh.project_list().unwrap()[0].name, "Beta");
-    assert_eq!(fresh.project_summaries(Rev::new(u64::MAX)), Err(Error::Lagged));
-    assert_eq!(watch.wait_through(Rev::new(u64::MAX), Instant::now()), Err(Error::Timeout));
-    let gamma = fresh.prepare_project_rename(Rename { project: project.id, name: "Gamma".into() }).unwrap();
-    let revision = Rev::new(fresh.send_project_rename(&gamma).unwrap().revision.unwrap());
-    let caught_up = watch.wait_through(revision, Instant::now() + TIMEOUT).unwrap();
-    assert_eq!(caught_up.projects[0].name, "Gamma");
-    assert_eq!(caught_up.projects[0].revision, revision);
+    tokio::task::spawn_blocking(move || {
+        let replay = fresh.send_project_rename(&prepared).unwrap();
+        assert_eq!(replay, Reply::committed(RenameOutcome::Renamed { name: "Alpha".into() }, receipt.get()));
+        let snapshot = fresh.project_summaries(receipt).unwrap();
+        assert_eq!(snapshot.projects, beta.projects);
+        assert_eq!(watch.wait_through(beta.through, Instant::now() + TIMEOUT).unwrap().projects, beta.projects);
+        assert_eq!(fresh.project_list().unwrap()[0].name, "Beta");
+        assert_eq!(fresh.project_summaries(Rev::new(u64::MAX)), Err(Error::Lagged));
+        assert_eq!(watch.wait_through(Rev::new(u64::MAX), Instant::now()), Err(Error::Timeout));
+        let gamma = fresh.prepare_project_rename(Rename { project: project.id, name: "Gamma".into() }).unwrap();
+        let revision = Rev::new(fresh.send_project_rename(&gamma).unwrap().revision.unwrap());
+        let caught_up = watch.wait_through(revision, Instant::now() + TIMEOUT).unwrap();
+        assert_eq!(caught_up.projects[0].name, "Gamma");
+        assert_eq!(caught_up.projects[0].revision, revision);
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

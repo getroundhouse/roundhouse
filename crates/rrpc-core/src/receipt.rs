@@ -27,7 +27,7 @@ impl<T> Reply<T> {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Encode, Decode)]
+#[derive(Clone, PartialEq, Eq, Hash, Encode, Decode, minicbor::CborLen)]
 #[cbor(map)]
 pub struct OperationId {
     #[n(1)]

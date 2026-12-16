@@ -8,15 +8,47 @@ Declare wire values with `#[rrpc::message]`. A field or variant keeps its number
 
 Agree on framing and authenticate the peer before creating a session. [The example](examples/print-shop/src/connection.rs) negotiates with ALPN. One accept loop reads the four-byte prefix and hands each stream to the same server. A pipe transport uses `rrpc_stdio::negotiate` with complementary sides.
 
-A call spends its deadline in the queue, on the wire and in the handler. Pass `cx.deadline()` to `Client::until` on nested calls and share the deadline across retries in one wait. Only the caller retries. A new wait can reuse a saved prepared identity.
+## Unary calls
 
-On one connection, calls in the same ordering domain serialize by key through handler completion. A new connection starts a new order. Previously submitted calls can still finish on the old connection. Drain them or reconcile uncertain outcomes before admitting dependent work on the replacement. A disconnect during a partial write can leave the outcome unknown.
+A generated method returns an inert `Call<T>`. Await it for `Result<T>`. Use `.with_reply()` to keep the full `Reply<T>`, including any committed revision. The same wire reply serves both. A generic function taking a future can use `.into_future()`.
+
+A synchronous producer can call `.enqueue()?` to reserve capacity, a place in order, the connection and the deadline immediately. Otherwise admission happens on first poll. Spawning independent tasks does not establish submission order. Hand each successful `Pending<T>` to its consumer before submitting the next call. An admission error sent nothing for that attempt. It leaves earlier submissions intact.
+
+Create the session on its runtime or supply the runtime handle once with `Session::with_executor`. The runtime drives admitted work even if the consumer drops the handle. Await it or call `.wait()` on a dedicated blocking thread. A missing reply leaves the effect uncertain. Only the caller retries.
+
+The method timeout bounds how long the original caller waits from submission. Shorten it with `.until(deadline)`. Local queueing and forwarding consume that budget. Each sender passes the remaining duration to the next peer. Carry `cx.deadline()` into nested calls and keep the same deadline across retries in one wait.
+
+Each receiver measures the remaining duration from the request's arrival. Transit time still counts against the caller's wait, so a remote handler can start after the caller times out. A timeout neither cancels the work nor makes it safe to replay. Follow the method's retry policy and reconcile uncertain effects.
+
+## Ordered calls
+
+Declare `ordering = Printer(id)` to serialize by that domain and key on a connection. [The print queue](examples/print-shop/tests/consumer/queue.rs) sends a burst through a relay over Iroh and stdio. Only submit ahead if the next action makes sense independently of the previous result.
+
+A unary handler returns `HandlerResult<T>`. Use `cx.reply(value)`, `cx.committed(value, revision)` or return a stored reply with `Ok(reply.into())`. A local handler holds its turn through completion. A timeout can leave its effects uncertain.
+
+A direct relay may return `cx.forward(destination.print(id, page))` after authorizing the destination. Only the returned instruction takes effect. The dispatcher checks the same ordering key, call kind and retry policy, caps the deadline and admits the downstream call before releasing the turn. The original caller gets the downstream reply. Use this only for ordered calls without deduplication. If a local commit depends on the answer, await it inside the handler.
+
+When authorization depends on a specific connection, keep that session fixed from the access check through downstream admission. The dispatcher admits the call after the handler returns. For example, on reconnect publish a new client with its own session and let each handler keep the client it authorized. Calling `Session::replace` on the shared session in that interval could route an authorized call to a different connection.
+
+Both peers must agree to ordered calls. Each active key uses one duplex stream. The receiver checks consecutive request numbers and dispatches in stream order. Replies carry those numbers and may return out of order. A blocked reply write can delay other replies on that key. Each key can use up to `calls - 1` slots to leave room for another. With one slot only one call can run. Dropping a handle frees no slot.
+
+When the server lacks capacity for a numbered request, it returns `Overloaded` for that request without running its handler. Earlier calls keep their replies and the key remains usable. An initial unnumbered `Overloaded` refuses the whole burst before dispatch. If the client loses that refusal, it cannot tell whether the work ran. An unnumbered failure after a numbered reply is a protocol error.
+
+If a reply exceeds the frame limit before writing starts, the server sends `TooLarge` with the same number when the smaller failure fits the remaining budget and frame limit. The handler may already have taken effect. A partial write stops the sequence.
+
+An expired request still waiting to be written takes no number. A gap, lost stream or timeout after sending stops the sequence. Several effects may already have happened. Replace the connection and reconcile before admitting dependent work. Nothing moves pending input to the replacement. Once every answer has arrived, the next burst can use a new stream.
+
+The session remembers each stopped key until replacement and refuses new calls on it with `Disconnected`. Active and stopped keys together can occupy at most `Limits::calls` entries. If all entries are occupied, another key gets `Overloaded` even when call slots are free. Replacing the connection clears these entries. The host must still reconcile uncertain effects.
+
+A reply with a valid frame and matching number completes its turn even if the caller cannot decode the value. That caller receives `Error::Malformed`. A broken frame or unknown number leaves the order uncertain and stops the key. Neither error triggers a retry.
+
+## Subscriptions
 
 Use `rrpc_runtime::register` to start required and optional subscriptions together. The optional result has its own wait. The host owns the handshake, groups readers by role and installs each receiver before publishing data. [The stock example](examples/print-shop/tests/consumer/setup.rs) exposes dependent calls only after required admission. The host serializes replacement with admission, checks `Watch::ready()` and applies the replacement baseline before resuming those calls. A readiness check alone cannot reserve a connection for dispatch.
 
 ## Receipts
 
-Prepare a deduplicated command once. Keep its ID, exact inputs and target for a retry. Bind the key to the authenticated caller, target and qualified method. Reauthorize before lookup. Record the fingerprint, original outcome and revision with the change in one transaction.
+Use the generated `prepare_rename` to keep a deduplicated command's exact inputs and ID, including its issue time. The prepared value holds no connection. Use `.send_on(&client)` to construct a new call on a compatible client for the same target. A new wait can supply a new deadline. Bind the key to the authenticated caller, target and qualified method. Reauthorize before lookup. Record the fingerprint, original outcome and revision with the change in one transaction.
 
 `Operation::resolve` checks fingerprints and invokes an application transaction. The store protects sensitive reply bytes and retains receipts for seven days from the later of issue and commit. The application owns rollback, publication and any external effects.
 
@@ -92,5 +124,13 @@ impl rrpc::Domain for Edition {
 trait Press {
     #[subscription(processing = at_most_once, ordering = Edition(*item))]
     fn output() -> Events<u64, u64>;
+}
+```
+
+An already admitted call cannot be forwarded.
+
+```compile_fail
+fn forward(cx: rrpc::Context, sent: rrpc::Pending<u64>) -> rrpc::HandlerResult<u64> {
+    cx.forward(sent)
 }
 ```

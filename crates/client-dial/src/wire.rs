@@ -99,8 +99,12 @@ impl client_core::Streams for Link {
     fn projects(&self) -> Option<client_core::ProjectLink> {
         let hub = connection_iroh::remote_key(&self.connection);
         let caller = self.endpoint.as_ref()?.key();
-        let session =
-            rrpc_runtime::Session::new(rrpc_iroh::Iroh::new(self.connection.clone()), rrpc_runtime::Limits::default());
+        // Hello can run outside Tokio. Drive calls on the runtime that owns the connection.
+        let session = rrpc_runtime::Session::with_executor(
+            rrpc_iroh::Iroh::new(self.connection.clone()),
+            rrpc_runtime::Limits::default(),
+            runtime().ok()?.handle().clone(),
+        );
         Some(client_core::ProjectLink::new(hub.into(), caller.into(), session, schedule))
     }
 

@@ -76,9 +76,6 @@ pub enum Edit {
     Removed(#[n(1)] ProjectId),
 }
 
-// Allow two seconds after registration for the remaining pages of an interactive read.
-const OPEN: Duration = Duration::from_secs(3);
-pub const INITIAL_READ: Duration = Duration::from_secs(5);
 // A rename needs only the local writer and a short reply.
 pub const RPC_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -89,30 +86,4 @@ pub trait Projects {
 
     #[rpc(timeout = RPC_TIMEOUT, retry = deduplicated)]
     fn rename(request: Rename) -> Command<RenameOutcome>;
-}
-
-#[rrpc::protocol(subscription_open_timeout = OPEN, subscription_read_timeout = INITIAL_READ)]
-pub trait ClientToHub: Projects {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_negotiated_project_methods_use_the_new_connection() {
-        let spec = ClientToHub::spec();
-        assert_eq!(spec.direction, "ClientToHub");
-        assert_eq!(spec.method("Projects.rename").unwrap().timeout, Some(Duration::from_secs(3)));
-        assert_eq!(spec.open_timeout, Duration::from_secs(3));
-        assert_eq!(spec.read_timeout, Duration::from_secs(5));
-        let methods = spec.methods.iter().map(|m| (m.name, m.kind)).collect::<Vec<_>>();
-        assert_eq!(
-            methods,
-            [
-                ("Projects.summaries", rrpc::Kind::State),
-                ("Projects.rename", rrpc::Kind::Command(rrpc::Retry::Deduplicated)),
-            ]
-        );
-        assert_eq!(rrpc::RETENTION, crate::rpc::RETRY_WINDOW);
-    }
 }

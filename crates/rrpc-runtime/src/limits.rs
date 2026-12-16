@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rrpc_core::{Error, Reply, Result, encode};
+use rrpc_core::{Error, Method, Reply, Result, encode};
 use tokio::time::{Instant, timeout_at};
 
 use crate::frame::Frame;
@@ -41,8 +41,18 @@ pub(crate) async fn within<T>(deadline: Instant, work: impl Future<Output = Resu
 }
 
 impl Limits {
+    // Even a full burst leaves room for another key when there are at least two slots.
+    pub(crate) fn per_key(self) -> usize {
+        self.calls.saturating_sub(1).max(1)
+    }
+
     /// Use before committing an outcome that has to fit its original and replayed envelopes.
-    pub fn check_reply<T: minicbor::Encode<()>>(&self, reply: &Reply<T>) -> Result<()> {
-        crate::frame::bounded(Frame::Reply(encode(reply)?), self.frame_bytes).map(drop)
+    pub fn check_reply<T: minicbor::Encode<()>>(&self, method: Method, reply: &Reply<T>) -> Result<()> {
+        let frame = Frame::Reply(encode(reply)?);
+        if method.ordered {
+            crate::frame::bounded((u64::MAX, frame), self.frame_bytes).map(drop)
+        } else {
+            crate::frame::bounded(frame, self.frame_bytes).map(drop)
+        }
     }
 }
