@@ -1,13 +1,15 @@
-//! Ordinary questions while the person is deciding. One call shares a footer, even when it has several pages.
+//! Ordinary questions in chat, before and after the person answers.
 
 use client_ui::TranscriptCard;
-use gpui_kit::component::{Size, h_flex};
+use gpui_kit::component::{Size, h_flex, v_flex};
 use gpui_kit::{App, Div, IntoElement, ParentElement as _, Styled as _, Window, div, px};
 use look::on_boards::Undecided;
-use look::{ButtonKind, ControlSize, Shaped as _, Space, Type, Typeset as _};
+use look::{ButtonKind, ChipKind, ChipSize, ControlSize, Shaped as _, Signal, Space, Type, Typeset as _, Work};
 use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
-use protocol::model::ChatQuestion;
+use protocol::model::{ChatQuestion, QuestionReply};
 
+use crate::rows::answered::ChatAnswers;
+use crate::rows::block;
 use crate::{QuestionCard, QuestionPages};
 
 type Choices = &'static [(&'static str, &'static str)];
@@ -212,4 +214,85 @@ fn recording(cx: &App) -> Div {
     let finish =
         look::glyph_button("stop", ButtonKind::Borderless, size, square).accessibility_label("Finish dictation");
     h_flex().justify_end().gap(Space::Small).child(cancel).child(finish)
+}
+
+#[derive(Clone, Copy)]
+pub enum QuestionView {
+    Closed,
+    Open,
+}
+
+#[derive(Clone, Copy)]
+pub enum PastQuestion {
+    Choice,
+    Written,
+    Skipped,
+    ByChat,
+    Parser,
+    Together(usize),
+    Places,
+}
+
+fn submitted(example: PastQuestion) -> (Vec<Form>, Option<&'static str>) {
+    let written = || text_answer(TOOLTIP, "Open build log");
+    match example {
+        PastQuestion::Choice => {
+            let form = Form {
+                title: "What should open when you click a failed check?",
+                context: Some(
+                    "The build log shows the first error. The check page also lists earlier runs and lets you retry the check.",
+                ),
+                choices: &[("Build log in a new tab (recommended)", ""), ("Check page", "")],
+                ..badge()
+            };
+            (vec![form], None)
+        }
+        PastQuestion::Written => (vec![written()], None),
+        PastQuestion::Skipped => {
+            let form = Form {
+                title: "Should the tab follow retries?",
+                choices: &[("Yes", ""), ("No", "")],
+                picked: &[],
+                ..badge()
+            };
+            (vec![form], None)
+        }
+        PastQuestion::ByChat => (vec![written()], Some("Fix CI")),
+        PastQuestion::Parser => {
+            let form = Form {
+                title: "Should the YAML parser's errors stay one type, or split in two?",
+                choices: &[("Split in two", ""), ("Keep one type", "")],
+                ..badge()
+            };
+            (vec![form], Some("Move the parsers"))
+        }
+        PastQuestion::Together(count) => (group(0, count).0, None),
+        PastQuestion::Places => (vec![places()], None),
+    }
+}
+
+pub fn past_question(example: PastQuestion, view: QuestionView) -> Undecided {
+    let (forms, chat) = submitted(example);
+    let (questions, mut answers): (Vec<_>, Vec<_>) = forms.into_iter().map(Form::sample).unzip();
+    for answer in &mut answers {
+        answer.typed = answer.typed.take().filter(|answer| !answer.is_empty());
+    }
+    let reply = QuestionReply { by: chat.map(Into::into), answers };
+    Undecided::new(move |window, cx| {
+        let answers = ChatAnswers { questions: &questions, reply: Some(&reply) };
+        let chip = chat.map(|title| {
+            look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, title).doing(Signal::Working, Work::NoPr)
+        });
+        let open = matches!(view, QuestionView::Open);
+        let details = open.then(|| {
+            let list = answers.details(|_, _, text| div().child(text.to_owned()), window, cx);
+            block::frame(cx).child(list)
+        });
+        v_flex()
+            .w_full()
+            .typeset(Type::Body, window)
+            .child(answers.line("question", open, chip))
+            .children(details)
+            .into_any_element()
+    })
 }

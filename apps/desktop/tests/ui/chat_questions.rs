@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::event::EventBody;
 use protocol::fixtures::events::text;
 use protocol::fixtures::question;
@@ -37,6 +37,15 @@ fn removing_a_held_answer_reopens_the_card_and_leaves_the_composer_alone(cx: &mu
     assert_eq!(reply.by, None);
     assert_eq!(reply.answers[0].picked, [1]);
     assert_eq!(reply.answers[0].typed.as_deref(), Some("After tests."));
+    let row = "call/event/1/0";
+    assert_eq!(ui.label(row).as_deref(), Some("Which branch? You chose “Release” · You wrote “After tests.”"));
+    ui.click(row);
+    ui.wait("the queued answer opened", |ui| ui.visible("asked/event/1/0"));
+    assert_eq!(ui.label(row).as_deref(), Some("Question answered"));
+    let copied = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.all_as_copied());
+    assert_eq!(copied, "Which branch?\n\nChoose a base.\n\nRelease\n\nAfter tests.");
+    ui.click(row);
+    ui.wait("the question closed", |ui| !ui.has("asked/event/1/0"));
     ui.hover(id("queued", &prompt));
     ui.click(id("remove-queued", &prompt));
     ui.wait("the original card with no draft", |ui| queued(ui).is_empty() && ui.visible("skip") && !ui.on("answer"));

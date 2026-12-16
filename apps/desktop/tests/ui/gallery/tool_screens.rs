@@ -40,6 +40,12 @@ pub(crate) const TOOL_SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
+        name: "answered-in-chat",
+        hub: Some(|| chat_world(SessionStatus::Idle, question_chats::answered_in_chat())),
+        frame: CHAT,
+        steps: &[Step::Select(FOCUS), Step::Click(question_chats::FAILED_CHECK), Step::MoveAway],
+    },
+    Screen {
         name: "questions-further-up",
         hub: Some(|| chat_world(SessionStatus::Running, question_chats::further_up())),
         frame: Frame::Transcript(&[Part::Region(Region::Composer)]),

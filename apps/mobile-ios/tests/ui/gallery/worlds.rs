@@ -146,6 +146,12 @@ pub(super) fn question_in_chat() -> TestHub {
     hub
 }
 
+pub(super) fn answered_in_chat() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, SessionStatus::Idle, question_chats::answered_in_chat());
+    hub
+}
+
 pub(super) fn questions_further_up() -> TestHub {
     let (hub, focus) = workspaces();
     hub.chat(&focus, SessionStatus::Running, question_chats::further_up());

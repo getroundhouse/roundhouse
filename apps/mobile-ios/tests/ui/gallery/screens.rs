@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use spec_screens::{mcp_output, repeated_calls};
+use spec_screens::{mcp_output, question_chats, repeated_calls};
 use test_hub::TestHub;
 
 use super::worlds;
@@ -165,6 +165,11 @@ pub(super) const SCREENS: &[Screen] = &[
         name: "question-in-chat",
         hub: Hub::Holds(worlds::question_in_chat),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "answered-in-chat",
+        hub: Hub::Holds(worlds::answered_in_chat),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap(question_chats::FAILED_CHECK)],
     },
     Screen {
         name: "questions-further-up",

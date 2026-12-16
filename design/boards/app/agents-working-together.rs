@@ -341,11 +341,7 @@ fn answered_by_words(width: u16) -> Part {
             "A question it asked",
             chat(width).of([frame(
                 "its-question",
-                transcript::call_line("its-question", Lucide::MessageCircleQuestionMark, "Asked")
-                    .badge(look::badge(BadgeKind::Plain, "Errors"))
-                    .summary("Split in two")
-                    .set_apart("answered by")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Move the parsers").doing(Signal::Working, Work::NoPr)),
+                transcript::on_boards::past_question(transcript::on_boards::PastQuestion::Parser, transcript::on_boards::QuestionView::Closed),
             )]),
         ),
         labelled(
