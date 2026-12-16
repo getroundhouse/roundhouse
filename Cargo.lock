@@ -11676,6 +11676,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "print-shop"
+version = "0.1.0"
+dependencies = [
+ "iroh",
+ "ring",
+ "rrpc",
+ "rrpc-iroh",
+ "rrpc-jobs",
+ "rrpc-runtime",
+ "rrpc-stdio",
+ "rrpc-transfer-store",
+ "rrpc-transfers",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "private-files"
 version = "0.1.0"
 dependencies = [
@@ -12663,6 +12680,87 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "rrpc"
+version = "0.1.0"
+dependencies = [
+ "rrpc-core",
+ "rrpc-macros",
+]
+
+[[package]]
+name = "rrpc-core"
+version = "0.1.0"
+dependencies = [
+ "minicbor",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rrpc-iroh"
+version = "0.1.0"
+dependencies = [
+ "iroh",
+ "rrpc-core",
+ "rrpc-runtime",
+ "tokio",
+]
+
+[[package]]
+name = "rrpc-jobs"
+version = "0.1.0"
+dependencies = [
+ "rrpc",
+]
+
+[[package]]
+name = "rrpc-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "rrpc-runtime"
+version = "0.1.0"
+dependencies = [
+ "minicbor",
+ "parking_lot 0.12.5",
+ "rrpc",
+ "rrpc-core",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "rrpc-stdio"
+version = "0.1.0"
+dependencies = [
+ "parking_lot 0.12.5",
+ "rrpc-core",
+ "rrpc-runtime",
+ "tokio",
+]
+
+[[package]]
+name = "rrpc-transfer-store"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "rrpc",
+ "rrpc-transfers",
+ "tokio",
+]
+
+[[package]]
+name = "rrpc-transfers"
+version = "0.1.0"
+dependencies = [
+ "rrpc",
 ]
 
 [[package]]

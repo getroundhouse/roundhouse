@@ -1,0 +1,261 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use rrpc_core::{Delivery, Error, Incoming, Kind, Opening, Request, Result, Task};
+use tokio::sync::{OwnedSemaphorePermit, mpsc, watch};
+use tokio::time::Instant;
+
+use crate::frame::{Frame, Start};
+use crate::limits::within;
+use crate::{Limits, Pipe, Session, Transport};
+
+type Connection = watch::Receiver<Arc<dyn Transport>>;
+
+struct Budget {
+    open: Instant,
+    read: Instant,
+}
+
+impl Budget {
+    fn new(request: &Request) -> Result<Self> {
+        let now = Instant::now();
+        let duration = request.method.timeout.unwrap_or(request.spec.read_timeout);
+        let mut read = now.checked_add(duration).ok_or(Error::Malformed)?;
+        if let Some(deadline) = request.deadline {
+            read = read.min(deadline.into());
+        }
+        let open = if matches!(request.method.kind, Kind::Command(_) | Kind::Query(_)) {
+            read
+        } else {
+            read.min(now + request.spec.open_timeout)
+        };
+        Ok(Self { open, read })
+    }
+}
+
+impl Session {
+    pub(crate) async fn start(&self, mut request: Request) -> Result<Opening> {
+        let budget = Budget::new(&request)?;
+        let _permit = self.calls.try_acquire().map_err(|_| Error::Overloaded)?;
+        if let Some(key) = request.order.take() {
+            let (transport, lane) = {
+                let mut lanes = self.lanes.lock();
+                let lane = lanes.lane(key, self.limits.calls)?;
+                (self.connection.borrow().clone(), lane)
+            };
+            let mut guard = within(budget.read, async { Ok(lane.lock_owned().await) }).await?;
+            if *guard || !Arc::ptr_eq(&transport, &self.connection.borrow()) {
+                return Err(Error::Disconnected);
+            }
+            // If a caller goes away after submission, the next call cannot assume
+            // the handler stopped. Require a new connection for this key.
+            *guard = true;
+            let response = attempt(transport, &mut request, &budget, self.limits).await;
+            *guard = matches!(response, Err(Error::Disconnected | Error::Timeout | Error::Malformed));
+            return response.map(|(opening, _)| opening);
+        }
+        let mut connection = self.connection.subscribe();
+        let watch = if request.watching {
+            Some(self.watches.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?)
+        } else {
+            None
+        };
+        let (mut opening, pipe) = open(&mut connection, &mut request, &budget, self.limits).await?;
+        if let (Some(slot), Opening::Accepted { next, through, .. }) = (watch, &mut opening) {
+            request.minimum = Some(*through);
+            request.deadline = None;
+            *next = Some(Box::new(Reader::start(self.clone(), connection, request, pipe, slot)));
+        }
+        Ok(opening)
+    }
+}
+
+async fn open(conn: &mut Connection, r: &mut Request, budget: &Budget, limits: Limits) -> Result<(Opening, Pipe)> {
+    loop {
+        let transport = conn.borrow_and_update().clone();
+        let result = tokio::select! {
+            biased;
+            changed = conn.changed(), if r.watching => {
+                changed.map_err(|_| Error::Disconnected)?;
+                continue;
+            }
+            result = attempt(transport, r, budget, limits) => result,
+        };
+        match result {
+            Err(Error::Disconnected) if r.watching => {
+                within(budget.read, async { conn.changed().await.map_err(|_| Error::Disconnected) }).await?;
+            }
+            other => return other,
+        }
+    }
+}
+
+async fn attempt(
+    transport: Arc<dyn Transport>,
+    r: &mut Request,
+    b: &Budget,
+    limits: Limits,
+) -> Result<(Opening, Pipe)> {
+    let limit = limits.frame_bytes;
+    let (mut pipe, frame) = within(b.open, async {
+        let mut pipe = transport.open().await?;
+        let start = Start::new(r, b.read.saturating_duration_since(Instant::now()));
+        pipe.write(start, limit).await?;
+        let frame = pipe.read(limit).await?;
+        Ok((pipe, frame))
+    })
+    .await?;
+    let opening = match frame {
+        Frame::Failed(e) => return Err(e),
+        Frame::Reply(bytes) => Opening::Reply(bytes),
+        Frame::Refused(bytes) => Opening::Refused(bytes),
+        Frame::Accepted { through, size } => {
+            if r.minimum.is_some_and(|n| through < n) {
+                return Err(Error::Lagged);
+            }
+            // Carry even a partially received baseline's lower bound into the next registration.
+            if !matches!(r.method.kind, Kind::Events(_)) {
+                r.minimum = Some(through);
+            }
+            let size = usize::try_from(size).map_err(|_| Error::TooLarge)?;
+            if size > limits.snapshot_bytes {
+                return Err(Error::TooLarge);
+            }
+            let initial = within(b.read, pages(&mut pipe, size, limits)).await?;
+            let (initial, through) =
+                within(b.read, crate::processing::initial(r, &mut pipe, limits, initial, through)).await?;
+            r.minimum = Some(through);
+            Opening::Accepted { initial, through, next: None }
+        }
+        Frame::Page(_) | Frame::Value(_, _) | Frame::Progress(_) => return Err(Error::Malformed),
+    };
+    Ok((opening, pipe))
+}
+
+async fn pages(pipe: &mut Pipe, size: usize, limits: Limits) -> Result<Vec<u8>> {
+    let mut initial = Vec::with_capacity(size);
+    while initial.len() < size {
+        match pipe.read(limits.frame_bytes).await? {
+            Frame::Page(chunk) if !chunk.is_empty() && chunk.len() <= size - initial.len() => initial.extend(chunk),
+            Frame::Failed(e) => return Err(e),
+            Frame::Page(_)
+            | Frame::Reply(_)
+            | Frame::Refused(_)
+            | Frame::Accepted { .. }
+            | Frame::Value(_, _)
+            | Frame::Progress(_) => return Err(Error::Malformed),
+        }
+    }
+    Ok(initial)
+}
+
+struct Reader {
+    rx: mpsc::Receiver<(Result<Delivery>, Option<Connection>)>,
+    current: Connection,
+    pending: Arc<AtomicU64>,
+}
+
+impl Reader {
+    fn start(
+        session: Session,
+        mut connection: Connection,
+        mut r: Request,
+        mut pipe: Pipe,
+        slot: OwnedSemaphorePermit,
+    ) -> Self {
+        // A cancelled next() cannot leave a length prefix half read.
+        let (tx, rx) = mpsc::channel(1);
+        let pending = Arc::new(AtomicU64::new(0));
+        let reader = Self { rx, current: connection.clone(), pending: pending.clone() };
+        tokio::spawn(async move {
+            let _slot = slot;
+            let limits = session.limits;
+            let _session = session;
+            loop {
+                let next = tokio::select! {
+                    biased;
+                    () = tx.closed() => return,
+                    _ = connection.changed() => Err(Error::Lagged),
+                    frame = pipe.watch(limits) => match frame {
+                        Ok(frame) if r.processing.is_some() => tokio::select!{
+                            ()=tx.closed()=>return,
+                            _=connection.changed()=>Err(Error::Lagged),
+                            result=within(Instant::now()+limits.io_timeout,crate::processing::apply_update(&mut r,frame))=>result,
+                        },
+                        other=>update(other,&mut r),
+                    },
+                };
+                if next.is_err() {
+                    pending.fetch_add(1, Ordering::Release);
+                }
+                let item = match next {
+                    Err(Error::Lagged | Error::Disconnected) => {
+                        let recovery = tokio::select! {
+                            () = tx.closed() => return,
+                            result = recover(&mut connection, &mut r, limits) => result,
+                        };
+                        match recovery {
+                            Ok((replacement, new_pipe)) => {
+                                pipe = new_pipe;
+                                Ok(replacement)
+                            }
+                            Err(error) => Err(error),
+                        }
+                    }
+                    other => other,
+                };
+                let failed = item.is_err();
+                let epoch = matches!(&item, Ok(Delivery::Replace(..))).then(|| connection.clone());
+                if tx.send((item, epoch)).await.is_err() || failed {
+                    return;
+                }
+            }
+        });
+        reader
+    }
+}
+
+impl Incoming for Reader {
+    fn ready(&self) -> bool {
+        self.pending.load(Ordering::Acquire) == 0
+            && !self.rx.is_closed()
+            && matches!(self.current.has_changed(), Ok(false))
+    }
+
+    fn next(&mut self) -> Task<'_, Delivery> {
+        Box::pin(async {
+            let (item, epoch) = self.rx.recv().await.ok_or(Error::Disconnected)?;
+            if let Some(epoch) = epoch {
+                self.current = epoch;
+                self.pending.fetch_sub(1, Ordering::Release);
+            }
+            item
+        })
+    }
+}
+
+fn update(frame: Result<Frame>, request: &mut Request) -> Result<Delivery> {
+    let (item, through) = match frame? {
+        Frame::Failed(e) => return Err(e),
+        Frame::Value(bytes, n) => (Delivery::Value(bytes, n), n),
+        Frame::Progress(n) => (Delivery::Progress(n), n),
+        Frame::Accepted { .. } | Frame::Reply(_) | Frame::Refused(_) | Frame::Page(_) => return Err(Error::Malformed),
+    };
+    if request.minimum.is_some_and(|n| through < n) {
+        return Err(Error::Lagged);
+    }
+    request.minimum = Some(through);
+    Ok(item)
+}
+
+async fn recover(conn: &mut Connection, r: &mut Request, limits: Limits) -> Result<(Delivery, Pipe)> {
+    if let Some(process) = &mut r.processing {
+        process.target = None;
+    }
+    let (opening, pipe) = open(conn, r, &Budget::new(r)?, limits).await?;
+    match opening {
+        Opening::Accepted { initial, through, .. } => Ok((Delivery::Replace(initial, through), pipe)),
+        Opening::Refused(_) => Err(Error::Unavailable),
+        Opening::Reply(_) => Err(Error::Malformed),
+    }
+}

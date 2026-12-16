@@ -3,6 +3,16 @@ resolver = "3"
 members = [
     "crates/process",
     "crates/private-files",
+    "crates/rrpc",
+    "crates/rrpc/examples/print-shop",
+    "crates/rrpc-core",
+    "crates/rrpc-macros",
+    "crates/rrpc-runtime",
+    "crates/rrpc-iroh",
+    "crates/rrpc-stdio",
+    "crates/rrpc-jobs",
+    "crates/rrpc-transfers",
+    "crates/rrpc-transfer-store",
     "crates/protocol",
     "crates/protocol-macros",
     "crates/patching",
@@ -88,6 +98,16 @@ members = [
 default-members = [
     "crates/process",
     "crates/private-files",
+    "crates/rrpc",
+    "crates/rrpc/examples/print-shop",
+    "crates/rrpc-core",
+    "crates/rrpc-macros",
+    "crates/rrpc-runtime",
+    "crates/rrpc-iroh",
+    "crates/rrpc-stdio",
+    "crates/rrpc-jobs",
+    "crates/rrpc-transfers",
+    "crates/rrpc-transfer-store",
     "crates/protocol",
     "crates/protocol-macros",
     "crates/patching",
@@ -173,6 +193,15 @@ license = "Apache-2.0"
 [workspace.dependencies]
 process = { path = "crates/process" }
 private-files = { path = "crates/private-files" }
+rrpc = { path = "crates/rrpc" }
+rrpc-core = { path = "crates/rrpc-core" }
+rrpc-macros = { path = "crates/rrpc-macros" }
+rrpc-runtime = { path = "crates/rrpc-runtime" }
+rrpc-iroh = { path = "crates/rrpc-iroh" }
+rrpc-stdio = { path = "crates/rrpc-stdio" }
+rrpc-jobs = { path = "crates/rrpc-jobs" }
+rrpc-transfers = { path = "crates/rrpc-transfers" }
+rrpc-transfer-store = { path = "crates/rrpc-transfer-store" }
 protocol = { path = "crates/protocol" }
 protocol-macros = { path = "crates/protocol-macros" }
 patching = { path = "crates/patching" }
