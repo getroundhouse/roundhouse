@@ -30,13 +30,12 @@ fn reply(words: &str) -> Part {
     text(words).typeset(Type::Body).ink(Color::text())
 }
 
-fn started(before_ready: bool) -> Part {
+fn started() -> Part {
     frame(
         "started",
         transcript::call_line("started", Lucide::AppWindow, "Started")
             .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "lisbon").doing(Signal::SettingUp, Work::NoPr))
-            .summary("Fix the JSON parser so it accepts an empty array. Add a regression test.")
-            .action(transcript::open_button("open-workspace").off(before_ready)),
+            .summary("Fix the JSON parser so it accepts an empty array. Add a regression test."),
     )
 }
 
@@ -62,7 +61,7 @@ fn handoff(_: Combination, width: Width) -> Part {
             "1   The calling chat",
             pane(width).id("calling").of([
                 reply("I’ll give the parser fix its own workspace."),
-                started(false),
+                started(),
                 reply("I’ll check the fixtures while lisbon starts."),
                 progress("setup", "lisbon", Signal::SettingUp, "setting up"),
             ]),
@@ -90,7 +89,7 @@ fn handoff(_: Combination, width: Width) -> Part {
 }
 
 fn creating(width: Width) -> Part {
-    pane(width).of([started(true), progress("creating", "lisbon", Signal::SettingUp, "creating workspace")])
+    pane(width).of([started(), progress("creating", "lisbon", Signal::SettingUp, "creating workspace")])
 }
 
 fn waiting(_: Combination, width: Width) -> Part {
@@ -275,7 +274,7 @@ pub fn following_a_workspace_start() -> Board {
             ]),
             section("While the new workspace starts").id("progress").of([
                 says("One line changes at the end of the calling chat. On a phone the progress goes below the name. Stop is available from the start."),
-                says("The setup mark moves throughout creation and setup. The workspace chips and Open become active once the workspace is ready, even if setup is still running."),
+                says("The setup mark moves throughout creation and setup. The workspace chips open the workspace once it’s ready, even if setup is still running."),
                 says("A screen reader names the follow and its progress, as in “Following the start of lisbon, setting up”."),
                 both(waiting),
             ]),
