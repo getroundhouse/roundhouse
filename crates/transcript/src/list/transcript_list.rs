@@ -88,6 +88,11 @@ impl TranscriptList {
         self.state.borrow_mut().go_to_row(row);
     }
 
+    /// Leaves the same space above the row as at the start of the chat.
+    pub(crate) fn go_to_row_with_margin(&self, row: usize) {
+        self.state.borrow_mut().go_to_row_with_margin(row, EDGE.size());
+    }
+
     /// Shows `row` at the list's bottom until something else moves the list. A row taller than the list shows from its
     /// start, and one near the start of the session shows where it is with the first row at the top.
     pub(crate) fn go_to_row_at_bottom(&self, row: usize) {

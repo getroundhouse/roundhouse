@@ -53,14 +53,21 @@ fn removing_a_held_answer_reopens_the_card_and_leaves_the_composer_alone(cx: &mu
 }
 
 #[gpui_kit::test]
-fn a_question_outside_the_current_page_can_be_reached_from_the_composer(cx: &mut TestAppContext) {
-    let mut events = vec![ask("branch")];
+fn review_leaves_space_above_a_question_on_an_earlier_page(cx: &mut TestAppContext) {
+    let mut events = vec![text("before", "I found two branches."), ask("branch")];
     events.extend((0..650).map(|i| text(&format!("m-{i}"), "Still checking.")));
     let (hub, chat) = one_chat(SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the shortcut above the composer", |ui| ui.visible("questions") && !ui.visible("skip"));
+
     ui.click("questions");
     ui.wait("the controls on the earlier page", |ui| ui.visible("skip") && !ui.visible("questions"));
+
+    let gap = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| {
+        let list = t.list();
+        list.row_height(0).unwrap() - list.scrolled()
+    });
+    assert_eq!(gap, look::Space::Small.size());
 }
 
 #[gpui_kit::test]
