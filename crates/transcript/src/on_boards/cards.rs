@@ -1,14 +1,15 @@
-//! One conversation about a broken build, while the agent needs an answer and when you read it again.
+//! Requests in the transcript and what stays there once answered.
 
 use client_ui::on_boards::{Approval, Response, TranscriptCard};
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{App, IntoElement as _, ParentElement as _, Styled as _, Window, div};
+use gpui_kit::component::v_flex;
+use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _, div};
 use look::on_boards::Undecided;
-use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
+use look::{ButtonKind, ControlSize, Reach, Space, Type, Typeset as _};
 
 use super::approvals::actions;
 use super::plan;
+use super::questions::{BADGE, BADGE_CHOICES, question};
 use crate::call_line;
 
 const CHECK: &str = "cd signals && cargo build --locked";
@@ -36,45 +37,46 @@ pub fn entry(entry: Entry) -> Undecided {
             controls: actions("Run once", true),
         }
         .into_any_element(),
-        Entry::Question => question(window, cx).into_any_element(),
+        Entry::Question => question(
+            REPOS,
+            &[
+                (BOTH, "Check that the same image works for both builds."),
+                ("Only signals", "Focus on the repository that failed."),
+            ],
+            window,
+            cx,
+        )
+        .into_any_element(),
         Entry::Failure => failure().into_any_element(),
     })
 }
 
-fn question(window: &Window, cx: &App) -> TranscriptCard {
-    let colors = look::colors(cx);
-    let items = [
-        (BOTH, "Check that the same image works for both builds."),
-        ("Only signals", "Focus on the repository that failed."),
-    ];
-    let options = items.into_iter().enumerate().map(|(i, (label, detail))| {
-        let chosen = i == 0;
-        look::list_row(("repo", i), RowSize::Regular)
-            .wraps()
-            .chosen(chosen)
-            .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child((i + 1).to_string()))
+pub fn badge_question(steer: Option<&'static str>) -> Undecided {
+    Undecided::new(move |window, cx| {
+        let card = question(BADGE, BADGE_CHOICES, window, cx);
+        v_flex()
+            .gap(Space::Large)
+            .typeset(Type::Body, window)
+            .child(card)
             .child(
                 v_flex()
-                    .flex_1()
-                    .child(label)
-                    .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child(detail)),
+                    .px(if Reach::of(window) == Reach::Handheld { Space::Medium } else { Space::XLarge })
+                    .gap(Space::Large)
+                    .child(div().child("I’ll trace the feed back to the hub."))
+                    .child(call_line("read", Lucide::FileText, "Read").chip(look::chip(
+                        look::ChipKind::File,
+                        look::ChipSize::Regular,
+                        "workspace.rs",
+                    )))
+                    .children(steer.map(super::chat::yours))
+                    .child(super::chat::working("18.2s", None)),
             )
-            .children(chosen.then(|| Icon::new(Lucide::Check).sized(IconSize::Regular, window)))
-    });
-    let free =
-        look::button("write", ButtonKind::Quiet, ControlSize::Regular, "Write an answer…").icon(Lucide::MessageSquare);
-    let buttons = h_flex()
-        .gap(Space::Small)
-        .child(free)
-        .child(div().flex_1())
-        .child(look::button("skip", ButtonKind::Outlined, ControlSize::Regular, "Skip"))
-        .child(look::button("answer", ButtonKind::Main, ControlSize::Regular, "Send answer"));
-    TranscriptCard {
-        title: REPOS,
-        icon: Lucide::MessageCircleQuestionMark,
-        body: v_flex().gap(Space::XSmall).children(options),
-        response: Response::Waiting(buttons),
-    }
+            .into_any_element()
+    })
+}
+
+pub fn badge_reminder(location: client_ui::CardLocation) -> Undecided {
+    super::approvals::review_at("Question", BADGE, location)
 }
 
 fn failure() -> TranscriptCard {
