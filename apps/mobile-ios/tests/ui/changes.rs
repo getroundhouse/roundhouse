@@ -25,6 +25,10 @@ const BINARY: &str = "diff --git a/src/icon.png b/src/icon.png
 Binary files a/src/icon.png and b/src/icon.png differ
 ";
 
+fn one_edit() -> &'static str {
+    TWO_EDITS.split_once("@@ -11").unwrap().0
+}
+
 fn changes(patch: &str) -> GitDiff {
     GitDiff {
         base_commit: CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5"),
@@ -110,6 +114,52 @@ fn files_are_read_one_at_a_time_and_a_trip_to_chat_keeps_the_draft_and_the_edit(
 }
 
 #[gpui_kit::test]
+fn the_file_arrows_stay_under_your_thumb_as_the_edit_arrows_come_and_go(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    hub.chat(&workspace.id, SessionStatus::Idle, vec![]);
+    let mut patch = String::new();
+    for i in 1..=9 {
+        patch.push_str(&BINARY.replace("icon.png", &format!("icon-{i}.png")));
+    }
+    patch.push_str(TWO_EDITS);
+    patch.push_str(&one_edit().replace("row.rs", "view.rs"));
+    hub.set_diff(&workspace.id, changes(&patch));
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.open_chat(&workspace);
+    phone.wait("changes", |p| p.has("changes"));
+    phone.tap("changes");
+    phone.tap("changed-8");
+    phone.wait("the ninth file", |p| p.has("diff-binary") && p.has("File 9 of 11"));
+
+    // Draw the current frame without letting the test executor finish a pending file read.
+    let arrows = |phone: &mut Phone<'_>| {
+        phone
+            .cx
+            .update_window(phone.handle, |_, window, cx| {
+                window.render_frame(cx);
+                [window.find("Previous file").bounds(), window.find("Next file").bounds()]
+            })
+            .unwrap()
+    };
+    let before = arrows(&mut phone);
+    let next = before[1].center();
+    phone.touch(TouchPhase::Started, next);
+    phone.touch(TouchPhase::Ended, next);
+    let loading = arrows(&mut phone);
+    phone.wait("two edits", |p| p.has("Edit 1 of 2"));
+    assert_eq!(arrows(&mut phone), before);
+    assert_eq!(loading, before);
+    assert!(phone.bounds("Next edit").right() <= before[0].left());
+
+    phone.touch(TouchPhase::Started, next);
+    phone.touch(TouchPhase::Ended, next);
+    phone.wait("the last file", |p| p.has("File 11 of 11") && p.has("diff-lines"));
+    assert!(!phone.has("Next edit"));
+    assert_eq!(arrows(&mut phone), before);
+}
+
+#[gpui_kit::test]
 fn one_file_opens_directly_and_keeps_up_with_what_the_workspace_changes(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
@@ -125,7 +175,7 @@ fn one_file_opens_directly_and_keeps_up_with_what_the_workspace_changes(cx: &mut
     phone.wait("the list after the file disappeared", |p| p.has("changed-0"));
     phone.tap("changed-0");
     phone.wait("the new file", |p| p.has("Edit 1 of 2"));
-    let mut updated = changes(TWO_EDITS.split("@@ -11").next().unwrap());
+    let mut updated = changes(one_edit());
     updated.base_commit = CommitId::from("ef4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
     hub.set_diff(&workspace.id, updated);
     phone.wait("the same file with one edit", |p| p.has("diff-lines") && !p.has("Next edit"));

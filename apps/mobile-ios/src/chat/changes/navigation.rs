@@ -35,25 +35,24 @@ impl Changes {
             .line_under(cx)
             .child(title)
             .child(counts(file));
+        let selected = reader.read(cx);
+        let edits = selected.targets.len();
+        // Reserve half the bar even while the file loads so repeated taps reach the same arrow.
+        let edit = h_flex().flex_1().min_w_0().when(edits > 1, |group| {
+            group
+                .child(steps(Step::Edit, selected.edit, edits, window, cx))
+                .child(div().h(Type::Body.default_lines(window)).child(look::line().down()))
+        });
         let bottom = crate::safe_area::insets(window, cx).effective().bottom;
         let footer = h_flex()
             .flex_none()
             .bg(look::colors(cx).inset)
             .line_over(cx)
+            .px(Space::Small)
             .pt(Space::Small)
             .pb(bottom + Space::Small.size())
+            .child(edit)
             .child(steps(Step::File, at, self.listing.matches.len(), window, cx));
-        let selected = reader.read(cx);
-        let edits = selected.targets.len();
-        let footer = footer.when(edits > 1, |foot| {
-            foot.child(div().h(Type::Body.default_lines(window)).child(look::line().down())).child(steps(
-                Step::Edit,
-                selected.edit,
-                edits,
-                window,
-                cx,
-            ))
-        });
         screen.child(head).child(div().flex_1().min_h_0().overflow_hidden().child(reader.clone())).child(footer)
     }
 
@@ -88,12 +87,17 @@ fn steps(step: Step, at: usize, count: usize, window: &Window, cx: &Context<Chan
         ))
     };
     let text = SharedString::from(format!("{word} {} of {count}", at + 1));
-    let label = div().id(text.clone()).test_support().typeset(Type::Detail, window).emphasis().truncate().child(text);
-    h_flex()
+    let label = div()
+        .id(text.clone())
+        .test_support()
         .flex_1()
         .min_w_0()
-        .justify_evenly()
-        .child(arrow(previous, left, at.checked_sub(1)))
-        .child(label)
-        .child(arrow(next, right, (at + 1 < count).then_some(at + 1)))
+        .text_center()
+        .typeset(Type::Detail, window)
+        .emphasis()
+        .truncate()
+        .child(text);
+    let previous = arrow(previous, left, at.checked_sub(1));
+    let next = arrow(next, right, (at + 1 < count).then_some(at + 1));
+    h_flex().flex_1().min_w_0().child(previous).child(label).child(next)
 }

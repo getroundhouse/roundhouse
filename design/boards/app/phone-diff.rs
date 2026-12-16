@@ -13,7 +13,7 @@ pub fn phone_diff() -> Board {
         section("Reading a file").id("reader").of([
             says("Long lines wrap. A minus sign marks a removed line with its old number. Tap a fold to read nearby lines. The up and down arrows jump between edits."),
             across().gap(Space::XXLarge).of([screen("phone/diff"), screen("phone/diff-context"), screen("phone/diff-next")]),
-            says("Keep the file controls within reach even when there’s just one edit. Changes returns to your place in the list. Chat returns directly to your draft."),
+            says("Keep the file arrows fixed on the right so you can tap through files without moving your thumb. Show the edit arrows on the left only when there’s more than one edit. Changes returns to your place in the list. Chat returns directly to your draft."),
             across().gap(Space::XXLarge).of([screen("phone/diff-short"), screen("phone/diff-binary")]),
         ]),
     ])
