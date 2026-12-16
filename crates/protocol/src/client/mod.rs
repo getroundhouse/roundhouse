@@ -22,6 +22,7 @@ pub mod log;
 pub mod machines;
 pub mod new_workspace;
 pub mod project_tool_servers;
+pub mod projects;
 pub mod proposals;
 pub mod queue;
 pub mod records;

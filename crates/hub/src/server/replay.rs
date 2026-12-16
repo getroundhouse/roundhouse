@@ -47,6 +47,7 @@ pub(super) async fn replay(
         Saved::Unconfirmed(pending) => {
             return Err(ApiError::new(protocol::client::ErrorCode::Worker, pending.message()));
         }
+        Saved::Rename(_) => return Err(crate::error::internal("a project rename outside the project service")),
         Saved::ArchiveAfterTurn(_)
         | Saved::NeedsForce(_)
         | Saved::Follow(_)

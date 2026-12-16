@@ -20,6 +20,10 @@ pub(super) async fn handle<T: protocol::client::Respond>(
     greeting: Greeting,
     request: ClientRequest,
 ) -> Result<T, ApiError> {
+    // Both forms of rename check receipts under the writer with the connection's authenticated key.
+    if matches!(request, ClientRequest::ProjectRename(_)) {
+        return perform(hub, connection, greeting, request).await;
+    }
     let caller = greeting.device.as_ref().map(|device| device.id.as_str());
     let policy = crate::retries::policy(request.durable_method(), greeting.operation_id.as_ref(), request.retry())?;
     let Some(attempt) = hub.client_attempts.enter(caller, policy, greeting.operation_id.is_some(), &request)? else {
@@ -105,7 +109,9 @@ async fn perform<T: protocol::client::Respond>(
         R::ReadBuildLog(asked, reply) => reply(protocol::client::machines::BuildLog {
             text: hub.blocking(move |store| store.image_log(&asked.project, &asked.image)).await?,
         }),
-        R::ProjectRename(asked, reply) => reply(hub.rename_project(asked).await?),
+        R::ProjectRename(asked, reply) => reply(
+            hub.rename_for_record(&connection.access, device.as_ref(), greeting.operation_id.as_ref(), asked).await?,
+        ),
         R::RepoAdd(records::RepoAdd { path }, reply) => reply(hub.repo_add(path).await?),
         R::RepoAddLinked(records::RepoAddLinked { repository }, reply) => reply(hub.repo_add_linked(repository).await?),
         R::ListRepositoryOwners(asked, reply) => reply(if asked.include_github {

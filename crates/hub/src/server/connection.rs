@@ -123,6 +123,7 @@ async fn pair_dialed(hub: Arc<Hub>, connection: connection_iroh::Connection) {
 
 pub(super) struct Connection {
     pub(super) id: u64,
+    pub(super) access: crate::hub::projects::ProjectAccess,
     pub(super) feeds: std::sync::OnceLock<connection_rpc::feeds::Feeds>,
     pub(super) frames: mpsc::Sender<Outgoing>,
     /// Each ended as it's dropped, which happens as the connection does.
@@ -197,6 +198,7 @@ pub(super) async fn serve_connection(
     let subscriptions = Mutex::new(HashMap::new());
     let connection = Arc::new(Connection {
         id,
+        access: crate::hub::projects::ProjectAccess { key: gate.link().device_id.clone(), revoked: gate.revoked() },
         feeds: std::sync::OnceLock::new(),
         frames,
         subscriptions,

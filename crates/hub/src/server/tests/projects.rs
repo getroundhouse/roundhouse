@@ -1,0 +1,169 @@
+use protocol::client::projects::{Edit, Rename};
+use protocol::client::records::ProjectRename;
+use protocol::client::{ClientRequest, ClientResponse, ErrorCode};
+use tokio::sync::watch;
+
+use super::unread_connection;
+use crate::hub::projects::{ProjectAccess, changes};
+use crate::hub::tests::{hub_in, hub_in_again};
+use crate::server::admit::Greeting;
+use crate::server::dispatch;
+use crate::store::{Renaming, SavedRename};
+
+fn rename(name: &str) -> Rename {
+    Rename { project: "r".into(), name: name.to_owned() }
+}
+
+#[tokio::test]
+async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let (revoke, revoked) = watch::channel(false);
+    let access = ProjectAccess { key: "one".into(), revoked };
+    let other = ProjectAccess { key: "two".into(), revoked: watch::channel(false).1 };
+    let issued = u64::try_from(crate::store::now_ms()).unwrap();
+    let first = || rename(" Alpha ");
+    let key = |access: &ProjectAccess, request: &Rename| access.rename_key(b"a", Some(issued), None, request).unwrap();
+    let retry = || Some(key(&access, &first()));
+    let before = hub.project_list().await.unwrap();
+    let Renaming::Applied(alpha) = hub.apply_rename(access.clone(), first(), retry()).await.unwrap() else { panic!() };
+    let beta = rename("Beta");
+    let second = other.rename_key(b"a", Some(issued), None, &beta).unwrap();
+    let Renaming::Applied(latest) = hub.apply_rename(other.clone(), beta, Some(second)).await.unwrap() else {
+        panic!()
+    };
+    drop(hub);
+
+    let hub = hub_in_again(dir.path());
+    let before_retry = hub.store().current_rev().unwrap();
+    let waiting = hub.project_changes();
+    let mut feed = hub.subscribe_feed();
+    let again = hub.apply_rename(access.clone(), first(), retry()).await.unwrap();
+    let Renaming::Recorded(saved) = again else { panic!() };
+    assert_eq!(saved, SavedRename::Renamed { name: "Alpha".into(), revision: alpha.rev });
+    for (caller, request) in [
+        (&access, Rename { project: "another".into(), ..first() }),
+        (&access, rename("Alpha")),
+        (&access, rename("Gamma")),
+    ] {
+        let reused = Some(key(caller, &request));
+        let conflict = hub.apply_rename(caller.clone(), request, reused).await.err().unwrap();
+        assert_eq!(conflict.code, ErrorCode::Conflict);
+    }
+    let after = hub.project_list().await.unwrap();
+    assert_eq!(after.repositories, before.repositories);
+    assert_eq!(after.projects, [latest.clone()]);
+    assert_eq!(hub.project_summaries(&access).await.unwrap().projects[0].name, "Beta");
+    assert_eq!(hub.store().current_rev().unwrap(), before_retry);
+    assert!(!waiting.has_changed().unwrap());
+    assert!(feed.try_recv().is_err());
+    let queued = retry();
+    let fresh = rename("Revoked");
+    let unused = access.rename_key(b"before-revocation", Some(issued), None, &fresh).unwrap();
+    revoke.send_replace(true);
+    let denied = hub.apply_rename(access.clone(), fresh, Some(unused)).await.err().unwrap();
+    assert_eq!(denied.code, ErrorCode::Unauthorized);
+    assert_eq!(hub.store().current_rev().unwrap(), before_retry);
+    assert_eq!(hub.project_list().await.unwrap().projects, after.projects);
+    assert!(!waiting.has_changed().unwrap());
+    let refused = hub.apply_rename(access.clone(), first(), queued).await.err().unwrap();
+    assert_eq!(refused.code, ErrorCode::Unauthorized);
+    assert_eq!(hub.project_summaries(&access).await.unwrap_err().code, ErrorCode::Unauthorized);
+}
+
+#[tokio::test]
+async fn an_id_only_receipt_can_answer_the_record_request_but_cannot_prove_the_original_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let link = unread_connection();
+    let request = rename("Alpha");
+    let historical = link.access.rename_key(b"old", None, None, &request).unwrap().operation;
+    let saved = serde_json::from_str(r#"{"project":"r"}"#).unwrap();
+    historical.save_control(&hub, saved).await.unwrap();
+    let json = |id: &str, name: &str| {
+        let greeting = Greeting { device: None, operation_id: Some(id.into()) };
+        let request = ClientRequest::ProjectRename(ProjectRename { id: "r".into(), name: name.to_owned() });
+        dispatch::handle::<ClientResponse>(&hub, &link, greeting, request)
+    };
+    let beta = json("new", "Beta").await.unwrap();
+    assert_eq!(json("old", "Alpha").await.unwrap(), beta);
+    assert_eq!(json("old", "Gamma").await.unwrap_err().code, ErrorCode::Conflict);
+    let key = link.access.rename_key(b"old", Some(1), None, &request).unwrap();
+    let replay = hub.apply_rename(link.access.clone(), request, Some(key)).await.unwrap();
+    assert!(matches!(replay, Renaming::Historical));
+    assert_eq!(hub.project_summaries(&link.access).await.unwrap().projects[0].name, "Beta");
+}
+
+#[tokio::test]
+async fn a_rename_during_listing_only_replaces_the_changed_name() {
+    use protocol::client::machines::{ChangeMachine, MachineChange};
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let access = unread_connection().access.clone();
+    let store = hub.store();
+    store.register_providers(&["remote"]).unwrap();
+    let added = store.add_project(&"a".into(), &"a-repo".into(), "repo", "/a", 0).unwrap();
+    let mut waiting = hub.project_changes();
+    let list = hub.project_summaries(&access).await.unwrap();
+    assert_eq!(list.projects[0].id, added.id);
+    assert!(
+        store
+            .change_machine(&ChangeMachine {
+                project: added.id,
+                provider: "remote".into(),
+                expected: added.rev,
+                change: MachineChange::Save { settings: Default::default() },
+            })
+            .unwrap()
+    );
+    assert!(!waiting.has_changed().unwrap());
+
+    let unused = store.next_rev().unwrap();
+    let _ = hub.apply_rename(access.clone(), rename("Alpha"), None).await.unwrap();
+    assert!(waiting.has_changed().unwrap());
+    waiting.borrow_and_update();
+    let after = hub.project_summaries(&access).await.unwrap();
+    assert!(after.through > unused);
+    let edited = changes(&list, &after).unwrap();
+    assert_eq!(edited.first, Edit::Replace(after.projects[0].clone()));
+    assert!(edited.rest.is_empty());
+
+    let _ = hub.apply_rename(access.clone(), rename("Beta"), None).await.unwrap();
+    let _ = hub.apply_rename(access.clone(), rename("Alpha"), None).await.unwrap();
+    let quietly = hub.project_summaries(&access).await.unwrap();
+    assert!(quietly.through > after.through);
+    assert!(changes(&after, &quietly).is_none());
+    waiting.borrow_and_update();
+    let _ = hub.apply_rename(access.clone(), rename(" Alpha "), None).await.unwrap();
+    assert!(waiting.has_changed().unwrap());
+    assert_eq!(hub.project_summaries(&access).await.unwrap(), quietly);
+}
+
+#[tokio::test]
+async fn after_rollback_the_former_json_lookup_finds_the_id_and_rereads_beta() {
+    use crate::retries::Attempts;
+    use crate::store::operations::Saved;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let link = unread_connection();
+    let json = |id: &str, name: &str| {
+        let greeting = Greeting { device: None, operation_id: Some(id.into()) };
+        let request = ClientRequest::ProjectRename(ProjectRename { id: "r".into(), name: name.to_owned() });
+        dispatch::handle::<ClientResponse>(&hub, &link, greeting, request)
+    };
+    json("original", "Alpha").await.unwrap();
+    let beta = json("later", "Beta").await.unwrap();
+    let waiting = hub.project_changes();
+    let request = ClientRequest::ProjectRename(ProjectRename { id: "r".into(), name: "Alpha".into() });
+    let id = "original".into();
+    let policy = crate::retries::policy(request.durable_method(), Some(&id), request.retry()).unwrap();
+    let attempts = Attempts::<ClientResponse>::default();
+    let former = attempts.enter(None, policy, true, &request).unwrap().unwrap().operation().unwrap();
+    let saved = hub.recorded(former).await.unwrap().unwrap();
+    assert_eq!(saved, Saved::Project("r".into()));
+    assert_eq!(crate::server::replay::replay(&hub, saved, &request).await.unwrap(), beta);
+    assert_eq!(json("original", "Alpha").await.unwrap(), beta);
+    assert!(!waiting.has_changed().unwrap());
+}

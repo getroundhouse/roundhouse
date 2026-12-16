@@ -37,6 +37,9 @@ libc.workspace = true
 windows-resources.workspace = true
 
 [dev-dependencies]
+rrpc.workspace = true
+rrpc-iroh.workspace = true
+rrpc-runtime.workspace = true
 client-endpoint.workspace = true
 connection-rpc.workspace = true
 hub-endpoint.workspace = true

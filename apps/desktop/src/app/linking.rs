@@ -90,6 +90,7 @@ impl AppView {
         if self.following_drafts.is_none() {
             self.following_drafts = Some(super::drafts::follow_drafts(&self.linked.drafts(), cx));
         }
+        self.follow_projects(cx);
         if self.shown.is_none()
             && let Some(feed) = self.feed()
         {

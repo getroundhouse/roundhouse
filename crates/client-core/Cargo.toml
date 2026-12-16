@@ -9,6 +9,7 @@ license.workspace = true
 testing = ["protocol/testing"]
 
 [dependencies]
+rrpc.workspace = true
 parking_lot.workspace = true
 patching.workspace = true
 protocol.workspace = true

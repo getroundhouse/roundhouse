@@ -11,6 +11,7 @@ use crate::{Config, hub_role, preflight, service_log, worker_role};
 
 #[derive(Parser)]
 #[command(name = protocol::paths::DAEMON_NAME, about = "Runs as a hub or a worker")]
+#[command(after_help = include_str!("../../../tools/package/minicbor.txt"))]
 struct Args {
     #[command(subcommand)]
     role: Role,

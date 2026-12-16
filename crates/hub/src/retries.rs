@@ -268,7 +268,7 @@ impl Write for Hashing {
     }
 }
 
-fn digest(value: &impl Serialize) -> Result<Digest, ApiError> {
+pub(crate) fn digest(value: &impl Serialize) -> Result<Digest, ApiError> {
     let mut writer = Hashing(Context::new(&SHA256));
     serde_json::to_writer(&mut writer, value).map_err(|e| crate::error::internal(e.to_string()))?;
     let mut digest = [0; 32];

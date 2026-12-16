@@ -153,6 +153,9 @@ impl Store {
             project_from_row,
         )?;
         tx.commit()?;
+        if existing.is_none() {
+            self.project_changes.send_replace(());
+        }
         Ok(project)
     }
 

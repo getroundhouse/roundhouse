@@ -48,6 +48,7 @@ fn open_rest(uri: &str, writer: Connection, clock: Clock) -> Result<Store, Store
         reader: Mutex::new(reader),
         finder: Mutex::new(finder),
         clock,
+        project_changes: tokio::sync::watch::Sender::new(()),
         durable: false,
     })
 }

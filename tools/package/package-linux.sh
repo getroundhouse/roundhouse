@@ -94,6 +94,8 @@ check() {
   for bin in "${BINARIES[@]}" UpdateNix; do
     grep -qE "^-rwxr-xr-x .* squashfs-root/usr/bin/$bin\$" <<< "$held" || die "$appimage doesn't hold $bin, executable"
   done
+  unsquashfs -o "$start" -cat "$releases/$appimage" usr/bin/minicbor.txt | cmp "$HERE/minicbor.txt" - \
+    || die "$appimage is missing the minicbor notice"
   check_onnxruntime "$appimage" squashfs-root/usr/bin "$(unsquashfs -o "$start" -l "$releases/$appimage")"
 }
 
@@ -110,6 +112,7 @@ package() {
   staging="$(mktemp -d)"
   trap 'rm -rf "$staging"' EXIT
   stage "$staging" "$prebuilt"
+  stage_notice "$staging/bins"
   dotnet_here vpk '[linux]' --skip-updates pack --packId "$PACK_ID" --packVersion "$VERSION" --packTitle Roundhouse \
     --runtime "$RUNTIME" --channel "$CHANNEL" --packDir "$staging/bins" --mainExe roundhouse-desktop \
     --icon "$ICON" --categories Development --outputDir "$out/releases"

@@ -9,6 +9,7 @@ use crate::modes::ModeName;
 
 #[derive(Parser)]
 #[command(name = "roundhouse", version = crate::BUILD.version(), about = "Run coding agents in parallel, each in its own worktree")]
+#[command(after_help = include_str!("../../../tools/package/minicbor.txt"))]
 pub(crate) struct Args {
     #[command(subcommand)]
     pub(crate) command: Cmd,

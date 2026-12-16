@@ -83,7 +83,27 @@ pub fn wire(
     Transport::new(reader, writer, Link { calls, connection, endpoint: Some(endpoint), hub_runs })
 }
 
+struct Running(tokio::task::JoinHandle<()>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
+    Ok(Box::new(Running(runtime()?.spawn(work))))
+}
+
 impl client_core::Streams for Link {
+    fn projects(&self) -> Option<client_core::ProjectLink> {
+        let hub = connection_iroh::remote_key(&self.connection);
+        let caller = self.endpoint.as_ref()?.key();
+        let session =
+            rrpc_runtime::Session::new(rrpc_iroh::Iroh::new(self.connection.clone()), rrpc_runtime::Limits::default());
+        Some(client_core::ProjectLink::new(hub.into(), caller.into(), session, schedule))
+    }
+
     fn follow(&self, take: Box<dyn Fn(protocol::client::HubFrame) -> bool + Send + Sync>) -> io::Result<()> {
         runtime()?.spawn(connection_rpc::feeds::receive(self.connection.clone(), take));
         Ok(())

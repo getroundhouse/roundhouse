@@ -35,6 +35,7 @@ impl Connection {
     pub(in crate::server) async fn greeted(hub: &Arc<Hub>, version: u32) -> Self {
         let mut connection = Self::open(hub);
         let hello = ClientRequest::Hello(Hello {
+            rrpc_projects_v1: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: version,
@@ -110,6 +111,7 @@ pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
 
     Arc::new(crate::server::Connection {
         id: 0,
+        access: crate::hub::projects::ProjectAccess { key: "key".into(), revoked: watch::channel(false).1 },
         feeds: std::sync::OnceLock::new(),
         frames: mpsc::channel(1).0,
         subscriptions: Mutex::new(HashMap::new()),

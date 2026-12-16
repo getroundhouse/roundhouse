@@ -61,6 +61,7 @@ check() {
     grep -q "/$bin\.exe\$" <<< "$held" || die "$full doesn't hold $bin.exe"
   done
   app="$(grep -x '.*/roundhouse-desktop\.exe' <<< "$held")"
+  unzip -p "$releases/$full" "${app%/*}/minicbor.txt" | cmp "$HERE/minicbor.txt" - || die "$full is missing the minicbor notice"
   check_onnxruntime "$full" "${app%/*}" "$held"
   # vpk writes the package's manifest beside the app, and Setup reads what to install first from it.
   spec="$(unzip -p "$releases/$full" "${app%/*}/sq.version")"
@@ -78,6 +79,7 @@ package() {
   staging="$(mktemp -d)"
   trap 'rm -rf "$staging"' EXIT
   stage "$staging" "$prebuilt"
+  stage_notice "$staging/bins"
   # `[win]` has vpk package for Windows wherever it runs.
   dotnet_here vpk '[win]' --skip-updates pack --packId "$PACK_ID" --packVersion "$VERSION" --packTitle Roundhouse \
     --runtime "$RUNTIME" --channel "$CHANNEL" --packDir "$staging/bins" --mainExe roundhouse-desktop.exe \

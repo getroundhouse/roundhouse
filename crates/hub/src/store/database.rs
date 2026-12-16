@@ -26,6 +26,7 @@ pub struct Store {
     /// Transcript searches can read a whole chat. Keep the other reads moving meanwhile.
     pub(super) finder: Mutex<Connection>,
     pub(super) clock: Clock,
+    pub(super) project_changes: tokio::sync::watch::Sender<()>,
     /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
     pub(super) durable: bool,
 }
@@ -224,6 +225,7 @@ impl Store {
             reader: Mutex::new(reader),
             finder: Mutex::new(finder),
             clock: Clock::system(),
+            project_changes: tokio::sync::watch::Sender::new(()),
             durable: true,
         })
     }

@@ -20,6 +20,8 @@ pub(super) fn serve(
 ) -> impl Future<Output = ()> + use<> {
     let (greeting, revoked) = (gate.greeting(), gate.revoked());
     let durable = gate.durable;
+    let server =
+        gate.projects.then(|| super::projects::server(hub.clone(), connection.access.clone(), greeting.device.clone()));
     let handle = move |read: Result<protocol::frame::Invocation<ClientRequest>, serde_json::Error>, id| {
         let (hub, connection, greeting, revoked) = (hub.clone(), connection.clone(), greeting.clone(), revoked.clone());
         async move {
@@ -38,10 +40,19 @@ pub(super) fn serve(
     };
     async move {
         if durable {
-            connection_rpc::serve(
+            connection_rpc::serve_with(
                 dialed,
                 |call: &protocol::frame::Invocation<ClientRequest>| call.request.route(),
                 handle,
+                server.as_ref().map(|_| rrpc_iroh::PREFIX),
+                move |send, recv| {
+                    let server = server.clone();
+                    async move {
+                        if let Some(server) = server {
+                            let _ = rrpc_iroh::serve_stream(server, send, recv).await;
+                        }
+                    }
+                },
             )
             .await;
         } else {

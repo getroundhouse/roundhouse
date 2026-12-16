@@ -78,6 +78,7 @@ fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
     let newer = HelloReply {
+        rrpc_projects_v1: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: CLIENT_PROTOCOL_VERSION + 1,
@@ -206,6 +207,7 @@ fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 hub_version: "test".into(),
                 streams: false,
+                rrpc_projects_v1: false,
                 durable_retries_v1: durable,
             })),
         };

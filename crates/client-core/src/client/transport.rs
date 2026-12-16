@@ -7,6 +7,11 @@ type FeedItem = <Subscribe as Subscription>::Item;
 
 /// A transport that can dedicate a stream to one request.
 pub trait Streams: Send + Sync {
+    /// Offered only by streams with authenticated endpoints and a runtime for the typed service.
+    fn projects(&self) -> Option<super::ProjectLink> {
+        None
+    }
+
     /// Start receiving subscriptions once hello has agreed on streams. False rejects an unexpected frame.
     fn follow(&self, take: Box<dyn Fn(FeedItem) -> bool + Send + Sync>) -> io::Result<()>;
 

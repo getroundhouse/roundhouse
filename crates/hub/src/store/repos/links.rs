@@ -99,6 +99,7 @@ impl Store {
         let select = format!("SELECT {} FROM projects WHERE id = ?", ProjectColumns::LIST);
         let repo = tx.query_row(&select, [id.as_str()], project_from_row)?;
         tx.commit()?;
+        self.project_changes.send_replace(());
         Ok(repo)
     }
 }

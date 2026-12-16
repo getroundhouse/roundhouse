@@ -44,6 +44,7 @@ mod repo_links;
 pub(crate) use repo_links::{linked_on_github, read_and_linked};
 mod project_add;
 mod project_git;
+pub(crate) mod projects;
 mod provider_feed;
 mod provider_settings;
 mod repo_source;
@@ -79,7 +80,8 @@ mod parts;
 mod seeding;
 pub use agents::ModelPreflight;
 pub use coordinator::Hub;
-use coordinator::{new_id, off_thread};
+use coordinator::new_id;
+pub(crate) use coordinator::off_thread;
 pub(crate) use dirs::HubDirs;
 pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]

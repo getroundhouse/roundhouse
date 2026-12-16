@@ -21,6 +21,7 @@ pub(super) fn hello(build: Build, request: Option<&ClientRequest>) -> (ReplyOutc
         return (ReplyOutcome::Error(ApiError::versions_differ(message, hub)), false);
     };
     let reply = HelloReply {
+        rrpc_projects_v1: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: chosen,
