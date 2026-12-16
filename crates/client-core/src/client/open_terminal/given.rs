@@ -9,6 +9,7 @@ pub(super) enum Given {
     Text(String),
     Wheel(isize),
     Fit(TerminalSize),
+    BeforeClose(flume::Sender<()>),
     Colors(Rgb, Rgb),
     Press(Pointer, SelectBy),
     Drag(Pointer),
@@ -54,6 +55,7 @@ impl Given {
                 _,
                 newer @ (Given::Drag(_)
                 | Given::Fit(_)
+                | Given::BeforeClose(_)
                 | Given::Colors(..)
                 | Given::Wheel(_)
                 | Given::Key(_)
@@ -117,9 +119,12 @@ mod tests {
                 Given::Colors(foreground, _) => Gave::Colors(foreground.r),
                 Given::Drag(at) => Gave::Drag(at.col as u16),
                 Given::Release => Gave::Release,
-                Given::Text(_) | Given::Press(..) | Given::SelectAll | Given::SelectedText(_) | Given::Replied(_) => {
-                    unreachable!("these tests give none")
-                }
+                Given::Text(_)
+                | Given::Press(..)
+                | Given::SelectAll
+                | Given::SelectedText(_)
+                | Given::BeforeClose(_)
+                | Given::Replied(_) => unreachable!("these tests give none"),
             }
         }
 

@@ -2,6 +2,8 @@ use desktop::app::Linking;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext, WeakEntity};
 use protocol::model::SessionStatus;
+use protocol::terminal::{TerminalExit, TerminalUpdate};
+use protocol::worker::{WorkerFrame, WorkerRequest};
 use terminal_view::TerminalView;
 
 use crate::support::{TestDaemon, Ui, hub_environment};
@@ -145,6 +147,36 @@ fn ending_in_a_workspace_behind(ui: &mut Ui<'_>, daemon: &TestDaemon) {
 
     ui.wait("behind: the chat in front behind", |ui| ui.cx.read_entity(&pane, |p, _| p.showing()) == Showing::Chat);
     the_composer_has_the_keys(ui, "behind: the composer on screen");
+}
+
+/// While the shell is still listed, closing its tab again must go through the view that holds its earlier input.
+#[gpui_kit::test]
+fn closing_a_terminal_twice_keeps_its_view_until_the_shell_ends(cx: &mut TestAppContext) {
+    let (hub, mut ui) = super::selecting::with_a_made_up_terminal(cx);
+    let original = view(&ui);
+    let id = ui.cx.read_entity(&original.upgrade().unwrap(), |t, _| t.open_terminal().id().clone());
+    let tab = SharedString::from(format!("terminal-{id}"));
+    let stops = hub.hold_worker(|request| matches!(request, WorkerRequest::TerminalStop(_)));
+
+    ui.press(CLOSE);
+    ui.wait("the first stop with the chat in front", |ui| stops.runs() == 1 && showing(ui) == Showing::Chat);
+    ui.hover(tab.clone());
+    ui.click(SharedString::from(format!("close-terminal-{id}")));
+    ui.wait("the second stop", |_| stops.runs() == 2);
+
+    assert_eq!(showing(&ui), Showing::Chat);
+    let hidden = original.upgrade().expect("the tab lost its view before the shell ended");
+    assert!(!ui.cx.read_entity(&hidden, |t, _| t.open_terminal().shown()));
+    drop(hidden);
+    ui.click(tab);
+    ui.wait("the terminal in front again", |ui| showing(ui) == Showing::Terminal);
+    assert!(view(&ui) == original, "the pane kept the same view");
+    stops.release();
+
+    let worker = hub.worker(ui.view().selected().unwrap());
+    let update = TerminalUpdate::Exited(TerminalExit { code: Some(0) });
+    assert!(worker.sender().unwrap().send(WorkerFrame::Terminal { terminal: id, update }));
+    ui.wait("the exit to release the view", |ui| showing(ui) == Showing::Chat && original.upgrade().is_none());
 }
 
 /// The worker carries on with its shell through the hub's crash. Then, as the hub restarts for an update, the workspace

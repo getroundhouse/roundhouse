@@ -115,8 +115,10 @@ impl WorkspacePane {
 
     pub(super) fn close_terminal(&mut self, id: TerminalId, cx: &mut Context<Self>) {
         let was_in_front = self.terminal_in_front() == Some(&id);
-        self.terminals.views.remove(&id);
-        let closing = self.linked.ask(TerminalClose { id });
+        let closing = match self.terminals.views.get(&id) {
+            Some(view) => view.read(cx).open_terminal().close_shell(&self.linked),
+            None => self.linked.ask(TerminalClose { id }),
+        };
         cx.spawn(async move |this, cx| match closing.recv().await {
             Ok(_) => {}
             // Its shell ended on its own as it was closed, so it's gone either way.

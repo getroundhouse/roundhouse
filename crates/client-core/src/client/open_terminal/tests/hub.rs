@@ -2,10 +2,30 @@ use std::path::Path;
 
 use protocol::client::subscriptions::{Subject, Subscribed};
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome};
+use protocol::model::{Rev, Terminal};
 use protocol::terminal::{TerminalExit, TerminalPicture, TerminalSize, TerminalUpdate};
 
 use super::following::{SIZE, pictures_at};
-use crate::stand_in_hub::{Does, listen, refusing_every_start, subscribed};
+use crate::stand_in_hub::{Does, listen, pipe, refusing_every_start, subscribed};
+
+/// Lets a close through even while the watch is held. Never answers typing or resizing.
+pub(super) fn holding_watch(held: flume::Receiver<()>) -> (crate::Connection, flume::Receiver<ClientRequest>) {
+    pipe(move |request| {
+        if let ClientRequest::TerminalClose(close) = request {
+            let terminal = Terminal { id: close.id, workspace_id: "w".into(), opened_at_ms: 1, rev: Rev::new(1) };
+            return Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Terminal(terminal))));
+        }
+        let ClientRequest::Subscribe(subscribe) = &request else { return Does::Nothing };
+        if !watches(&request) {
+            return subscribed(subscribe, |_, _| Vec::new());
+        }
+        let screen = subscribed(subscribe, |subscription_id, _| {
+            let picture = showing(&[b"$ "]).pictures.remove(0);
+            vec![HubFrame::TerminalPicture { subscription_id, picture }]
+        });
+        Does::After(held.clone(), Box::new(screen))
+    })
+}
 
 pub(super) struct Watched {
     pub(super) pictures: Vec<TerminalPicture>,

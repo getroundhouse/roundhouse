@@ -3,19 +3,23 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use protocol::client::subscriptions::Subject;
-use protocol::model::TerminalId;
+use protocol::model::{Terminal, TerminalId};
 use protocol::terminal::{KeyPress, TerminalSize, TerminalUpdate, Typed};
 
 use super::asking::{self, Waiting};
 use super::given::{Given, Queue};
 use super::window::{Ask, Pointer, Replied, SelectBy, Window};
+use crate::Hub;
 use crate::client::follow::{Carried, Following, Reach, Source};
-use crate::client::{ClientError, Connection, FollowError, Result, Subscription, SubscriptionItem};
+use crate::client::{ClientError, Connection, FollowError, Reply, Result, Subscription, SubscriptionItem};
 use crate::drawn::{Frame, Rgb};
 
 /// Long enough that going between a chat and its terminal costs nothing, and short enough that a terminal left behind
 /// soon stops costing the link what its program writes.
 const LET_GO_AFTER: Duration = Duration::from_secs(30);
+
+/// Bounds the wait for earlier input to leave the view, even if its subscription never opens.
+const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
 /// Followed until every clone has gone. One view takes its frames, since taking one empties what's held.
 #[derive(Clone)]
@@ -127,6 +131,27 @@ impl OpenTerminal {
     /// for, and go to the bottom with nothing selected through one another client gave.
     pub fn fit(&self, size: TerminalSize) {
         self.give(Given::Fit(size));
+    }
+
+    /// Asks the hub to stop this shell after the view has sent or dropped earlier input and resizes.
+    /// As with [`Hub::ask`], the call stays on the connection ready now, even if the view moves to another.
+    pub fn close_shell(&self, hub: &Hub) -> Reply<Terminal> {
+        self.close_shell_until(hub, Instant::now() + CLOSE_WAIT)
+    }
+
+    pub(super) fn close_shell_until(&self, hub: &Hub, deadline: Instant) -> Reply<Terminal> {
+        let connection = match hub.ready() {
+            Ok(connection) => connection,
+            Err(error) => return Reply::now(Err(error)),
+        };
+        let id = self.id.clone();
+        let (sent, earlier) = flume::bounded(1);
+        self.give(Given::BeforeClose(sent));
+        connection.start(move |connection| match earlier.recv_deadline(deadline) {
+            Ok(()) if Instant::now() < deadline => connection.terminal_close(&id),
+            Err(flume::RecvTimeoutError::Disconnected) => Err(ClientError::Disconnected),
+            Ok(()) | Err(flume::RecvTimeoutError::Timeout) => Err(ClientError::Io(std::io::ErrorKind::TimedOut.into())),
+        })
     }
 
     /// Sets the colours of a cell that sets none, unless the program set its colours. Ghostty's are used until then.
@@ -282,6 +307,10 @@ impl TerminalSource {
             Given::Text(text) => window.typed(Typed::Text { text }),
             Given::Wheel(lines) => window.wheel(lines),
             Given::Fit(room) => window.fit(room),
+            Given::BeforeClose(sent) => {
+                let _ = sent.send(());
+                Vec::new()
+            }
             Given::Colors(foreground, background) => {
                 window.set_colors(foreground, background);
                 Vec::new()

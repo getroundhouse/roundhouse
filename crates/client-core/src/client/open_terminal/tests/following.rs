@@ -10,7 +10,7 @@ use terminal_state::Mirror;
 
 use super::super::following::*;
 use super::super::given::Given;
-use super::hub::{Watched, showing, showing_at, start_hub, watches};
+use super::hub::{Watched, holding_watch, showing, showing_at, start_hub, watches};
 use crate::client::SUBSCRIPTION_CAPACITY;
 use crate::drawn::{Frame, Rgb};
 use crate::stand_in_hub;
@@ -98,6 +98,65 @@ fn an_open_terminal_keeps_what_it_shows_for_a_view_to_draw() {
     };
     assert_eq!((size.cols, size.rows), (room.cols, room.rows));
     until_ended(&open);
+}
+
+#[test]
+fn closing_a_view_sends_its_resize_and_paste_first_without_waiting_for_replies() {
+    let (show, held) = flume::bounded(1);
+    let (client, asked) = holding_watch(held);
+    let hub = crate::Hub::caught_up_on(&client);
+    let open = hub.open_terminal(&"t".into());
+    // The picture drains the key. Leave the next batch queued as if the terminal thread hadn't woken yet.
+    open.follow.quietly(|held| held.given.give(Given::Key(key('x'))));
+    show.send(()).unwrap();
+    asked_until(&asked, "the first key", |request| *request == typed('x'));
+    let room = TerminalSize { cols: 100, rows: 30 };
+    open.follow.quietly(|held| {
+        held.given.give(Given::Fit(room));
+        held.given.give(Given::Paste("hello".into()));
+    });
+    let closing = open.close_shell(&hub);
+    drop(open);
+
+    let through_close =
+        asked_until(&asked, "closing the tab", |request| matches!(request, ClientRequest::TerminalClose(_)));
+    let actions: Vec<_> =
+        through_close.iter().filter(|request| !matches!(request, ClientRequest::Subscribe(_))).collect();
+    let [ClientRequest::TerminalFit(fit), ClientRequest::TerminalTyped(paste), ClientRequest::TerminalClose(close)] =
+        actions.as_slice()
+    else {
+        panic!("expected resize, paste and close, got {actions:?}")
+    };
+    assert_eq!(fit.size, room);
+    assert_eq!(paste.typed, Typed::Paste { text: "hello".into() });
+    assert_eq!(close.id.as_str(), "t");
+    assert_eq!(closing.wait().unwrap().id, close.id);
+    client.disconnect();
+}
+
+#[test]
+fn a_lost_or_late_signal_never_closes_the_shell() {
+    let (release, held) = flume::bounded(1);
+    let (client, asked) = holding_watch(held);
+    let hub = crate::Hub::caught_up_on(&client);
+    let open = hub.open_terminal(&"t".into());
+
+    let lost = open.close_shell(&hub);
+    let finished = hub.commands().finished();
+    assert!(finished.try_recv().is_err());
+    open.follow.quietly(|held| drop(held.given.take()));
+    finished.recv_timeout(WAIT).unwrap();
+    assert!(matches!(lost.wait(), Err(crate::ClientError::Disconnected)));
+
+    let late = open.close_shell_until(&hub, Instant::now());
+    hub.commands().finished().recv_timeout(WAIT).unwrap();
+    assert!(matches!(late.wait(), Err(crate::ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+
+    release.send(()).unwrap();
+    frame_when(&open, "the first screen", |_| true);
+    open.key(key('x'));
+    let after = asked_until(&asked, "the key", |request| *request == typed('x'));
+    assert!(!after.iter().any(|request| matches!(request, ClientRequest::TerminalClose(_))));
 }
 
 /// Input queued at the handoff is dropped, even while the old connection is open, and input after it goes on the new
