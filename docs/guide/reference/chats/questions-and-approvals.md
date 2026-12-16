@@ -6,6 +6,8 @@ What an agent can ask you, and how each is answered.
 
 A question in the chat leaves the composer free. **Review** takes you to a card outside the window. The count includes every question on those cards. On a phone, tap the title behind a blocked goal to bring the questions forward.
 
+An agent can mark one numbered option or any number of checkboxes as **Recommended**. This leaves the question unanswered until you choose an option or write an answer.
+
 Choosing a numbered option takes you to the next unanswered question on the card. Use the left and right arrow keys to move between questions when the card has focus. In an answer or note, those keys move the cursor.
 
 **Send answers** or `Cmd-Enter` on the focused card sends all its answers. Questions you leave blank count as skipped. To skip the whole card, choose **Skip** or **Skip all**. See [Answer its questions](../../guides/answer-its-questions.md).

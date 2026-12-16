@@ -17,7 +17,7 @@ use crate::store::operations::Saved;
 pub(super) const ANSWER: &str = "answer_chat_question";
 
 pub(super) fn asking() -> Value {
-    let option = object(&["label"], json!({"label":text(),"description":text()}));
+    let option = object(&["label"], json!({"label":text(),"description":text(),"recommended":{"type":"boolean"}}));
     let question = object(
         &["text"],
         json!({
@@ -27,7 +27,11 @@ pub(super) fn asking() -> Value {
     );
     json!({
         "name":ASK_QUESTION,"title":"Ask a question",
-        "description":"Ask the person one or more short questions. Choices default to one and writing is allowed by default. Never ask for secrets here. Roundhouse sends the answer as a prompt. Continue with work the answer won’t change. If you need the answer to go further, end your turn. Leave the decision open until you hear back.",
+        "description":"Ask the person one or more short questions. Choices default to one and writing is allowed by default. \
+            To recommend an option, set its `recommended` field to true. Keep the label to the answer itself. \
+            Only recommend multiple options when `choose` is `several`. Never ask for secrets here. \
+            Roundhouse sends the answer as a prompt. Continue with work the answer won’t change. \
+            If you need the answer to go further, end your turn. Leave the decision open until you hear back.",
         "inputSchema":object(&["questions"],json!({"questions":nonempty(question)})),
         "outputSchema":object(&["question_id"],json!({"question_id":text()})),
         "annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
@@ -72,6 +76,8 @@ struct Item {
 struct OptionGiven {
     label: String,
     description: Option<String>,
+    #[serde(default)]
+    recommended: bool,
 }
 
 fn invalid(problem: impl Into<String>) -> ApiError {
@@ -87,7 +93,12 @@ impl Item {
             .options
             .unwrap_or_default()
             .into_iter()
-            .map(|o| QuestionOption { label: o.label, description: o.description, preview: None })
+            .map(|o| QuestionOption {
+                label: o.label,
+                description: o.description,
+                recommended: o.recommended,
+                preview: None,
+            })
             .collect();
         let question = Question { text: self.text, header: None, options, choose: self.choose, typed: self.typed };
         Ok(ChatQuestion { question, context: self.context })

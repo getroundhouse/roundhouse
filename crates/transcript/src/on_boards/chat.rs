@@ -33,6 +33,7 @@ pub fn allow_app(app: &'static str) -> Undecided {
         let option = |label: &str, means: String| QuestionOption {
             label: label.into(),
             description: Some(means),
+            recommended: false,
             preview: None,
         };
         let question = Question {

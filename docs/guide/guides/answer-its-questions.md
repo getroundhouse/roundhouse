@@ -8,6 +8,8 @@ An agent can ask you a question and keep working. Answer where it asked, or send
 
 Choose an option or write your own answer. You can add a note to a choice. On desktop, click the answer field and hold Space to [dictate](dictate-a-prompt.md). Your draft in the composer stays separate.
 
+**Recommended** marks an option the agent suggests. With checkboxes, the agent can recommend several options. You still choose each answer yourself.
+
 When several questions share a card, choosing a numbered option takes you to the next unanswered question, going back to the start if needed. Checkboxes keep you on the same question so you can choose more than one.
 
 Use the arrows on the card to review your answers or add a note. On desktop, the left and right arrow keys move between questions while the card has focus. In a text field, they move the cursor.

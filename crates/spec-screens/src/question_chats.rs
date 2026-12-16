@@ -17,6 +17,7 @@ pub fn in_chat() -> Vec<EventBody> {
     let mut events = looked_around();
     let mut first = pr_state();
     first.header = None;
+    first.options[0].recommended = true;
     let mut next = refresh();
     next.header = None;
     let context = Some("You can have the same workspace open on your phone and desktop.".into());
@@ -29,11 +30,12 @@ pub const FAILED_CHECK: &str = "call/event/3/0";
 
 pub fn answered_in_chat() -> Vec<EventBody> {
     let mut events = first_turn(user_prompt("Let me open a failed check from the sidebar."), []);
-    let choice = protocol::fixtures::question(
+    let mut choice = protocol::fixtures::question(
         "What should open when you click a failed check?",
-        &["Build log in a new tab (recommended)", "Check page"],
+        &["Build log in a new tab", "Check page"],
         false,
     );
+    choice.options[0].recommended = true;
     let context =
         "The build log shows the first error. The check page also lists earlier runs and lets you retry the check.";
     let target = ChatQuestion { question: choice, context: Some(context.into()) };
@@ -140,6 +142,7 @@ fn asked(text: &str, header: &str, several: bool, options: &[(&str, Option<&str>
     let option = |(label, description): &(&str, Option<&str>)| QuestionOption {
         label: (*label).into(),
         description: description.map(Into::into),
+        recommended: false,
         preview: None,
     };
     let choose = if several { Choose::Several } else { Choose::One };

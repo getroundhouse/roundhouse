@@ -25,8 +25,13 @@ fn question() -> Question {
         text: "Should `TunnelPool` keep idle links?".into(),
         header: Some("Pooling".into()),
         options: vec![
-            QuestionOption { label: "Keep them".into(), description: Some("Uses `idle_ms`.".into()), preview: None },
-            QuestionOption { label: "Drop them".into(), description: None, preview: None },
+            QuestionOption {
+                label: "Keep them".into(),
+                description: Some("Uses `idle_ms`.".into()),
+                recommended: false,
+                preview: None,
+            },
+            QuestionOption { label: "Drop them".into(), description: None, recommended: false, preview: None },
         ],
         choose: Choose::One,
         typed: TypedAnswer::Yes,

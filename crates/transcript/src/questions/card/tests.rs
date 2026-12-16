@@ -136,6 +136,7 @@ fn changing_pages_keeps_each_draft_and_send_skips_blank_pages(cx: &mut TestAppCo
 fn a_fixed_choice_has_no_field_and_skip_does_not_send_the_draft(cx: &mut TestAppContext) {
     let mut fixed = item(&["App", "Site"], false);
     fixed.question.typed = TypedAnswer::No;
+    fixed.question.options[0].recommended = true;
     let (card, cx) = open(vec![fixed], &[], cx);
     let sent = Rc::new(RefCell::new(Vec::new()));
     let received = sent.clone();
@@ -147,6 +148,12 @@ fn a_fixed_choice_has_no_field_and_skip_does_not_send_the_draft(cx: &mut TestApp
         })
     });
     assert!(cx.update(|window, _| window.find_all("write").is_empty()));
+    cx.update(|window, _| {
+        let suggestion = window.find(("choice", 0usize));
+        assert_eq!(suggestion.label(), Some("App, recommended"));
+        assert_eq!(suggestion.selected(), Some(false));
+        assert_eq!(window.find(("choice", 1usize)).label(), Some("Site"));
+    });
     press("answer", cx);
     assert!(sent.borrow().is_empty());
     press(("choice", 1usize), cx);

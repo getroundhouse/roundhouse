@@ -174,9 +174,9 @@ impl HintCollector {
     }
 
     fn add_short_label(&mut self, label: &str) {
-        let clean = label.strip_prefix("(Recommended)").map_or(label, str::trim).trim();
-        if clean.split_whitespace().count() <= 3 && !all_common_english(clean) {
-            self.add_proper_noun(clean);
+        let label = label.trim();
+        if label.split_whitespace().count() <= 3 && !all_common_english(label) {
+            self.add_proper_noun(label);
         }
     }
 

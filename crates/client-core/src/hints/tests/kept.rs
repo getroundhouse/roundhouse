@@ -55,6 +55,7 @@ fn question() -> Question {
         options: vec![QuestionOption {
             label: "Dunkeld".into(),
             description: Some("Uses `idle_ms`.".into()),
+            recommended: false,
             preview: Some("`preview_only`".into()),
         }],
         choose: Choose::One,

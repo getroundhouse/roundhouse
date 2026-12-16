@@ -35,7 +35,7 @@ async fn working() -> Working {
 async fn a_chat_question_is_answered_once_from_another_chat() {
     let w = working().await;
     let args = json!({"questions":[
-        {"text":"Where?","context":"Pick a branch.","options":[{"label":"main"},{"label":"release"}]},
+        {"text":"Where?","context":"Pick a branch.","options":[{"label":"main"},{"label":"release","recommended":true}]},
         {"text":"Why?"}
     ]});
     let asked = ask(&w, "ask", &args).await;
@@ -52,6 +52,7 @@ async fn a_chat_question_is_answered_once_from_another_chat() {
     let own = from_chat(&w, "self", "get_chat", &chat).await;
     assert_eq!(own["structuredContent"]["waiting_on"][0]["can_answer"], false, "{own}");
     assert_eq!(pending[0]["questions"][0]["context"], "Pick a branch.");
+    assert_eq!(pending[0]["questions"][0]["options"], args["questions"][0]["options"]);
     let reply =
         json!({"chat":w.chat,"question_id":id,"answers":[{"picked":["release"],"typed":"Today"},{"skip":true}]});
     let send = || w.success("reply", questions::ANSWER, &reply);
@@ -80,6 +81,8 @@ async fn bad_chat_questions_and_answers_never_create_a_prompt() {
         json!({"text":"Token?","typed":"secret"}),
         json!({"text":"Which?","extra":1}),
         json!({"text":"Which?","options":[]}),
+        json!({"text":"Which?","options":[{"label":"A","recommended":true},{"label":"B","recommended":true}]}),
+        json!({"text":"Which?","options":[{"label":"A","recommended":"yes"}]}),
     ]
     .iter()
     .enumerate()
@@ -143,6 +146,8 @@ async fn discovery_during_launch_does_not_authorize_a_call_from_the_wrong_run() 
         if let Some(ask) = ask {
             assert_eq!(ask["annotations"]["readOnlyHint"], false);
             assert_eq!(ask["outputSchema"]["required"], json!(["question_id"]));
+            let question = &ask["inputSchema"]["properties"]["questions"]["items"]["properties"];
+            assert_eq!(question["options"]["items"]["properties"]["recommended"]["type"], "boolean");
         }
     }
     let head = headers("tools/call", Some(ASK_QUESTION));

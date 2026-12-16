@@ -224,10 +224,23 @@ impl Page {
             muted().w(Type::Body.size(window)).text_center().child((i + 1).to_string()).into_any_element()
         };
         let detail = option.description.as_ref().map(|words| muted().child(words.clone()));
+        let words = v_flex().min_w_0().flex_1();
+        let (words, label) = if option.recommended {
+            let line = look::LineText::new(window, cx);
+            let badge = look::badge(look::BadgeKind::Plain, "Recommended");
+            let name = h_flex()
+                .flex_wrap()
+                .gap_x(Space::Small.size())
+                .child(line.body.set(div().min_w_0().max_w_full().child(option.label.clone())))
+                .child(line.detail.set(first_line().child(badge)));
+            (words.child(name), format!("{}, recommended", option.label))
+        } else {
+            (words.child(option.label.clone()), option.label.clone())
+        };
         look::list_row(("choice", i), RowSize::Regular)
             .off(sending)
             .wraps()
-            .listed(option.label.clone())
+            .listed(label)
             .chosen(chosen)
             .on_click(cx.listener(move |card, _, window, cx| {
                 if let Ok(index) = u32::try_from(i) {
@@ -235,7 +248,7 @@ impl Page {
                 }
             }))
             .child(first_line().child(prefix))
-            .child(v_flex().min_w_0().flex_1().child(option.label.clone()).children(detail))
+            .child(words.children(detail))
             .children(
                 (chosen && !question.several())
                     .then(|| first_line().child(Icon::new(Lucide::Check).sized(IconSize::Regular, window))),

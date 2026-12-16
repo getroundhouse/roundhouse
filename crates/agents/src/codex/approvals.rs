@@ -47,6 +47,7 @@ pub(super) async fn requested(
                         .map(|option| QuestionOption {
                             label: option["label"].as_str().unwrap_or_default().into(),
                             description: option["description"].as_str().map(str::to_owned),
+                            recommended: false,
                             preview: None,
                         })
                         .collect(),

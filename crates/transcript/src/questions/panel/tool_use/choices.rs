@@ -76,7 +76,7 @@ impl ToolUse {
                 ToolUseAnswer::Allow => ("Allow", "This once"),
                 ToolUseAnswer::Deny => ("Deny", "The agent is told it can't, and carries on"),
             };
-            QuestionOption { label: label.into(), description: Some(means.into()), preview: None }
+            QuestionOption { label: label.into(), description: Some(means.into()), recommended: false, preview: None }
         };
         let options = ToolUseAnswer::ALL.iter().map(option).collect();
         let typed = if can_type { TypedAnswer::Yes } else { TypedAnswer::No };
