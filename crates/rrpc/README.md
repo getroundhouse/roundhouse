@@ -32,6 +32,8 @@ When authorization depends on a specific connection, keep that session fixed fro
 
 Both peers must agree to ordered calls. Each active key uses one duplex stream. The receiver checks consecutive request numbers and dispatches in stream order. Replies carry those numbers and may return out of order. A blocked reply write can delay other replies on that key. Each key can use up to `calls - 1` slots to leave room for another. With one slot only one call can run. Dropping a handle frees no slot.
 
+The first request the server understands establishes the ordering key. An unknown method or unreadable arguments get a numbered `Unsupported` without running a handler. Later requests can still use that method with different arguments. A gap in the numbers or a conflicting key ends the burst.
+
 When the server lacks capacity for a numbered request, it returns `Overloaded` for that request without running its handler. Earlier calls keep their replies and the key remains usable. An initial unnumbered `Overloaded` refuses the whole burst before dispatch. If the client loses that refusal, it cannot tell whether the work ran. An unnumbered failure after a numbered reply is a protocol error.
 
 If a reply exceeds the frame limit before writing starts, the server sends `TooLarge` with the same number when the smaller failure fits the remaining budget and frame limit. The handler may already have taken effect. A partial write stops the sequence.

@@ -35,7 +35,13 @@ impl Gates {
     }
 }
 
+struct Order {
+    key: Vec<u8>,
+    gate: Arc<Gate>,
+}
+
 struct Reservation {
+    gate: Arc<Gate>,
     ticket: u64,
     deadline: Instant,
     _global: OwnedSemaphorePermit,
@@ -50,7 +56,7 @@ struct Received {
 
 enum Returning {
     Handled(Reservation, Result<Response>),
-    Overloaded { ticket: u64, deadline: Instant },
+    Refused { ticket: u64, deadline: Instant, error: Error },
 }
 
 impl Server {
@@ -63,16 +69,54 @@ impl Server {
     ) -> Result<()> {
         // Allow the previous burst to be waiting for EOF without reserving call slots.
         let _stream = self.streams.try_acquire().map_err(|_| Error::Overloaded)?;
-        let key = self.router.order(&request.name, &request.input)?.ok_or(Error::Malformed)?;
-        let gate = self.gates.get(key.clone(), self.limits);
         let mut writer = pipe.writer()?;
         let (requests, incoming) = mpsc::channel(self.limits.per_key());
         let (answers, outgoing) = mpsc::channel(self.limits.per_key());
         let first = (start, request, permit);
-        let read = self.read_burst(pipe, first, &key, &gate, requests, answers.clone());
-        let handle = self.dispatch_burst(incoming, &gate, answers);
+        let read = self.read_burst(pipe, first, requests, answers.clone());
+        let handle = self.dispatch_burst(incoming, answers);
         tokio::try_join!(read, handle, write_replies(&mut writer, outgoing, self.limits))?;
         Ok(())
+    }
+
+    // An older server cannot derive a key from an unknown method or unreadable arguments.
+    // Only a call it can dispatch establishes the key for the rest of this stream.
+    fn receive(
+        &self,
+        request: Start,
+        start: Instant,
+        ticket: u64,
+        initial: Option<OwnedSemaphorePermit>,
+        order: &mut Option<Order>,
+    ) -> Result<Received> {
+        if request.watching || request.minimum.is_some() || request.incremental == Some(true) {
+            return Err(Error::Malformed);
+        }
+        let (cx, deadline) = match self.context(&request, start) {
+            Err(Error::Unsupported) => {
+                // Unknown methods have no local signature against which to check the operation.
+                if let Some(id) = &request.id {
+                    id.validate()?;
+                }
+                return Err(Error::Unsupported);
+            }
+            other => other?,
+        };
+        let key = self.router.order(&request.name, &request.input)?.ok_or(Error::Malformed)?;
+        let current = match order {
+            Some(current) if current.key != key => return Err(Error::Malformed),
+            Some(current) => current,
+            None => order.insert(Order { gate: self.gates.get(key.clone(), self.limits), key }),
+        };
+        let gate = current.gate.clone();
+        let reservation = Reservation {
+            ticket,
+            deadline,
+            _global: initial.or_else(|| self.calls.clone().try_acquire_owned().ok()).ok_or(Error::Overloaded)?,
+            _key: gate.slots.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?,
+            gate,
+        };
+        Ok(Received { reservation, cx, input: request.input })
     }
 
     // Capture each deadline on arrival even while the preceding handler is blocked.
@@ -80,34 +124,28 @@ impl Server {
         &self,
         pipe: &mut Pipe,
         first: (Instant, Start, OwnedSemaphorePermit),
-        key: &[u8],
-        gate: &Gate,
         requests: mpsc::Sender<Received>,
         answers: mpsc::Sender<Returning>,
     ) -> Result<()> {
         let (mut start, mut request, permit) = first;
         let mut initial = Some(permit);
+        let mut order = None;
         let mut ticket = 0_u64;
         let mut through = start;
         loop {
-            let (cx, deadline) = self.context(&request, start)?;
-            through = through.max(deadline);
-            let global = initial.take().or_else(|| self.calls.clone().try_acquire_owned().ok());
-            let reservation = global.and_then(|permit| {
-                Some(Reservation {
-                    ticket,
-                    deadline,
-                    _global: permit,
-                    _key: gate.slots.clone().try_acquire_owned().ok()?,
-                })
-            });
-            if let Some(reservation) = reservation {
-                // Every queued request owns one of the permits that bound this channel.
-                let work = Received { reservation, cx, input: request.input };
-                requests.try_send(work).map_err(|_| Error::Internal)?;
-            } else {
-                drop((cx, request));
-                answers.send(Returning::Overloaded { ticket, deadline }).await.map_err(|_| Error::Disconnected)?;
+            let remaining = request.remaining;
+            match self.receive(request, start, ticket, initial.take(), &mut order) {
+                Ok(work) => {
+                    through = through.max(work.reservation.deadline);
+                    // Every queued request owns one of the permits that bound this channel.
+                    requests.try_send(work).map_err(|_| Error::Internal)?;
+                }
+                Err(error @ (Error::Unsupported | Error::Overloaded | Error::Expired)) => {
+                    let deadline = start + self.limits.io_timeout.min(remaining);
+                    let refusal = Returning::Refused { ticket, deadline, error };
+                    answers.send(refusal).await.map_err(|_| Error::Disconnected)?;
+                }
+                Err(error) => return Err(error),
             }
 
             let expected = ticket.checked_add(1).ok_or(Error::Malformed)?;
@@ -116,7 +154,7 @@ impl Server {
                 Err(Error::Disconnected) => return Ok(()),
                 other => other?,
             };
-            if ticket != expected || self.router.order(&request.name, &request.input)?.as_deref() != Some(key) {
+            if ticket != expected {
                 return Err(Error::Malformed);
             }
         }
@@ -125,12 +163,11 @@ impl Server {
     async fn dispatch_burst(
         &self,
         mut incoming: mpsc::Receiver<Received>,
-        gate: &Gate,
         answers: mpsc::Sender<Returning>,
     ) -> Result<()> {
         while let Some(Received { reservation, cx, input }) = incoming.recv().await {
             let deadline = reservation.deadline;
-            let turn = within(deadline, async { Ok(gate.lock.lock().await) }).await?;
+            let turn = within(deadline, async { Ok(reservation.gate.lock.lock().await) }).await?;
             let result = within(deadline, self.router.dispatch(cx.method().name, cx, input)).await;
             // Dropping a timed-out future cannot establish completion of its effects.
             if let Err(error @ (Error::Timeout | Error::Disconnected | Error::Malformed)) = result {
@@ -157,9 +194,9 @@ async fn write_replies(pipe: &mut Pipe, mut replies: mpsc::Receiver<Returning>, 
                 Some(Returning::Handled(slot, result)) => {
                     resolving.spawn(resolve(slot, result));
                 }
-                Some(Returning::Overloaded { ticket, deadline }) => {
+                Some(Returning::Refused { ticket, deadline, error }) => {
                     // Refusals have no permit. Write them here so a slow reader bounds intake.
-                    write_reply(pipe, limits, ticket, deadline, Frame::Failed(Error::Overloaded)).await?;
+                    write_reply(pipe, limits, ticket, deadline, Frame::Failed(error)).await?;
                 }
                 None => open = false,
             },

@@ -228,3 +228,94 @@ async fn an_interrupted_ordered_reply_emits_no_fallback_and_fences_the_key() {
     assert_eq!(first.await, Err(Error::Disconnected));
     assert!(matches!(r.client.print(A, "next".into()).enqueue(), Err(Error::Disconnected)));
 }
+
+/// Simulate the client adding a method, or extending a known method's arguments beyond what the server reads.
+fn newer(client: &PressClient, unknown: bool) -> rrpc::Call<String> {
+    let api = client.as_ref();
+    let key = rrpc::order::<Page>(&A).unwrap();
+    let mut request = api.request("Press.print", encode((A, 42_u64)).unwrap(), Some(key)).unwrap();
+    if unknown {
+        request.method.name = "Press.bind";
+    }
+    rrpc::Call::new(api.clone(), Ok(request))
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_first_recognized_ordered_call_establishes_the_key() {
+    let mut r = Rig::new(4, 4);
+    let unknown = newer(&r.client, true).enqueue().unwrap();
+    let unreadable = newer(&r.client, false).enqueue().unwrap();
+    let known = r.client.print(A, "known".into()).enqueue().unwrap();
+    let serving = r.serve().await;
+    assert_eq!(unknown.await, Err(Error::Unsupported));
+    assert_eq!(unreadable.await, Err(Error::Unsupported));
+    assert_eq!(known.await, Ok("known".into()));
+    assert_eq!(r.seen.try_recv().as_deref(), Ok("known"));
+    assert!(r.seen.is_empty());
+    serving.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unsupported_middle_call_leaves_both_neighbors_running() {
+    for unknown in [true, false] {
+        let mut r = Rig::new(4, 4);
+        let first = r.client.print(A, "hold".into()).enqueue().unwrap();
+        let serving = r.serve().await;
+        assert_eq!(r.seen.recv().await.as_deref(), Some("hold"));
+        let middle = newer(&r.client, unknown).enqueue().unwrap();
+        let last = r.client.print(A, "last".into()).enqueue().unwrap();
+        assert_eq!(middle.await, Err(Error::Unsupported));
+        assert!(r.seen.is_empty());
+        r.gate.notify_one();
+        assert_eq!(first.await, Ok("hold".into()));
+        assert_eq!(last.await, Ok("last".into()));
+        assert_eq!(r.seen.try_recv().as_deref(), Ok("last"));
+        assert!(r.seen.is_empty());
+        serving.await.unwrap().unwrap();
+        r.reuse().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn gaps_conflicting_keys_and_invalid_envelopes_still_stop_a_burst() {
+    #[derive(Debug)]
+    enum Fault {
+        Gap,
+        Key,
+        Direction,
+        Watch,
+        Minimum,
+    }
+    for fault in [Fault::Gap, Fault::Key, Fault::Direction, Fault::Watch, Fault::Minimum] {
+        let mut r = Rig::new(4, 4);
+        let _first = r.client.print(A, "hold".into()).enqueue().unwrap();
+        let mut peer = r.peer.recv().await.unwrap();
+        let (_, mut next): (u64, Start) = peer.read(128).await.unwrap();
+        let (send, read) = duplex(128);
+        let mut caller = Pipe::new(send, tokio::io::empty());
+        let server = Pipe::new(tokio::io::sink(), read);
+        let serving = tokio::spawn(async move { r.server.serve(server).await });
+        caller.write((0_u64, &next), 128).await.unwrap();
+        assert_eq!(r.seen.recv().await.as_deref(), Some("hold"));
+
+        let mut ticket = 1_u64;
+        let mut expected = Error::Malformed;
+        next.name = "Press.bind".into();
+        match fault {
+            Fault::Key => {
+                next.name = "Press.print".into();
+                next.input = encode((B, "different key")).unwrap();
+            }
+            Fault::Gap => ticket = 2,
+            Fault::Direction => {
+                next.direction = "Wrong".into();
+                expected = Error::Incompatible;
+            }
+            Fault::Watch => next.watching = true,
+            Fault::Minimum => next.minimum = Some(1),
+        }
+        caller.write((ticket, next), 128).await.unwrap();
+        assert_eq!(serving.await.unwrap(), Err(expected), "{fault:?}");
+        assert!(r.seen.is_empty());
+    }
+}
