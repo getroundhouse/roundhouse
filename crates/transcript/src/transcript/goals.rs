@@ -80,7 +80,7 @@ impl Transcript {
         let weak = this.downgrade();
         let jump = move |_: &mut Window, cx: &mut App| {
             let _ = weak.update(cx, |t, cx| {
-                t.list.go_to_row(row);
+                t.list.go_to_row_with_margin(row);
                 cx.notify();
             });
         };

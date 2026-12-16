@@ -17,8 +17,7 @@ pub(in super::super) struct State {
     pub(in super::super) heights: Heights,
     /// As the last frame laid it out or as something has since sent it to.
     pub(super) top: Place,
-    /// By the wheel, which moves it without knowing how tall the rows it passes are. The next frame finds which row it
-    /// comes to.
+    /// How far to scroll from the current place. The next frame measures the rows it passes.
     pub(super) moved: Pixels,
     /// `None` once something has sent the list to a place, until a frame lays it out there.
     pub(super) anchor: Option<Anchor>,
@@ -131,8 +130,13 @@ impl State {
     }
 
     pub(in super::super) fn go_to_row(&mut self, row: usize) {
+        self.go_to_row_with_margin(row, px(0.0));
+    }
+
+    pub(in super::super) fn go_to_row_with_margin(&mut self, row: usize, margin: Pixels) {
         if row < self.heights.rows() {
             self.send_to(Place { row, offset: px(0.0) });
+            self.moved = -margin;
             self.keeping = Keeping::Place;
         }
     }
