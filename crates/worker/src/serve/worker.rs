@@ -210,13 +210,14 @@ async fn send_asks(mut asked: mpsc::Receiver<QueuedAsk>, outbox: Arc<Outbox>) {
 }
 
 async fn stop_everything(state: &State, forwarders: &tokio::sync::Mutex<JoinSet<()>>) {
+    // A CLI can wait for the hub's tool list before it answers initialize. Release that ask before waiting for it.
+    state.asks.close();
     {
         // Waits out a start in flight, so its agent is on the list below.
         let _no_more_starts = state.start_lock.lock().await;
         state.shutting_down.store(true, Ordering::SeqCst);
     }
     state.stopping.send_replace(true);
-    state.asks.close();
     state.watches.lock().stop_all();
     stop_setup_script(state);
     let agents: Vec<_> = state.agents.lock().values().map(|agent| agent.process.clone()).collect();
