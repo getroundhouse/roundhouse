@@ -16,6 +16,6 @@ fn main() -> ExitCode {
 
 #[cfg(windows)]
 fn main() -> ExitCode {
-    eprintln!("The native conformance runner needs Unix process isolation.");
+    eprintln!("The manual contract runner is only available on Unix.");
     ExitCode::FAILURE
 }

@@ -7,6 +7,7 @@ on:
       - "**.rs"
       - Cargo.lock
       - "**/Cargo.toml"
+      - crates/agents/src/*/package.json
       - rust-toolchain.toml
       - .cargo/**
       - .github/workflows/windows.yml
@@ -21,6 +22,7 @@ on:
       - "**.rs"
       - Cargo.lock
       - "**/Cargo.toml"
+      - crates/agents/src/*/package.json
       - rust-toolchain.toml
       - .cargo/**
       - .github/workflows/windows.yml
@@ -84,6 +86,10 @@ jobs:
       # Not --all-targets, since most tests only build on Unix.
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
+      - name: Test the pinned agent harnesses
+        run: |
+          cargo run --locked -p agents-managed --example agents_for_tests
+          cargo test --locked -p agents-managed --test contracts
       - name: Prepare and start Chrome for Testing
         run: cargo run --locked -p browser --example chrome_for_tests
       # Two at a time, since most start a Chrome. With four on the runner's four cores, a Chrome answered nothing for up
@@ -122,9 +128,9 @@ jobs:
       - name: Show the hub's log
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
-      # Not with the build of Chrome the real browser's test fetched, which a run without it fetches again.
+      # Leave the downloaded Chrome and agent packages out of the build cache.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
-        run: cargo clean --workspace && rm -rf target/tmp/chrome-for-testing
+        run: cargo clean --workspace && rm -rf target/tmp/chrome-for-testing target/tmp/agent-clis
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'

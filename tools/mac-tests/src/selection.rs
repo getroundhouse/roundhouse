@@ -10,9 +10,8 @@ use cargo_metadata::{Package, TargetKind as CargoKind};
 
 use crate::cfg::{self, FileDifference};
 
-/// Test binaries that run whole, as nextest names them. Desktop UI windows are drawn by the Mac's GPUI backend
-/// throughout.
-const WHOLE: &[&str] = &["desktop::ui"];
+/// Desktop UI tests use the Mac's GPUI backend. Agent contract tests run each harness's Mac build.
+const WHOLE: &[&str] = &["desktop::ui", "agents-managed::contracts"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TargetKind {
@@ -212,7 +211,9 @@ mod tests {
             .map(|(kind, name, src)| TargetInfo::new("hub", name, *kind, dir.path().join(Path::new(src))))
             .collect();
         let mut chosen = select(&targets).unwrap();
-        chosen.remove("desktop::ui");
+        for binary in super::WHOLE {
+            chosen.remove(*binary);
+        }
         chosen
     }
 

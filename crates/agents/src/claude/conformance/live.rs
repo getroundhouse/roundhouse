@@ -10,7 +10,6 @@ use super::messages::ScriptedModel;
 use super::{MODEL, fixture, project_folder, scripts, spec};
 use crate::conformance::capture::{Entry, Tap};
 use crate::conformance::driver::{Driver, Launcher};
-use crate::conformance::sandboxed;
 use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Played, Report, Trial};
 use crate::{AgentOptions, AgentOutput, AgentProcess};
@@ -77,9 +76,7 @@ async fn prepare(
         Against::ScriptedModel => {
             let script = scripts::script(scenario).ok_or("the scenario has no script for Claude's scripted model")?;
             let model = ScriptedModel::start(script).await.map_err(|e| format!("starting the scripted model: {e}"))?;
-            let bin = sandboxed(scratch.dir.path(), &cli, options.binary.home.as_deref(), model.port(), None, "")
-                .map_err(|e| format!("sandboxing the CLI: {e}"))?;
-            Ok((scratch, Some(model), bin))
+            Ok((scratch, Some(model), cli))
         }
         Against::RealModel => Ok((scratch, None, cli)),
     }
@@ -141,27 +138,22 @@ impl Scratch {
 }
 
 fn env(scratch: &Scratch, model: Option<&ScriptedModel>, own_home: bool) -> Vec<(String, String)> {
-    let path = |path: PathBuf| path.to_string_lossy().into_owned();
     let mut env = vec![
-        ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".to_string()),
-        ("DISABLE_AUTOUPDATER", "1".to_string()),
-        ("TZ", "UTC".to_string()),
+        ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC".into(), "1".to_string()),
+        ("DISABLE_AUTOUPDATER".into(), "1".to_string()),
+        ("TZ".into(), "UTC".to_string()),
     ];
     if model.is_some() || own_home {
-        env.extend([("HOME", path(scratch.home())), ("CLAUDE_CONFIG_DIR", path(scratch.config()))]);
+        env.extend(crate::conformance::scratch_home(&scratch.home()));
+        env.push(("CLAUDE_CONFIG_DIR".into(), scratch.config().display().to_string()));
     }
     if let Some(model) = model {
-        // Any proxy is one that refuses, so nothing reaches past the scripted model even without the sandbox.
-        let refused = "http://127.0.0.1:9".to_string();
         env.extend([
-            ("ANTHROPIC_BASE_URL", model.url().to_string()),
-            ("ANTHROPIC_API_KEY", "sk-ant-scripted-not-a-real-key".to_string()),
-            ("HTTPS_PROXY", refused.clone()),
-            ("HTTP_PROXY", refused),
-            ("NO_PROXY", "127.0.0.1,localhost".to_string()),
+            ("ANTHROPIC_BASE_URL".into(), model.url().to_string()),
+            ("ANTHROPIC_API_KEY".into(), "sk-ant-scripted-not-a-real-key".to_string()),
         ]);
     }
-    env.into_iter().map(|(name, value)| (name.to_string(), value)).collect()
+    env
 }
 
 /// The CLI names a conversation's folder by the project's path, shortened when it's long, so this matches its tail.

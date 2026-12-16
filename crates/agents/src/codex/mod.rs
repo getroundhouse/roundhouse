@@ -33,7 +33,7 @@ pub use one_off::{account, title_for};
 pub use running::spawn_tapped;
 pub use running::{spawn, spawn_at};
 
-#[cfg(all(any(test, feature = "testing"), unix))]
+#[cfg(any(test, feature = "testing"))]
 pub mod conformance;
 
 #[cfg(test)]

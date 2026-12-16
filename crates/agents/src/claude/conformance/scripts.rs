@@ -42,13 +42,19 @@ static SCRIPTS: &[(&Scenario, Script)] = &[
             Reply::call("ExitPlanMode", json!({}))
         } else if request.called("Write") {
             Reply::call("ToolSearch", json!({"query": "select:ExitPlanMode", "max_results": 1}))
-        } else if let Some(path) = request.word_after("create your plan at ") {
+        } else if let Some(path) = plan_path(&request.last_text()) {
             Reply::call("Write", json!({"file_path": path, "content": PLAN}))
         } else {
             Reply::text("Plan mode named no plan file.")
         }
     }),
 ];
+
+fn plan_path(text: &str) -> Option<&str> {
+    let (_, rest) = text.split_once("create your plan at ")?;
+    let (path, _) = rest.split_once(" using the Write tool")?;
+    Some(path)
+}
 
 pub(super) fn script(scenario: &Scenario) -> Option<Script> {
     SCRIPTS.iter().find(|(scripted, _)| std::ptr::eq(*scripted, scenario)).map(|(_, script)| *script)
@@ -58,6 +64,13 @@ pub(super) fn script(scenario: &Scenario) -> Option<Script> {
 mod tests {
     use crate::conformance::scenario::Against;
     use crate::conformance::scenarios::ALL;
+
+    #[test]
+    fn a_plan_path_can_contain_spaces_and_backslashes() {
+        let path = r"C:\Test User\.claude\plans\example.md";
+        let text = format!("You should create your plan at {path} using the Write tool.");
+        assert_eq!(super::plan_path(&text), Some(path));
+    }
 
     #[test]
     fn every_scenario_on_the_scripted_model_has_a_script() {

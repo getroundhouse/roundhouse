@@ -28,7 +28,7 @@ pub use process::{PARENT_SESSION_ENV, build_args, spawn, spawn_at};
 pub use title::title_for;
 pub use usage::{lists_every_models_week, usage_limits};
 
-#[cfg(all(any(test, feature = "testing"), unix))]
+#[cfg(any(test, feature = "testing"))]
 pub mod conformance;
 
 #[cfg(any(test, feature = "testing"))]

@@ -342,15 +342,18 @@ jobs:
         run: |
           cargo build --workspace --example chrome_for_tests --locked
           target/debug/examples/chrome_for_tests
+      # Fetch the pinned harnesses before nextest starts timing each contract.
+      - if: github.event_name != 'push'
+        run: cargo build --workspace --example agents_for_tests --locked && target/debug/examples/agents_for_tests
       # The report the cache brought back goes first, so the next step reads only this run's report.
       - if: github.event_name != 'push'
         run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked
-      # The queue has already run the tests; build the test binaries (and their stand-in artifacts) and chrome_for_tests
+      # The queue has already run the tests; build the test binaries (and their stand-in artifacts) and the examples
       # to save the warm tree.
       - if: github.event_name == 'push'
         run: |
           cargo nextest run --profile ci --workspace --locked --no-run
-          cargo build --workspace --example chrome_for_tests --locked
+          cargo build --workspace --example chrome_for_tests --example agents_for_tests --locked
       # After a run with a failure too, so both are said.
       - if: ${{ github.event_name != 'push' && !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml
@@ -510,9 +513,8 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # What only a Mac catches: compiling and linting the Mac's code, and the tests near code that compiles differently
-  # on a Mac, which tools/mac-tests picks. `test` runs the rest. A fresh VM on the self-hosted Mac, started from the
-  # platform-only base image with a sticky disk holding the checkout, target/ and toolchains.
+  # tools/mac-tests picks the Mac-specific tests and the agent contracts. A fresh VM on the self-hosted Mac,
+  # started from the platform-only base image with a sticky disk holding the checkout, target/ and toolchains.
   macos:
     needs: changes
     if: needs.changes.outputs.macos == 'true'

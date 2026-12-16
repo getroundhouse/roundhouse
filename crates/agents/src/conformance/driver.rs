@@ -198,7 +198,6 @@ impl Driver {
         self.seen.push(Seen { run, at: Instant::now(), output });
     }
 
-    #[cfg(unix)]
     pub(crate) async fn finish(mut self) -> (super::trial::Trial, Result<(), Failed>) {
         let stopped = self.stop().await;
         (super::trial::Trial { seen: self.seen, log: self.log, claims: self.claims, marks: self.marks }, stopped)

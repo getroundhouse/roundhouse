@@ -45,12 +45,6 @@ impl Request<'_> {
         self.0.to_string().contains(words)
     }
 
-    pub fn word_after(&self, words: &str) -> Option<String> {
-        let text = self.0.to_string();
-        let after = &text[text.find(words)? + words.len()..];
-        Some(after.split([' ', '"', '\\']).next().unwrap_or_default().to_string())
-    }
-
     pub fn called(&self, name: &str) -> bool {
         let messages = self.0["messages"].as_array().into_iter().flatten();
         let blocks = messages.filter(|message| message["role"] == "assistant").filter_map(|m| m["content"].as_array());
@@ -114,10 +108,6 @@ impl ScriptedModel {
 
     pub fn url(&self) -> &str {
         self.0.url()
-    }
-
-    pub fn port(&self) -> &str {
-        self.0.port()
     }
 
     pub fn requests(&self) -> Vec<Value> {
