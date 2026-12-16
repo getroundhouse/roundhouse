@@ -69,14 +69,14 @@ How to use it, and what it does, is in the [guide](docs/guide/README.md).
 You need:
 
 - A Mac with Apple silicon.
-- Git, and a repository to work in.
+- Git. You can create a repository when you add a project.
 - The CLI for your agent, `claude`, `codex` or `agy`, installed. Sign in on the worker’s machine or connect Claude Code or [Codex](docs/guide/guides/connect-codex.md) in Settings → Agents. An added default takes priority over the machine’s login.
 - GitHub's CLI, `gh`, for pull requests, with a GitHub account added in Settings → Git, or logged in. Everything else works without it.
 
 Then:
 
 1. [Download Roundhouse](https://f001.backblazeb2.com/file/getroundhouse-releases/Roundhouse-macos-arm64-Portable.zip), unzip it, and move it to Applications. It's signed and notarized, and it updates itself as changes land on `main`.
-2. Click `Add project` at the top of the sidebar, choose one or more repositories, then click `Add project` to confirm.
+2. Click `Add project` at the top of the sidebar, choose or create one or more repositories, then click `Add project` to confirm.
 3. Click the `+` beside the project, or press `Cmd-N`, choose Claude, Codex or Antigravity, say what to work on, and press Return.
 4. To review the changes, click a file in the sidebar on the right. To comment, hover a changed line and click its add button.
 5. `Cmd-Shift-P` asks the agent for a pull request. From then on, the top of that sidebar says where it stands, and offers the next thing to do about it.

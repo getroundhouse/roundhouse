@@ -196,3 +196,32 @@ fn a_hubs_list_and_feed_keep_repository_and_provider_records() {
         ),
     );
 }
+
+#[test]
+fn inspecting_and_initializing_folders_keep_their_forms() {
+    use protocol::worker::{InitRepository, InspectRepository, RepositoryDetails};
+
+    asked(
+        WorkerRequest::InspectRepository(InspectRepository { path: "/src/notes".into() }),
+        r#"{"method":"inspect_repository","path":"/src/notes"}"#,
+    );
+    answered(
+        WorkerResponse::RepositoryDetails(RepositoryDetails { url: None, empty: true }),
+        r#"{"result":"repository_details","url":null,"empty":true}"#,
+    );
+    asked(
+        WorkerRequest::InitRepository(InitRepository { path: "/src/notes".into(), existing: true }),
+        r#"{"method":"init_repository","path":"/src/notes","existing":true}"#,
+    );
+}
+
+#[test]
+fn linking_a_folder_keeps_its_form() {
+    asked(
+        WorkerRequest::LinkRepository(protocol::worker::LinkRepository {
+            path: "/src/notes".into(),
+            url: "https://github.com/ada/notes".to_owned().try_into().unwrap(),
+        }),
+        r#"{"method":"link_repository","path":"/src/notes","url":"https://github.com/ada/notes"}"#,
+    );
+}

@@ -116,6 +116,7 @@ fn a_search_keeps_every_pick_and_a_retry_after_a_failed_clone_sends_the_same_pla
     assert!(!adding.can_add());
     let failed = ProjectAddition {
         steps: vec![RepositoryStep::Ready, RepositoryStep::Failed { message: "No access".into() }],
+        prepared: vec![],
         added: None,
     };
     assert_eq!(adding.added(Ok(failed)), None);
@@ -193,4 +194,26 @@ fn the_pick_moves_a_row_at_a_time_from_the_first_stays_in_the_list_and_reads_mor
     );
     assert_eq!((past_last.at, past_last.more), (1, None), "once, while it's on its way");
     assert_eq!((up.at, past_first.at), (0, 0));
+}
+
+#[test]
+fn retrying_a_partly_created_project_reuses_ready_repositories_and_keeps_the_failed_choice() {
+    let (mut adding, _) = AddProject::open(true);
+    let local = RepositoryChoice::NewLocal { name: "notes".to_owned() };
+    let github = RepositoryChoice::Github { id: "R_docs".into() };
+    adding.toggle(PickedRepository { name: "ada/docs".to_owned(), choice: github.clone() });
+    adding.toggle(PickedRepository { name: "notes".to_owned(), choice: local.clone() });
+    let project = AddTo::New { name: "Docs".to_owned() };
+    let first = adding.add(project.clone(), None).unwrap();
+    assert_eq!(first.repositories, [local, github.clone()]);
+    let prepared = RepositoryChoice::Folder { path: "/src/notes".to_owned() };
+    let failed = ProjectAddition {
+        steps: vec![RepositoryStep::Ready, RepositoryStep::Failed { message: "Couldn't clone.".into() }],
+        prepared: vec![(0, prepared.clone())],
+        added: None,
+    };
+    assert_eq!(adding.added(Ok(failed)), None);
+    let retry = adding.add(project, None).unwrap();
+    assert_ne!(retry.client_request_id, first.client_request_id);
+    assert_eq!(retry.repositories, [prepared, github]);
 }

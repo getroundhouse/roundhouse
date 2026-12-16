@@ -37,6 +37,8 @@ pub(crate) enum Saved {
     ArchiveAfterTurn(WorkspaceId),
     Project(ProjectId),
     Added(ProjectId),
+    /// External creations that survived a failed add have no project record to read back.
+    Prepared(protocol::client::records::ProjectAddition),
     Workspace(WorkspaceId),
     Session(SessionId),
     Draft,

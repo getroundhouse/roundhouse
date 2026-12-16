@@ -7,7 +7,7 @@ From a download to a merged pull request, on a Mac.
 You need:
 
 - **A Mac with Apple silicon.** For the Windows and Linux previews, see [Install](install.md).
-- **Git, and a repository to work in.**
+- **Git.** You can create a repository when you add a project.
 - **Your agent’s CLI, `claude`, `codex` or `agy`, installed.** Sign in on the machine running the workspace or connect [Claude Code](../reference/settings.md#agents) or [Codex](../guides/connect-codex.md) to the hub. Antigravity uses the machine’s login.
 - **GitHub's CLI, `gh`,** for the pull request, with a GitHub account added in [Settings](../reference/settings.md#git), or logged in. Everything before that works without it.
 
@@ -20,7 +20,7 @@ You need:
 
 ## 2. Add a project
 
-Click **Add project** at the top of the sidebar. Use **From a folder…** to choose your git repository or pick one from GitHub if you've connected a GitHub account in [Settings](../reference/settings.md#git). Check the [project's name and repositories](../concepts/projects.md), then click **Add project**.
+Click **Add project** at the top of the sidebar. Choose **New repository…** to start from scratch or **From a folder…** to use a folder on this computer. You can also pick a repository from GitHub if you've connected a GitHub account in [Settings](../reference/settings.md#git). Check the [project's name and repositories](../concepts/projects.md), then click **Add project**.
 
 ## 3. Hand over a task
 

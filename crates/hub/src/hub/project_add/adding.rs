@@ -12,6 +12,7 @@ use tokio::sync::{OnceCell, watch};
 use super::checking::{self, Checked};
 use crate::hub::{Hub, new_id};
 use crate::store::AddedProject;
+use crate::store::operations::{Operation, Saved};
 use crate::worker_link::WorkerLink;
 
 pub(in crate::hub) struct Attempt {
@@ -34,12 +35,25 @@ impl Drop for Running<'_> {
 
 impl Attempt {
     fn new(plan: ProjectAdd) -> Self {
-        let progress = ProjectAddition { steps: vec![RepositoryStep::Waiting; plan.repositories.len()], added: None };
+        let progress = ProjectAddition {
+            steps: vec![RepositoryStep::Waiting; plan.repositories.len()],
+            prepared: vec![],
+            added: None,
+        };
         Self { plan, progress: Mutex::new(progress), cancel: watch::channel(false).0, outcome: OnceCell::new() }
     }
 
     pub(super) fn step(&self, index: usize, step: RepositoryStep) {
         self.progress.lock().steps[index] = step;
+    }
+
+    pub(super) fn prepared(&self, index: usize, choice: RepositoryChoice) {
+        let mut progress = self.progress.lock();
+        if let Some((_, ready)) = progress.prepared.iter_mut().find(|(at, _)| *at == index) {
+            *ready = choice;
+        } else {
+            progress.prepared.push((index, choice));
+        }
     }
 
     pub(super) fn failed(&self, index: usize, error: ApiError) {
@@ -88,16 +102,38 @@ impl Hub {
             Entry::Occupied(entry) if entry.get().plan == plan => Arc::clone(entry.get()),
             Entry::Occupied(_) => return Err(ApiError::new(ErrorCode::Conflict, "This ID is adding another project.")),
         };
-        // The server's request task outlives its connection. A retry joins it through worker cleanup, then a
-        // failed plan can start afresh and a successful one is answered from the store.
+        // The server's request task outlives its connection. A retry joins it through worker cleanup.
         attempt
             .outcome
             .get_or_init(|| async {
                 let _running = Running { hub: self, id: &attempt.plan.client_request_id };
-                self.run_add(&attempt).await
+                let result = self.run_add(&attempt).await;
+                self.keep_prepared(&attempt, result).await
             })
             .await
             .clone()
+    }
+
+    /// A lost reply mustn't turn a repository we just made into a name collision. A deliberate retry
+    /// uses the prepared choices and a fresh request ID. Plans with no creations can still retry in place.
+    async fn keep_prepared(
+        &self,
+        attempt: &Attempt,
+        result: Result<ProjectAddition, ApiError>,
+    ) -> Result<ProjectAddition, ApiError> {
+        let mut progress = attempt.progress.lock().clone();
+        let Some(&(last, _)) = progress.prepared.last() else { return result };
+        if let Err(error) = result {
+            // Even the final project transaction can fail after the last creation.
+            progress.steps[last] = RepositoryStep::Failed { message: error.message };
+        }
+        if let Some(operation) = Operation::current()
+            && let Err(error) = operation.save_control(self, Saved::Prepared(progress.clone())).await
+        {
+            // If the store itself is unavailable, still give the caller the IDs it needs to continue.
+            tracing::warn!(name: "project.receipt_failed", error = error.message, "Couldn't record the partial add");
+        }
+        Ok(progress)
     }
 
     async fn run_add(self: &Arc<Self>, attempt: &Attempt) -> Result<ProjectAddition, ApiError> {
@@ -106,6 +142,7 @@ impl Hub {
         if let Some(id) = self.blocking(move |store| store.project_added(&request)).await? {
             return Ok(ProjectAddition {
                 steps: vec![RepositoryStep::Ready; plan.repositories.len()],
+                prepared: vec![],
                 added: Some(id),
             });
         }
@@ -116,8 +153,9 @@ impl Hub {
                 self.blocking(move |store| store.get_project(&project)).await?.id
             }
         };
-        let needs_git = plan.repositories.iter().any(|r| matches!(r, RepositoryChoice::Folder { .. }))
-            || plan.clones.as_ref().is_some_and(|c| !c.managed);
+        let needs_git =
+            plan.repositories.iter().any(|r| r.folder().is_some() || matches!(r, RepositoryChoice::NewLocal { .. }))
+                || plan.clones.as_ref().is_some_and(|c| !c.managed);
         if needs_git {
             self.with_project_worker(async |link| self.carry_out_add(id, attempt, Some(&link)).await).await
         } else {
@@ -149,12 +187,13 @@ impl Hub {
         // Another client may have finished adding to the same project while we cloned.
         let held = self.project_repositories(&id).await?;
         for (index, row) in checked.iter().enumerate() {
-            if held.iter().any(|r| checking::same(r, &row.repo)) {
+            if held.iter().any(|r| r.id != row.repo.id && checking::same(r, &row.repo)) {
                 attempt.failed(index, invalid(format!("{} is already in this project.", row.repo.name)));
                 return Ok(attempt.progress.lock().clone());
             }
         }
-        let qualified = self.qualified_names(&held, &checked);
+        let unchanged = held.into_iter().filter(|r| !checked.iter().any(|c| c.repo.id == r.id)).collect::<Vec<_>>();
+        let qualified = self.qualified_names(&unchanged, &checked);
         let mut repositories = Vec::new();
         for Checked { repo, found, .. } in checked {
             if let Some(found) = found {
@@ -169,7 +208,11 @@ impl Hub {
             self.notify(HubNotice::Repository(repo));
         }
         self.notify(HubNotice::HubSettings(settings));
-        attempt.progress.lock().added = Some(project.id.clone());
+        {
+            let mut progress = attempt.progress.lock();
+            progress.prepared.clear();
+            progress.added = Some(project.id.clone());
+        }
         self.notify(HubNotice::Project(project));
         self.links.wanted.notify_one();
         Ok(attempt.progress.lock().clone())

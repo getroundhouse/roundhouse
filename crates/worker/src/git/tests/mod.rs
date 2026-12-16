@@ -1,5 +1,6 @@
 mod base_image;
 mod failures;
+mod initial;
 mod making;
 mod support;
 mod workspaces;

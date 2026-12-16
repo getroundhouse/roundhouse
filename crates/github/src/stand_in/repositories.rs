@@ -13,6 +13,7 @@ pub struct Repositories(Arc<Mutex<Set>>);
 
 #[derive(Default)]
 struct Set {
+    viewers: BTreeMap<String, String>,
     named: BTreeMap<String, String>,
     hidden: Vec<String>,
     hidden_from_lookup: BTreeSet<String>,
@@ -25,6 +26,20 @@ struct Set {
 }
 
 impl Repositories {
+    pub fn viewer(&self, token: &str, login: &str) {
+        self.0.lock().viewers.insert(token.to_owned(), login.to_owned());
+    }
+
+    pub fn exists(&self, repository: &str) -> bool {
+        self.0.lock().named.values().any(|name| name.eq_ignore_ascii_case(repository))
+    }
+
+    pub fn is_private(&self, repository: &str) -> Option<bool> {
+        let set = self.0.lock();
+        let (id, _) = set.named.iter().find(|(_, name)| name.eq_ignore_ascii_case(repository))?;
+        Some(set.private.contains(id))
+    }
+
     pub fn set(&self, id: &str, repository: &str) {
         self.0.lock().named.insert(id.to_string(), repository.to_string());
     }
@@ -88,6 +103,15 @@ impl Repositories {
         if set.failing {
             return Answer::status(503, Vec::new());
         }
+        if query.contains("viewer { id login organizations(") {
+            let Some(login) = set.viewers.get(token) else { return Answer::status(403, Vec::new()) };
+            return answered(
+                json!({"viewer":{"id":login,"login":login,"organizations":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}),
+            );
+        }
+        if query.contains("createRepository(input:") {
+            return set.create(token, query);
+        }
         if query.contains("viewer { repositories(") {
             return answered(set.seen_by(token, query));
         }
@@ -124,6 +148,25 @@ impl Repositories {
 }
 
 impl Set {
+    fn create(&mut self, token: &str, query: &str) -> Answer {
+        let mut parts = query.split('"');
+        let login = parts.nth(1).unwrap_or_default();
+        let name = parts.nth(1).unwrap_or_default();
+        let full = format!("{login}/{name}");
+        if self.viewers.get(token).is_none_or(|viewer| viewer != login)
+            || self.named.values().any(|repo| repo.eq_ignore_ascii_case(&full))
+        {
+            return Answer::status(422, Vec::new());
+        }
+        let id = format!("R_{full}");
+        self.named.insert(id.clone(), full);
+        if query.contains("visibility:PRIVATE") {
+            self.private.insert(id.clone());
+            self.only_to.insert(id.clone(), token.to_owned());
+        }
+        answered(json!({"createRepository":{"repository":self.repository(&id)}}))
+    }
+
     fn shows(&self, id: &str, token: &str) -> bool {
         !self.hidden.iter().any(|hidden| hidden == id) && self.only_to.get(id).is_none_or(|only| only == token)
     }

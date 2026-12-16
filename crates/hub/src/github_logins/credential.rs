@@ -83,6 +83,12 @@ impl GithubLogins {
         Ok(readers)
     }
 
+    /// A write on behalf of a specific account must use its current login, even if another one could read.
+    pub(crate) fn reader(&self, id: &GithubAccountId, now_ms: i64) -> Result<Option<GithubToken>, ApiError> {
+        let files = self.files.lock();
+        Ok(self.token_of(&files, &self.record(id)?, now_ms)?.ok())
+    }
+
     /// An installation's record doesn't say when its token ends, so its file does.
     pub(super) fn token_of(
         &self,

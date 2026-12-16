@@ -1,4 +1,3 @@
-use protocol::client::records::RepositoryChoice;
 use protocol::model::GithubRepositoryId;
 
 use super::{AddProject, Ask};
@@ -21,8 +20,7 @@ impl AddProject {
     /// no previous one. It stops at either end, and returns `None` with no row to pick.
     pub fn step(&mut self, toward: Toward, already_in: impl Fn(&GithubRepositoryId) -> bool) -> Option<Stepped> {
         let available = |id: &GithubRepositoryId| {
-            let choice = RepositoryChoice::Github { id: id.clone() };
-            !already_in(id) && !self.selected().iter().any(|row| row.choice == choice)
+            !already_in(id) && !self.selected().iter().any(|row| row.choice.github_id() == Some(id))
         };
         let repositories = self.listed().repositories().iter().filter(|seen| available(&seen.id)).collect::<Vec<_>>();
         let last = repositories.len().checked_sub(1)?;

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use github::{RepositoryAsk, RepositoryFound};
 use protocol::client::ApiError;
-use protocol::client::records::{ProjectAdd, ProjectFolder, RepositoryChoice, RepositoryStep};
+use protocol::client::records::{FolderState, ProjectAdd, ProjectFolder, RepositoryStep};
 use protocol::model::{AddressForm, Linking, ProjectId, RepoLink, RepoOrigin, Repository, Rev};
 use protocol::worker::{CloneRepository, ReadRepoUrl};
 
@@ -17,22 +17,36 @@ use crate::worker_link::WorkerLink;
 pub(super) struct Checked {
     pub(super) repo: Repository,
     pub(super) found: Option<RepositoryFound>,
-    clone: Option<CloneRepository>,
+    pub(super) clone: Option<CloneRepository>,
+    pub(super) work: super::creating::Work,
 }
 
 impl Hub {
     pub(crate) async fn check_project_folder(self: &Arc<Self>, path: String) -> Result<ProjectFolder, ApiError> {
-        let path = root_of(path).await?;
+        let (folder, root) = off_thread(move || crate::hub::repos::folder_and_root(Path::new(&path))).await?;
+        let Some(root) = root else {
+            return Ok(ProjectFolder {
+                path: folder_text(folder)?,
+                has_address: false,
+                github: None,
+                state: Some(FolderState::OutsideGit),
+            });
+        };
+        let path = folder_text(root)?;
         self.with_project_worker(async move |worker| {
-            let url = read_url(&worker, &path).await?;
-            let github = url.as_ref().and_then(protocol::model::RepoUrl::on_github);
-            Ok(ProjectFolder { path, has_address: url.is_some(), github })
+            let inspect = worker.call(protocol::worker::InspectRepository { path: path.clone() });
+            let details = tokio::time::timeout(Duration::from_secs(10), inspect)
+                .await
+                .map_err(|_| invalid("Git didn't answer."))??;
+            let github = details.url.as_ref().and_then(protocol::model::RepoUrl::on_github);
+            let state = if details.empty { FolderState::NoCommits } else { FolderState::HasCommits };
+            Ok(ProjectFolder { path, has_address: details.url.is_some(), github, state: Some(state) })
         })
         .await
     }
 
-    /// A failure in any row stops the plan before its first clone. Once cloning, try every remaining row so
-    /// the person can see all failures and keep each checkout that succeeded.
+    /// Check every row before creating repositories, setting up Git or cloning. After that, try each row so
+    /// the person can see all failures and retry without repeating work that succeeded.
     pub(super) async fn prepare_repositories(
         &self,
         plan: &ProjectAdd,
@@ -42,9 +56,10 @@ impl Hub {
     ) -> Result<Vec<Checked>, ApiError> {
         let held = self.project_repositories(id).await?;
         let mut checked = Vec::<Checked>::new();
+        let owners = super::owners::Owners::default();
         for (index, choice) in plan.repositories.iter().enumerate() {
             attempt.step(index, RepositoryStep::Checking);
-            let mut repo = Repository {
+            let repo = Repository {
                 id: new_id().into(),
                 project_id: id.clone(),
                 name: String::new(),
@@ -53,39 +68,37 @@ impl Hub {
                 link: Linking::NoAddress,
                 rev: Rev::default(),
             };
-            let result = match choice {
-                RepositoryChoice::Folder { path } => self.folder(&mut repo, path, worker).await,
-                RepositoryChoice::Github { id } => {
-                    self.github_choice(&mut repo, RepositoryAsk::Id(id.clone())).await.map(Some)
-                }
-            };
-            let found = match result {
-                Ok(row) => row,
-                Err(error) => {
-                    attempt.failed(index, error);
-                    continue;
-                }
-            };
-            let duplicate = held.iter().chain(checked.iter().map(|c| &c.repo)).any(|r| same(r, &repo));
+            let mut row = Checked { repo, found: None, clone: None, work: super::creating::Work::default() };
+            if let Err(error) = self.check_choice(&mut row, choice, plan, &held, &owners, worker).await {
+                attempt.failed(index, error);
+                continue;
+            }
+            let repo = &row.repo;
+            let duplicate =
+                held.iter().any(|r| r.id != repo.id && same(r, repo)) || checked.iter().any(|c| same(&c.repo, repo));
             if duplicate {
                 attempt.failed(index, invalid(format!("{} is already in this project.", repo.name)));
                 continue;
             }
             let needs_folder =
                 matches!(repo.origin, RepoOrigin::Remote { .. }) && plan.clones.as_ref().is_some_and(|c| !c.managed);
-            attempt.step(index, if needs_folder { RepositoryStep::Waiting } else { RepositoryStep::Ready });
-            checked.push(Checked { repo, found, clone: None });
+            attempt.step(
+                index,
+                if needs_folder || row.work.needed() { RepositoryStep::Waiting } else { RepositoryStep::Ready },
+            );
+            checked.push(row);
         }
         if checked.len() != plan.repositories.len() {
             return Ok(Vec::new());
         }
+        let held = held.into_iter().filter(|r| !checked.iter().any(|c| c.repo.id == r.id)).collect::<Vec<_>>();
         if let Some(settings) = plan.clones.as_ref().filter(|c| !c.managed) {
             let parent = settings.folder.as_deref().ok_or_else(|| invalid("Choose a parent folder."))?;
             if !self.choose_folders(parent, &held, &mut checked, attempt, git(worker)?).await {
                 return Ok(Vec::new());
             }
         }
-        Self::clone_missing(checked, attempt, worker).await
+        Ok(self.make_missing(checked, plan, attempt, worker).await)
     }
 
     /// Once every name is known, check all destinations before asking Git to write any of them.
@@ -106,10 +119,10 @@ impl Hub {
         let mut failed = false;
         for (index, row) in checked.iter_mut().enumerate() {
             let name = names.get(&row.repo.id).unwrap_or(&row.repo.name);
-            let (RepoOrigin::Remote { .. }, Some(found)) = (&row.repo.origin, &row.found) else {
+            let RepoOrigin::Remote { url } = &row.repo.origin else {
                 continue;
             };
-            match choose_clone(parent, name, found, worker, &mut paths).await {
+            match choose_clone(parent, name, url, row.work.creating(), worker, &mut paths).await {
                 Ok((origin, clone)) => {
                     if clone.is_none() {
                         attempt.step(index, RepositoryStep::Ready);
@@ -126,20 +139,21 @@ impl Hub {
         !failed
     }
 
-    async fn clone_missing(
+    async fn make_missing(
+        &self,
         mut checked: Vec<Checked>,
+        plan: &ProjectAdd,
         attempt: &Attempt,
         worker: Option<&WorkerLink>,
-    ) -> Result<Vec<Checked>, ApiError> {
+    ) -> Vec<Checked> {
         let mut failed = false;
         for (index, row) in checked.iter_mut().enumerate() {
-            let Some(clone) = row.clone.take() else { continue };
+            if row.clone.is_none() && !row.work.needed() {
+                continue;
+            }
             attempt.step(index, RepositoryStep::Cloning);
-            let result = tokio::time::timeout(Duration::from_mins(30), git(worker)?.call(clone))
-                .await
-                .unwrap_or_else(|_| Err(invalid("The clone took longer than 30 minutes.")));
-            match result {
-                Ok(_) => attempt.step(index, RepositoryStep::Ready),
+            match self.make_row(row, attempt, index, &plan.repositories[index], worker).await {
+                Ok(()) => attempt.step(index, RepositoryStep::Ready),
                 Err(e) => {
                     failed = true;
                     attempt.failed(index, e);
@@ -149,10 +163,10 @@ impl Hub {
         if failed {
             checked.clear();
         }
-        Ok(checked)
+        checked
     }
 
-    async fn folder(
+    pub(super) async fn folder(
         &self,
         repo: &mut Repository,
         path: &str,
@@ -184,7 +198,11 @@ impl Hub {
         Ok(found)
     }
 
-    async fn github_choice(&self, repo: &mut Repository, ask: RepositoryAsk) -> Result<RepositoryFound, ApiError> {
+    pub(super) async fn github_choice(
+        &self,
+        repo: &mut Repository,
+        ask: RepositoryAsk,
+    ) -> Result<RepositoryFound, ApiError> {
         let found = self.found_as_any(&ask).await?;
         let url = found.said.https.clone();
         found.said.repository.as_str().rsplit('/').next().unwrap_or_default().clone_into(&mut repo.name);
@@ -197,19 +215,22 @@ impl Hub {
 async fn choose_clone(
     parent: &str,
     name: &str,
-    found: &RepositoryFound,
+    url: &protocol::model::RepoUrl,
+    creating: bool,
     worker: &WorkerLink,
     paths: &mut BTreeSet<String>,
 ) -> Result<(RepoOrigin, Option<CloneRepository>), ApiError> {
-    let url = &found.said.https;
     let (path, existing) = destination(parent, name).await?;
     if !paths.insert(path.clone()) {
         return Err(invalid(format!("{path} is already in this project.")));
     }
     let clone = if existing {
+        if creating {
+            return Err(invalid(format!("{path} is already in use.")));
+        }
         let current = read_url(worker, &path).await?;
         if current.as_ref() != Some(url)
-            && current.as_ref().and_then(protocol::model::RepoUrl::on_github).as_ref() != Some(&found.said.repository)
+            && current.as_ref().and_then(protocol::model::RepoUrl::on_github) != url.on_github()
         {
             return Err(invalid(format!("{path} already exists and has a different origin.")));
         }
@@ -222,25 +243,31 @@ async fn choose_clone(
 
 async fn root_of(path: String) -> Result<String, ApiError> {
     let root = off_thread(move || find_repo_root(Path::new(&path))).await?;
+    folder_text(root)
+}
+
+pub(super) fn folder_text(root: PathBuf) -> Result<String, ApiError> {
     root.into_os_string().into_string().map_err(|_| invalid("Choose a folder whose path is valid UTF-8."))
 }
 
 pub(super) fn same(a: &Repository, b: &Repository) -> bool {
     a.origin.checkout().is_some_and(|path| Some(path) == b.origin.checkout())
         || a.link.github().is_some_and(|id| Some(id) == b.link.github())
-        || a.origin.url().is_some_and(|url| Some(url) == b.origin.url())
+        || a.origin.url().zip(b.origin.url()).is_some_and(|(a, b)| {
+            a == b || a.on_github().zip(b.on_github()).is_some_and(|(a, b)| a.as_str().eq_ignore_ascii_case(b.as_str()))
+        })
 }
 
-fn git(worker: Option<&WorkerLink>) -> Result<&WorkerLink, ApiError> {
+pub(super) fn git(worker: Option<&WorkerLink>) -> Result<&WorkerLink, ApiError> {
     worker.ok_or_else(|| invalid("No local worker for this folder."))
 }
 
-async fn read_url(worker: &WorkerLink, path: &str) -> Result<Option<protocol::model::RepoUrl>, ApiError> {
+pub(super) async fn read_url(worker: &WorkerLink, path: &str) -> Result<Option<protocol::model::RepoUrl>, ApiError> {
     let read = worker.call(ReadRepoUrl { path: path.to_owned() });
     Ok(tokio::time::timeout(Duration::from_secs(10), read).await.map_err(|_| invalid("Git didn't answer."))??.url)
 }
 
-async fn destination(parent: &str, name: &str) -> Result<(String, bool), ApiError> {
+pub(super) async fn destination(parent: &str, name: &str) -> Result<(String, bool), ApiError> {
     if !Path::new(parent).is_absolute() || Path::new(name).file_name().and_then(|n| n.to_str()) != Some(name) {
         return Err(invalid("Choose a parent folder."));
     }

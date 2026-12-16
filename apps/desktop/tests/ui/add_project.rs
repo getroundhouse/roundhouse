@@ -243,7 +243,7 @@ fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(c
     ui.click("add-project-folder");
     let path = folder.path().to_path_buf();
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
-    ui.wait("the folder chosen again", |ui| ui.has("project-folder-0"));
+    ui.wait("the folder checked again", |ui| ui.has("project-folder-0") && ui.on("add-project-confirm"));
     assert!(ui.view().records().projects().is_empty());
     ui.click("add-project-confirm");
     ui.wait("the project and the add reply", |ui| ui.view().records().projects().len() == 1 && !ui.has_dialog());
@@ -316,7 +316,8 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     assert!(ui.shows_label("new-workspace-repository", "example/signals"));
 }
 
-fn with_an_account(repositories: GithubRepositories) -> TestHub {
+pub(super) fn with_an_account(repositories: GithubRepositories) -> TestHub {
+    repositories.viewer("tok-g1", "ada");
     let hub = TestHub::builder()
         .github_script(GithubScript { repositories: Some(repositories), ..Default::default() })
         .build();

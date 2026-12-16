@@ -21,3 +21,28 @@ pub struct CloneRepository {
     pub url: RepoUrl,
     pub path: String,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct InspectRepository {
+    pub path: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RepositoryDetails {
+    pub url: Option<RepoUrl>,
+    pub empty: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct InitRepository {
+    pub path: String,
+    /// Only a folder explicitly picked for initialization may exist already.
+    pub existing: bool,
+}
+
+/// Give an existing checkout an origin without replacing one or pushing local history.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct LinkRepository {
+    pub path: String,
+    pub url: RepoUrl,
+}

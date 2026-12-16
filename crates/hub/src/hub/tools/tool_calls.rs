@@ -108,6 +108,7 @@ impl Hub {
             | Saved::Deleted
             | Saved::Project(_)
             | Saved::Added(_)
+            | Saved::Prepared(_)
             | Saved::Workspace(_)
             | Saved::Session(_)
             | Saved::Draft

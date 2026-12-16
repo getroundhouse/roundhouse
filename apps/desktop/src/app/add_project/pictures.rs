@@ -16,7 +16,7 @@ pub(super) struct Pictures(HashMap<String, Option<Arc<Image>>>);
 
 impl Adding {
     pub(super) fn picture(&mut self, row: &Row, cx: &mut Context<Self>) -> Option<Arc<Image>> {
-        if !row.linked {
+        if !row.linked || row.made {
             return None;
         }
         let (owner, _) = row.name.split_once('/')?;

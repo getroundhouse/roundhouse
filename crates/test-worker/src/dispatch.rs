@@ -99,6 +99,8 @@ fn sync_dispatch(
         | R::Received(_)
         | R::CancelSetup
         | R::ArchiveScript(_)
+        | R::InitRepository(_)
+        | R::LinkRepository(_)
         | R::RemoveWorkspace(_)
         | R::RestoreWorkspace(_)
         | R::WatchChildBranches(_)
@@ -198,6 +200,9 @@ fn sync_dispatch(
         R::ReadToolFiles(_) => Err(ApiError::new(ErrorCode::Unsupported, "tool files not scripted")),
         R::ServeTools(serve) => Ok(W::ToolsServing(ToolsServing { port: serve.port.unwrap_or(4100) })),
         R::CloneRepository(asked) => Ok(W::RepoUrl(RepoUrlReply { url: Some(asked.url) })),
+        R::InspectRepository(_) => {
+            Ok(W::RepositoryDetails(protocol::worker::RepositoryDetails { url: None, empty: false }))
+        }
         R::ReadRepoUrl(_) => Ok(W::RepoUrl(RepoUrlReply { url: None })),
         R::TerminalStart(start) => {
             worker.terminals.start(&start);

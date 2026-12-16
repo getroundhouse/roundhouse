@@ -8,12 +8,27 @@ use super::{Hub, new_id};
 use crate::store::Store;
 
 pub(super) fn find_repo_root(path: &Path) -> Result<PathBuf, ApiError> {
+    let (canonical, root) = folder_and_root(path)?;
+    root.ok_or_else(|| {
+        ApiError::new(ErrorCode::InvalidRequest, format!("{} isn't in a git repository", canonical.display()))
+    })
+}
+
+pub(super) fn folder_and_root(path: &Path) -> Result<(PathBuf, Option<PathBuf>), ApiError> {
     let canonical = path
         .canonicalize()
         .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, format!("{}: {e}", path.display())))?;
-    canonical.ancestors().find(|dir| dir.join(".git").exists()).map(Path::to_path_buf).ok_or_else(|| {
-        ApiError::new(ErrorCode::InvalidRequest, format!("{} isn't in a git repository", path.display()))
-    })
+    if !canonical.is_dir() {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "Choose a folder."));
+    }
+    for dir in canonical.ancestors() {
+        match dir.join(".git").symlink_metadata() {
+            Ok(_) => return Ok((canonical.clone(), Some(dir.to_path_buf()))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(ApiError::new(ErrorCode::InvalidRequest, e.to_string())),
+        }
+    }
+    Ok((canonical, None))
 }
 
 impl Hub {

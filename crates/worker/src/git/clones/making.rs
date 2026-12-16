@@ -125,8 +125,8 @@ async fn cleared(making: &Path) -> Result<(), ApiError> {
     deleted.await.map_err(|e| git_error(format!("couldn't clear {}: {e}", making.display())))
 }
 
-async fn rename(from: &Path, to: &Path) -> Result<(), ApiError> {
-    let failed = |e: io::Error| git_error(format!("couldn't move the clone into {}: {e}", to.display()));
+pub(in crate::git) async fn rename(from: &Path, to: &Path) -> Result<(), ApiError> {
+    let failed = |e: io::Error| git_error(format!("couldn't move the repository into {}: {e}", to.display()));
     let to = to.to_path_buf();
     off_thread(from.to_path_buf(), move |from| move_into_place(&from, &to)).await.map_err(failed)
 }

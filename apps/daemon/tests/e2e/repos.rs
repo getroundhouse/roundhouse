@@ -21,6 +21,47 @@ fn a_checkouts_address_is_read_by_the_first_worker_on_the_hubs_machine_without_i
 }
 
 #[test]
+fn preview_and_add_leave_a_folder_untouched_until_the_first_workspace_needs_a_commit() {
+    use protocol::client::records::{AddTo, CheckProjectFolder, FolderState, ProjectAdd, RepositoryChoice};
+
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let folder = daemon.path("drafts");
+    std::fs::create_dir(&folder).unwrap();
+    let file = folder.join("notes");
+    std::fs::write(&file, "draft").unwrap();
+    let preview =
+        |path: &std::path::Path| client.call(CheckProjectFolder { path: path.to_string_lossy().into_owned() });
+    assert!(preview(&file).is_err());
+    assert_eq!(preview(&folder).unwrap().state, Some(FolderState::OutsideGit));
+    assert!(!folder.join(".git").exists());
+
+    git(&folder, &["init", "-q", "-b", "main"]);
+    assert_eq!(preview(&folder).unwrap().state, Some(FolderState::NoCommits));
+    assert!(git(&folder, &["ls-files"]).is_empty());
+    assert!(git(&folder, &["branch", "--list"]).is_empty());
+    git(&folder, &["config", "user.name", "Ada"]);
+    git(&folder, &["config", "user.email", "ada@example.org"]);
+    let result = client
+        .call(ProjectAdd {
+            client_request_id: client_core::new_request_id(),
+            project: AddTo::New { name: "Drafts".into() },
+            repositories: vec![RepositoryChoice::Folder { path: folder.to_string_lossy().into_owned() }],
+            clones: None,
+        })
+        .unwrap();
+    let project = result.added.unwrap();
+    assert!(git(&folder, &["branch", "--list"]).is_empty());
+    let workspace = client.workspace_create(&project, None, None, None).unwrap();
+    assert_eq!(workspace.base_ref.as_deref(), Some("main"));
+    let path = std::path::Path::new(workspace.path.as_deref().unwrap());
+    assert!(git(path, &["ls-tree", "HEAD"]).is_empty());
+    assert!(!path.join("notes").exists());
+    assert_eq!(preview(&folder).unwrap().state, Some(FolderState::HasCommits));
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "draft");
+}
+
+#[test]
 fn a_first_project_waits_for_both_checkouts_and_each_workspace_uses_the_one_picked() {
     use protocol::client::records::{AddTo, ProjectAdd, ProjectList, RepositoryChoice, RepositoryStep};
     use protocol::client::workspaces::WorkspaceCreate;
@@ -276,4 +317,82 @@ fn adding_a_namesake_changes_future_worktree_paths_and_leaves_the_first_workspac
     let old = client.workspace_list(true).unwrap().into_iter().find(|w| w.id == first.id).unwrap();
     assert_eq!(old.path, first.path);
     assert!(earlier.join(".git").exists());
+}
+
+#[test]
+fn plain_and_new_folders_wait_for_all_checks_and_get_a_commit_with_the_first_workspace() {
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
+    use protocol::model::CloneSettings;
+
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let parent = daemon.path("local");
+    let folder = parent.join("drafts");
+    let new = parent.join("notes");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("file"), "unfinished").unwrap();
+    let add = |name: &str, repositories| ProjectAdd {
+        client_request_id: client_core::new_request_id(),
+        project: AddTo::New { name: name.into() },
+        repositories,
+        clones: Some(CloneSettings { managed: true, folder: Some(parent.to_string_lossy().into_owned()) }),
+    };
+    let drafts = RepositoryChoice::SetUpFolder {
+        path: folder.to_string_lossy().into_owned(),
+        initialize: true,
+        repository: None,
+        github: None,
+    };
+    let notes = RepositoryChoice::NewLocal { name: "notes".into() };
+    let invalid = RepositoryChoice::NewLocal { name: "../outside".into() };
+    let refused = client.call(add("Writing", vec![drafts.clone(), notes.clone(), invalid])).unwrap();
+    assert!(refused.added.is_none());
+    assert!(!folder.join(".git").exists() && !new.exists());
+    for (name, choice, path) in [("Drafts", drafts, &folder), ("Notes", notes, &new)] {
+        let project = client.call(add(name, vec![choice])).unwrap().added.unwrap();
+        assert!(path.join(".git").is_dir());
+        assert!(git(path, &["ls-files"]).is_empty());
+        assert!(git(path, &["branch", "--list"]).is_empty());
+        git(path, &["config", "user.name", "Ada"]);
+        git(path, &["config", "user.email", "ada@example.org"]);
+        let workspace = client.workspace_create(&project, None, None, None).unwrap();
+        let checkout = std::path::Path::new(workspace.path.as_deref().unwrap());
+        assert_eq!(git(checkout, &["rev-parse", "HEAD"]), git(path, &["rev-parse", "HEAD"]));
+        assert!(git(checkout, &["ls-tree", "HEAD"]).is_empty());
+    }
+    assert_eq!(std::fs::read_to_string(folder.join("file")).unwrap(), "unfinished");
+}
+
+#[test]
+fn a_lost_reply_after_creation_replays_the_prepared_folder_on_a_new_connection() {
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice, RepositoryStep};
+    use protocol::model::CloneSettings;
+
+    let repositories = hub::GithubRepositories::default();
+    repositories.set("R_api", "example/api");
+    let github = crate::support::github::StandInGithub::with_repositories(Some(repositories.clone()));
+    let (daemon, _gh) = github.daemon();
+    let parent = daemon.path("code");
+    let api = daemon.path("source");
+    std::fs::create_dir(&parent).unwrap();
+    repositories.serve_at("R_api", &format!("file://{}", api.display()));
+    let mut plan = ProjectAdd {
+        client_request_id: client_core::new_request_id(),
+        project: AddTo::New { name: "Site".into() },
+        repositories: vec![
+            RepositoryChoice::NewLocal { name: "notes".into() },
+            RepositoryChoice::Github { id: "R_api".into() },
+        ],
+        clones: Some(CloneSettings { managed: false, folder: Some(parent.to_string_lossy().into_owned()) }),
+    };
+    let failed = daemon.client().call(plan.clone()).unwrap();
+    assert!(matches!(&failed.steps[..], [RepositoryStep::Ready, RepositoryStep::Failed { .. }]), "{failed:?}");
+    process::testing::repository_with_a_commit(&api);
+    let replay = daemon.client().call(plan.clone()).unwrap();
+    assert_eq!(replay, failed);
+    let [(0, folder @ RepositoryChoice::Folder { .. })] = replay.prepared.as_slice() else { panic!("{replay:?}") };
+    plan.repositories[0] = folder.clone();
+    plan.client_request_id = client_core::new_request_id();
+    let added = daemon.client().call(plan).unwrap();
+    assert!(added.added.is_some(), "{added:?}");
 }

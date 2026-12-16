@@ -18,6 +18,7 @@ gpui_kit::assets::icon_assets!(
         KeyRound,
         Laptop,
         ListTree,
+        Lock,
         MessageSquarePlus,
         Paperclip,
         QrCode,

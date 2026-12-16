@@ -9,9 +9,13 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, PathPromptOptions, ScrollStrategy, Subscription, UniformListScrollHandle,
     Window,
 };
-use protocol::client::records::{AddTo, CheckProjectFolder, ProjectFolder, ProjectProgress, RepositoryChoice};
+use protocol::client::github_repositories::RepositoryOwner;
+use protocol::client::records::{
+    AddTo, CheckProjectFolder, FolderState, ProjectFolder, ProjectProgress, RepositoryChoice,
+};
 use protocol::model::{CloneSettings, ProjectId};
 
+use super::creation::Page;
 use super::drawn;
 
 const SEARCH: &str = "Search your repositories on GitHub";
@@ -24,7 +28,12 @@ pub(crate) struct Opened {
 }
 
 pub(crate) struct Adding {
-    hub: Hub,
+    pub(super) hub: Hub,
+    pub(super) page: Page,
+    pub(super) can_create: bool,
+    pub(super) owners: Option<Vec<RepositoryOwner>>,
+    pub(super) repository_name: Entity<InputState>,
+    pub(super) reading: usize,
     /// As the window last read them. They name the accounts that can see each repository.
     pub(super) records: Snapshot,
     pub(super) state: AddProject,
@@ -38,14 +47,15 @@ pub(crate) struct Adding {
     pub(super) connect: InPlace,
     /// Moving the pick with the keys keeps the picked row in sight of it.
     pub(super) scroll: UniformListScrollHandle,
-    _typing: [Subscription; 2],
+    _typing: [Subscription; 3],
 }
 
 /// Returns the dialog, which the window tells of the records as they change.
 pub(crate) fn open(hub: Hub, records: Snapshot, opened: Opened, window: &mut Window, cx: &mut App) -> Entity<Adding> {
     let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH));
     let name = cx.new(|cx| InputState::new(window, cx).placeholder("Project name"));
-    let fields = (search.clone(), name);
+    let repository = cx.new(|cx| InputState::new(window, cx).placeholder("Repository name"));
+    let fields = (search.clone(), name, repository);
     let adding = cx.new(|cx| Adding::new(hub, records, opened, fields, cx));
     let drawn = adding.clone();
     look::open_dialog(window, cx, move |_, cx| drawn::dialog(&drawn, cx));
@@ -67,7 +77,7 @@ impl Adding {
         hub: Hub,
         records: Snapshot,
         opened: Opened,
-        (search, name): (Entity<InputState>, Entity<InputState>),
+        (search, name, repository_name): (Entity<InputState>, Entity<InputState>, Entity<InputState>),
         cx: &mut Context<Self>,
     ) -> Self {
         let searching = cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
@@ -78,6 +88,7 @@ impl Adding {
                 }
             }
         });
+        let naming = cx.subscribe(&repository_name, |_, _, _: &InputEvent, cx| cx.notify());
         let typing = cx.subscribe(&name, |_, _, _: &InputEvent, cx| cx.notify());
         let Opened { local, project, connect } = opened;
         let clones = local.then(|| records.hub_settings().and_then(|s| s.clones.clone()).unwrap_or_default());
@@ -96,8 +107,16 @@ impl Adding {
             pictures: super::pictures::Pictures::default(),
             connect,
             scroll,
-            _typing: [searching, typing],
+            page: Page::Main,
+            can_create: false,
+            owners: None,
+            repository_name,
+            reading: 0,
+            _typing: [searching, typing, naming],
         };
+        if local {
+            adding.check_support(cx);
+        }
         if let Some(first) = first {
             adding.ask(first, cx);
         }
@@ -145,6 +164,10 @@ impl Adding {
 
     pub(super) fn toggle(&mut self, row: PickedRepository, window: &mut Window, cx: &mut Context<Self>) {
         self.state.toggle(row);
+        self.suggest(window, cx);
+    }
+
+    pub(super) fn suggest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let suggested = self.state.suggested_name();
         let placeholder = if suggested.is_empty() { "Project name" } else { suggested };
         self.name.update(cx, |field, cx| field.set_placeholder(placeholder.to_owned(), window, cx));
@@ -165,35 +188,62 @@ impl Adding {
             let Ok(Ok(Some(paths))) = picked.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
                 for path in paths {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                    let path = path.to_string_lossy().into_owned();
                     if parent {
-                        this.clones = Some(CloneSettings { managed: false, folder: Some(path) });
+                        let path = path.to_string_lossy().into_owned();
+                        if let Page::New(editor) = &mut this.page {
+                            editor.parent = Some(path);
+                        } else {
+                            this.clones = Some(CloneSettings { managed: false, folder: Some(path) });
+                        }
                         cx.notify();
                         break;
                     }
-                    let choice = RepositoryChoice::Folder { path };
-                    if !this.state.selected().iter().any(|r| r.choice == choice) {
-                        if let RepositoryChoice::Folder { path } = &choice {
-                            this.read_folder(path.clone(), cx);
-                        }
-                        this.toggle(PickedRepository { name, choice }, window, cx);
-                    }
+                    this.picked_folder(&path, window, cx);
                 }
             });
         })
         .detach();
     }
 
-    fn read_folder(&self, path: String, cx: &mut Context<Self>) {
+    pub(super) fn picked_folder(&mut self, path: &std::path::Path, window: &mut Window, cx: &mut Context<Self>) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let path = path.to_string_lossy().into_owned();
+        if !self.state.selected().iter().any(|r| r.choice.folder() == Some(&path)) {
+            self.read_folder(path.clone(), cx);
+            let choice = RepositoryChoice::Folder { path };
+            self.toggle(PickedRepository { name, choice }, window, cx);
+        }
+    }
+
+    fn read_folder(&mut self, path: String, cx: &mut Context<Self>) {
+        self.folders.remove(&path);
+        self.reading += 1;
         let reply = self.hub.ask(CheckProjectFolder { path: path.clone() });
         cx.spawn(async move |this, cx| {
-            if let Ok(folder) = reply.recv().await {
-                let _ = this.update(cx, |this, cx| {
+            let read = reply.recv().await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading -= 1;
+                if let Ok(folder) = read {
+                    if folder.state == Some(FolderState::OutsideGit)
+                        && let Some(index) = this
+                            .state
+                            .selected()
+                            .iter()
+                            .position(|r| matches!(&r.choice, RepositoryChoice::Folder{path:p} if *p==path))
+                    {
+                        let name = this.state.selected()[index].name.clone();
+                        let choice = RepositoryChoice::SetUpFolder {
+                            path: path.clone(),
+                            initialize: true,
+                            repository: None,
+                            github: None,
+                        };
+                        this.state.replace(index, PickedRepository { name, choice });
+                    }
                     this.folders.insert(path, folder);
-                    cx.notify();
-                });
-            }
+                }
+                cx.notify();
+            });
         })
         .detach();
     }
@@ -203,7 +253,8 @@ impl Adding {
         let in_project =
             |id: &protocol::model::GithubRepositoryId| existing.iter().any(|r| r.link.github() == Some(id));
         let Some(Stepped { at, more }) = self.state.step(toward, in_project) else { return false };
-        self.scroll.scroll_to_item(existing.len() + at + self.state.selected().len(), ScrollStrategy::Nearest);
+        let offset = if self.page.choosing() { 0 } else { self.existing().len() + self.state.selected().len() };
+        self.scroll.scroll_to_item(offset + at, ScrollStrategy::Nearest);
         if let Some(more) = more {
             self.ask(more, cx);
         }
@@ -218,6 +269,9 @@ impl Adding {
     }
 
     pub(super) fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.reading > 0 {
+            return;
+        }
         if self.state.selected().is_empty()
             && let Some(seen) = self.state.listed().repositories().iter().find(|r| Some(&r.id) == self.state.chosen())
         {
