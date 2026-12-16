@@ -8,7 +8,8 @@ use gpui_kit::{
     point, px,
 };
 
-use super::{MENU, Phone, Step, id_of};
+use super::phone::{MENU, Phone, id_of};
+use crate::gallery::screens::Step;
 
 impl Phone {
     pub(super) fn press_long(&mut self, id: ElementId) {
