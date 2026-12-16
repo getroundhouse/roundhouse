@@ -57,12 +57,8 @@ pub static PLAIN_TURN: Scenario = Scenario {
     ],
 };
 
-/// Its output isn't in its text, so a result that only quotes the command doesn't pass for what it printed.
-pub const ECHO: &str = if cfg!(windows) {
-    r#"powershell.exe -NoProfile -NonInteractive -Command "Write-Output ('hello-from-' + (6*7))""#
-} else {
-    "echo hello-from-$((6*7))"
-};
+/// Bash and PowerShell both evaluate the arithmetic. Quoting the command can't pass for its output.
+pub const ECHO: &str = "echo hello-from-$((6*7))";
 pub const PRINTED: &str = "hello-from-42";
 
 pub static CANCEL_COMMAND: Scenario = Scenario {
@@ -105,13 +101,10 @@ pub static CANCEL_COMMAND: Scenario = Scenario {
 };
 
 pub const STARTED: &str = "started";
-/// A command that makes `started` and then runs for 30 seconds. On Unix it sleeps in `perl` to avoid a plain `sleep`,
-/// which a CLI can refuse, as Claude's does, telling the model to wait with a tool the CLI has for it.
-pub const SLOW: &str = if cfg!(windows) {
-    r#"powershell.exe -NoProfile -NonInteractive -Command "Set-Content started ok; Start-Sleep -Seconds 30""#
-} else {
-    "touch started && perl -e 'sleep 30'"
-};
+/// On Windows, Git Bash and PowerShell can both redirect a long-running loopback ping to the marker.
+/// On Unix, Claude can refuse a plain `sleep`, telling the model to use its wait tool instead.
+pub const SLOW: &str =
+    if cfg!(windows) { "ping.exe -n 31 127.0.0.1 > started" } else { "touch started && perl -e 'sleep 30'" };
 const CANCELLED: &str = "cancelled";
 pub const READY: &str = "Reply with the single word: ready";
 
