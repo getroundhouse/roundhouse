@@ -8,6 +8,7 @@ use client_core::{Search, Searched};
 use count::{At, Counts};
 use gpui_kit::{Context, Task, Window};
 use protocol::find::Needle;
+use protocol::find::transcript::TranscriptQuery;
 use protocol::model::Seq;
 
 use super::super::{Model, Transcript, TranscriptEvent};
@@ -25,7 +26,7 @@ pub(crate) enum Finding {
     Message {
         seq: Seq,
         row: usize,
-        pending: Option<Needle>,
+        pending: Option<TranscriptQuery>,
     },
 }
 

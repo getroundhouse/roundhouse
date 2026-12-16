@@ -74,33 +74,13 @@ impl Home {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum ArchiveFilter {
-    Hide,
-    Show,
-    Only,
-}
+pub(crate) use protocol::model::ArchiveFilter;
 
-impl ArchiveFilter {
-    pub(crate) const ALL: [ArchiveFilter; 3] = [ArchiveFilter::Show, ArchiveFilter::Hide, ArchiveFilter::Only];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            ArchiveFilter::Hide => "Hiding archived",
-            ArchiveFilter::Show => "Showing all",
-            ArchiveFilter::Only => "Only archived",
-        }
-    }
-
-    /// One still being made isn't listed, since there's nothing to open yet. One being archived is listed as it was
-    /// until it's gone, and one being restored until it's back.
-    pub(crate) fn lists(self, status: WorkspaceStatus) -> bool {
-        use ArchiveFilter::{Hide, Only, Show};
-        use WorkspaceStatus::{Archived, Archiving, Creating, Ready, Restoring, Unknown};
-        match (self, status) {
-            (Hide | Show, Ready | Archiving) | (Show | Only, Archived | Restoring) => true,
-            (_, Creating | Unknown) | (Hide, Archived | Restoring) | (Only, Ready | Archiving) => false,
-        }
+pub(crate) fn archive_label(filter: ArchiveFilter) -> &'static str {
+    match filter {
+        ArchiveFilter::Hide => "Hiding archived",
+        ArchiveFilter::Show => "Showing all",
+        ArchiveFilter::Only => "Only archived",
     }
 }
 

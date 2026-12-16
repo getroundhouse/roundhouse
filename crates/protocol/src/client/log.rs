@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::event::SessionEvent;
-use crate::model::{CompactionLine, Place, PromptLine, Seq, SessionId, SubagentId};
+use crate::find::transcript::TranscriptMode;
+use crate::model::{ArchiveFilter, CompactionLine, Place, ProjectId, PromptLine, Seq, SessionId, SubagentId};
 
 /// Returns at least one event if any exist, and stops at `limit` events or about `max_bytes`, as [`ReadLimit`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -103,14 +104,24 @@ pub struct SessionFind {
     pub query: String,
 }
 
-/// One count per workspace on this hub. The desktop filters these against its project and archive records.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TranscriptScope {
+    pub project_id: Option<ProjectId>,
+    pub archive: ArchiveFilter,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TranscriptSearch {
     pub query: String,
+    /// Goes at client protocol 8. Make this required once every client sends its filters.
+    pub scope: Option<TranscriptScope>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TranscriptGroups {
+    #[serde(default)]
+    pub mode: TranscriptMode,
+    /// Active workspaces first, then archived. Within each set the newest match breaks ties in relevance.
     pub groups: Vec<TranscriptGroup>,
 }
 
@@ -121,10 +132,12 @@ pub struct TranscriptGroup {
     pub newest_ms: i64,
 }
 
-/// Count messages newest first within this workspace, starting at zero.
+/// Count messages in order of relevance within this workspace, newest first on ties, starting at zero.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TranscriptPreview {
     pub query: String,
+    #[serde(default)]
+    pub mode: TranscriptMode,
     pub workspace: crate::model::WorkspaceId,
     pub newest_ms: i64,
     pub offset: u64,
@@ -155,6 +168,22 @@ mod tests {
     use std::convert::Infallible;
 
     use super::ReadLimit;
+
+    #[test]
+    fn transcript_messages_without_filters_or_a_spelling_mode_use_literal_search() {
+        use super::{TranscriptGroups, TranscriptMode, TranscriptPreview, TranscriptSearch};
+        let ask: TranscriptSearch = serde_json::from_str(r#"{"query":"MCP hub"}"#).unwrap();
+        assert!(ask.scope.is_none());
+        let results: TranscriptGroups = serde_json::from_str(r#"{"groups":[]}"#).unwrap();
+        let preview: TranscriptPreview =
+            serde_json::from_str(r#"{"query":"MCP hub","workspace":"oak","newest_ms":1,"offset":0}"#).unwrap();
+        assert_eq!(results.mode, TranscriptMode::Literal);
+        assert_eq!(preview.mode, results.mode);
+        let query = preview.mode.parse(&preview.query).unwrap();
+        assert!(query.in_message("MCP hub").is_some());
+        assert!(query.in_message("hub MCP").is_none());
+        assert!(query.in_message("MPC hub").is_none());
+    }
 
     fn sent(limit: ReadLimit, sizes: &[u64]) -> Vec<usize> {
         let Ok(sent) = limit.cut(sizes.iter().copied().enumerate().map(Ok::<_, Infallible>));

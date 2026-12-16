@@ -10,4 +10,4 @@ mod projects;
 
 #[cfg(test)]
 use projects::listed;
-pub(crate) use projects::{ArchiveFilter, Home, Rows, SORTS, arrange, page};
+pub(crate) use projects::{ArchiveFilter, Home, Rows, SORTS, archive_label, arrange, page};

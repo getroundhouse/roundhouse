@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use client_core::session_log::Row;
 use gpui_kit::{Bounds, Context, Pixels, Window, point, size};
-use protocol::find::Needle;
+use protocol::find::transcript::TranscriptQuery;
 use protocol::model::{Place, Seq};
 
 use super::count::At;
 use super::{Finding, is_loaded};
-use crate::find::{FindLook, Spot};
+use crate::find::{FindLook, Pattern, Spot};
 use crate::reveal::Wanted;
 use crate::rows::{Found, found_in_message, found_in_row};
 use crate::texts::Of;
@@ -47,9 +47,8 @@ impl Transcript {
 
     /// Load the message itself first. A prompt can be taken pages later, even after the preview
     /// opened, so the chat decides where to show it.
-    pub fn go_to_message(&mut self, seq: Seq, place: Place, text: &str, cx: &mut Context<Self>) {
+    pub fn go_to_message(&mut self, seq: Seq, place: Place, needle: TranscriptQuery, cx: &mut Context<Self>) {
         let Some(row) = client_core::session_log::Position::of_place(place).row() else { return };
-        let Ok(needle) = Needle::new(text) else { return };
         self.clear_match();
         self.finding = Some(Finding::Message { seq, row, pending: Some(needle) });
         self.go_on(cx);
@@ -115,7 +114,14 @@ impl Transcript {
         self.reveal_match(at.row, found, nth, needle, cx);
     }
 
-    fn reveal_match(&mut self, row: usize, found: &Found, nth: usize, needle: Needle, cx: &mut Context<Self>) {
+    fn reveal_match(
+        &mut self,
+        row: usize,
+        found: &Found,
+        nth: usize,
+        needle: impl Pattern + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let spot = Spot { text: found.id.clone(), nth };
         let reveal = self.selection.reveal().clone();
         {

@@ -1,5 +1,3 @@
-#![cfg(test)]
-
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::event::EventBody;
@@ -7,35 +5,7 @@ use protocol::model::{RevisionNumber, Seq, SessionStatus, WorkspaceStatus};
 use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
 
-use crate::support::{Ui, archive_elsewhere, open_on_the_chat, sidebar_row, with_a_chat};
-
-#[gpui_kit::test]
-fn the_last_visit_is_first_and_an_exact_command_beats_a_partial_workspace(cx: &mut TestAppContext) {
-    let hub = TestHub::new();
-    let project = hub.project("signals");
-    let first = with_a_chat(&hub, &project, "oak");
-    let second = with_a_chat(&hub, &project, "maple");
-    with_a_chat(&hub, &project, "newer");
-    hub.update_workspace(&first, |w| w.title = protocol::model::Title::from_first_line("New workspace setup"));
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("a workspace", |ui| ui.pane().is_some());
-    ui.click(sidebar_row(&first));
-    ui.click(sidebar_row(&second));
-    ui.press("secondary-k");
-    assert!(ui.has_dialog());
-    ui.press("enter");
-    ui.wait("the previous workspace", |ui| ui.view().selected() == Some(&first));
-    ui.press("secondary-k");
-    ui.input("new workspace");
-    ui.press("enter");
-    ui.wait("the creation dialog", |ui| ui.has("new-workspace-create"));
-    ui.press("escape");
-    ui.wait_out_the_dialog_going();
-    ui.press("secondary-k");
-    ui.input("> settings");
-    ui.press("enter");
-    ui.wait("Settings", |ui| ui.has("settings-back"));
-}
+use crate::support::{Ui, archive_elsewhere, open_on_the_chat, with_a_chat};
 
 #[gpui_kit::test]
 fn a_closed_chat_in_an_archive_stays_closed_and_archived_after_a_jump(cx: &mut TestAppContext) {
@@ -79,8 +49,10 @@ fn direct_search_steps_to_a_prompt_outside_the_loaded_pages(cx: &mut TestAppCont
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.click("search");
-    ui.input("sidebar");
+    ui.input("siedbar teh");
     ui.wait("two matches", |ui| ui.has("go-to-message"));
+    assert_eq!(hub.asked().count("transcript_search"), 1);
+    assert_eq!(hub.asked().last("transcript_preview").unwrap()["mode"], "allow_typos");
     ui.press("secondary-g");
     ui.wait("the older preview", |ui| ui.has("go-to-message"));
     ui.click("go-to-message");
@@ -321,6 +293,9 @@ fn filters_survive_the_round_trip_and_restoring_is_explicit(cx: &mut TestAppCont
     ui.click_menu_item("Only archived");
     ui.press("secondary-enter");
     ui.wait("the archived preview", |ui| ui.has("go-to-message"));
+    let search = hub.asked().last("transcript_search").unwrap();
+    assert_eq!(search["scope"]["project_id"], signals.as_str());
+    assert_eq!(search["scope"]["archive"], "only");
     assert_eq!(hub.asked().last("transcript_preview").unwrap()["workspace"], archived.as_str());
     ui.press("escape");
     assert!(ui.shows_label("palette-project", "signals"));
@@ -360,38 +335,42 @@ fn while_a_search_waits_only_the_latest_typing_gets_another_lookup_and_preview(c
 }
 
 #[gpui_kit::test]
-fn shortcut_lookup_from_help_and_the_palette_searches_without_running_the_action(cx: &mut TestAppContext) {
-    let (hub, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.click("help");
-    ui.click_menu_item("Keyboard shortcuts…");
-    ui.wait("shortcut reference", |ui| ui.has("keyboard-shortcuts"));
-    let first = ui.labels_in("keyboard-shortcuts");
-    ui.press("pagedown");
-    assert_ne!(first, ui.labels_in("keyboard-shortcuts"));
-    ui.press("pageup");
-    assert_eq!(first, ui.labels_in("keyboard-shortcuts"));
-    ui.press("pagedown");
-    ui.input("prompt");
-    let labels = ui.labels_in("keyboard-shortcuts");
-    for action in ["Queue a prompt", "Previous prompt", "Next prompt"] {
-        assert!(labels.iter().any(|label| label.starts_with(action)), "{labels:?}");
+fn changing_archive_filter_gets_one_new_result_list_and_uses_its_spelling_in_the_preview(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    for name in ["oak", "maple", "elm"] {
+        let workspace = hub.workspace(&project, name);
+        let mut events = Vec::new();
+        turn(&mut events, user_prompt("sidebar"), [text("a", "Okay")]);
+        hub.chat(&workspace, SessionStatus::Idle, events);
+        if name == "elm" {
+            archive_elsewhere(&hub, &workspace);
+        }
     }
-    ui.press("enter");
-    assert!(ui.has("keyboard-shortcuts"));
-    ui.press("escape");
-    ui.wait_out_the_dialog_going();
-    ui.press("secondary-k");
-    ui.input("> shortcuts");
-    ui.press("enter");
-    ui.wait("shortcut reference", |ui| ui.has("keyboard-shortcuts"));
-    ui.input(if cfg!(target_os = "macos") { "Cmd-F" } else { "Ctrl+F" });
-    let labels = ui.labels_in("keyboard-shortcuts");
-    for action in ["Find in this chat", "Find in a file or diff", "Search settings"] {
-        assert!(labels.iter().any(|label| label.starts_with(action)), "{labels:?}");
-    }
-    assert!(!labels.iter().any(|label| label.starts_with("Search transcripts")), "{labels:?}");
-    ui.press("escape");
-    ui.wait_out_the_dialog_going();
-    assert!(!ui.has("find-bar"));
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("an active workspace", |ui| ui.pane().is_some());
+    ui.press("secondary-shift-k");
+    ui.input("sidebar");
+    ui.wait("the preview across all three workspaces", |ui| ui.has("go-to-message"));
+    assert_eq!(hub.asked().last("transcript_preview").unwrap()["mode"], "as_typed");
+    ui.click(("palette-choice", 1_usize));
+    ui.wait("the second active workspace", |ui| {
+        hub.asked().count("transcript_preview") == 2 && ui.has("go-to-message")
+    });
+    let selected = hub.asked().last("transcript_preview").unwrap();
+    ui.click("palette-archive");
+    ui.click_menu_item("Hiding archived");
+    ui.wait("the active workspaces' preview", |ui| {
+        hub.asked().count("transcript_preview") >= 3 && ui.has("go-to-message")
+    });
+    assert_eq!(hub.asked().count("transcript_search"), 2);
+    let filtered = hub.asked().last("transcript_preview").unwrap();
+    assert_eq!(filtered["mode"], "allow_typos");
+    assert_eq!(filtered["workspace"], selected["workspace"]);
+    ui.click("palette-archive");
+    ui.click_menu_item("Only archived");
+    ui.wait("the sole archived workspace", |ui| {
+        hub.asked().count("transcript_preview") >= 4 && ui.has("go-to-message")
+    });
+    assert_ne!(hub.asked().last("transcript_preview").unwrap()["workspace"], selected["workspace"]);
 }

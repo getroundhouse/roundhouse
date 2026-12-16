@@ -19,8 +19,12 @@ pub(super) fn matched(words: &str, query: &str, cx: &App) -> StyledText {
     let Ok(needle) = protocol::find::Needle::new(query) else {
         return StyledText::new(words.to_owned());
     };
+    highlighted(words, needle.ranges(words), cx)
+}
+
+pub(super) fn highlighted(words: &str, ranges: impl Iterator<Item = std::ops::Range<usize>>, cx: &App) -> StyledText {
     let colors = look::colors(cx);
     let style =
         HighlightStyle { background_color: Some(colors.found()), color: Some(colors.text), ..Default::default() };
-    StyledText::new(words.to_owned()).with_highlights(needle.ranges(words).map(|range| (range, style)))
+    StyledText::new(words.to_owned()).with_highlights(ranges.map(|range| (range, style)))
 }

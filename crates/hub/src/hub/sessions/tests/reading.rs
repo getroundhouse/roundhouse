@@ -6,6 +6,21 @@ use crate::hub::Notices;
 use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers};
 
 #[tokio::test]
+async fn a_client_without_search_filters_only_gets_the_literal_phrase() {
+    use protocol::client::log::TranscriptSearch;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (_, chat) = a_chat(&hub).await;
+    for text in ["MCP hub", "hub MCP"] {
+        a_turn(&hub, &asked, &chat.id, Prompt::new(text), None).await;
+    }
+    let search = TranscriptSearch { query: "MCP hub".into(), scope: None };
+    let reply = hub.transcript_search(search).await.unwrap();
+    assert_eq!(reply.groups[0].count, 1);
+}
+
+#[tokio::test]
 async fn a_read_asking_for_no_events_is_sent_one_by_seq_and_by_place() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());

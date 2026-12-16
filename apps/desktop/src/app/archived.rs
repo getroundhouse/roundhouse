@@ -10,6 +10,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, div,
 };
 use look::{BarKind, BarSize, ButtonKind, ControlSize, IconSize, IconSizing as _, Space, TabWidth, Type, Typeset as _};
+use protocol::find::transcript::TranscriptQuery;
 use protocol::model::{Place, Seq, Session, SessionId, WorkspaceId, WorkspaceStatus};
 use transcript::{Transcript, TranscriptEvent};
 
@@ -27,7 +28,7 @@ pub(super) struct Jump {
     pub chat: SessionId,
     pub seq: Seq,
     pub place: Place,
-    pub query: String,
+    pub query: TranscriptQuery,
 }
 
 impl AppView {
@@ -111,7 +112,7 @@ impl AppView {
             && reading.read(cx).session_id() == &jump.chat
             && let Some(jump) = self.jump.take()
         {
-            reading.update(cx, |t, cx| t.go_to_message(jump.seq, jump.place, &jump.query, cx));
+            reading.update(cx, |t, cx| t.go_to_message(jump.seq, jump.place, jump.query, cx));
         }
     }
 

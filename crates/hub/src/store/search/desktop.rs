@@ -1,65 +1,95 @@
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use protocol::client::log::{Exchange, Preview, TranscriptGroup, TranscriptGroups, TranscriptPreview};
+use protocol::client::log::{Exchange, Preview, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptScope};
 use protocol::event::{ContentBlock, EventBody};
-use protocol::find::Needle;
-use protocol::model::{Place, Seq, WorkspaceId};
+use protocol::find::transcript::{Rank, TranscriptMode, TranscriptQuery};
+use protocol::model::{ArchiveFilter, Place, Seq, WorkspaceId, WorkspaceStatus};
 use protocol::worker::reads::{MessageKind, SearchPosition, Speaker};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::index::terms;
+use super::index::candidates;
 use super::messages::{Message, MessageColumns};
-use super::query::{dropped, messages, snippet};
+use super::query::{dropped, messages, snippet, surrounding};
 use crate::store::{
     ByColumn, Columns, OneValue, Store, StoreError, columns, json_from, lock, place_of, seq_column, seq_of,
 };
 
 impl Store {
-    pub(crate) fn transcript_groups(&self, needle: &Needle) -> Result<TranscriptGroups, StoreError> {
+    pub(crate) fn transcript_groups(
+        &self,
+        query: &TranscriptQuery,
+        scope: &TranscriptScope,
+    ) -> Result<TranscriptGroups, StoreError> {
         let mut conn = lock(&self.finder);
         let tx = conn.transaction()?;
-        let mut groups = BTreeMap::new();
-        matching(&tx, needle, None, |workspace, hit| {
-            let group = groups.entry(workspace.clone()).or_insert(TranscriptGroup {
-                workspace,
-                count: 0,
-                newest_ms: hit.at_ms,
-            });
-            group.count += 1;
-            group.newest_ms = group.newest_ms.max(hit.at_ms);
-        })?;
-        Ok(TranscriptGroups { groups: groups.into_values().collect() })
+        // One or two incidental matches shouldn't hide the intended spelling.
+        let typed = groups(&tx, &query.clone().without_typos(), scope)?;
+        if typed.len() < 3 && query.can_correct() {
+            let groups = groups(&tx, query, scope)?;
+            return Ok(TranscriptGroups { groups, mode: TranscriptMode::AllowTypos });
+        }
+        Ok(TranscriptGroups { groups: typed, mode: TranscriptMode::AsTyped })
     }
 
-    pub(crate) fn transcript_preview(&self, ask: &TranscriptPreview, needle: &Needle) -> Result<Preview, StoreError> {
+    pub(crate) fn transcript_preview(
+        &self,
+        ask: &TranscriptPreview,
+        query: &TranscriptQuery,
+    ) -> Result<Preview, StoreError> {
         let mut conn = lock(&self.finder);
         let tx = conn.transaction()?;
         let mut positions = Vec::new();
-        matching(&tx, needle, Some(&ask.workspace), |_, hit| {
+        matching(&tx, query, None, Some(&ask.workspace), |_, _, hit, rank| {
             if hit.at_ms <= ask.newest_ms {
-                positions.push(hit);
+                positions.push((rank, Reverse(hit)));
             }
         })?;
-        positions.sort_unstable_by(|a, b| b.cmp(a));
+        positions.sort_unstable();
         let hit = usize::try_from(ask.offset).ok().and_then(|at| positions.get(at));
-        Ok(Preview { exchange: hit.map(|p| exchange(&tx, needle, p)).transpose()? })
+        Ok(Preview { exchange: hit.map(|(_, Reverse(p))| exchange(&tx, query, p)).transpose()? })
     }
+}
+
+fn groups(
+    conn: &Connection,
+    query: &TranscriptQuery,
+    scope: &TranscriptScope,
+) -> rusqlite::Result<Vec<TranscriptGroup>> {
+    let mut groups = BTreeMap::new();
+    matching(conn, query, Some(scope), None, |workspace, status, hit, rank| {
+        let archived = ArchiveFilter::Only.lists(status);
+        let (_, best, group) = groups.entry(workspace.clone()).or_insert((
+            archived,
+            rank,
+            TranscriptGroup { workspace, count: 0, newest_ms: hit.at_ms },
+        ));
+        *best = (*best).min(rank);
+        group.count += 1;
+        group.newest_ms = group.newest_ms.max(hit.at_ms);
+    })?;
+    let mut ranked: Vec<_> = groups.into_values().collect();
+    ranked.sort_by_key(|(archived, rank, group)| (*archived, *rank, Reverse(group.newest_ms)));
+    Ok(ranked.into_iter().map(|(_, _, group)| group).collect())
 }
 
 fn matching(
     conn: &Connection,
-    needle: &Needle,
+    query: &TranscriptQuery,
+    scope: Option<&TranscriptScope>,
     workspace: Option<&WorkspaceId>,
-    mut visit: impl FnMut(WorkspaceId, SearchPosition),
+    mut visit: impl FnMut(WorkspaceId, WorkspaceStatus, SearchPosition, Rank),
 ) -> rusqlite::Result<()> {
     // Reading one workspace directly avoids walking the entire hub's posting list on each arrow press.
-    let indexed = if workspace.is_none() { terms(needle.query()) } else { None };
-    messages(conn, None, workspace, None, indexed.as_deref(), |id, chat, message| {
+    let indexed = if workspace.is_none() { candidates(query) } else { None };
+    let project = scope.and_then(|s| s.project_id.as_ref());
+    let archive = scope.map(|s| s.archive);
+    messages(conn, project, workspace, None, indexed.as_deref(), archive, |id, status, chat, message| {
         let hit = SearchPosition { chat, at_ms: message.at_ms, seq: message.seq };
-        if needle.ranges(&message.text).next().is_some()
+        if let Some(found) = query.in_message(&message.text)
             && (message.kind == MessageKind::Reply || !dropped(conn, &hit, &message)?)
         {
-            visit(id, hit);
+            visit(id, status, hit, found.rank);
         }
         Ok(())
     })
@@ -67,7 +97,7 @@ fn matching(
 
 columns! { struct Location { place = "e.place" } }
 
-fn exchange(conn: &Connection, needle: &Needle, hit: &SearchPosition) -> rusqlite::Result<Exchange> {
+fn exchange(conn: &Connection, query: &TranscriptQuery, hit: &SearchPosition) -> rusqlite::Result<Exchange> {
     let sql =
         format!("SELECT {}, {} FROM events e WHERE session_id=?1 AND seq=?2", MessageColumns::LIST, Location::LIST);
     let (message, place) =
@@ -77,7 +107,7 @@ fn exchange(conn: &Connection, needle: &Needle, hit: &SearchPosition) -> rusqlit
         })?;
     let matched_reply = message.kind == MessageKind::Reply;
     let (seq, place, prompt, reply) = if matched_reply {
-        let (seq, drawn) = reply_location(conn, needle, hit)?.unwrap_or((hit.seq, place));
+        let (seq, drawn) = reply_location(conn, query, hit, &message.text)?.unwrap_or((hit.seq, place));
         (seq, drawn, previous_prompt(conn, hit)?, Some(message))
     } else {
         let reply = if let Some(taken) = taken(conn, hit)? {
@@ -90,10 +120,7 @@ fn exchange(conn: &Connection, needle: &Needle, hit: &SearchPosition) -> rusqlit
         let (seq, drawn) = message.question.unwrap_or((hit.seq, place));
         (seq, drawn, Some(message), reply)
     };
-    let excerpt = |m: Message| {
-        let range = needle.ranges(&m.text).next().unwrap_or(0..0);
-        if m.text.chars().take(501).count() > 500 { snippet(&m.text, range) } else { m.text }
-    };
+    let excerpt = |m: Message| preview_text(query, m.text);
     Ok(Exchange {
         chat: hit.chat.clone(),
         seq,
@@ -104,6 +131,36 @@ fn exchange(conn: &Connection, needle: &Needle, hit: &SearchPosition) -> rusqlit
         reply: reply.map(excerpt),
         matched_reply,
     })
+}
+
+fn preview_text(query: &TranscriptQuery, text: String) -> String {
+    if text.chars().take(501).count() <= 500 {
+        return text;
+    }
+    let Some(found) = query.in_message(&text) else { return snippet(&text, 0..0) };
+    let span = found.span;
+    if found.rank == Rank::default() || text[span.clone()].chars().take(301).count() <= 300 {
+        return snippet(&text, span);
+    }
+    // Keep every word in the preview even if a whole page separates two of them.
+    let anchors = query.anchors(&text[span.clone()]);
+    let context = 100 / anchors.len().max(1);
+    let mut preview = String::new();
+    let mut end = 0;
+    for range in anchors {
+        let area = surrounding(&text, span.start + range.start..span.start + range.end, context);
+        if area.start > end {
+            preview.push('…');
+        }
+        if area.end > end {
+            preview.push_str(&text[area.start.max(end)..area.end]);
+            end = area.end;
+        }
+    }
+    if end < text.len() {
+        preview.push('…');
+    }
+    preview
 }
 
 /// A queued prompt belongs to the turn where the agent took it, which can be later than the one
@@ -168,7 +225,12 @@ fn previous_prompt(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<
 }
 
 /// The result is indexed on the turn end. Its text is drawn on an assistant row before it.
-fn reply_location(conn: &Connection, needle: &Needle, hit: &SearchPosition) -> rusqlite::Result<Option<(Seq, Place)>> {
+fn reply_location(
+    conn: &Connection,
+    query: &TranscriptQuery,
+    hit: &SearchPosition,
+    result: &str,
+) -> rusqlite::Result<Option<(Seq, Place)>> {
     columns! { struct Text { seq, place, body } }
     let sql = format!(
         "SELECT {} FROM events WHERE session_id=?1 AND subagent IS NULL
@@ -178,15 +240,23 @@ fn reply_location(conn: &Connection, needle: &Needle, hit: &SearchPosition) -> r
     let mut stmt = conn.prepare_cached(&sql)?;
     let mut rows = stmt.query(params![hit.chat.as_str(), seq_column(hit.seq)])?;
     let c = Text::at(0);
+    let mut part = None;
     while let Some(row) = rows.next()? {
         let body = json_from(c.body, row.borrowed_at(c.body)?.as_str().map_err(rusqlite::Error::from)?)?;
         let EventBody::Assistant { blocks, .. } = body else { break };
-        if blocks
-            .iter()
-            .any(|block| matches!(block, ContentBlock::Text { text, .. } if needle.ranges(text).next().is_some()))
-        {
-            return Ok(Some((seq_of(row, c.seq)?, place_of(row, c.place)?)));
+        for block in blocks {
+            let ContentBlock::Text { text, .. } = block else { continue };
+            // An earlier progress update can contain every word of a match split across the final reply.
+            if !result.contains(&text) {
+                continue;
+            }
+            if query.in_message(&text).is_some() {
+                return Ok(Some((seq_of(row, c.seq)?, place_of(row, c.place)?)));
+            }
+            if part.is_none() && !query.highlights(&text).is_empty() {
+                part = Some((seq_of(row, c.seq)?, place_of(row, c.place)?));
+            }
         }
     }
-    Ok(None)
+    Ok(part)
 }

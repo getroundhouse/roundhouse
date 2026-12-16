@@ -61,12 +61,12 @@ fn projects(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
 fn archived(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let current = app.home.archived;
     let this = cx.weak_entity();
-    filter("home-archived", Lucide::Archive, current.label().to_string()).menu(
+    filter("home-archived", Lucide::Archive, super::archive_label(current).to_string()).menu(
         gpui_kit::Anchor::TopLeft,
         move |menu: look::Menu, _: &mut Window, _| {
             ArchiveFilter::ALL.into_iter().fold(menu, |menu, archived| {
                 let pick = move |t: &mut AppView, cx: &mut Context<AppView>| t.filter_archived_in_home(archived, cx);
-                menu.row(menu_item(&this, archived.label(), archived == current, pick))
+                menu.row(menu_item(&this, super::archive_label(archived), archived == current, pick))
             })
         },
     )

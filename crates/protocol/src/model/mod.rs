@@ -151,4 +151,4 @@ pub use pr_watch::{
     GitHubRepository, PullRequestNumber, PullRequestSelection, PullRequestWaitResult, PullRequestWatch,
     PullRequestsSnapshot, SelectionError, WaitBaseline, WaitOutcome,
 };
-pub use workspace::{PORTS_PER_WORKSPACE, SetupStatus, Workspace, WorkspaceStatus};
+pub use workspace::{ArchiveFilter, PORTS_PER_WORKSPACE, SetupStatus, Workspace, WorkspaceStatus};

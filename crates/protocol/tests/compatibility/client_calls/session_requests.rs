@@ -4,6 +4,7 @@ use protocol::capability::settings::{Effort, Settings};
 use protocol::client::{
     ClientRequest, agent, attachments, conversation, drafts, log, new_workspace, queue, sessions, waits,
 };
+use protocol::find::transcript::TranscriptMode;
 use protocol::model::{
     AgentKind, AnswerSoFar, DecisionDraft, DraftToKeep, ModelName, NewWorkspaceDraftToKeep, Place, RunId, Seq, SoFar,
     UseChoice,
@@ -139,17 +140,24 @@ fn every_request_that_reads_a_sessions_log_keeps_its_form() {
         r#"{"method":"session_compaction_list","id":"s"}"#,
     );
     asked(
-        ClientRequest::TranscriptSearch(log::TranscriptSearch { query: "login".into() }),
-        r#"{"method":"transcript_search","query":"login"}"#,
+        ClientRequest::TranscriptSearch(log::TranscriptSearch {
+            query: "login".into(),
+            scope: Some(log::TranscriptScope {
+                project_id: Some("p".into()),
+                archive: protocol::model::ArchiveFilter::Hide,
+            }),
+        }),
+        r#"{"method":"transcript_search","query":"login","scope":{"project_id":"p","archive":"hide"}}"#,
     );
     asked(
         ClientRequest::TranscriptPreview(log::TranscriptPreview {
             query: "login".into(),
+            mode: TranscriptMode::AllowTypos,
             workspace: "w".into(),
             newest_ms: 9,
             offset: 0,
         }),
-        r#"{"method":"transcript_preview","query":"login","workspace":"w","newest_ms":9,"offset":0}"#,
+        r#"{"method":"transcript_preview","query":"login","mode":"allow_typos","workspace":"w","newest_ms":9,"offset":0}"#,
     );
     asked(
         ClientRequest::SessionFind(log::SessionFind { id: "s".into(), subagent: None, query: "login".into() }),
@@ -333,8 +341,11 @@ fn transcript_search_returns_counts_and_only_the_selected_exchange() {
     use super::answered;
     let group = log::TranscriptGroup { workspace: "w".into(), count: 33, newest_ms: 9 };
     answered(
-        ClientResponse::TranscriptGroups(log::TranscriptGroups { groups: vec![group] }),
-        r#"{"result":"transcript_groups","groups":[{"workspace":"w","count":33,"newest_ms":9}]}"#,
+        ClientResponse::TranscriptGroups(log::TranscriptGroups {
+            mode: TranscriptMode::AllowTypos,
+            groups: vec![group],
+        }),
+        r#"{"result":"transcript_groups","mode":"allow_typos","groups":[{"workspace":"w","count":33,"newest_ms":9}]}"#,
     );
     let exchange = log::Exchange {
         chat: "s".into(),

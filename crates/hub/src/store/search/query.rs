@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use protocol::find::Needle;
-use protocol::model::{ProjectId, Seq, SessionId, WorkspaceId};
+use protocol::model::{ArchiveFilter, ProjectId, Seq, SessionId, WorkspaceId, WorkspaceStatus};
 use protocol::worker::reads::{
     MOST_HITS, MessageKind, ProjectSummary, SearchPosition, SearchTranscript, TranscriptHit, TranscriptMatches,
 };
@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 
 use super::index::terms;
 use super::messages::{Message, MessageColumns};
-use crate::store::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, seq_column, seq_of};
+use crate::store::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, seq_column, seq_of, text_at};
 
 impl Store {
     pub(crate) fn search_transcript(
@@ -31,7 +31,7 @@ struct Search<'a> {
 
 type Hits = BTreeMap<SearchPosition, TranscriptHit>;
 
-columns! { struct Scope { chat = "s.id", workspace = "w.id" } }
+columns! { struct Scope { chat = "s.id", workspace = "w.id", status = "w.status" } }
 
 /// A single chat or a query shorter than a trigram reads the two message kinds directly.
 pub(super) fn scan_sql() -> String {
@@ -66,7 +66,8 @@ impl Search<'_> {
             self.ask.workspace.as_ref(),
             self.ask.chat.as_ref(),
             terms,
-            |workspace, chat, message| self.consider(&tx, &workspace, &chat, &message, &mut hits),
+            None,
+            |workspace, _, chat, message| self.consider(&tx, &workspace, &chat, &message, &mut hits),
         )?;
         let earlier = hits.len() > MOST_HITS;
         let mut hits: Vec<_> = hits.into_values().rev().take(MOST_HITS).collect();
@@ -129,7 +130,8 @@ pub(super) fn messages(
     workspace: Option<&WorkspaceId>,
     chat: Option<&SessionId>,
     terms: Option<&str>,
-    mut visit: impl FnMut(WorkspaceId, SessionId, Message) -> rusqlite::Result<()>,
+    archive: Option<ArchiveFilter>,
+    mut visit: impl FnMut(WorkspaceId, WorkspaceStatus, SessionId, Message) -> rusqlite::Result<()>,
 ) -> rusqlite::Result<()> {
     let scope = Scope::at(MessageColumns::COUNT);
     let sql = if terms.is_some() { candidates_sql() } else { scan_sql() };
@@ -140,10 +142,14 @@ pub(super) fn messages(
         terms.or_else(|| chat.map(SessionId::as_str))
     ])?;
     while let Some(row) = rows.next()? {
+        let status = text_at(row, scope.status)?;
+        if archive.is_some_and(|filter| !filter.lists(status)) {
+            continue;
+        }
         if let Some(message) = Message::read(row)? {
             let chat = SessionId::from(row.at::<String>(scope.chat)?);
             let workspace = WorkspaceId::from(row.at::<String>(scope.workspace)?);
-            visit(workspace, chat, message)?;
+            visit(workspace, status, chat, message)?;
         }
     }
     Ok(())
@@ -185,9 +191,14 @@ fn context(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<(Seq, Proj
 }
 
 pub(super) fn snippet(text: &str, range: Range<usize>) -> String {
-    let start = text[..range.start].char_indices().rev().nth(99).map_or(0, |(i, _)| i);
-    let end = text[range.end..].char_indices().nth(100).map_or(text.len(), |(i, _)| range.end + i);
+    let Range { start, end } = surrounding(text, range, 100);
     let left = if start > 0 { "…" } else { "" };
     let right = if end < text.len() { "…" } else { "" };
     format!("{left}{}{right}", &text[start..end])
+}
+
+pub(super) fn surrounding(text: &str, range: Range<usize>, chars: usize) -> Range<usize> {
+    let start = text[..range.start].char_indices().rev().take(chars).last().map_or(range.start, |(i, _)| i);
+    let end = text[range.end..].char_indices().nth(chars).map_or(text.len(), |(i, _)| range.end + i);
+    start..end
 }
