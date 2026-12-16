@@ -6,6 +6,7 @@ mod approved;
 mod capture;
 mod changes;
 mod components;
+mod question_screens;
 mod screens;
 mod voice_screens;
 mod worlds;

@@ -19,7 +19,7 @@ pub use background::{Background, background};
 pub use cards::{Entry, History, badge_question, badge_reminder, entry, history};
 pub use chat::{allow_app, failed_step, from_a_chat, refused_step, working, yours};
 pub use plan::plan_tab;
-pub use questions::{Answer, answer};
+pub use questions::{Answer, PastQuestion, QuestionView, answer, past_question};
 pub use repeated_calls::{RepeatedCalls, repeated_calls};
 pub use resolved::{GoalOutcome, GoalProgress, goal_history, goal_thread};
 pub use turn::{Turn, models_in_turn, rerouted};

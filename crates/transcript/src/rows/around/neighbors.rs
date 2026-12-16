@@ -10,7 +10,7 @@ use gpui_kit::SharedString;
 use protocol::capability::approvals::{ApprovalMode, Decision};
 use protocol::capability::asking::Question;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{ApprovalId, Proposal, ProposalId, RevisionNumber, Seq, ToolUseId};
+use protocol::model::{ApprovalId, ChatQuestion, Proposal, ProposalId, QuestionReply, RevisionNumber, Seq, ToolUseId};
 use protocol::prompt::PromptFrom;
 use reply::{Answer, Reply};
 use settled::Settled;
@@ -108,12 +108,9 @@ impl Closes {
     }
 }
 
-pub(in super::super) struct Asked {
-    pub(in super::super) questions: Vec<Question>,
-    pub(in super::super) by: Option<LiveChip>,
-    pub(in super::super) key: ItemKey,
-    pub(in super::super) open: bool,
-    pub(in super::super) settled: Settled,
+pub(in super::super) enum Asked {
+    Native { questions: Vec<Question>, settled: Settled },
+    Chat { questions: Vec<ChatQuestion>, reply: Option<QuestionReply>, by: Option<LiveChip> },
 }
 
 pub(in super::super) struct BlockAround {
@@ -205,10 +202,8 @@ impl Around {
                 .any(|e| matches!(&e.body, EventBody::ApprovalRequested { approval_id: id, .. } if id == approval_id));
             let questions = Approval::of(body).and_then(|approval| approval.questions().map(<[Question]>::to_vec));
             if let Some(questions) = questions.filter(|_| !around.approval_open) {
-                let key = ItemKey::Event(seq, 0);
-                let open = m.folds.is_open(&key, Fold::Output);
-                around.asked =
-                    Some(Asked { questions, by: None, key, open, settled: Settled::read(log, seq, approval_id) });
+                around.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+                around.asked = Some(Asked::Native { questions, settled: Settled::read(log, seq, approval_id) });
             }
         }
         around.read_question(log, m, seq, body);
@@ -236,23 +231,9 @@ impl Around {
                 self.prompt = delivery.unwrap_or(PromptState::Taken);
                 reply.as_ref().filter(|_| self.prompt != PromptState::Dropped).map(|sent| &sent.reply)
             };
-            let key = ItemKey::Event(seq, 0);
-            let open = m.folds.is_open(&key, Fold::Output);
+            self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
             let by = reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, &Subject::Chat(id.clone())));
-            let settled =
-                reply.map_or(Settled::NotAnswered, |r| Settled::Answered(client_core::Answered(r.answers.clone())));
-            let questions = questions
-                .iter()
-                .map(|q| {
-                    let mut question = q.question.clone();
-                    if open && let Some(context) = &q.context {
-                        question.text.push('\n');
-                        question.text.push_str(context);
-                    }
-                    question
-                })
-                .collect();
-            self.asked = Some(Asked { questions, by, key, open, settled });
+            self.asked = Some(Asked::Chat { questions: questions.clone(), reply: reply.cloned(), by });
         }
     }
 

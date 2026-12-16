@@ -14,7 +14,9 @@ If a question scrolls out of view, choose **Review** above the composer to retur
 
 ## After you send
 
-If the agent has finished its turn, your answer can start another one. Open **Asked** in the chat to see what you answered.
+If the agent has finished its turn, your answer can start another one.
+
+The question stays in the chat with a preview of your answer. For a card with several questions, the line shows how many you answered. Open the line to read the full questions and answers, including any you skipped.
 
 You can also tell another agent which questions to answer for you. Follow its name beside the answer to open its chat. Only you can approve a plan or give an agent permission.
 

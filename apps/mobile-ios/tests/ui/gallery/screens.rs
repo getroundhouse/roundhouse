@@ -171,17 +171,6 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("steps-toggle")],
     },
     Screen {
-        name: "question-in-chat",
-        hub: Hub::Holds(worlds::question_in_chat),
-        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
-    },
-    Screen {
-        name: "questions-further-up",
-        hub: Hub::Holds(worlds::questions_further_up),
-        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
-    },
-    Screen { name: "question", hub: Hub::Holds(worlds::asking), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
-    Screen {
         name: "tool-mcp-matching",
         hub: Hub::Holds(worlds::mcp_workspace),
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap(mcp_output::CALL)],

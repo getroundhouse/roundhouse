@@ -12,7 +12,7 @@ use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineM
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
 use protocol::model::{Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
 
-use super::{Answer, Around, Closes, Reply, Settled, block_key, retry_at};
+use super::{Answer, Around, Asked, Closes, Reply, Settled, block_key, retry_at};
 use crate::fixtures::{
     advised, asked_a_question, asked_to_use, asking, calls, event, failed_request, from_the_agent, log, prompt, record,
     result, subagents, turn_ended,
@@ -42,9 +42,9 @@ fn read_only_history_keeps_the_question_when_there_is_no_editor() {
     let history = log([event(Seq::FIRST, body.clone())]);
     let row = Around::read(&history, &Model::default(), Seq::FIRST, &body);
     assert!(row.card.is_none());
-    let asked = row.asked.unwrap();
-    assert_eq!(asked.questions[0].text, "Where?");
-    assert_eq!(asked.settled, Settled::NotAnswered);
+    let Some(Asked::Chat { questions, reply, .. }) = row.asked else { panic!("missing question") };
+    assert_eq!(questions[0].question.text, "Where?");
+    assert_eq!(reply, None);
 }
 
 #[test]
@@ -77,10 +77,11 @@ fn a_request_its_adapter_says_asks_questions_is_drawn_as_one() {
     ]);
     let m = Model::default();
 
-    let asked = Around::read(&log, &m, Seq::new(1), &questions).asked.unwrap();
+    let row = Around::read(&log, &m, Seq::new(1), &questions);
+    let Some(Asked::Native { questions, settled }) = row.asked else { panic!("missing request") };
 
-    assert_eq!(asked.questions, [question]);
-    assert_eq!(asked.settled, Settled::Answered(Answered(blue)));
+    assert_eq!(questions, [question]);
+    assert_eq!(settled, Settled::Answered(Answered(blue)));
     assert!(matches!(Around::read(&log, &m, Seq::new(2), &answered).closes, Closes::SaidElsewhere));
     assert!(Around::read(&log, &m, Seq::new(3), &tool).asked.is_none(), "a tool's use is a card");
 }

@@ -2,7 +2,7 @@
 use board::prelude::*;
 use client_ui::CardLocation;
 use client_ui::on_boards::{Reminders, TrayContents};
-use transcript::on_boards::{Answer, Placement};
+use transcript::on_boards::{Answer, PastQuestion, Placement, QuestionView};
 
 fn badge_reminder(location: CardLocation) -> Part {
     holder("reminder", look::on_boards::transcript_card()).of([frame("jump", transcript::on_boards::badge_reminder(location))])
@@ -91,6 +91,42 @@ fn dictation() -> Part {
     ])
 }
 
+fn answered(view: QuestionView, width: u16, gap: Space) -> Part {
+    stack().id("rows").width(width).pad(Space::Large).gap(gap).fill(Color::pane()).ink(Color::text()).of([
+        frame("choice", transcript::on_boards::past_question(PastQuestion::Choice, view)),
+        frame("written", transcript::on_boards::past_question(PastQuestion::Written, view)),
+    ])
+}
+
+fn answered_on_phone(_: Combination, _: Width) -> Part {
+    answers_at(402)
+}
+
+fn answers_at(width: u16) -> Part {
+    stack().gap(Space::XLarge).of([
+        reuse("closed", answered(QuestionView::Closed, width, Space::Small)),
+        reuse("opened", answered(QuestionView::Open, width, Space::Large)),
+    ])
+}
+
+fn after_answering() -> Part {
+    section("After answering").id("after-answering").of([
+        says("Keep the question first so a short answer still makes sense. Follow it with “You chose” for a selection or “You wrote” for a written answer. On a phone the answer has its own line."),
+        says("Open the line to read the full question, its explanation and the answer. Omit a trailing “(recommended)” from the choice preview only. Keep the full label when open and leave written answers intact."),
+        across()
+            .gap(Space::XXLarge)
+            .align(Align::Start)
+            .of([answers_at(776), each([Combination::PHONE]).down([Width::Compact]).draws(answered_on_phone)]),
+        part("Skipped or answered by another chat").of([
+            stack().width(776).fill(Color::pane()).ink(Color::text()).pad(Space::Large).gap(Space::Large).of([
+                frame("skipped-one", transcript::on_boards::past_question(PastQuestion::Skipped, QuestionView::Closed)),
+                frame("by-chat", transcript::on_boards::past_question(PastQuestion::ByChat, QuestionView::Closed)),
+            ]),
+            says("The name beside an answer from another chat opens that chat."),
+        ]),
+    ])
+}
+
 fn pages(width: u16) -> Part {
     stack().id("pages").gap(Space::XLarge).align(Align::Start).of([
         answer_sample("First question", "first", Answer::First, width),
@@ -124,28 +160,12 @@ fn together() -> Part {
             .align(Align::Start)
             .of([pages(896), each([Combination::PHONE]).down([Width::Compact]).draws(phone_pages)]),
         part("After sending").of([stack().id("replies").width(776).fill(Color::pane()).ink(Color::text()).pad(Space::Large).gap(Space::Large).of([
-            frame(
-                "two-answers",
-                transcript::call_line("two", Lucide::MessageCircleQuestionMark, "Asked 3 questions").summary("Status only · Sidebar, Home"),
-            ),
-            frame(
-                "three-answers",
-                transcript::call_line("three", Lucide::MessageCircleQuestionMark, "Asked 3 questions").summary("Status only · Sidebar, Home · Open pull request"),
-            ),
-            frame(
-                "skipped",
-                transcript::call_line("skipped", Lucide::MessageCircleQuestionMark, "Asked 3 questions").summary("Not answered"),
-            ),
-            frame(
-                "by-chat",
-                transcript::call_line("from-chat", Lucide::MessageCircleQuestionMark, "Asked")
-                    .badge(look::badge(BadgeKind::Plain, "Badge"))
-                    .summary("Status only")
-                    .set_apart("answered by")
-                    .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Plan the sidebar").doing(Signal::Working, Work::NoPr)),
-            ),
+            frame("two-answers", transcript::on_boards::past_question(PastQuestion::Together(2), QuestionView::Closed)),
+            frame("three-answers", transcript::on_boards::past_question(PastQuestion::Together(3), QuestionView::Closed)),
+            frame("skipped", transcript::on_boards::past_question(PastQuestion::Together(0), QuestionView::Closed)),
+            frame("partial-open", transcript::on_boards::past_question(PastQuestion::Together(2), QuestionView::Open)),
         ])]),
-        says("These are alternative outcomes. Open the line to see every question, including those skipped. A reply from another chat links to that chat."),
+        says("Count each question once. Open the line to see every question in order, including those skipped."),
     ])
 }
 
@@ -183,12 +203,7 @@ fn navigate(_: Combination, _: Width) -> Part {
         part("After answering the second").of([holder("at-third", transcript::on_boards::approval_chat(Placement::InChat, 106)).of([
             screen("phone/chat-working").cut(0, 0, 402, 106),
             stack().width(370).gap(Space::Large).of([
-                frame(
-                    "answered-places",
-                    transcript::call_line("answered", Lucide::MessageCircleQuestionMark, "Asked")
-                        .badge(look::badge(BadgeKind::Plain, "Location"))
-                        .summary("Sidebar, Home"),
-                ),
+                frame("answered-places", transcript::on_boards::past_question(PastQuestion::Places, QuestionView::Closed)),
                 frame(
                     "read-badge",
                     transcript::call_line("read-badge", Lucide::FileText, "Read").chip(look::chip(ChipKind::File, ChipSize::Regular, "badge.rs")),
@@ -405,7 +420,7 @@ pub fn questions_and_composer() -> Board {
     board("Questions and the composer").status(Status::Ready).of([
         says("Answer a question where the agent asked it. Keep the composer available for another message, even with a question open."),
         across().align(Align::Start).of([
-            stack().id("questions").of([while_working(), kinds(), dictation(), together()]),
+            stack().id("questions").of([while_working(), kinds(), dictation(), after_answering(), together()]),
             stack().id("composer").of([separate(), mixed(), goals(), active_goal(), queued_prompts()]),
         ]),
     ])

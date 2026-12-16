@@ -2,9 +2,12 @@ use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use protocol::capability::calls::Call;
 use protocol::event::EventBody;
-use protocol::fixtures::events::{replied, said as said_to, text, typed_call};
+use protocol::fixtures::events::{
+    first_turn, next_seq, replied, said as said_to, start_turn, text, typed_call, user_prompt,
+};
 use protocol::fixtures::{ApprovalRequest, approval_request, decided};
-use protocol::model::{ChatQuestion, ToolUseId};
+use protocol::model::{ChatQuestion, Place, QuestionReply, ToolUseId};
+use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::chats::looked_around;
 
@@ -19,6 +22,42 @@ pub fn in_chat() -> Vec<EventBody> {
     let context = Some("You can have the same workspace open on your phone and desktop.".into());
     let questions = vec![ChatQuestion { question: first, context }, ChatQuestion { question: next, context: None }];
     events.push(EventBody::QuestionAsked { question_id: "source".into(), questions, reply: None });
+    events
+}
+
+pub const FAILED_CHECK: &str = "call/event/3/0";
+
+pub fn answered_in_chat() -> Vec<EventBody> {
+    let mut events = first_turn(user_prompt("Let me open a failed check from the sidebar."), []);
+    let choice = protocol::fixtures::question(
+        "What should open when you click a failed check?",
+        &["Build log in a new tab (recommended)", "Check page"],
+        false,
+    );
+    let context =
+        "The build log shows the first error. The check page also lists earlier runs and lets you retry the check.";
+    let target = ChatQuestion { question: choice, context: Some(context.into()) };
+    let tooltip = ChatQuestion {
+        question: protocol::fixtures::question("What should the tooltip say?", &[], false),
+        context: None,
+    };
+    for (id, item, answer) in
+        [("target", target, picked(&[0], None)), ("tooltip", tooltip, picked(&[], Some("Open build log")))]
+    {
+        let asked = next_seq(&events);
+        let prompt = Prompt::new(item.question.said(&answer).collect::<Vec<_>>().join(", "));
+        events.push(EventBody::QuestionAsked { question_id: id.into(), questions: vec![item], reply: None });
+        let from = PromptFrom::QuestionReply {
+            question_id: id.into(),
+            asked,
+            asked_at: Place::new(asked.get()),
+            reply: Box::new(QuestionReply { by: None, answers: vec![answer] }),
+        };
+        start_turn(&mut events, EventBody::UserPrompt { client_msg_id: None, prompt, from });
+    }
+    let answer = "I’ll open the build log in a new tab and use “Open build log” for the tooltip.";
+    events.push(text("msg-1", answer));
+    events.push(replied(answer, 40, 0.08));
     events
 }
 

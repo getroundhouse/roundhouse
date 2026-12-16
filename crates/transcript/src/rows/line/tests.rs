@@ -125,13 +125,26 @@ fn a_compact_line_keeps_what_it_names_together_and_a_note_set_apart_starting_a_r
     };
     let stopped = || vec![chip("#6"), chip("#7"), Part::SetApart("by you".into())];
 
-    let (first, under) = rows_of(stopped());
+    let (first, under, attribution) = rows_of(stopped());
+    assert!(attribution.is_none());
 
     assert!(matches!(first.as_slice(), [Part::Chip(_), Part::Chip(_)]), "both chips on the first row");
     let under: Vec<Option<String>> = under.iter().map(Part::noted).collect();
     assert_eq!(under, [Some("by you".to_string())]);
     let one_row: Vec<Option<String>> = stopped().iter().map(Part::noted).collect();
     assert_eq!(one_row.last(), Some(&Some("\u{b7}\u{a0}by you".to_string())));
+}
+
+#[test]
+fn a_chat_answering_a_question_gets_its_own_row_even_when_its_chip_is_the_only_one() {
+    let chip = look::chip(look::ChipKind::WorkspaceOrChat, look::ChipSize::Regular, "Fix CI");
+    let parts =
+        vec![Part::Summary("Yes".into()), Part::SetApart("answered by".into()), Part::Chip(chip.into_any_element())];
+    let (first, under, attribution) = rows_of(parts);
+
+    assert!(first.is_empty(), "the question has the first row to itself");
+    assert!(matches!(under.as_slice(), [Part::Summary(_)]));
+    assert!(matches!(attribution.as_deref(), Some([Part::SetApart(_), Part::Chip(_)])));
 }
 
 struct WithBrokenLink(std::rc::Rc<std::cell::Cell<bool>>);

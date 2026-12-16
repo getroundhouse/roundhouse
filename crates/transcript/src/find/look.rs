@@ -59,8 +59,10 @@ pub(crate) enum Part {
     /// What the agent last printed before it stopped unexpectedly.
     Exit,
     Question,
+    QuestionContext,
     /// What was answered to the question, after `Question`, since a call's texts go in the order of their parts.
     Answered,
+    AnswerNote,
 }
 
 impl Part {
@@ -106,7 +108,9 @@ impl Part {
             Part::FailedRequest => "failed-request",
             Part::Exit => "exit",
             Part::Question => "question",
+            Part::QuestionContext => "question-context",
             Part::Answered => "answered",
+            Part::AnswerNote => "answer-note",
         })
     }
 }
