@@ -9,26 +9,28 @@ use spec_screens::{PHONE, report};
 use super::capture;
 use super::changes::CHANGES;
 use super::components::{self, SHEETS};
-use super::screens::{Device, ON_AN_IPAD, SCREENS};
+use super::question_screens::QUESTIONS;
+use super::screens::{Device, ON_AN_IPAD, SCREENS, Screen};
 use super::voice_screens::VOICE;
 
+fn phone_screens() -> impl Iterator<Item = &'static Screen> {
+    SCREENS.iter().chain(QUESTIONS).chain(CHANGES).chain(VOICE)
+}
+
 fn names() -> impl Iterator<Item = &'static str> {
-    let screens = SCREENS.iter().chain(CHANGES).chain(VOICE).chain(ON_AN_IPAD).map(|screen| screen.name);
+    let screens = phone_screens().chain(ON_AN_IPAD).map(|screen| screen.name);
     screens.chain(SHEETS.iter().map(|sheet| sheet.name))
 }
 
 enum Work {
-    Screen(&'static super::screens::Screen, Device),
+    Screen(&'static Screen, Device),
     Sheet(&'static components::Sheet),
 }
 
 #[test]
 fn every_phone_screen_looks_as_approved() {
     look::preload_highlighting();
-    let all: Vec<Work> = SCREENS
-        .iter()
-        .chain(CHANGES)
-        .chain(VOICE)
+    let all: Vec<Work> = phone_screens()
         .map(|screen| Work::Screen(screen, Device::Phone))
         .chain(ON_AN_IPAD.iter().map(|screen| Work::Screen(screen, Device::IpadOnItsSide)))
         .chain(SHEETS.iter().map(Work::Sheet))
