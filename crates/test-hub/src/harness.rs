@@ -24,7 +24,7 @@ use crate::chosen::Chosen;
 use crate::connections::Connections;
 use crate::runtime;
 use crate::stand_ins::StandIns;
-use crate::wire::{Asked, CLIENT_KEY, Following, WireRules};
+use crate::wire::{Asked, CLIENT_KEY, CLIENT_NAME, Following, WireRules};
 
 /// A running real in-memory `hub::Hub` paired with stand-in workers, live host seams, and an in-memory client pipe.
 ///
@@ -102,7 +102,7 @@ impl TestHub {
         self.connector_as(CLIENT_KEY)
     }
 
-    /// As [`TestHub::connector`], whose clients dial as `key`, so one that names its device is on the device `key`
+    /// As [`TestHub::connector`], whose clients dial as `key`, which the hub lists, so they're on the device `key`
     /// names, such as this Mac in a chat whose conversation is on it.
     pub fn connector_as(
         &self,
@@ -112,12 +112,14 @@ impl TestHub {
         let wire = self.wire.clone();
         let connections = self.connections.clone();
         let key = key.to_string();
+        self.files.client_list.list(&key, CLIENT_NAME);
         move |introduction: &Introduction| {
             let (transport, server_read, server_write) = connections.open(&key)?;
             let hub = Arc::clone(&hub);
             let rules = wire.clone();
+            let key = key.clone();
             runtime::handle().spawn(async move {
-                crate::wire::serve(hub, rules, server_read, server_write);
+                crate::wire::serve(hub, rules, key, server_read, server_write);
             });
             let connection = Connection::over(transport)?;
             connection.hello(introduction.clone())?;

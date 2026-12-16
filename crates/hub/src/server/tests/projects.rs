@@ -3,10 +3,9 @@ use protocol::client::records::ProjectRename;
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode};
 use tokio::sync::watch;
 
-use super::unread_connection;
+use super::{unread_connection, unread_greeting};
 use crate::hub::projects::{ProjectAccess, changes};
 use crate::hub::tests::{hub_in, hub_in_again};
-use crate::server::admit::Greeting;
 use crate::server::dispatch;
 use crate::store::{Renaming, SavedRename};
 
@@ -23,12 +22,12 @@ async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and
     let other = ProjectAccess { key: "two".into(), revoked: watch::channel(false).1 };
     let issued = u64::try_from(crate::store::now_ms()).unwrap();
     let first = || rename(" Alpha ");
-    let key = |access: &ProjectAccess, request: &Rename| access.rename_key(b"a", Some(issued), None, request).unwrap();
+    let key = |access: &ProjectAccess, request: &Rename| access.rename_key(b"a", Some(issued), request).unwrap();
     let retry = || Some(key(&access, &first()));
     let before = hub.project_list().await.unwrap();
     let Renaming::Applied(alpha) = hub.apply_rename(access.clone(), first(), retry()).await.unwrap() else { panic!() };
     let beta = rename("Beta");
-    let second = other.rename_key(b"a", Some(issued), None, &beta).unwrap();
+    let second = other.rename_key(b"a", Some(issued), &beta).unwrap();
     let Renaming::Applied(latest) = hub.apply_rename(other.clone(), beta, Some(second)).await.unwrap() else {
         panic!()
     };
@@ -59,7 +58,7 @@ async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and
     assert!(feed.try_recv().is_err());
     let queued = retry();
     let fresh = rename("Revoked");
-    let unused = access.rename_key(b"before-revocation", Some(issued), None, &fresh).unwrap();
+    let unused = access.rename_key(b"before-revocation", Some(issued), &fresh).unwrap();
     revoke.send_replace(true);
     let denied = hub.apply_rename(access.clone(), fresh, Some(unused)).await.err().unwrap();
     assert_eq!(denied.code, ErrorCode::Unauthorized);
@@ -77,18 +76,18 @@ async fn an_id_only_receipt_can_answer_the_record_request_but_cannot_prove_the_o
     let hub = hub_in(dir.path());
     let link = unread_connection();
     let request = rename("Alpha");
-    let historical = link.access.rename_key(b"old", None, None, &request).unwrap().operation;
+    let historical = link.access.rename_key(b"old", None, &request).unwrap().operation;
     let saved = serde_json::from_str(r#"{"project":"r"}"#).unwrap();
     historical.save_control(&hub, saved).await.unwrap();
     let json = |id: &str, name: &str| {
-        let greeting = Greeting { device: None, operation_id: Some(id.into()) };
+        let greeting = unread_greeting(Some(id));
         let request = ClientRequest::ProjectRename(ProjectRename { id: "r".into(), name: name.to_owned() });
         dispatch::handle::<ClientResponse>(&hub, &link, greeting, request)
     };
     let beta = json("new", "Beta").await.unwrap();
     assert_eq!(json("old", "Alpha").await.unwrap(), beta);
     assert_eq!(json("old", "Gamma").await.unwrap_err().code, ErrorCode::Conflict);
-    let key = link.access.rename_key(b"old", Some(1), None, &request).unwrap();
+    let key = link.access.rename_key(b"old", Some(1), &request).unwrap();
     let replay = hub.apply_rename(link.access.clone(), request, Some(key)).await.unwrap();
     assert!(matches!(replay, Renaming::Historical));
     assert_eq!(hub.project_summaries(&link.access).await.unwrap().projects[0].name, "Beta");
@@ -141,6 +140,9 @@ async fn a_rename_during_listing_only_replaces_the_changed_name() {
     assert_eq!(hub.project_summaries(&access).await.unwrap(), quietly);
 }
 
+/// A hub rolled back finds the receipt of a rename this one did by the caller it takes from the client's hello, which
+/// is the key for an app that names its device by it. For a client whose hello named no device it finds none, so the
+/// rename runs again.
 #[tokio::test]
 async fn after_rollback_the_former_json_lookup_finds_the_id_and_rereads_beta() {
     use crate::retries::Attempts;
@@ -150,7 +152,7 @@ async fn after_rollback_the_former_json_lookup_finds_the_id_and_rereads_beta() {
     let hub = hub_in(dir.path());
     let link = unread_connection();
     let json = |id: &str, name: &str| {
-        let greeting = Greeting { device: None, operation_id: Some(id.into()) };
+        let greeting = unread_greeting(Some(id));
         let request = ClientRequest::ProjectRename(ProjectRename { id: "r".into(), name: name.to_owned() });
         dispatch::handle::<ClientResponse>(&hub, &link, greeting, request)
     };
@@ -161,7 +163,8 @@ async fn after_rollback_the_former_json_lookup_finds_the_id_and_rereads_beta() {
     let id = "original".into();
     let policy = crate::retries::policy(request.durable_method(), Some(&id), request.retry()).unwrap();
     let attempts = Attempts::<ClientResponse>::default();
-    let former = attempts.enter(None, policy, true, &request).unwrap().unwrap().operation().unwrap();
+    let former =
+        attempts.enter(Some(link.access.key.as_str()), policy, true, &request).unwrap().unwrap().operation().unwrap();
     let saved = hub.recorded(former).await.unwrap().unwrap();
     assert_eq!(saved, Saved::Project("r".into()));
     assert_eq!(crate::server::replay::replay(&hub, saved, &request).await.unwrap(), beta);

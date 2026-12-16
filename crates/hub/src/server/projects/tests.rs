@@ -20,7 +20,6 @@ fn service(hub: &Arc<Hub>) -> Service {
     Service {
         hub: hub.clone(),
         access: ProjectAccess { key: "cli".into(), revoked: watch::channel(false).1 },
-        said: None,
         limits: Limits { frame_bytes: 256, page_bytes: 32, snapshot_bytes: 1024, ..Limits::default() },
     }
 }
@@ -183,7 +182,7 @@ async fn neither_protocol_may_repeat_a_rename_without_its_original_evidence() {
     let waiting = hub.project_changes();
     assert_eq!(local_rename(&service, first, alpha).await, Err(Error::Unavailable));
     let json = ProjectRename { name: beta.name.clone(), ..old };
-    let refused = hub.rename_for_record(&service.access, None, Some(&"new".into()), json).await.unwrap_err();
+    let refused = hub.rename_for_record(&service.access, Some(&"new".into()), json).await.unwrap_err();
     assert_eq!(refused.code, ErrorCode::Conflict);
     assert_eq!(local_rename(&service, second, beta).await.unwrap(), accepted);
     assert!(!waiting.has_changed().unwrap());

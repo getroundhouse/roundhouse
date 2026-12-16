@@ -24,7 +24,7 @@ pub(super) async fn handle<T: protocol::client::Respond>(
     if matches!(request, ClientRequest::ProjectRename(_)) {
         return perform(hub, connection, greeting, request).await;
     }
-    let caller = greeting.device.as_ref().map(|device| device.id.as_str());
+    let caller = Some(greeting.device.id.as_str());
     let policy = crate::retries::policy(request.durable_method(), greeting.operation_id.as_ref(), request.retry())?;
     let Some(attempt) = hub.client_attempts.enter(caller, policy, greeting.operation_id.is_some(), &request)? else {
         return perform(hub, connection, greeting, request).await;
@@ -109,9 +109,9 @@ async fn perform<T: protocol::client::Respond>(
         R::ReadBuildLog(asked, reply) => reply(protocol::client::machines::BuildLog {
             text: hub.blocking(move |store| store.image_log(&asked.project, &asked.image)).await?,
         }),
-        R::ProjectRename(asked, reply) => reply(
-            hub.rename_for_record(&connection.access, device.as_ref(), greeting.operation_id.as_ref(), asked).await?,
-        ),
+        R::ProjectRename(asked, reply) => {
+            reply(hub.rename_for_record(&connection.access, greeting.operation_id.as_ref(), asked).await?)
+        }
         R::RepoAdd(records::RepoAdd { path }, reply) => reply(hub.repo_add(path).await?),
         R::RepoAddLinked(records::RepoAddLinked { repository }, reply) => reply(hub.repo_add_linked(repository).await?),
         R::ListRepositoryOwners(asked, reply) => reply(if asked.include_github {
@@ -218,11 +218,11 @@ async fn perform<T: protocol::client::Respond>(
         R::ProposalAnotherRound(round, reply) => reply(hub.ask_another_round(round).await?),
         R::ProposalRevisionsRead(read, reply) => reply(hub.proposal_revisions(read).await?),
         R::SessionPrompt(agent::SessionPrompt { id, client_msg_id, prompt }, reply) => {
-            let (seq, duplicate) = hub.session_prompt(id, client_msg_id, prompt, device).await?;
+            let (seq, duplicate) = hub.session_prompt(id, client_msg_id, prompt, Some(device)).await?;
             reply(agent::PromptRecorded { seq, duplicate })
         }
         R::SessionSend(agent::SessionSend { id, client_msg_id, prompt }, reply) => {
-            reply(hub.session_send(id, Some(client_msg_id), prompt, device, Unready::Queued).await?)
+            reply(hub.session_send(id, Some(client_msg_id), prompt, Some(device), Unready::Queued).await?)
         }
         R::AttachmentAdd(attachments::AttachmentAdd { session_id, id, name, media_type, data }, reply) => {
             let kept_for = FileFor::Session(session_id);
@@ -311,7 +311,7 @@ async fn perform<T: protocol::client::Respond>(
             reply(())
         }
         R::SessionQueue(queue::SessionQueue { id, client_msg_id, prompt }, reply) => {
-            reply(hub.session_queue(id, client_msg_id, prompt, device.as_ref()).await?)
+            reply(hub.session_queue(id, client_msg_id, prompt, Some(&device)).await?)
         }
         R::SessionChangeQueued(queue::SessionChangeQueued { id, client_msg_id, text }, reply) => {
             reply(hub.session_change_queued(id, client_msg_id, text).await?)
@@ -332,21 +332,18 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionClose(sessions::SessionClose { id }, reply) => reply(hub.session_close(id).await?),
         R::SessionReopen(sessions::SessionReopen { id }, reply) => reply(hub.session_reopen(id).await?),
         R::SessionConversationStart(conversation::SessionConversationStart { id }, reply) => {
-            let device = device.ok_or_else(|| {
-                ApiError::new(ErrorCode::InvalidRequest, "this client didn't say in its hello which device it's on")
-            })?;
             reply(hub.session_conversation_start(id, device).await?)
         }
         R::SessionConversationEnd(conversation::SessionConversationEnd { id }, reply) => {
             reply(hub.session_conversation_end(id).await?)
         }
         R::SessionReplyHeard(conversation::SessionReplyHeard { id, message, ending }, reply) => {
-            hub.session_reply_heard(id, device.as_ref(), message, ending).await?;
+            hub.session_reply_heard(id, Some(&device), message, ending).await?;
             reply(())
         }
         R::SessionSpeaking(conversation::SessionSpeaking { id, through }, reply) => {
             let on = ReadingOn { connection: connection.id, closed: connection.closed.subscribe() };
-            hub.session_speaking(id, device.as_ref(), on, through).await?;
+            hub.session_speaking(id, Some(&device), on, through).await?;
             reply(())
         }
         R::SessionMarkRead(sessions::SessionMarkRead { id, through_seq }, reply) => {

@@ -4,7 +4,7 @@ use crate::model::{Ending, MessageId, SessionId, SpokenThrough};
 
 /// Turns conversation mode on with the conversation on the asking device, or moves it there from another device, which
 /// then stops hearing and speaking. Turning it on records the rule across the chat, and moving it records nothing. The
-/// hub refuses it from a client that didn't say in its hello which device it is, and in a closed chat.
+/// hub refuses it in a closed chat.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionConversationStart {
     pub id: SessionId,
@@ -19,8 +19,7 @@ pub struct SessionConversationEnd {
 /// Records how one of the chat's replies ended for the person hearing it, as [`crate::model::ReplyHeard`] says, and the
 /// chat's tail stops saying how far that reply has got. The first the device says of a reply is kept, but it takes the
 /// place of what the hub settled for the reply. The hub refuses it from a device that doesn't have the chat's
-/// conversation, so a device says how a reply ended before it turns the mode off or moves it, and from a client that
-/// didn't say in its hello which device it's on.
+/// conversation, so a device says how a reply ended before it turns the mode off or moves it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionReplyHeard {
     pub id: SessionId,

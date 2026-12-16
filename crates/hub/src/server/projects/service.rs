@@ -3,7 +3,6 @@ use std::sync::Arc;
 use protocol::client::ErrorCode;
 use protocol::client::projects::{Change, ProjectList, Projects, Rename, RenameOutcome};
 use protocol::client_to_hub::ClientToHub;
-use protocol::model::ClientDevice;
 use rrpc::{Context, Error, Feed, HandlerResult, Reply, Result};
 use rrpc_runtime::{Limits, Server};
 use tokio::sync::{Mutex, watch};
@@ -16,23 +15,19 @@ use crate::store::{Renaming, SavedRename};
 pub(super) struct Service {
     pub(super) hub: Arc<Hub>,
     pub(super) access: ProjectAccess,
-    pub(super) said: Option<ClientDevice>,
     pub(super) limits: Limits,
 }
 
-pub(in crate::server) fn server(hub: Arc<Hub>, access: ProjectAccess, said: Option<ClientDevice>) -> Server {
+pub(in crate::server) fn server(hub: Arc<Hub>, access: ProjectAccess) -> Server {
     let limits = Limits::default();
-    Server::new(ClientToHub::server(Service { hub, access, said, limits }), limits)
+    Server::new(ClientToHub::server(Service { hub, access, limits }), limits)
 }
 
 impl Projects for Service {
     async fn rename(&self, cx: Context, request: Rename) -> HandlerResult<RenameOutcome> {
         let count = Counted::request(&self.hub);
         let id = cx.operation()?.id();
-        let key = self
-            .access
-            .rename_key(id.key(), Some(id.issued_ms()), self.said.as_ref(), &request)
-            .map_err(|e| failure(e.code))?;
+        let key = self.access.rename_key(id.key(), Some(id.issued_ms()), &request).map_err(|e| failure(e.code))?;
         // Leave room for the largest revision and the numbered CBOR reply envelope.
         let accepted = RenameOutcome::Renamed { name: request.name.trim().to_owned() };
         self.limits.check_reply(cx.method(), &Reply::committed(accepted, u64::MAX))?;

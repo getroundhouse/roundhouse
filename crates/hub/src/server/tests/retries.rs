@@ -4,7 +4,7 @@ use protocol::frame;
 use protocol::model::{DiffComment, DiffSide};
 use protocol::rpc::StreamReply;
 
-use super::unread_connection;
+use super::{unread_connection, unread_greeting};
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::server::admit::Greeting;
 use crate::server::dispatch;
@@ -24,7 +24,7 @@ fn comment(key: &str, text: &str) -> ClientRequest {
 async fn one_comment_answers_both_streams_and_a_retry_after_the_hub_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let greeting = || Greeting { operation_id: None, device: None };
+    let greeting = || unread_greeting(None);
     let request = || comment("one", "review this");
     let control = unread_connection();
     let independent = unread_connection();
@@ -51,7 +51,7 @@ async fn one_comment_answers_both_streams_and_a_retry_after_the_hub_restarts() {
 }
 
 fn durable(key: &str) -> Greeting {
-    Greeting { device: None, operation_id: Some(key.into()) }
+    unread_greeting(Some(key))
 }
 
 #[tokio::test]
@@ -110,7 +110,7 @@ async fn a_durable_retry_of_an_older_clients_comment_cannot_recreate_it_after_de
     let hub = hub_in(dir.path());
     let link = unread_connection();
     let add = |greeting| dispatch::handle::<ClientResponse>(&hub, &link, greeting, comment("add", "before"));
-    let created = add(Greeting { device: None, operation_id: None }).await.unwrap();
+    let created = add(unread_greeting(None)).await.unwrap();
     assert_eq!(add(durable("add")).await.unwrap(), created);
     let ClientResponse::Comment(first) = created else { panic!("expected a comment") };
     let delete = ClientRequest::CommentDelete(protocol::client::comments::CommentDelete { id: first.id });

@@ -103,6 +103,13 @@ pub(super) fn call(id: u64, request: &str) -> String {
     format!(r#"{{"id":{id},"request":{request}}}"#)
 }
 
+/// The greeting of a client on [`unread_connection`], on the device its key names, asking the hub to keep the answer to
+/// `operation_id`, if any.
+pub(in crate::server) fn unread_greeting(operation_id: Option<&str>) -> crate::server::admit::Greeting {
+    let device = protocol::model::ClientDevice { id: "key".into(), name: "test".to_string() };
+    crate::server::admit::Greeting { operation_id: operation_id.map(Into::into), device }
+}
+
 pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
     use std::collections::HashMap;
 

@@ -210,10 +210,9 @@ async fn a_device_that_paired_is_admitted_again_by_the_hub_that_follows() {
     assert!(listed.iter().any(|listed| listed.id == id && listed.name == "Ada’s iPhone"), "{listed:?}");
 }
 
-/// A device through the relay is the key it proved, whatever its hello says; a client on the hub's machine is the one
-/// that says it.
+/// A device is the key it proved, through the relay or on the hub's machine, whatever its hello says.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_device_a_request_is_from_is_the_key_through_the_relay_and_the_hello_on_the_hubs_machine() {
+async fn the_device_a_request_is_from_is_the_key_it_proved_on_either_endpoint() {
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
@@ -240,7 +239,7 @@ async fn the_device_a_request_is_from_is_the_key_through_the_relay_and_the_hello
 
     assert_eq!(through_the_relay, ErrorCode::NotFound);
     assert_eq!(claiming, ErrorCode::NotFound);
-    assert_eq!(from_loopback, ErrorCode::InvalidRequest, "a client on the hub's machine says which device it's on");
+    assert_eq!(from_loopback, ErrorCode::NotFound);
 }
 
 /// Connects as a paired device, as an app does, with what pairing gave it.

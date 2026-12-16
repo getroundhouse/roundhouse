@@ -171,8 +171,8 @@ enum Ending {
     Revoked,
 }
 
-/// Serves the client protocol over a stream from a client on the hub's machine, which says its device in its hello, as
-/// the loopback endpoint serves one it admits by `key`. One whose key isn't listed is closed at once, and revoking the
+/// Serves the client protocol over a stream from a client on the hub's machine, which is the device `key` is, as the
+/// loopback endpoint serves one it admits by `key`. One whose key isn't listed is closed at once, and revoking the
 /// key closes it.
 pub async fn serve_stream(
     hub: Arc<Hub>,
