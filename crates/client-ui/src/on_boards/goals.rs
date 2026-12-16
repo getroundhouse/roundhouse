@@ -86,7 +86,7 @@ pub enum GoalCard {
     Met,
 }
 
-fn blocked(objective: &'static str) -> Blocked {
+pub(super) fn blocked(objective: &'static str) -> Blocked {
     Blocked::new(objective, Usage { tokens: 14_280, budget: None, seconds: Some(695) }, false)
 }
 

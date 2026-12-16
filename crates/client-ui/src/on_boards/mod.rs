@@ -1,7 +1,9 @@
 //! Parts of the app drawn only for design boards.
 
+mod active_goal;
 mod approval;
 mod chatgpt;
+mod goal_questions;
 mod goals;
 mod performance;
 mod project_providers;
@@ -9,8 +11,10 @@ mod settings_rows;
 mod stations;
 mod workspace_popover;
 
+pub use active_goal::{TrayContents, active_goal};
 pub use approval::Approval;
 pub use chatgpt::{PlanView, chatgpt};
+pub use goal_questions::{Reminders, goal_and_questions};
 pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };

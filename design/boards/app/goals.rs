@@ -18,8 +18,8 @@ fn card(id: &str, width: u16, state: GoalCard) -> Part {
 
 fn placement() -> Part {
     section("In the chat").id("placement").of([
-        says("A running goal stays in sight across turns. Its heading sits directly above the composer or above the tray when one is showing. A blocked or completed goal moves into the transcript beside the relevant reply."),
-        says("The existing tray keeps its position and controls. A goal can run with no steps and no queued prompts."),
+        says("A running goal stays in sight across turns. On desktop its heading shares the tray with the steps and queued prompts. A blocked or completed goal moves into the transcript beside the relevant reply."),
+        says("A goal can run with no steps and no queued prompts."),
         across()
             .align(Align::Start)
             .gap(Space::XXLarge)
@@ -45,7 +45,7 @@ fn start() -> Part {
 
 fn running() -> Part {
     section("While Codex works").id("running").of([
-        says("The goal stays above the tray. When both steps and queued prompts are present, the current step comes first and the queue stays next to the composer."),
+        says("A running goal goes at the top of the tray. The current step follows it and the queue stays next to the composer."),
         grid(2).gap(Space::XXLarge).align(Align::Start).of([
             part("Goal alone").of([screen("goal-active").id("alone")]),
             part("With queued prompts").of([screen("goal-queued").id("with-queue")]),
