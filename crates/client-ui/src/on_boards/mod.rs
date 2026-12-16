@@ -7,6 +7,7 @@ mod goal_questions;
 mod goals;
 mod performance;
 mod project_providers;
+mod request_icons;
 mod settings_rows;
 mod stations;
 mod workspace_popover;
@@ -26,6 +27,7 @@ pub use project_providers::{
     project_image_approval, provider_page, settings_window,
 };
 pub use protocol::model::ImageState as HistoryImage;
+pub use request_icons::{RequestCard, request_icons};
 pub use settings_rows::{AccountLayout, account_rows, build_rows, image_actions};
 pub use stations::{StationView, station_view};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};

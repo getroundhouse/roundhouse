@@ -15,10 +15,10 @@ fn sized(_: Reach) -> Part {
 
 // The new workspace dialog's Create button, with the key that presses it after its words, which shows only with a
 // pointer.
-fn pressed_by(_: Input) -> Part {
+fn pressed_by(_: Combination) -> Part {
     frame(
         "create",
-        look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").after(look::key(KeyKind::Plain, "enter")),
+        look::on_boards::main_action(look::button("create", ButtonKind::Main, ControlSize::Regular, "Create").after(look::key(KeyKind::Plain, "enter"))),
     )
 }
 
@@ -94,10 +94,10 @@ pub fn dimensions() -> Board {
             says("Pointer or touch. It decides how a component responds, and can change while the app runs. The desktop app starts with a pointer, and the iPhone app with touch."),
             stack().of([
                 explained(
-                    "A component responds as its input asks",
-                    "It means the same everywhere. With a pointer, a button shows the key that presses it, and a tooltip shows, since nothing rests on a touch screen.",
+                    "A press always has a visible response",
+                    "With a pointer, you can see the shortcut before you press. With touch, the key and its space disappear. Both show the same action in copper at the sizes for each reach.",
                 )
-                .of([each([Input::Pointer, Input::Touch]).draws(pressed_by)]),
+                .of([each([Combination::COMPUTER, Combination::PHONE]).draws(pressed_by)]),
                 explained("The pointer says what a thing is", "A hand even over a button that would do nothing just then.").of([across().gap(Space::Large).align(Align::Start).of([
                     pointer(Lucide::Pointer, "Can be pressed"),
                     pointer(Lucide::MousePointer2, "Greyed out, waiting, or shows on rest"),
@@ -124,6 +124,10 @@ pub fn dimensions() -> Board {
                     "Compact opens a whole screen or a sheet where a wider layout opens a dialog, and its tabs become a menu.",
                 )
                 .of([each([Width::Compact, Width::Wide]).draws(needs_room)]),
+                explained(
+                    "Change the grouping before shrinking a target",
+                    "Where there is room, line up search, related filters and the main action in one row. When words stop fitting, gather the filters in a menu or give them their own row. Keep the main action visible and the controls at their reach's sizes.",
+                ),
                 explained("A change of width keeps what's open", "The same workspace, chat and panel stay open, scrolled where they were."),
                 explained(
                     "A sidebar lists, and the pane is for reading",

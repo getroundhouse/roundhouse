@@ -1,5 +1,10 @@
 use super::srgb::Srgb;
 
+/// Lightness contrast of two opaque colours as drawn, including rounding to bytes.
+pub(crate) fn lc(ink: gpui_kit::Hsla, fill: gpui_kit::Hsla) -> f64 {
+    Contrast::of(ink.into(), fill.into()).0
+}
+
 /// Finds where a colour reaches a contrast far more finely than a byte of colour can show it.
 const HALVINGS: u32 = 40;
 

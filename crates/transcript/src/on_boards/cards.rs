@@ -1,6 +1,6 @@
 //! Requests in the transcript and what stays there once answered.
 
-use client_ui::on_boards::{Approval, Response, TranscriptCard};
+use client_ui::on_boards::{Approval, RequestCard, Response, TranscriptCard};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
 use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _, div};
@@ -37,7 +37,7 @@ pub fn entry(entry: Entry) -> Undecided {
             controls: actions("Run once", true),
         }
         .into_any_element(),
-        Entry::Question => question(
+        Entry::Question => RequestCard(question(
             REPOS,
             &[
                 (BOTH, "Check that the same image works for both builds."),
@@ -45,7 +45,7 @@ pub fn entry(entry: Entry) -> Undecided {
             ],
             window,
             cx,
-        )
+        ))
         .into_any_element(),
         Entry::Failure => failure().into_any_element(),
     })

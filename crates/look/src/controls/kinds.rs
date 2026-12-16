@@ -57,6 +57,6 @@ impl ButtonKind {
 }
 
 /// Under the pointer and pressed: lighter, and darker, as the main action is.
-pub(super) fn filled_states(fill: Hsla, colors: &Colors) -> (Hsla, Hsla) {
+pub(crate) fn filled_states(fill: Hsla, colors: &Colors) -> (Hsla, Hsla) {
     (fill.blend(UNDER_POINTER.of(colors.text)), fill.blend(PRESSED.of(colors.pane)))
 }

@@ -262,12 +262,21 @@ impl RenderOnce for ListRow {
 
 /// The leading checkbox of a row where several choices can be made.
 pub fn checkbox(checked: bool, window: &Window, cx: &App) -> gpui_kit::AnyElement {
+    let c = colors(cx);
+    let (fill, edge) = if checked { (c.main, c.main) } else { (c.inset, c.control_edge) };
+    checkbox_on(fill, edge, checked.then_some(c.on_main), window)
+}
+
+pub(crate) fn checkbox_on(
+    fill: gpui_kit::Hsla,
+    edge: gpui_kit::Hsla,
+    check: Option<gpui_kit::Hsla>,
+    window: &Window,
+) -> gpui_kit::AnyElement {
     use gpui_kit::assets::IconName as Lucide;
     use gpui_kit::component::Icon;
 
-    use crate::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, colors};
-    let colors = colors(cx);
-    let (fill, edge) = if checked { (colors.main, colors.main) } else { (colors.inset, colors.control_edge) };
+    use crate::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _};
     div()
         .flex_none()
         .size(gpui_kit::px(16.0))
@@ -278,6 +287,6 @@ pub fn checkbox(checked: bool, window: &Window, cx: &App) -> gpui_kit::AnyElemen
         .border(EDGE)
         .border_color(edge)
         .bg(fill)
-        .children(checked.then(|| Icon::new(Lucide::Check).sized(IconSize::Small, window).text_color(colors.on_main)))
+        .children(check.map(|ink| Icon::new(Lucide::Check).sized(IconSize::Small, window).text_color(ink)))
         .into_any_element()
 }

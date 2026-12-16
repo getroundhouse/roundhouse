@@ -25,6 +25,16 @@ impl Finish {
 }
 
 pub(crate) fn icon(name: IconName, size: IconSize, finish: Finish, window: &Window) -> AnyElement {
+    icon_toned(name, size, finish, window, |_, lit| lit)
+}
+
+pub(crate) fn icon_toned(
+    name: IconName,
+    size: IconSize,
+    finish: Finish,
+    window: &Window,
+    tone: impl Fn(Hsla, Hsla) -> Hsla + 'static,
+) -> AnyElement {
     let path = name.path();
     canvas(
         |_, _, _| {},
@@ -38,7 +48,7 @@ pub(crate) fn icon(name: IconName, size: IconSize, finish: Finish, window: &Wind
             let mut x = left;
             while x < right {
                 let along = (x - left + px(0.5)) / (right - left);
-                let color = satin(colors, base, along);
+                let color = tone(base, satin(colors, base, along));
                 let slice =
                     Bounds::from_corners(point(x / scale, bounds.top()), point((x + px(1.0)) / scale, bounds.bottom()));
                 window.with_content_mask(Some(ContentMask { bounds: slice }), |window| {

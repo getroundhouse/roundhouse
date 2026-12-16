@@ -18,11 +18,11 @@ fn pull_requests() -> Part {
 
 pub fn colours() -> Board {
     board("Colours").status(Status::Ready).of([
-        says("How Roundhouse uses colour: the principles, how each colour is made, and every colour as this checkout draws it."),
+        says("The palette in use, how it is made and where each colour belongs. Surfaces shows the proposed changes together, including the new prompt and action colours."),
         section("Principles").id("approach").of([stack().of([
             explained(
                 "Each colour means one thing",
-                "Everything takes its colour by a role that says what it's for, so a colour means the same everywhere. Two roles can share a value today, like the amber of approvals and of warnings, and change apart later.",
+                "Everything takes its colour by a role that says what it's for. Two roles can share a value today, like the amber of reminders and warnings, and change apart later.",
             ),
             explained(
                 "A calm, warm, dark field",
@@ -35,9 +35,8 @@ pub fn colours() -> Board {
             .of([screen("model-picker").id("over").cut(30, 0, 300, 230)]),
             explained(
                 "Status colours only mean status",
-                "Amber marks what needs you, and red where the agent stopped short. Copper is the brand and never a status, so a status can't be taken for anything else.",
-            )
-            .of([screen("card-kinds").id("needs-and-stopped").cut(372, 150, 536, 340)]),
+                "Amber draws attention to something that needs you. Red marks where the agent stopped short. In the transcript, the shape of a copper icon tells you what the agent is asking.",
+            ),
             explained(
                 "Familiar where people know it",
                 "Diffs, code and pull requests take the colours people know from review tools, the Dark+ theme and GitHub. Where the app already has a colour for the same thing, such as its green, it uses that.",
@@ -50,6 +49,28 @@ pub fn colours() -> Board {
             .of([screen("field-states").id("edges").cut(0, 0, 500, 176)]),
             explained("One soft shadow", "Only what opens over the rest has a shadow, and it's always the same one.").of([frame("shadow", values::shadow())]),
         ])]),
+        section("Ink and fill").id("surfaces").of([
+            says("For review with Surfaces."),
+            stack().of([
+                explained(
+                    "Choose the fill by how much it covers",
+                    "Keep the pane clear for reading. A panel that stays in place sits between over and raised on the grey ramp. Save raised for small pieces. A prompt needs less copper than the action beside it because it covers more of the window.",
+                ),
+                explained(
+                    "A small mark can carry the reminder",
+                    "When a question waiting for you scrolls out of sight, an amber icon above the composer points you back to it. The question and the reminder both keep the neutral fill of a transcript card.",
+                )
+                .of([screen("phone/questions-further-up").id("reminder").cut(4, 650, 394, 81)]),
+                explained(
+                    "Choose the ink on its own ground",
+                    "A tint that reads on the pane can fade into a lighter control. Measure on the lightest state of a dark fill, then keep the same ink through the press. Light fills still take dark ink. Surfaces shows the measured pairs.",
+                ),
+                explained(
+                    "Give each role its own name",
+                    "The main action, a checked box and a warning can change independently. Keep the indicator neutral, the action copper and the warning amber. A row stays neutral even when chosen.",
+                ),
+            ]),
+        ]),
         section("How each colour is made").id("made").of([
             says("Colours come from a few scales, so a new colour is a choice from one, and retuning the palette means changing one number. What's drawn here is read from the code."),
             stack().of([
@@ -68,7 +89,11 @@ pub fn colours() -> Board {
                     "Links and the current tab's line are copper, blended toward the text colour just far enough to reach a contrast, so they follow the brand.",
                 )
                 .of([frame("tints", values::tints())]),
-                explained("Copper washed over the pane", "Your prompts are a thin wash of copper, so they're easy to find when scrolling.").of([screen("conversation").id("prompt").cut(420, 82, 440, 80), frame("washes", values::washes())]),
+                explained(
+                    "The prompt in use",
+                    "The gallery shows the current wash over the pane. Surfaces shows the lighter touch proposed for long prompts.",
+                )
+                .of([screen("conversation").id("prompt").cut(420, 82, 440, 80), frame("washes", values::washes())]),
                 explained(
                     "Fixed colours",
                     "Copper, the status colours, GitHub's and Dark+'s colours and the Windows close button are values people know, or that no scale fits. None is held to a contrast, so an error's red can read below muted text.",

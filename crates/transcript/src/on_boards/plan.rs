@@ -1,6 +1,6 @@
 //! The same plan in its chat and partway through reading it in a workspace tab.
 
-use client_ui::on_boards::TranscriptCard;
+use client_ui::on_boards::RequestCard;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{App, Div, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
@@ -33,7 +33,7 @@ pub(super) fn request(window: &Window, cx: &App) -> look::Card {
     let colors = look::colors(cx);
     let heading = h_flex()
         .gap(Space::Small)
-        .child(TranscriptCard::request_icon(Lucide::NotebookPen, window))
+        .child(RequestCard::icon(Lucide::NotebookPen, window))
         .child(div().typeset(Type::Heading, window).child(TITLE));
     let review = look::button("review-plan", ButtonKind::Outlined, ControlSize::Regular, "Review plan")
         .icon(Lucide::ArrowUpRight);

@@ -56,6 +56,23 @@ pub fn motion() -> Board {
                 "Motion can be more expressive where it helps, each place designed with the part it belongs to.",
             ),
         ])]),
+        section("Immediate feedback").id("surfaces").of([
+            says("For review with Surfaces."),
+            stack().of([
+                explained(
+                    "A press is immediate",
+                    "Change the fill as the press begins. Keep the outline, words and icon in place. If you drag out, cancel or release, show the resulting state at once. A quick second press never waits for the first to finish fading.",
+                ),
+                explained(
+                    "Focus follows the keyboard",
+                    "Move the focus line straight to the new target. A hover can still show under the pointer. Neither moves the control or leaves a fading copy of the line behind.",
+                ),
+                explained(
+                    "Only the work keeps moving",
+                    "If a press starts a wait, show progress in the space the action already has. Keep the surface still. The same immediate changes of fill and focus work with Reduce Motion.",
+                ),
+            ]),
+        ]),
         section("Every duration").id("values").of([stack().of([explained(
             "Every duration, by name",
             "A bar is a pixel for each millisecond. REST is a wait, so its bar is hollow, and WORKING is how long background work takes to go round once.",
