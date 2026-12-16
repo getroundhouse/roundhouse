@@ -25,7 +25,7 @@ fn proposed() -> Part {
 fn ended() -> Part {
     frame(
         "ended",
-        transcript::on_boards::incoming(
+        transcript::incoming(
             Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Layout review").doing(Signal::Idle, Work::NoPr)),
             "finished its turn",
             None,
@@ -40,12 +40,12 @@ fn exchange(width: u16) -> Part {
         proposed(),
         frame(
             "yours",
-            transcript::on_boards::incoming(None, "You answered", Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Sidebar layout")), Some("B · Narrow list")),
+            transcript::incoming(None, "You answered", Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Sidebar layout")), Some("B · Narrow list")),
         ),
         read(),
         frame(
             "news",
-            transcript::on_boards::incoming(
+            transcript::incoming(
                 Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Layout review").doing(Signal::Idle, Work::NoPr)),
                 "proposed",
                 None,
@@ -67,7 +67,7 @@ fn from_another(width: u16) -> Part {
         proposed(),
         frame(
             "received",
-            transcript::on_boards::incoming(
+            transcript::incoming(
                 Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Layout review").doing(Signal::Idle, Work::NoPr)),
                 "answered",
                 Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Sidebar layout")),
@@ -83,7 +83,7 @@ fn revisions(width: u16) -> Part {
     chat(width).id("revisions").of([
         frame(
             "replied",
-            transcript::on_boards::incoming(
+            transcript::incoming(
                 None,
                 "You replied to",
                 Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Keyboard shortcuts")),

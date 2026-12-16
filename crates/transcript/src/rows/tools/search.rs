@@ -32,9 +32,7 @@ pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, wi
     let line = call_line(toggle.line_id(), IconName::Search, search.title())
         .copies(search.pattern.to_string())
         .marked_pill(search.pattern.to_string(), toggle.marks(Text::Pill, search.pattern))
-        .when_some(search.path, |line, path| {
-            line.chip(look::chip(looked_in(path), look::ChipSize::Regular, path.to_string()))
-        })
+        .when_some(search.path, |line, path| line.chip(super::files::path_chip(toggle, looked_in(path), path, None)))
         .when_some(found.as_ref(), |line, found| line.note(found.summary()))
         .opens(can_open);
     let opened = || found.and_then(|found| opened(&found, toggle, window, cx));

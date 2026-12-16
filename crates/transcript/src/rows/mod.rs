@@ -37,7 +37,7 @@ pub(crate) use column::room_under;
 pub use column::{ABOVE_THE_COMPOSER, around_column, in_column};
 pub(crate) use expansion::expanded_rows;
 pub use follow_news::icon as follow_news_icon;
-pub use line::{CallLine, call_line, open_button};
+pub use line::{CallLine, Incoming, call_line, incoming, open_button};
 pub(crate) use line::{denied_line, failed_line};
 pub(in crate::rows) use message::InRow;
 use message::render_block;

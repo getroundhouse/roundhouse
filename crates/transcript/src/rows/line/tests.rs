@@ -133,3 +133,29 @@ fn a_compact_line_keeps_what_it_names_together_and_a_note_set_apart_starting_a_r
     let one_row: Vec<Option<String>> = stopped().iter().map(Part::noted).collect();
     assert_eq!(one_row.last(), Some(&Some("\u{b7}\u{a0}by you".to_string())));
 }
+
+struct WithBrokenLink(std::rc::Rc<std::cell::Cell<bool>>);
+
+impl Render for WithBrokenLink {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let clicked = self.0.clone();
+        let chat = look::chip(look::ChipKind::WorkspaceOrChat, look::ChipSize::Regular, "Chat")
+            .unresolved("missing-chat".into(), "This chat is no longer available");
+        call_line("message", IconName::MessagesSquare, "Message").chip(chat).on_toggle(move |_| clicked.set(true))
+    }
+}
+
+#[gpui_kit::test]
+fn a_broken_link_leaves_the_call_closed(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| look::apply(Combination::COMPUTER, cx));
+    let clicked = std::rc::Rc::new(std::cell::Cell::new(false));
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        Combination::give_the_apps_to(window, cx);
+        WithBrokenLink(clicked.clone())
+    });
+    cx.update(|window, cx| window.click("missing-chat", cx));
+    assert!(!clicked.get());
+    cx.update(|window, cx| window.click("message", cx));
+    assert!(clicked.get(), "the rest of the line still opens the call");
+}

@@ -3,14 +3,35 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use desktop::workspace_pane::WorkspacePane;
-use gpui_kit::PlatformTextSystem;
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{PlatformTextSystem, point};
 use test_hub::TestHub;
 
 use super::{Driver, open, selected_pane};
 use crate::gallery::screens::FOCUS;
-use crate::gallery::steps::Step;
+use crate::gallery::steps::{Step, Target};
 
 impl Driver {
+    pub(super) fn open(&mut self, label: &'static str) {
+        let id = self.find(Target::Label(label));
+        // The middle can be a link. The leading icon always toggles the row.
+        self.cx
+            .update_window(self.handle, |_, window, cx| {
+                let height = window.find(id.clone()).bounds().size.height;
+                window.click_at(id, point(height / 2.0, height / 2.0), cx);
+            })
+            .unwrap();
+        self.update_pane(|pane, cx| {
+            if let Some(chat) = pane.transcript() {
+                chat.update(cx, |chat, cx| {
+                    chat.list().go_to_latest();
+                    cx.notify();
+                });
+            }
+        });
+        self.move_away();
+    }
+
     pub(super) fn open_provider(&mut self, label: &str) {
         let id = self.cx.update(|cx| {
             let providers = self.view.read(cx).records().providers();

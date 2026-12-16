@@ -23,7 +23,7 @@ fn id(prefix: &str, suffix: impl std::fmt::Display) -> SharedString {
     format!("{prefix}{suffix}").into()
 }
 
-/// The ID of its line's Open, once that shows.
+/// The ID of its line's proposal chip, once that shows.
 pub(crate) fn a_proposal(hub: &TestHub, ui: &mut Ui<'_>) -> SharedString {
     proposing(hub, ui, "Trains wait a minute.", None)
 }
@@ -58,7 +58,7 @@ fn proposing(hub: &TestHub, ui: &mut Ui<'_>, context: &str, file: Option<(&str, 
     ui.wait_idle_with("the turn to finish", |text| text.contains("done"));
     ui.wait("the proposal's record", |ui| !ui.view().records().proposals(&chat).is_empty());
     let open = id("open-proposal/", &ui.view().records().proposals(&chat)[0].id);
-    ui.wait("the line's Open", |ui| ui.has(open.clone()));
+    ui.wait("the line's proposal chip", |ui| ui.has(open.clone()));
     open
 }
 
@@ -104,15 +104,15 @@ fn open_with_propose_calls<'a>(
 }
 
 #[gpui_kit::test]
-fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: &mut TestAppContext) {
+fn a_proposal_opens_its_tab_behind_the_chat_and_its_title_brings_it_to_the_front(cx: &mut TestAppContext) {
     let (_hub, mut ui, chat) = open_seeded(cx, "Trains wait a minute.");
     let open = SharedString::from("open-proposal/prop-1");
-    ui.wait("the line's Open", |ui| ui.has(open.clone()));
+    ui.wait("the line's proposal chip", |ui| ui.has(open.clone()));
     ui.wait("the tab to open by itself", |ui| ui.has("show-proposal-tab"));
     assert_eq!(showing(&ui), Showing::Chat, "behind the chat");
     let line = open.replace("open-proposal/", "proposed/");
     assert!(ui.has(SharedString::from(line)), "a line that doesn't open, since the tab shows what it would");
-    // As Open on an answer's line does before the proposal's record has come.
+    // As clicking an answer's proposal title does before the proposal's record has come.
     let pane = ui.pane().unwrap();
     ui.cx.update_entity(&pane, |pane, cx| pane.open_proposal_tab(chat, &"not-come-yet".into(), true, cx));
     assert_eq!(showing(&ui), Showing::Chat, "not the tab, with another proposal in it");
@@ -179,7 +179,7 @@ fn a_diagram_in_a_proposal_is_drawn_on_its_page_and_opens_in_the_view_that_zooms
     let (_hub, mut ui, _chat) =
         open_seeded(cx, "Trains wait a minute.\n\n```mermaid\nflowchart TD\n  A[Wait] --> B[Go]\n```");
     let open = SharedString::from("open-proposal/prop-1");
-    ui.wait("the line's Open", |ui| ui.has(open.clone()));
+    ui.wait("the line's proposal chip", |ui| ui.has(open.clone()));
     open_tab(&mut ui, open);
 
     ui.wait("the diagram", |ui| ui.shown("diagram/").len() == 1);
@@ -237,12 +237,11 @@ fn an_answer_chosen_in_the_tab_is_sent_and_drawn_in_the_chat_as_the_proposals_li
     let (seq, message) = answered_event(&mut ui).unwrap();
     ui.wait("its line", |ui| ui.has(id("answered-proposal/", seq)));
     assert!(!ui.has(id("bubble/prompt/", message)), "not as the person's prompt");
-    let proposal = ui.view().records().proposals(&chat)[0].clone();
-    let line = transcript::proposal_response_line(Some(&proposal), proposal.current.number);
-    let said = format!("Answered {}: {}", line.title.unwrap_or_default(), line.said);
-    ui.wait("it says what was chosen", |ui| !ui.labelled(&said).is_empty());
+    ui.wait("it says what was chosen", |ui| !ui.labelled("You answered Holding a train: B · The train").is_empty());
     ui.wait("its mark in the outline", |ui| !ui.labelled("Answered Holding a train").is_empty());
     assert!(!ui.labelled("Prompt 1 of 1").is_empty(), "and not counted among the person's prompts");
+    open_tab(&mut ui, id("open-response/", seq));
+    assert_eq!(tab_shows(&ui), Some(prop_id));
 }
 
 fn tab_shows(ui: &Ui<'_>) -> Option<ProposalId> {

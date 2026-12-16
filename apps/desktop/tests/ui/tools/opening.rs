@@ -7,7 +7,7 @@ use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext, px};
 use image::ImageFormat;
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
-use protocol::capability::calls::call::{Read, WebSearch};
+use protocol::capability::calls::call::{Fetch, Read, WebSearch};
 use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, EventBody};
@@ -69,6 +69,30 @@ fn a_read_of_an_image_opens_to_the_image_the_hub_kept_which_opens_over_the_windo
     assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "it opens over the window");
     ui.press("escape");
     assert!(!ui.has_dialog(), "and Escape closes it");
+}
+
+#[gpui_kit::test]
+fn the_image_chip_opens_the_file_as_it_is_now_and_keeps_the_recorded_image_folded(cx: &mut TestAppContext) {
+    let (hub, mut ui) = after_reading_an_image(cx);
+    let current = protocol::model::FileContents::Image {
+        media_type: MediaType::Png,
+        data: AttachmentBytes::new(crate::attachments::png()),
+        version: None,
+    };
+    hub.set_worktree_file("shot.png", current);
+    let chip = ui.shown("call-file/").remove(0);
+    ui.click(chip);
+    ui.wait("the current 4 by 3 image in the file tab", |ui| {
+        ui.has("show-file-tab")
+            && ui
+                .cx
+                .read_entity(&crate::all_files::viewer(ui), desktop::file_view::FileView::shown_image)
+                .is_some_and(|description| description.starts_with("PNG · 4 × 3 ·"))
+    });
+    ui.press("secondary-w");
+    ui.wait("the call", |ui| !ui.labelled("Read 1 image").is_empty());
+    assert_eq!(ui.labelled("Read 1 image")[0].expanded(), Some(false));
+    assert!(ui.shown("picture/").is_empty());
 }
 
 fn after_reading_an_image(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
@@ -316,4 +340,37 @@ pub(super) fn to_the_end(ui: &mut Ui<'_>) {
         t.list().go_to_latest();
         cx.notify();
     });
+}
+
+#[gpui_kit::test]
+fn a_filename_opens_the_current_file_at_the_line_read_and_leaves_the_call_shut(cx: &mut TestAppContext) {
+    let path = "notes #1%20.txt";
+    let read = events::read_lines("read", "tool-1", path, 113, 1);
+    let (hub, mut ui) = open_on_a_turn(cx, vec![read, events::read_back("tool-1", 113, "Old")]);
+    let now = "Current\n".repeat(200);
+    hub.set_worktree_file(path, protocol::model::FileContents::Text { text: now.clone(), version: None });
+    ui.wait("the filename", |ui| !ui.shown("call-file/").is_empty());
+    let chip = ui.shown("call-file/").remove(0);
+    ui.click(chip);
+
+    ui.wait("the current file", |ui| crate::all_files::shown_text(ui).as_deref() == Some(&now) && ui.has("file-lines"));
+    ui.wait("line 113", |ui| {
+        ui.cx.read_entity(&crate::file_lines::lines(ui), |lines, cx| {
+            lines.in_view(cx).is_some_and(|rows| rows.contains(&112))
+        })
+    });
+    ui.press("secondary-w");
+    ui.wait("the call still closed", |ui| ui.labelled("Read 1 line").iter().any(|row| row.expanded() == Some(false)));
+}
+
+#[gpui_kit::test]
+fn a_site_opens_the_page_fetched_and_leaves_the_call_shut(cx: &mut TestAppContext) {
+    let url = "https://example.org/guide";
+    let fetch = Call::Fetch(Fetch { url: url.into(), asking: None });
+    let (_hub, mut ui) = open_on_a_turn(cx, vec![typed_call("fetch", "tool-1", fetch)]);
+    ui.wait("the site", |ui| !ui.shown("call-site/").is_empty());
+    let chip = ui.shown("call-site/").remove(0);
+    ui.click(chip);
+    assert_eq!(ui.cx.opened_url().as_deref(), Some(url));
+    assert_eq!(ui.labelled("Fetch")[0].expanded(), Some(false));
 }

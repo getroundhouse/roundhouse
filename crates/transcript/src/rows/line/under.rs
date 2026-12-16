@@ -25,7 +25,7 @@ use crate::rows::tools::{Toggle, block};
 /// in `state`, and saying `why` under it, known by `id`, when it never got it. On its own row, spaced as a row of calls
 /// is, so it reads as one of them.
 pub(in crate::rows) fn hubs_prompt(
-    line: CallLine,
+    line: impl IntoElement,
     state: PromptState,
     (id, why): (ElementId, &'static str),
     window: &Window,

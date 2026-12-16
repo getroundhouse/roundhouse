@@ -85,6 +85,11 @@ fn drive_path(path: &str) -> bool {
 }
 
 impl FileLink {
+    /// A tool reports the literal path. A colon, hash or percent sign in it belongs to the filename.
+    pub(super) fn from_call(path: &str, first: Option<u32>) -> Self {
+        Self { path: path.to_owned(), line: first.and_then(NonZeroU32::new), base: Base::Markdown }
+    }
+
     /// A reply's absolute path must belong to the worker's worktree. In a document, a leading slash names the
     /// worktree's top. The worktree's top is an empty path. The worker checks the resulting path again on disk as it
     /// follows symlinks.

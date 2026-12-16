@@ -113,6 +113,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     chat("changing-workspaces", || super::worlds::workspace_start(test_hub::starts::changing_workspaces)),
     chat("message-chat", || super::worlds::workspace_start(test_hub::starts::messaging)),
     chat("following-chat", || super::worlds::workspace_start(test_hub::starts::following_chat)),
+    chat("stopped-turn", || super::worlds::workspace_start(test_hub::starts::stopped_turn)),
     chat("stopped-following-chat", || super::worlds::workspace_start(test_hub::starts::stopped_following_chat)),
     chat("starting-workspace", || super::worlds::workspace_start(test_hub::starts::starting)),
     chat("started-workspace", || super::worlds::workspace_start(test_hub::starts::delivered)),

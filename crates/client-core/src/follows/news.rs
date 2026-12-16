@@ -12,7 +12,7 @@ use crate::records::Snapshot;
 pub const APART: &str = "\u{b7}\u{a0}";
 
 /// Each line names one destination, even when the agent received both links.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Subject {
     PullRequests(Vec<PullRequestNumber>),
     Workspace(WorkspaceId),

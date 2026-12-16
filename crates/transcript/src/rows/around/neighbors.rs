@@ -40,6 +40,7 @@ pub(in super::super) struct Around {
     pub(in super::super) answers: Option<Answers>,
     /// The sender of a prompt or the subject of a follow's news.
     pub(in super::super) prompt_chip: Option<LiveChip>,
+    pub(in super::super) stopped_by: Option<LiveChip>,
     pub(in super::super) news: Option<(NewsWords, String)>,
     /// For a turn's end, which its card names, if the hub has said.
     pub(in super::super) agent: Option<SharedString>,
@@ -175,6 +176,7 @@ impl Around {
             prompt: PromptState::Taken,
             answers: None,
             prompt_chip: None,
+            stopped_by: None,
             news: None,
             agent: m.agent.clone(),
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
@@ -236,8 +238,7 @@ impl Around {
             };
             let key = ItemKey::Event(seq, 0);
             let open = m.folds.is_open(&key, Fold::Output);
-            let by =
-                reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, None, &Subject::Chat(id.clone())));
+            let by = reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, &Subject::Chat(id.clone())));
             let settled =
                 reply.map_or(Settled::NotAnswered, |r| Settled::Answered(client_core::Answered(r.answers.clone())));
             let questions = questions
@@ -259,17 +260,23 @@ impl Around {
         match from {
             PromptFrom::ProposalResponse { proposal: id, revision, by } => {
                 let proposal = m.proposals_by_id.get(id).cloned();
-                let by = by.as_ref().and_then(|chat| m.live_chip(seq, None, &Subject::Chat(chat.clone())));
+                let by = by.as_ref().and_then(|chat| m.live_chip(seq, &Subject::Chat(chat.clone())));
                 self.answers = Some(Answers { id: id.clone(), revision: *revision, proposal, by });
             }
             PromptFrom::Session { session } => {
                 // A missing sender keeps the ordinary prompt bubble.
                 self.prompt_chip =
-                    m.live_chip(seq, None, &Subject::Chat(session.clone())).filter(|chip| chip.destination().is_some());
+                    m.live_chip(seq, &Subject::Chat(session.clone())).filter(|chip| chip.destination().is_some());
             }
             PromptFrom::Follow { news, .. } => {
+                use protocol::model::{ChatNews, FollowNews, StoppedBy};
+                if let FollowNews::Chat { event, .. } = news
+                    && let ChatNews::TurnStopped { stopped_by: StoppedBy::Chat { session }, .. } = event.as_ref()
+                {
+                    self.stopped_by = m.live_chip(seq, &Subject::Chat(session.clone()));
+                }
                 self.news = words(news).map(|words| {
-                    self.prompt_chip = m.live_chip(seq, None, &words.subject);
+                    self.prompt_chip = m.live_chip(seq, &words.subject);
                     let label = words.in_a_line(&m.records);
                     (words, label)
                 });
@@ -320,9 +327,9 @@ impl BlockAround {
                 let reply = Reply::to(log, m, seq, id, &key);
                 let target = recorded.and_then(|call| call.directed(reply.result().and_then(Answer::success)));
                 directed = match target {
-                    Some((subject, action)) => m
-                        .live_chip(seq, Some(id), &subject)
-                        .map(|chip| Directed { chip, kind: DirectedKind::Action(action) }),
+                    Some((subject, action)) => {
+                        m.live_chip(seq, &subject).map(|chip| Directed { chip, kind: DirectedKind::Action(action) })
+                    }
                     None => m.starts.get(id).cloned(),
                 };
                 let hands_off = recorded.is_some_and(|call| call.hands_off());

@@ -38,18 +38,22 @@ pub(super) fn draw(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let mut line = call_line(toggle.line_id(), ICON, call.title())
-        .copies(call.prompt.unwrap_or_else(|| call.title()).to_string())
-        .when_some(agent::shown_kind(call.kind), |line, kind| {
-            line.chip(look::chip(look::ChipKind::Subagent, look::ChipSize::Regular, kind.to_string()))
-        })
-        .when_some(standing(subagent), CallLine::note);
-    // The tab reads the work of the subagent its call started, which only a hub that keeps it apart can, whether or not
-    // its record has come, or ever will, as for one recorded before the agent said when its subagents started.
+    let mut line =
+        call_line(toggle.line_id(), ICON, call.title()).copies(call.prompt.unwrap_or_else(|| call.title()).to_string());
+    let chip = agent::shown_kind(call.kind)
+        .map(|kind| look::chip(look::ChipKind::Subagent, look::ChipSize::Regular, kind.to_string()));
+    // Only a hub that keeps work apart can open it, even before the record comes.
     if let Some(subagent) = subagent.filter(|s| s.apart) {
         let id = ElementId::Name(format!("open-subagent/{}", subagent.call).into());
-        line = line.action(open_tab(id, Opens::StartedBy(subagent.call.clone()), call.title(), &toggle.shared.this));
+        let opens = Opens::StartedBy(subagent.call.clone());
+        line = match chip {
+            Some(chip) => line.chip(chip.on_click(id, show_tab(opens, call.title(), &toggle.shared.this))),
+            None => line.action(open_tab(id, opens, call.title(), &toggle.shared.this)),
+        };
+    } else if let Some(chip) = chip {
+        line = line.chip(chip);
     }
+    line = line.when_some(standing(subagent), CallLine::note);
     if call.described().is_some() {
         line = line.found(toggle);
     }
@@ -105,7 +109,7 @@ fn standing(subagent: Option<&Subagent>) -> Option<String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Opens {
     Subagent(SubagentId),
-    /// Found as the button's clicked, since its row may not be drawn again when the record comes.
+    /// Found on click, since its row may not be drawn again when the record comes.
     StartedBy(ToolUseId),
 }
 
@@ -131,12 +135,19 @@ pub(in crate::rows) fn open_tab(
     title: &str,
     this: &WeakEntity<Transcript>,
 ) -> look::Button {
-    let (this, title) = (this.clone(), title.to_string());
+    let show = show_tab(opens, title, this);
     open_button(id).tooltip("Open in the subagent tab").on_click(move |_, _, cx| {
         // The line under it would take the click too, and open or close the call.
         cx.stop_propagation();
-        let _ = this.update(cx, |transcript, cx| transcript.open_subagent(&opens, title.clone(), cx));
+        show(cx);
     })
+}
+
+pub(super) fn show_tab(opens: Opens, title: &str, this: &WeakEntity<Transcript>) -> impl Fn(&mut App) + use<> {
+    let (this, title) = (this.clone(), title.to_string());
+    move |cx| {
+        let _ = this.update(cx, |transcript, cx| transcript.open_subagent(&opens, title.clone(), cx));
+    }
 }
 
 /// Quieter than what it reported, which is the outcome, under the word Asked, since a prompt is what a person sends.

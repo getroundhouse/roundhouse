@@ -58,7 +58,7 @@ pub(crate) struct Model {
 }
 
 // One event may carry several message calls to different chats.
-type DrawnChips = HashMap<(Seq, Option<ToolUseId>), (Subject, Option<LiveChip>)>;
+type DrawnChips = HashMap<(Seq, Subject), Option<LiveChip>>;
 
 impl Model {
     /// Taken as so until its claims are known, as from a hub from before runs claimed, which only Claude's ran under.
@@ -70,10 +70,10 @@ impl Model {
         client_core::claims_of_the_asker(self.claims.as_ref(), run, self.kind_claims.as_ref())
     }
 
-    pub(crate) fn live_chip(&self, seq: Seq, call: Option<&ToolUseId>, subject: &Subject) -> Option<LiveChip> {
+    pub(crate) fn live_chip(&self, seq: Seq, subject: &Subject) -> Option<LiveChip> {
         let chip = LiveChip::of_subject(&self.records, subject);
         if subject.is_live() {
-            self.chips_drawn.borrow_mut().insert((seq, call.cloned()), (subject.clone(), chip.clone()));
+            self.chips_drawn.borrow_mut().insert((seq, subject.clone()), chip.clone());
         }
         chip
     }

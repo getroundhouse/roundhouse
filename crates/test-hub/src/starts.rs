@@ -135,6 +135,24 @@ pub fn following_chat(hub: &TestHub, source: &WorkspaceId) -> (SessionId, Sessio
     (caller, receiver)
 }
 
+/// A third chat hears about one chat stopping another. Both names can change independently.
+pub fn stopped_turn(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
+    use protocol::model::{ChatNews, Seq, StoppedBy};
+    let workspace = made(hub, source);
+    let by = hub.chat(&workspace, SessionStatus::Idle, vec![user_prompt("Review the parser changes")]);
+    let receiver = hub.chat(&workspace, SessionStatus::Idle, vec![user_prompt("Fix the JSON parser")]);
+    let event = ChatNews::TurnStopped {
+        get_transcript_before: Seq::FIRST.next(),
+        stopped_by: StoppedBy::Chat { session: by.clone() },
+    };
+    let queued = queued(FollowNews::Chat { session: receiver, event: Box::new(event) });
+    let prompt =
+        EventBody::UserPrompt { client_msg_id: Some(queued.client_msg_id), prompt: queued.prompt, from: queued.from };
+    let said = "The parser fix is paused. I’ll wait for the review.";
+    let events = first_turn(prompt, [text("m1", said), replied(said, 3, 0.01)]);
+    (hub.chat(source, SessionStatus::Idle, events), by)
+}
+
 /// The call to stop carries only a follow ID. The answer names the chat.
 pub fn stopped_following_chat(hub: &TestHub, source: &WorkspaceId) -> (SessionId, SessionId) {
     let workspace = made(hub, source);

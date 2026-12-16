@@ -136,6 +136,11 @@ fn an_edit_s_diff_stays_while_the_pointer_is_on_it_and_scrolls(cx: &mut TestAppC
     // Enough words first that the transcript itself could scroll, then a diff longer and wider than its preview.
     let (_fake, mut ui) = open_on_words_around(cx, edited(20, LONG_LINE));
     let edit = ui.labelled("Edit")[0].path().last().unwrap().clone();
+    let chip = ui.shown("call-file/").remove(0);
+    ui.hover(chip);
+    ui.wait_out_a_tooltip();
+    assert!(!ui.visible("edit-preview"), "the filename has its own hover");
+
     ui.hover(edit);
     ui.wait_out_a_tooltip();
     assert!(ui.visible("edit-preview"), "hovering the edit shows its diff");
