@@ -5,7 +5,7 @@ use gpui_kit::component::text::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{App, ElementId, InteractiveElement as _, ParentElement as _, TestSupportExt as _, Window, div};
-use look::Typeset as _;
+use look::{Tooltipped as _, Typeset as _};
 
 use super::reading::{Local, Named, REFERENCE};
 
@@ -43,9 +43,8 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
         cx: &mut App,
     ) -> Option<InlineElement> {
         let baseline = SIZE.baseline(window, cx);
-        let inline = |chip: look::Chip| {
-            let chip = div().apart_from_its_text().child(chip);
-            InlineElement::new(chip).with_baseline(baseline)
+        let inline = |id: String, chip: look::Chip| {
+            div().id(ElementId::Name(id.into())).test_support().apart_from_its_text().child(chip)
         };
         if let Some(local) = node.data::<Local>() {
             let words = node.as_text().to_string();
@@ -55,11 +54,7 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
             };
             let id = ElementId::Name(format!("roundhouse/{}/{}", link, local.at).into());
             let chip = self.references.inline(link, &words, id, self.drawer, cx)?;
-            let chip = div()
-                .id(ElementId::Name(format!("chip/{link}/{}", local.at).into()))
-                .test_support()
-                .apart_from_its_text()
-                .child(chip);
+            let chip = inline(format!("chip/{link}/{}", local.at), chip);
             return Some(InlineElement::new(chip).with_baseline(baseline));
         }
         let named = node.data::<Named>()?;
@@ -70,11 +65,11 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
         // kit opens any link, to where the link goes, such as a comment.
         let name = if named.first { label.clone() } else { format!("{label}/{}", named.at) };
         if said == protocol::model::ReferenceSaid::Missing {
-            let chip = look::unresolved_chip(SIZE, node.as_text().to_string()).unresolved(
-                ElementId::Name(format!("reference/{name}").into()),
-                "Roundhouse can’t see this issue or pull request on GitHub",
-            );
-            return Some(inline(chip));
+            // The hub couldn't read it, but the person's browser may have access through the original link.
+            let chip = look::unresolved_chip(SIZE, node.as_text().to_string());
+            let chip = inline(format!("reference/{name}"), chip)
+                .says("Roundhouse can’t see this issue or pull request on GitHub", window);
+            return Some(InlineElement::new(chip).with_baseline(baseline));
         }
         let chip = ReferenceChip::of(name, SIZE, label, said, self.references.clone())?
             .when(named.first, ReferenceChip::titled);
