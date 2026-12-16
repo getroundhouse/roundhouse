@@ -169,7 +169,10 @@ pub(crate) fn on_its_own_build(line: &BuildLine) -> bool {
 /// The older hub going, and then the app on its own hub, apart, so a test that times out says which never came.
 pub(crate) fn wait_for_the_apps_own_hub(ui: &mut Ui<'_>, older: &mut StandInHub) {
     ui.wait("the older hub to go", |_| older.0.try_wait().unwrap().is_some());
-    ui.wait("the app's own hub", |ui| on_its_own_build(&ui.build_line()));
+    // The build line also shows only the app's build while it connects.
+    ui.wait("the app's own hub", |ui| {
+        matches!(ui.view().linking(), Linking::Ready) && on_its_own_build(&ui.build_line())
+    });
 }
 
 #[gpui_kit::test]
