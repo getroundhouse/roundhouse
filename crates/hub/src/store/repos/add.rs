@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use protocol::client::records::{AddTo, ProjectAdd};
+use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
 use protocol::model::{ClientRequestId, HubSettings, Project, ProjectId, Repository, RepositoryId};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -70,29 +70,7 @@ impl Store {
                     params![id.as_str(), name.trim(), request.as_str(), self.clock.now_ms()],
                 )?;
             }
-            let first = tx.query_row(
-                "SELECT coalesce(max(position)+1,0) FROM repositories WHERE project_id = ?",
-                [id.as_str()],
-                OneValue::read::<i64>,
-            )?;
-            let mut added_by = matches!(plan.project, AddTo::Existing { .. }).then(|| request.as_str());
-            for (position, repo) in (first..).zip(repositories) {
-                let link = repo.link.link().map(serde_json::to_string).transpose()?;
-                tx.execute(
-                    "INSERT INTO repositories (id,project_id,position,added_by,name,path,url,link)
-                     VALUES (?,?,?,?,?,?,?,?)",
-                    params![
-                        repo.id.as_str(),
-                        id.as_str(),
-                        position,
-                        added_by.take(),
-                        repo.name,
-                        repo.origin.checkout(),
-                        repo.origin.url().map(protocol::model::RepoUrl::as_str),
-                        link,
-                    ],
-                )?;
-            }
+            write_repositories(&tx, plan, id, repositories)?;
             for (repo, name) in qualified {
                 tx.execute(
                     "UPDATE repositories SET short_name = name, name = ?1 WHERE id = ?2 AND project_id = ?3",
@@ -112,4 +90,54 @@ impl Store {
         self.commit_rpc(tx, || Saved::Added(project_id.clone()))?;
         Ok(AddedProject { project, repositories, settings })
     }
+}
+
+fn write_repositories(
+    tx: &Connection,
+    plan: &ProjectAdd,
+    id: &ProjectId,
+    repositories: &[Repository],
+) -> Result<(), StoreError> {
+    let request = &plan.client_request_id;
+    let first = tx.query_row(
+        "SELECT coalesce(max(position)+1,0) FROM repositories WHERE project_id = ?",
+        [id.as_str()],
+        OneValue::read::<i64>,
+    )?;
+    let mut added_by = matches!(plan.project, AddTo::Existing { .. }).then(|| request.as_str());
+    for ((position, repo), choice) in (first..).zip(repositories).zip(&plan.repositories) {
+        let link = repo.link.link().map(serde_json::to_string).transpose()?;
+        if let RepositoryChoice::SetUpFolder { repository: Some(existing), .. } = choice {
+            let changed = tx.execute(
+                "UPDATE repositories SET url = ?4, link = ?5, url_to_read = 0
+                         WHERE id = ?1 AND project_id = ?2 AND path = ?3 AND (url IS NULL OR url = ?4)",
+                params![
+                    existing.as_str(),
+                    id.as_str(),
+                    repo.origin.checkout(),
+                    repo.origin.url().map(protocol::model::RepoUrl::as_str),
+                    link
+                ],
+            )?;
+            if changed != 1 {
+                return Err(StoreError::NotFound { kind: "local repository", id: existing.to_string() });
+            }
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO repositories (id,project_id,position,added_by,name,path,url,link)
+                     VALUES (?,?,?,?,?,?,?,?)",
+            params![
+                repo.id.as_str(),
+                id.as_str(),
+                position,
+                added_by.take(),
+                repo.name,
+                repo.origin.checkout(),
+                repo.origin.url().map(protocol::model::RepoUrl::as_str),
+                link,
+            ],
+        )?;
+    }
+    Ok(())
 }

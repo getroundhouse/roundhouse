@@ -37,7 +37,7 @@ pub async fn make_base_image_worktree(
     let (base, worktrees) = tokio::join!(default_base(given, repo), Worktrees::of(given, repo));
     let base = base?;
     reject_option_like(&base, "a base ref")?;
-    let (changing, commit) = fetched(given, repo, &worktrees?, &base, &mut warnings).await?;
+    let NewBranch { base, changing, commit } = fetched(given, repo, &worktrees?, base, false, &mut warnings).await?;
     let (_, added) = add_worktree(&changing, &path, &["--detach", &path.to_string_lossy(), &base]).await?;
     added.succeeded()?;
     let mark = mark_of(given, &path).await?;

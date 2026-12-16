@@ -291,8 +291,7 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
             Ok(reply(git::diff(&given, &path, base_ref.as_deref()).await?))
         }
         Incoming::SummarizeChanges(SummarizeChanges { path, base_ref }, reply) => {
-            let summary = state.changes.summarize(&given, Path::new(&path), base_ref.as_deref()).await?;
-            Ok(reply(summary))
+            state.changes.summarize(&given, Path::new(&path), base_ref.as_deref()).await.map(reply)
         }
         Incoming::ListChangedFiles(ListChangedFiles { path, base_ref, after }, reply) => {
             let page = state.changes.page_after(&given, Path::new(&path), base_ref.as_deref(), &after).await?;
@@ -315,11 +314,15 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
             worktrees::watch_branches(state, asked.path, Whose::Child).await.map(reply)
         }
         Incoming::CloneRepository(asked, reply) => {
-            let stopping = state.stopping.subscribe();
-            let cloned = git::clone_repository(&given, &asked.url, Path::new(&asked.path), stopping).await?;
-            Ok(reply(cloned))
+            git::clone_repository(&given, &asked.url, Path::new(&asked.path), state.stopping.subscribe())
+                .await
+                .map(reply)
         }
-        // Read the checkout's address under the machine's git config, before the worker rewrites it for credentials.
+        Incoming::LinkRepository(asked, reply) => git::link_repository(&given, asked).await.map(reply),
+        Incoming::InitRepository(asked, reply) => git::init_repository(&given, asked).await.map(reply),
+        Incoming::InspectRepository(asked, reply) => {
+            git::inspect_repository(state.git_environment.without_credential(), &asked.path).await.map(reply)
+        }
         Incoming::ReadRepoUrl(ReadRepoUrl { path }, reply) => {
             Ok(reply(git::repo_url(state.git_environment.without_credential(), Path::new(&path)).await?))
         }

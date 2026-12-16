@@ -21,12 +21,14 @@ pub(super) async fn replay(
         Saved::Queued(id) if matches!(request, ClientRequest::SessionSend(_)) => {
             ClientResponse::PromptSent(agent::PromptSent::Queued { session: Box::new(hub.session_get(id).await?) })
         }
+        Saved::Prepared(progress) => ClientResponse::ProjectAddition(progress),
         Saved::Added(id) => {
             let ClientRequest::ProjectAdd(plan) = request else {
                 return Err(crate::error::internal("the operation belonged to another request"));
             };
             ClientResponse::ProjectAddition(records::ProjectAddition {
                 steps: vec![records::RepositoryStep::Ready; plan.repositories.len()],
+                prepared: vec![],
                 added: Some(id),
             })
         }

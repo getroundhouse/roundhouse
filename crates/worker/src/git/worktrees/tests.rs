@@ -63,6 +63,18 @@ pub(crate) async fn until_logged(logs: &Logs, message: &str) {
     waiting::task::until(TIMEOUT, format!("nothing logged {message:?}"), || logs.text().contains(message)).await;
 }
 
+#[tokio::test]
+async fn previewing_a_folder_ignores_other_worktrees_still_being_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = new_repo(dir.path());
+    let making = BeingMade::in_repo(&repo).await;
+    let env = given();
+    let read = crate::git::inspect_repository(&env, repo.to_str().unwrap());
+    let preview = tokio::time::timeout(TIMEOUT, read).await.expect("preview waited for another worktree").unwrap();
+    making.done();
+    assert!(!preview.empty);
+}
+
 fn free(worktrees: &Worktrees, how: Hold) -> bool {
     let file = OpenOptions::new().read(true).open(&worktrees.lock).unwrap();
     let tried = match how {

@@ -84,6 +84,7 @@ impl Driver {
             Step::WheelDown(id, down) => self.wheel_down(id, *down),
             Step::StartComment(line) => self.start_comment(*line),
             Step::Click(id) => self.click(*id),
+            Step::PickFolder(name) => self.pick_folder(name),
             Step::FollowFile(path) => self.click(crate::file_links::chip(path)),
             Step::ChangeHub(change) => change(self.live_hub.as_ref().expect("a screen on a hub")),
             Step::ProposalRevised(revise) => self.proposal_revised(*revise),
@@ -131,6 +132,16 @@ impl Driver {
             Step::OpenProvider(label) => self.open_provider(label),
             Step::SavedHubs(_) => {}
         }
+    }
+
+    fn pick_folder(&mut self, name: &str) {
+        let path = self.dir.join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        self.cx
+            .update_window(self.handle, |_, window, cx| {
+                self.view.update(cx, |view, cx| view.picked_project_folder(&path, window, cx));
+            })
+            .unwrap();
     }
 
     fn ask_to_finish(&mut self) {

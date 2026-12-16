@@ -13,7 +13,7 @@ use super::{
 };
 
 /// Long enough for a fetch over a slow connection, and short enough that a hung remote doesn't stall making a worktree.
-const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
+pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub async fn prepare_workspace(
     given: &Environment,
@@ -80,6 +80,7 @@ pub(super) async fn new_branch_start(
     base: Option<&str>,
     warnings: &mut Vec<String>,
 ) -> Result<NewBranch, ApiError> {
+    let use_default = base.is_none();
     let base = async {
         match base {
             Some(base) => Ok(base.to_string()),
@@ -93,8 +94,7 @@ pub(super) async fn new_branch_start(
     let base = base?;
     reject_option_like(&base, "a base ref")?;
     clear?;
-    let (changing, commit) = fetched(given, cwd, &worktrees?, &base, warnings).await?;
-    Ok(NewBranch { base, commit, changing })
+    fetched(given, cwd, &worktrees?, base, use_default, warnings).await
 }
 
 /// Fetches `base` where it's one of `origin`'s branches, and gives its commit, with the hold on the repository's
@@ -103,15 +103,31 @@ pub(super) async fn fetched(
     given: &Environment,
     cwd: &Path,
     worktrees: &Worktrees,
-    base: &str,
+    mut base: String,
+    use_default: bool,
     warnings: &mut Vec<String>,
-) -> Result<(Changing, CommitId), ApiError> {
-    fetch_if_remote(worktrees, base, warnings).await?;
-    let changing = worktrees.changing().await?;
-    let Some(commit) = commit_of(given, cwd, base).await? else {
+) -> Result<NewBranch, ApiError> {
+    fetch_if_remote(worktrees, &base, warnings).await?;
+    let mut changing = worktrees.changing().await?;
+    let mut commit = commit_of(given, cwd, &base).await?;
+    if use_default && commit.is_none() {
+        // An empty clone can outlive the first push from a different checkout, or a lost push reply.
+        if super::initial::github_origin(given, cwd).await? {
+            drop(changing);
+            super::initial::fetch_origin(given, cwd, worktrees).await?;
+            changing = worktrees.changing().await?;
+            base = default_base(given, cwd).await?;
+            reject_option_like(&base, "a base ref")?;
+            commit = commit_of(given, cwd, &base).await?;
+        }
+        if commit.is_none() {
+            commit = super::initial::first_commit(given, cwd, &base, &changing).await?;
+        }
+    }
+    let Some(commit) = commit else {
         return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{base} isn't a branch, tag or commit here")));
     };
-    Ok((changing, commit))
+    Ok(NewBranch { base, commit, changing })
 }
 
 /// Takes a worktree git made anyway for made, with a warning.

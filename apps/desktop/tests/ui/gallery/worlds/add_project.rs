@@ -6,6 +6,8 @@ use super::scenarios::conversation_on;
 
 fn make_repositories() -> GithubRepositories {
     let repos = GithubRepositories::default();
+    repos.viewer("tok-ada", "ada");
+    repos.viewer("tok-northwind", "northwind");
     repos.set("R_badges", "ada/badges");
     repos.visible_to("R_badges", "tok-ada", false);
     repos.set("R_notes", "ada/notes");

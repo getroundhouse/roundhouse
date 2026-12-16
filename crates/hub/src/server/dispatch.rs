@@ -108,6 +108,11 @@ async fn perform<T: protocol::client::Respond>(
         R::ProjectRename(asked, reply) => reply(hub.rename_project(asked).await?),
         R::RepoAdd(records::RepoAdd { path }, reply) => reply(hub.repo_add(path).await?),
         R::RepoAddLinked(records::RepoAddLinked { repository }, reply) => reply(hub.repo_add_linked(repository).await?),
+        R::ListRepositoryOwners(asked, reply) => reply(if asked.include_github {
+            hub.repository_owners().await?
+        } else {
+            protocol::client::github_repositories::RepositoryOwners { owners: vec![] }
+        }),
         R::GithubRepositoryList(asked, reply) => reply(hub.github_repository_list(asked).await?),
         R::RepoList(reply) => reply(hub.project_list().await?),
         R::ModelsFor(asked, reply) => reply(hub.models_for(asked).await?),

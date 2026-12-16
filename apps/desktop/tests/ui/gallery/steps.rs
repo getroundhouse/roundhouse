@@ -43,6 +43,7 @@ pub(crate) enum Step {
     OpenBuildActions,
     OpenProvider(&'static str),
     Click(&'static str),
+    PickFolder(&'static str),
     /// Clicks a file chip at the start of a reply.
     FollowFile(&'static str),
     /// Changes the live hub. Use `WaitFor` to wait for the change to reach the window.

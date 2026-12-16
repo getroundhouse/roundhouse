@@ -11,4 +11,5 @@ mod tests;
 
 pub(crate) use archive::{capture_archived, restore_archived};
 pub(crate) use making::clone_repository;
+pub(super) use making::rename;
 pub(crate) use place::Clones;

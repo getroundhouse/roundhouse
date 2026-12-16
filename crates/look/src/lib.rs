@@ -90,7 +90,9 @@ pub use colors::{Color, Colors, Strength, Tint, colors};
 #[cfg(any(test, feature = "testing"))]
 pub use colors::{Grey, NamedColor};
 pub use control_sizes::ControlSize;
-pub use controls::{Button, ButtonKind, MenuButton, Side, Sizing, button, glyph_button, icon_button, stop_button};
+pub use controls::{
+    Button, ButtonKind, MenuButton, Side, Sizing, button, glyph_button, icon_button, select, stop_button,
+};
 pub use copy::{copy_button, copy_button_shown_while_over, in_the_cutout};
 pub use counts::{Count, CountKind, LinesChanged, LinesKind, count, lines_changed};
 #[cfg(any(test, feature = "testing"))]

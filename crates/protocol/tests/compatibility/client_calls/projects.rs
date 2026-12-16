@@ -26,12 +26,27 @@ fn adding_repositories_and_renaming_the_project_keep_their_form() {
         r#"{"method":"check_project_folder","path":"/web"}"#,
     );
     answered(
-        ClientResponse::ProjectFolder(records::ProjectFolder { path: "/web".into(), has_address: false, github: None }),
+        ClientResponse::ProjectFolder(records::ProjectFolder {
+            path: "/web".into(),
+            has_address: false,
+            state: None,
+            github: None,
+        }),
         r#"{"result":"project_folder","path":"/web","has_address":false}"#,
+    );
+    answered(
+        ClientResponse::ProjectFolder(records::ProjectFolder {
+            path: "/web".into(),
+            has_address: false,
+            state: Some(records::FolderState::OutsideGit),
+            github: None,
+        }),
+        r#"{"result":"project_folder","path":"/web","has_address":false,"state":"outside_git"}"#,
     );
     answered(
         ClientResponse::ProjectAddition(records::ProjectAddition {
             steps: vec![records::RepositoryStep::Ready],
+            prepared: vec![],
             added: Some("p".into()),
         }),
         r#"{"result":"project_addition","steps":[{"state":"ready"}],"added":"p"}"#,
@@ -56,6 +71,7 @@ fn adding_a_github_repository_to_an_existing_project_and_reporting_each_step_kee
     answered(
         ClientResponse::ProjectAddition(records::ProjectAddition {
             steps: vec![Waiting, Checking, Cloning, Ready, Failed { message: "No access".into() }],
+            prepared: vec![],
             added: None,
         }),
         concat!(
@@ -136,5 +152,55 @@ fn a_hub_provider_edit_and_a_project_preference_are_separate_requests() {
             change: MachineChange::Prefer { enabled: true },
         }),
         r#"{"method":"change_machine","project":"p","provider":"sandbox","expected":8,"change":{"action":"prefer","enabled":true}}"#,
+    );
+}
+
+#[test]
+fn the_owner_of_a_new_repository_names_the_account_that_can_create_it() {
+    use protocol::client::github_repositories::{ListRepositoryOwners, RepositoryOwner, RepositoryOwners};
+    asked(
+        ClientRequest::ListRepositoryOwners(ListRepositoryOwners { include_github: true }),
+        r#"{"method":"list_repository_owners","include_github":true}"#,
+    );
+    answered(
+        ClientResponse::RepositoryOwners(RepositoryOwners {
+            owners: vec![RepositoryOwner { account: "a".into(), login: "example".into(), internal: true }],
+        }),
+        r#"{"result":"repository_owners","owners":[{"account":"a","login":"example","internal":true}]}"#,
+    );
+}
+
+#[test]
+fn making_repositories_and_linking_a_folder_keep_their_forms() {
+    use protocol::client::github_repositories::RepositoryVisibility;
+    use records::{GithubTarget, NewGithub, RepositoryChoice};
+
+    asked(
+        ClientRequest::ProjectAdd(records::ProjectAdd {
+            client_request_id: "make".into(),
+            project: records::AddTo::New { name: "Docs".into() },
+            repositories: vec![
+                RepositoryChoice::NewLocal { name: "notes".into() },
+                RepositoryChoice::NewGithub {
+                    create: NewGithub {
+                        account: "ada".into(),
+                        repository: protocol::model::GithubRepositoryName::named("ada/docs"),
+                        visibility: RepositoryVisibility::Private,
+                    },
+                },
+                RepositoryChoice::SetUpFolder {
+                    path: "/drafts".into(),
+                    initialize: true,
+                    repository: None,
+                    github: Some(GithubTarget::Existing { id: "R_notes".into() }),
+                },
+            ],
+            clones: None,
+        }),
+        concat!(
+            r#"{"method":"project_add","client_request_id":"make","project":{"kind":"new","name":"Docs"},"#,
+            r#""repositories":[{"kind":"new_local","name":"notes"},{"kind":"new_github","create":{"account":"ada","repository":"ada/docs","visibility":"private"}},"#,
+            r#"{"kind":"set_up_folder","path":"/drafts","initialize":true,"github":{"kind":"existing","id":"R_notes"}}]}"#,
+        ),
     );
 }

@@ -134,9 +134,14 @@ pub fn projects() -> Board {
         .name("Where what Roundhouse clones or makes goes"),
         decided(
             "2026-12-12, #1614",
-            "Where a repository can run follows from two things: whether it's linked to GitHub, and whether the provider's workers share the hub's filesystem. A worker that shares it uses the repository's folder when it has one, and otherwise a clone Roundhouse manages there. A worker that doesn't always uses its own clone, so it runs only what's linked. A folder added with a remote that resolves is linked as it's added, as today. Linking one later comes later, in a project's settings, and the limit stands until then.",
+            "Where a repository can run follows from two things: whether it's linked to GitHub, and whether the provider's workers share the hub's filesystem. A worker that shares it uses the repository's folder when it has one, and otherwise a clone Roundhouse manages there. A worker that doesn't always uses its own clone, so it runs only what's linked. A folder added with a remote that resolves is linked as it's added, as today.",
         )
         .name("Where a repository can run"),
+        decided(
+            "2026-12-15, #3627",
+            "A folder without an origin offers a Link button with the GitHub icon in Add project and Manage repositories. The short label leaves more room for the folder name and every row keeps the same height. Choose an existing GitHub repository or create a new one. Add project or Save makes the link without uploading the folder's files.",
+        )
+        .name("Linking a folder to GitHub"),
         decided(
             "2026-12-12, #1614",
             "A clone Roundhouse manages is made on each machine when a workspace there first needs it, as today. Only a clone into a folder the person chose is made as the project is added.",

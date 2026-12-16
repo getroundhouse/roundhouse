@@ -31,3 +31,29 @@ pub struct GithubRepositorySeen {
     /// The default's first.
     pub seen_by: Vec<GithubAccountId>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ListRepositoryOwners {
+    /// A local dialog can check support before anyone opens the owner menu, without contacting GitHub.
+    pub include_github: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RepositoryOwners {
+    pub owners: Vec<RepositoryOwner>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RepositoryOwner {
+    pub account: GithubAccountId,
+    pub login: crate::model::GithubUsername,
+    pub internal: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RepositoryVisibility {
+    Private,
+    Public,
+    Internal,
+}

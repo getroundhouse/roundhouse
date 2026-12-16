@@ -5,10 +5,12 @@ mod tests;
 
 mod button;
 mod kinds;
+mod select;
 mod shows;
 mod sizing;
 mod stop;
 pub use button::{Button, MenuButton, Side, button, glyph_button, icon_button};
 pub use kinds::ButtonKind;
+pub use select::select;
 pub use sizing::Sizing;
 pub use stop::stop_button;

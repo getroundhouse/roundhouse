@@ -118,3 +118,41 @@ async fn the_repositories_a_token_can_see_are_listed_a_page_at_a_time() {
     assert!(!named(&graces).contains(&"ada/Mine".to_owned()), "only its owner sees it");
     assert!(github.asked().iter().any(|asked| asked.contains("ownerAffiliations")));
 }
+
+#[tokio::test]
+async fn a_new_repository_uses_the_chosen_owner_and_visibility() {
+    use protocol::client::github_repositories::RepositoryVisibility;
+
+    let reply = |body: serde_json::Value| crate::Answer::With { status: 200, headers: vec![], body: body.to_string() };
+    let github = StandIn::with(Script {
+        graphql: vec![
+            reply(json!({"data":{"viewer":{"id":"U_1", "login":"ada", "organizations":{
+                "nodes":[{"id":"O_1","login":"example","viewerCanCreateRepositories":true},
+                         {"id":"O_2","login":"other","viewerCanCreateRepositories":false}],
+                "pageInfo":{"hasNextPage":false}
+            }}}})),
+            reply(json!({"data":{"createRepository":{"repository":{
+                "id":"R_new", "nameWithOwner":"example/site",
+                "url":"https://github.com/example/site", "sshUrl":"git@github.com:example/site.git"
+            }}}})),
+            reply(json!({"errors":[{"message":"Name already in use."}]})),
+        ],
+        ..Script::default()
+    })
+    .await;
+    let calls = Github::new(GithubConfig::at(github.api()));
+    let token = GithubToken::new("a-token");
+    let owners = calls.repository_owners(&token, None).await.unwrap();
+    assert_eq!(owners.iter().map(|o| o.login.as_str()).collect::<Vec<_>>(), ["ada", "example"]);
+    let site = GithubRepositoryName::new("example", "site").unwrap();
+    let create = |i: usize, visibility| calls.create_repository(&token, &owners[i], &site, visibility);
+    assert_eq!(create(0, RepositoryVisibility::Public).await.unwrap_err().code, ErrorCode::InvalidRequest);
+    assert_eq!(create(1, RepositoryVisibility::Internal).await.unwrap_err().code, ErrorCode::InvalidRequest);
+    assert_eq!(create(1, RepositoryVisibility::Private).await.unwrap(), found("R_new", "example/site"));
+    assert_eq!(create(1, RepositoryVisibility::Public).await.unwrap_err().code, ErrorCode::Unavailable);
+    let asked = github.asked();
+    let writes = asked.iter().filter(|s| s.contains("createRepository")).collect::<Vec<_>>();
+    assert_eq!(writes.len(), 2);
+    assert!(writes[0].contains("O_1") && writes[0].contains("visibility:PRIVATE"));
+    assert!(writes[1].contains("visibility:PUBLIC"));
+}

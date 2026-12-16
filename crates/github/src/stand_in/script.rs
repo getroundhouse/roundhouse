@@ -115,7 +115,7 @@ pub(super) fn chosen(answering: &mut Answering, head: &str, body: &str) -> Answe
             {
                 return Some(references.answer(body));
             }
-            if body.contains(" sshUrl ") {
+            if body.contains(" sshUrl ") || body.contains("viewer { id login organizations(") {
                 let token = bearer(head);
                 if let Some(repositories) = &answering.repositories {
                     return Some(repositories.answer(token, body));

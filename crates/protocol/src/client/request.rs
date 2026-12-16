@@ -91,6 +91,10 @@ pub trait Client {
         request: github_repositories::GithubRepositoryList,
     ) -> github_repositories::GithubRepositories;
 
+    #[call(stream = independent, retry = safe)]
+    fn list_repository_owners(
+        request: github_repositories::ListRepositoryOwners,
+    ) -> github_repositories::RepositoryOwners;
     #[call(stream = independent, retry = safe, unit)]
     fn repo_list(request: records::ProjectList) -> records::Projects;
 

@@ -168,6 +168,10 @@ impl AddProject {
         &self.selected
     }
 
+    pub fn clear_focus(&mut self) {
+        self.chosen = None;
+    }
+
     pub fn focus(&mut self, id: GithubRepositoryId) {
         self.chosen = Some(id);
     }
@@ -183,12 +187,24 @@ impl AddProject {
             self.selected.remove(index);
         } else {
             let at = match row.choice {
-                RepositoryChoice::Folder { .. } => {
-                    self.selected.partition_point(|r| matches!(r.choice, RepositoryChoice::Folder { .. }))
+                RepositoryChoice::NewLocal { .. } | RepositoryChoice::NewGithub { .. } => 0,
+                RepositoryChoice::Folder { .. } | RepositoryChoice::SetUpFolder { .. } => {
+                    self.selected.partition_point(|r| !matches!(r.choice, RepositoryChoice::Github { .. }))
                 }
                 RepositoryChoice::Github { .. } => self.selected.len(),
             };
             self.selected.insert(at, row);
+        }
+    }
+
+    pub fn replace(&mut self, index: usize, row: PickedRepository) {
+        if !self.adding
+            && let Some(picked) = self.selected.get_mut(index)
+        {
+            *picked = row;
+            self.failure = None;
+            self.steps.clear();
+            self.chosen = None;
         }
     }
 
@@ -230,6 +246,11 @@ impl AddProject {
     pub fn added(&mut self, reply: Result<ProjectAddition, ClientError>) -> Option<ProjectId> {
         self.adding = false;
         let reply = reply.map_err(|e| self.failure = Some(refusals::couldnt("add the project", &e))).ok()?;
+        for (index, choice) in reply.prepared {
+            if let Some(row) = self.selected.get_mut(index) {
+                row.choice = choice;
+            }
+        }
         self.steps = reply.steps;
         if reply.added.is_none() {
             let failures = self

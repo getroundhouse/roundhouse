@@ -41,6 +41,12 @@ impl AppView {
 
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
+    /// The gallery has no system folder picker.
+    pub fn picked_project_folder(&self, path: &std::path::Path, window: &mut Window, cx: &mut App) {
+        let Some(adding) = self.add_project.as_ref().and_then(WeakEntity::upgrade) else { return };
+        adding.update(cx, |adding, cx| adding.picked_folder(path, window, cx));
+    }
+
     /// Keeps the connection it has, for a picture of what the window offers on a paired hub, such as Add project's
     /// dialog with no folder to choose. The app reaches a paired hub only over the network, by a key the system's
     /// credential store keeps, and a test has neither.

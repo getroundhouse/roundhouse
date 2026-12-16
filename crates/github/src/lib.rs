@@ -35,7 +35,7 @@ mod repositories;
 use expiration::ends_at_ms;
 pub use reach::PushAnswer;
 pub use references::ReferencesRead;
-pub use repositories::{RepositoriesRead, RepositoryAnswer, RepositoryAsk, RepositoryFound, Seen, SeenPage};
+pub use repositories::{Owner, RepositoriesRead, RepositoryAnswer, RepositoryAsk, RepositoryFound, Seen, SeenPage};
 #[cfg(any(test, feature = "testing"))]
 mod stand_in;
 #[cfg(any(test, feature = "testing"))]

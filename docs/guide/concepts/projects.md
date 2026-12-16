@@ -14,9 +14,13 @@ Agents can read chats and changes, send prompts and manage workspaces across pro
 
 Click **Add project**, give the project a name, and choose its repositories:
 
-- **From a folder on this computer.** Roundhouse uses the folder where it is. It doesn't have to be a git repository yet: Roundhouse tells you when it isn't, and makes it one.
+- **From a folder on this computer.** Roundhouse uses the folder where it is. If it isn't a git repository yet, Roundhouse makes it one when you add the project.
 - **From GitHub,** any repository your [GitHub accounts](who-agents-are-on-github.md) have access to.
 - **A new repository.** Choose its owner on GitHub and who can see it, and Roundhouse makes it there when the project is added. Choose **Not on GitHub** to make it on this computer only.
+
+If a folder has no remote address, click **Link** beside the folder name to create an empty repository on GitHub or choose an existing one. You can also do this later in the project's settings under **Repositories** → **Manage repositories**. Linking leaves your files and commits on this computer. You decide what to push.
+
+Workspaces start from committed files. If a repository has no commits, Roundhouse makes an empty first commit when you create the first workspace and pushes that commit if the repository is on GitHub. Commit any files you want in the workspace before you create it.
 
 The sidebar groups workspaces by project.
 

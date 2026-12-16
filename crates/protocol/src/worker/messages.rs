@@ -6,7 +6,9 @@ use connection::{Hello, HelloReply, Received, RunningAgents, RunningAgentsReply,
 use git_credential::GitCredentialSet;
 use one_off::{AccountFor, TitleFor, TitleReply};
 use protocol_macros::protocol;
-use repo_url::{CloneRepository, ReadRepoUrl, RepoUrlReply};
+use repo_url::{
+    CloneRepository, InitRepository, InspectRepository, LinkRepository, ReadRepoUrl, RepoUrlReply, RepositoryDetails,
+};
 use serde::{Deserialize, Serialize};
 use terminals::{
     RunningTerminals, RunningTerminalsReply, TerminalBounds, TerminalFit, TerminalRows, TerminalStart, TerminalStop,
@@ -159,6 +161,12 @@ pub trait Worker {
     #[call(stream = independent, retry = never)]
     fn serve_tools(request: ServeTools) -> ToolsServing;
     #[call(stream = independent, retry = safe)]
+    fn inspect_repository(request: InspectRepository) -> RepositoryDetails;
+    #[call(stream = independent, retry = never)]
+    fn init_repository(request: InitRepository) -> ();
+    #[call(stream = independent, retry = never)]
+    fn link_repository(request: LinkRepository) -> ();
+    #[call(stream = independent, retry = safe)]
     fn read_repo_url(request: ReadRepoUrl) -> RepoUrlReply;
     #[call(stream = independent, retry = never)]
     fn clone_repository(request: CloneRepository) -> RepoUrlReply;
@@ -228,6 +236,7 @@ crate::rpc::shared_responses! {
     ToolsServing(ToolsServing),
     ToolFiles(tools::ToolFiles),
     RepoUrl(RepoUrlReply),
+    RepositoryDetails(RepositoryDetails),
     TerminalRows(TerminalRowsReply),
     TerminalBounds(TerminalBoundsReply),
     TerminalText(TerminalTextReply),

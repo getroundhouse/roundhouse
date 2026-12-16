@@ -128,6 +128,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         // What isn't a record, or holds none.
         C::ToolServerChecked(_)
         | C::GithubRepositories(_)
+        | C::RepositoryOwners(_)
         | C::ToolServerSaved(
             ToolServerSaved::NotListed { .. } | ToolServerSaved::Cancelled | ToolServerSaved::Unknown,
         )
