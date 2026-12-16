@@ -13,7 +13,7 @@ use crate::hub::Hub;
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
 use crate::server::admit::Greeting;
 use crate::server::dispatch;
-use crate::server::tests::unread_connection;
+use crate::server::tests::{unread_connection, unread_greeting};
 use crate::worker_link::WorkerLink;
 
 /// Each other request runs on its own task, so this runs on several threads, where those tasks run in any order.
@@ -96,5 +96,5 @@ fn fit(cols: u16) -> ClientRequest {
 }
 
 fn greeting() -> Greeting {
-    Greeting { operation_id: None, device: None }
+    unread_greeting(None)
 }

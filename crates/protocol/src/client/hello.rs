@@ -20,7 +20,8 @@ pub struct Hello {
     pub client: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
-    /// The hub takes a client on the network to be the device it authenticated as, whatever this says.
+    /// The device the client is on. The hub takes every client to be the device of the key it dialed as, whatever ID
+    /// this says, and shows the name only for a client on its machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::model::ClientDevice>,
 }

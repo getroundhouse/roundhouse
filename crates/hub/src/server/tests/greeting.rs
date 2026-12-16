@@ -150,27 +150,27 @@ async fn a_hub_greets_refuses_or_closes_a_connection_by_its_first_frames() {
     }
 }
 
-/// One that says none, or one the hub can't show, is greeted all the same, and refused what needs a device.
+/// A client is on the device its key names whatever its hello says, even nothing or something the hub can't show, so a
+/// request that needs a device is never refused for want of one.
 #[tokio::test]
-async fn a_request_that_needs_a_device_takes_the_one_its_hello_said() {
+async fn a_request_that_needs_a_device_takes_the_one_its_key_names() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let ours = CLIENT_PROTOCOL_VERSION;
     let on =
         |device: &str| format!(r#"{{"method":"hello","client":"test","protocol_version":{ours},"device":{device}}}"#);
     let start = r#"{"method":"session_conversation_start","id":"no-such-chat"}"#;
-    let no_device = || Then::Refuses(ErrorCode::InvalidRequest, "which device".to_string());
-    // Past the device, to the chat, which isn't there.
-    let on_one = Then::Refuses(ErrorCode::NotFound, String::new());
     let cases = [
-        ("no device", hello(ours, None), no_device()),
-        ("a device", on(r#"{"id":"d1","name":"Mac Studio"}"#), on_one),
-        ("a device whose name can't be shown", on(r#"{"id":"d1","name":"Mac\u0007Studio"}"#), no_device()),
-        ("a device with no ID", on(r#"{"id":" ","name":"Mac Studio"}"#), no_device()),
+        ("no device", hello(ours, None)),
+        ("a device", on(r#"{"id":"d1","name":"Mac Studio"}"#)),
+        ("a device whose name can't be shown", on(r#"{"id":"d1","name":"Mac\u0007Studio"}"#)),
+        ("a device with no ID", on(r#"{"id":" ","name":"Mac Studio"}"#)),
     ];
 
-    for (case, hello, then) in cases {
+    for (case, hello) in cases {
         let mut connection = Connection::open(&hub);
+        // Past the device, to the chat, which isn't there.
+        let then = Then::Refuses(ErrorCode::NotFound, String::new());
         for (line, id, then) in calls(vec![(&hello, Then::Greets(ours)), (start, then)]) {
             let reply = connection.send(&line, case).await;
 

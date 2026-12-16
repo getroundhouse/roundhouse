@@ -16,25 +16,27 @@ use crate::hub::Hub;
 use crate::remote::{DeviceLink, Revoke};
 use crate::worker_dial::Endpoint;
 
-/// Which endpoint a connection came through, which decides which device it's on. Every one is the hub's user and may
-/// ask anything, since either endpoint admits a client only if its key is listed.
+/// Which endpoint a connection came through, which decides what its device is called. Either way the device is the key
+/// the client was admitted by, as `docs/decisions/device-is-its-key.md` says. Every one is the hub's user and may ask
+/// anything, since either endpoint admits a client only if its key is listed.
 enum Origin {
-    /// The hub's loopback endpoint, from a client on the hub's machine, which says which device it's on in its hello,
-    /// such as the app's own machine, and `said` is what it said, if it said one the hub can show. `link` notes the key
-    /// it was admitted by, so revoking it closes the connection.
-    Loopback { link: DeviceLink, said: Option<ClientDevice> },
-    /// The endpoint with relays, from a client that may be on another machine, which is the device its key is, whatever
-    /// its hello says. `link` notes the key it was admitted by, so revoking it closes the connection.
+    /// The hub's loopback endpoint, from a client on the hub's machine, which says in its hello what its device is
+    /// called, such as the app's computer, and `said` is that name, if it said one the hub can show. `link` notes the
+    /// key it was admitted by, so revoking it closes the connection.
+    Loopback { link: DeviceLink, said: Option<String> },
+    /// The endpoint with relays, from a client that may be on another machine, which is called what it paired as,
+    /// whatever its hello says. `link` notes the key it was admitted by, so revoking it closes the connection.
     Relayed { link: DeviceLink },
 }
 
 impl Origin {
     /// The device a connection's client is on, as [`Gate::client_device`] says.
-    fn device(&self) -> Option<ClientDevice> {
-        match self {
-            Self::Loopback { said, .. } => said.clone(),
-            Self::Relayed { link } => Some(ClientDevice { id: link.device_id.clone(), name: link.device_name.clone() }),
-        }
+    fn device(&self) -> ClientDevice {
+        let (link, said) = match self {
+            Self::Loopback { link, said } => (link, said.as_ref()),
+            Self::Relayed { link } => (link, None),
+        };
+        ClientDevice { id: link.device_id.clone(), name: said.unwrap_or(&link.device_name).clone() }
     }
 
     /// The key the connection is noted as.
@@ -62,7 +64,7 @@ pub(super) struct Gate {
 #[derive(Clone)]
 pub(super) struct Greeting {
     pub(super) operation_id: Option<protocol::model::RpcId>,
-    pub(super) device: Option<ClientDevice>,
+    pub(super) device: ClientDevice,
 }
 
 pub(super) enum Admit {
@@ -75,9 +77,8 @@ pub(super) enum Admit {
 }
 
 impl Gate {
-    /// A connection from a client admitted by the key `link` names, which `revoke` closes, to `endpoint`. One that came
-    /// through the endpoint with relays is the device its key is, and one on the hub's machine says its device in its
-    /// hello.
+    /// A connection from a client admitted by the key `link` names, which `revoke` closes, to `endpoint`. It's the
+    /// device its key is, and one on the hub's machine says in its hello what that's called.
     pub(super) fn dialed(hub: &Arc<Hub>, link: DeviceLink, revoke: Revoke, endpoint: Endpoint) -> Gate {
         let origin = match endpoint {
             Endpoint::Loopback => Origin::Loopback { link, said: None },
@@ -98,9 +99,9 @@ impl Gate {
         Greeting { operation_id: None, device: self.client_device() }
     }
 
-    /// The device the connection's client is on: the key it was admitted by, if it came through the endpoint with
-    /// relays, and otherwise the one it said in its hello, if any.
-    pub(super) fn client_device(&self) -> Option<ClientDevice> {
+    /// The device the connection's client is on: the key it was admitted by, called what it paired as, or on the hub's
+    /// machine what its hello said, if anything, and otherwise what its key is listed as.
+    pub(super) fn client_device(&self) -> ClientDevice {
         self.origin.device()
     }
 
@@ -135,9 +136,10 @@ impl Gate {
                         && matches!(request, ClientRequest::Hello(Hello { rrpc_projects_v1: true, .. }));
                     reply.rrpc_projects_v1 = self.projects;
                     self.greeted = true;
-                    // Only a client on the hub's machine says which device it's on. Any other is the one it proved.
+                    // Only a client on the hub's machine says what its device is called. Any other is what it paired
+                    // as.
                     if let Origin::Loopback { said, .. } = &mut self.origin {
-                        *said = said_device(&request);
+                        *said = said_name(&request);
                     }
                     Admit::Answer(ReplyOutcome::Response(ClientResponse::Hello(reply)))
                 }
@@ -148,26 +150,18 @@ impl Gate {
     }
 }
 
-/// A hello isn't refused for one the hub can't show, since a hello only finds a version both sides speak, and a
-/// request that needs a device says so.
-fn said_device(request: &ClientRequest) -> Option<ClientDevice> {
+/// What a client's hello says its device is called. The hub doesn't read the ID it gives, since the device is the key
+/// the client was admitted by. A hello isn't refused for a name the hub can't show, since a hello only finds a version
+/// both sides speak, and the device is called what its key is listed as instead.
+fn said_name(request: &ClientRequest) -> Option<String> {
     let ClientRequest::Hello(Hello { device: Some(device), .. }) = request else { return None };
     match device_name_from(&device.name) {
-        Ok(name) if !device.id.as_str().trim().is_empty() => {
-            Some(ClientDevice { id: device.id.clone(), name: name.to_string() })
-        }
-        Ok(_) => {
-            warn!(
-                name: "client.device_without_id",
-                "A client said it's on a device with no ID, so it's taken to be on none"
-            );
-            None
-        }
+        Ok(name) => Some(name.to_string()),
         Err(e) => {
             warn!(
                 name: "client.device_name_refused",
                 error = %e,
-                "A client said it's on a device whose name can't be shown, so it's taken to be on none"
+                "A client said its device is called something that can't be shown, so it's called what its key is listed as"
             );
             None
         }
@@ -206,19 +200,18 @@ mod tests {
         ClientDevice { id: id.into(), name: name.to_string() }
     }
 
-    /// A client is the device its key proved unless it's on the hub's machine, where it says which device it's on. So a
-    /// hello can't make a device out of a key it doesn't have.
+    /// A client is the device its key proved on either endpoint, so a hello can't make a device out of a key it doesn't
+    /// have. On the hub's machine its hello says what that device is called.
     #[test]
-    fn a_client_is_the_device_its_key_proved_unless_it_is_on_the_hubs_machine() {
-        let link = || DeviceLink::named("the-key", "Ada’s iPhone");
-        let said = Some(device("what-it-said", "Whatever"));
+    fn a_client_is_the_device_its_key_proved_and_on_the_hubs_machine_its_hello_names_it() {
+        let link = || DeviceLink::named("the-key", "desktop");
 
-        let on_loopback = Origin::Loopback { link: link(), said: said.clone() };
+        let on_loopback = Origin::Loopback { link: link(), said: Some("Ada’s MacBook Air".to_string()) };
         let on_loopback_saying_nothing = Origin::Loopback { link: link(), said: None };
         let through_the_relay = Origin::Relayed { link: link() };
 
-        assert_eq!(on_loopback.device(), said);
-        assert_eq!(on_loopback_saying_nothing.device(), None);
-        assert_eq!(through_the_relay.device(), Some(device("the-key", "Ada’s iPhone")));
+        assert_eq!(on_loopback.device(), device("the-key", "Ada’s MacBook Air"));
+        assert_eq!(on_loopback_saying_nothing.device(), device("the-key", "desktop"));
+        assert_eq!(through_the_relay.device(), device("the-key", "desktop"));
     }
 }

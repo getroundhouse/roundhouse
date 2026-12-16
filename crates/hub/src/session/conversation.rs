@@ -65,8 +65,7 @@ impl Sending<'_> {
 pub(super) fn has_the_conversation(interaction: &Interaction, device: Option<&ClientDevice>) -> Result<(), ApiError> {
     let why = match (interaction.device(), device) {
         (Some(has_it), Some(asking)) if has_it.id == asking.id => return Ok(()),
-        (Some(_), Some(_)) => "another device has the conversation",
-        (Some(_), None) => "this client didn't say in its hello which device it's on",
+        (Some(_), _) => "another device has the conversation",
         (None, _) => "conversation mode is off",
     };
     Err(ApiError::new(ErrorCode::Conflict, why))

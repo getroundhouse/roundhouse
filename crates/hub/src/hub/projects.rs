@@ -5,7 +5,7 @@ use std::time::Instant;
 use protocol::client::projects::{Change, Edit, ProjectList, Rename};
 use protocol::client::records::ProjectRename;
 use protocol::client::{ApiError, ClientRequest, ErrorCode, HubNotice};
-use protocol::model::{ClientDevice, DeviceId, Project, RpcId};
+use protocol::model::{DeviceId, Project, RpcId};
 use tokio::sync::watch;
 
 use super::{Hub, off_thread};
@@ -27,12 +27,11 @@ impl ProjectAccess {
         Ok(())
     }
 
-    /// The operation key has one owner. Even over loopback the device in the hello is only a label.
+    /// The operation key has one owner: the key the client was admitted by, which is the device it's on.
     pub(crate) fn rename_key(
         &self,
         key: &[u8],
         issued_ms: Option<u64>,
-        said: Option<&ClientDevice>,
         request: &Rename,
     ) -> Result<RenameKey, ApiError> {
         self.authorize()?;
@@ -43,26 +42,23 @@ impl ProjectAccess {
             digest(&(&self.key, "project_rename", key))?,
             digest(&(issued_ms, &request.project, &request.name))?,
         );
-        // Goes at client protocol 8 once the last JSON receipts expire. A rollback must find
-        // the same ID-only receipt by the former caller label, even when a CLI sent no label.
+        // Goes at client protocol 8 once the last JSON receipts expire. A rollback finds the same
+        // ID-only receipt by the caller a client's hello names, which is its key. One from before
+        // the hub took the device from the key may be under no caller, as the command line's were.
         let mut historical = Vec::new();
         if let Ok(text) = std::str::from_utf8(key) {
             let input = digest(&ClientRequest::ProjectRename(ProjectRename {
                 id: request.project.clone(),
                 name: request.name.clone(),
             }))?;
-            let caller = said.map(|device| device.id.as_str());
             let legacy = |caller: Option<&str>| {
                 digest(&(caller, "project_rename", None::<&str>, text)).map(|id| Operation::new(id, input))
             };
             if issued_ms.is_none() {
-                return Ok(RenameKey { operation: legacy(caller)?, historical: vec![authenticated] });
+                return Ok(RenameKey { operation: legacy(Some(self.key.as_str()))?, historical: vec![authenticated] });
             }
             historical.push(legacy(None)?);
             historical.push(legacy(Some(self.key.as_str()))?);
-            if caller.is_some() && caller != Some(self.key.as_str()) {
-                historical.push(legacy(caller)?);
-            }
         }
         let issued = issued_ms.ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "Invalid operation ID."))?;
         Ok(RenameKey { operation: authenticated.issued(issued), historical })
@@ -101,12 +97,11 @@ impl Hub {
     pub(crate) async fn rename_for_record(
         self: &Arc<Self>,
         access: &ProjectAccess,
-        said: Option<&ClientDevice>,
         id: Option<&RpcId>,
         asked: ProjectRename,
     ) -> Result<Project, ApiError> {
         let request = Rename { project: asked.id.clone(), name: asked.name };
-        let key = id.map(|id| access.rename_key(id.as_str().as_bytes(), None, said, &request)).transpose()?;
+        let key = id.map(|id| access.rename_key(id.as_str().as_bytes(), None, &request)).transpose()?;
         match self.apply_rename(access.clone(), request, key).await? {
             Renaming::TimedOut => Err(ApiError::new(ErrorCode::Unavailable, "The rename timed out.")),
             Renaming::Applied(project) => Ok(*project),

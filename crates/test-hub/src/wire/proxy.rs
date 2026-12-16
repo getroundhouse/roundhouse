@@ -19,8 +19,15 @@ pub(crate) const CLIENT_KEY: &str = "a-test-key";
 pub(crate) const CLIENT_NAME: &str = "test";
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 
-/// Connects `(client_read, client_write)` to `hub::serve_stream` through the `rules` interceptor.
-pub(crate) fn serve(hub: Arc<Hub>, rules: WireRules, client_read: AsyncPipeReader, client_write: AsyncPipeWriter) {
+/// Connects `(client_read, client_write)` to `hub::serve_stream` through the `rules` interceptor, as a client the hub
+/// admitted by `key`.
+pub(crate) fn serve(
+    hub: Arc<Hub>,
+    rules: WireRules,
+    key: String,
+    client_read: AsyncPipeReader,
+    client_write: AsyncPipeWriter,
+) {
     let conn_id = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
     let (proxy_side, hub_side) = tokio::io::duplex(DUPLEX_BYTES);
     let (hub_read, hub_write) = tokio::io::split(hub_side);
@@ -28,7 +35,7 @@ pub(crate) fn serve(hub: Arc<Hub>, rules: WireRules, client_read: AsyncPipeReade
     let (out_tx, out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
     let (hub_tx, hub_rx) = mpsc::unbounded_channel::<String>();
 
-    tokio::spawn(hub::serve_stream(hub, CLIENT_KEY, hub_read, hub_write));
+    tokio::spawn(async move { hub::serve_stream(hub, &key, hub_read, hub_write).await });
     tokio::spawn(write_to_client(client_write, out_rx));
     tokio::spawn(write_to_hub(to_hub, hub_rx));
     tokio::spawn(forward_from_hub(from_hub, out_tx.clone(), rules.clone()));
