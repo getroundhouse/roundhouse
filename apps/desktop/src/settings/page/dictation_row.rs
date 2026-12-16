@@ -1,7 +1,9 @@
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-use gpui_kit::{App, Window};
+use client_ui::{StatusBox, Tone};
+use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::{Anchor, AnyElement, App, IntoElement as _, ParentElement as _, Window};
 use sound::Quieting;
 
 use super::{Control, Setting};
@@ -30,6 +32,70 @@ pub(super) fn setting() -> Setting {
         ),
         status_box: Some(Box::new(crate::dictating::status_box)),
     }
+}
+
+pub(super) fn microphone() -> Setting {
+    Setting {
+        name: "Microphone",
+        does: "Choose a microphone for Roundhouse. Using your computer’s mic keeps Bluetooth headphones in music mode.",
+        control: Control::Microphone,
+        status_box: None,
+    }
+}
+
+/// Only the saved mic needs checking when the row appears. Opening the menu refreshes that check too.
+pub(super) fn microphone_row(setting: &Setting, window: &mut Window, cx: &mut App) -> AnyElement {
+    use crate::dictating::inputs;
+
+    let saved = get(cx).dictation_microphone;
+    let current = saved.as_ref().map(|mic| {
+        window.use_keyed_state(format!("voice-input-{}", mic.id), cx, |_, cx| {
+            let reading = inputs::current_name(mic.clone(), cx);
+            cx.spawn(async move |this, cx| {
+                let result = reading.await;
+                let _ = this.update(cx, |name: &mut Option<Result<String, sound::MicrophoneError>>, cx| {
+                    if name.is_none() {
+                        *name = Some(result);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+            None
+        })
+    });
+    let checked = current.as_ref().and_then(|value| value.read(cx).as_ref());
+    let chosen = match checked {
+        Some(Ok(name)) => name,
+        _ => saved.as_ref().map_or(inputs::DEFAULT, |mic| mic.name.as_str()),
+    };
+    let label = format!("{}: {chosen}", setting.name);
+    let status = matches!(checked, Some(Err(sound::MicrophoneError::Disconnected(_)))).then(|| StatusBox {
+        id: "microphone-missing",
+        icon: Lucide::TriangleAlert,
+        tone: Tone::Problem,
+        lead: Some(format!("{chosen} is disconnected.").into()),
+        detail: "Reconnect it or choose another microphone to dictate.".into(),
+        progress: None,
+        action: None,
+    });
+    let control = super::rows::select("settings-microphone", chosen.to_owned()).accessibility_label(label).menu(
+        Anchor::TopRight,
+        move |menu, window, cx| {
+            let check = current.as_ref().zip(saved.clone()).map(|(current, saved)| (current.downgrade(), saved));
+            inputs::menu_updating(menu, window, cx, move |list, cx| {
+                if let Some((current, saved)) = check {
+                    let _ = current.update(cx, |name, cx| {
+                        *name = Some(list.name_of(&saved));
+                        cx.notify();
+                    });
+                }
+            })
+        },
+    );
+    super::rows::setting(setting.name, setting.does, control, window, cx)
+        .children(status.map(|status| status.draw(window, cx)))
+        .into_any_element()
 }
 
 pub(super) fn language() -> Setting {

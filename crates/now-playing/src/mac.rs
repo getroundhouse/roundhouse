@@ -9,6 +9,14 @@ pub const PAUSES: bool = true;
 /// Holds a pause whether or not anything was playing to pause.
 pub struct Paused(Child);
 
+impl Paused {
+    /// Perl exits early when there was nothing to pause. Waiting for the headphones then could keep a
+    /// later recording from pausing something that has started playing since.
+    pub fn ended(&mut self) -> bool {
+        matches!(self.0.try_wait(), Ok(Some(_)))
+    }
+}
+
 /// The library's path in a build run from a checkout. A package has the library beside the binaries instead, under the
 /// same name.
 const BUILT: &str = env!("ROUNDHOUSE_NOW_PLAYING");

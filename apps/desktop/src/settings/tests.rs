@@ -14,6 +14,7 @@ fn what_is_saved_reads_back_the_same() {
         sidebar_sort: Sort::Oldest,
         collapsed_projects: BTreeSet::from([ProjectId::from("one"), ProjectId::from("another")]),
         project_order: vec![ProjectId::from("another"), ProjectId::from("one")],
+        dictation_microphone: Some(sound::MicrophoneChoice { id: "usb:1".into(), name: "Studio USB Mic".into() }),
         mute_while_dictating: true,
         pause_while_dictating: true,
         keep_in_menu_bar: Some(false),
@@ -44,6 +45,7 @@ fn notifications_and_their_sound_are_on_unless_turned_off_and_the_menu_bar_is_un
     let settings = file.read();
 
     assert!(settings.notify && settings.play_sound);
+    assert_eq!(settings.dictation_microphone, None);
     assert_eq!(settings.keep_in_menu_bar, None);
     assert_eq!(settings.sound, Sound::Chime);
 }

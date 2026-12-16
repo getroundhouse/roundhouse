@@ -8,7 +8,7 @@ use super::readiness::ready;
 
 /// The system has to allow it first. Otherwise it hears audio a test gives it.
 fn hears_the_microphone(cx: &App) -> bool {
-    dictating(cx).audio == AudioIn::Microphone
+    matches!(dictating(cx).audio, AudioIn::Microphone(_))
 }
 
 fn quiets(how: sound::Quieting, cx: &App) -> bool {
@@ -23,12 +23,18 @@ pub(crate) fn source() -> dictation_ui::Source {
 /// dictate.
 fn record(hints: dictation::Hints, cx: &App) -> Option<Listening> {
     let Dictating { model, audio, .. } = dictating(cx);
-    let language = crate::settings::get(cx).dictation_language;
+    let settings = crate::settings::get(cx);
+    let language = settings.dictation_language;
+    let audio = match audio {
+        AudioIn::Microphone(_) => AudioIn::Microphone(settings.dictation_microphone),
+        #[cfg(any(test, feature = "testing"))]
+        AudioIn::Fed | AudioIn::FedFrom(_) => super::inputs::fed(settings.dictation_microphone, cx),
+    };
     if !keeping::keeps(cx) {
-        let (recording, updates) = model.record(*audio, hints, language)?;
+        let (recording, updates) = model.record(audio, hints, language)?;
         return Some(Listening { recording, updates, taken: None });
     }
-    let Copied { recording, updates, audio } = model.record_copying(*audio, hints, language)?;
+    let Copied { recording, updates, audio } = model.record_copying(audio, hints, language)?;
     Some(Listening { recording, updates, taken: Some(Taken { audio, language }) })
 }
 

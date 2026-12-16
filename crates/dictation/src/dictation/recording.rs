@@ -68,6 +68,17 @@ impl Recording {
         Self { input, audio, stopped: Cell::new(false), cancelled, quieted: RefCell::new(Vec::new()) }
     }
 
+    /// A named input has to be found before dictation can assume it will hear anything.
+    pub fn has_chosen_microphone(&self) -> bool {
+        match self.audio {
+            AudioIn::Microphone(ref choice) => choice.is_some(),
+            #[cfg(any(test, feature = "testing"))]
+            AudioIn::Fed => false,
+            #[cfg(any(test, feature = "testing"))]
+            AudioIn::FedFrom(_) => true,
+        }
+    }
+
     /// Quiets what's playing until the recording is stopped or dropped, then puts it back as it was. Does nothing once
     /// it's stopped, or from the microphone where [`Quieting::is_possible`] is false. A recording a test feeds quiets
     /// nothing, and [`Recording::quiets`] says whether it was asked to.
@@ -76,9 +87,9 @@ impl Recording {
             return;
         }
         let quieted = match self.audio {
-            AudioIn::Microphone => how.quiet().map(Quieted::Playing),
+            AudioIn::Microphone(_) => how.quiet().map(Quieted::Playing),
             #[cfg(any(test, feature = "testing"))]
-            AudioIn::Fed => Some(Quieted::Fed(how)),
+            AudioIn::Fed | AudioIn::FedFrom(_) => Some(Quieted::Fed(how)),
         };
         self.quieted.borrow_mut().extend(quieted);
     }

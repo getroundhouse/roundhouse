@@ -72,7 +72,11 @@ Tap the microphone and talk. What's heard shows under what you've typed, and Can
 
 On a Mac or Windows, turn on **Mute sound while dictating**, under Voice in Settings, and the computer's sound is muted while you dictate, so music or a video doesn't drown you out. It's unmuted once you stop, before the last of what you said goes in. Held Space mutes only once it starts dictating, at half a second, so a press you let go of sooner doesn't cut what's playing. Sound you'd muted already stays muted. On a Mac, outputs whose volume it can't set, such as many displays' speakers and some USB speakers and amps, play on. If Roundhouse crashes while you dictate, the sound stays muted, so unmute it with your keyboard's mute key.
 
-On a Mac or Windows, turn on **Pause media while dictating**, beside it, and the music or video playing is paused while you dictate, whatever speakers it plays from, and played again once you stop. It pauses only the app your keyboard's play key controls, which a Mac shows as Now Playing, and Windows in its media controls. If you've played it again yourself, or something else has started playing in its place, it's left as it is. On a Mac it uses a part of macOS that Apple doesn't publish, so a macOS update could stop it working, and then nothing is paused.
+On a Mac or Windows, turn on **Pause media while dictating**, beside it, to pause music or video while you dictate. Roundhouse pauses only the app your keyboard's play key controls, which a Mac shows as Now Playing, and Windows in its media controls. It resumes playback after you stop. If you've played it again yourself, or something else has started playing in its place, it's left as it is.
+
+Using a Bluetooth headset's microphone can lower the sound quality. On a Mac, Roundhouse waits briefly for the headphones to switch back to music quality before resuming playback. Start dictating again during that wait and the music stays paused.
+
+On a Mac, pausing uses a part of macOS that Apple doesn't publish. A macOS update could stop it working, and then nothing is paused.
 
 ## Dictate in other apps
 

@@ -19,6 +19,7 @@ fn main() {
     let (failed, failing) = flume::unbounded();
     let microphone = match Microphone::open(
         RATE,
+        None,
         move |buffer| {
             let _ = heard.send(buffer);
         },

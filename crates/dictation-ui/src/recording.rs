@@ -1,7 +1,7 @@
 //! Dropping a recording cancels both it and the task that hears it, so a field can never receive a previous
 //! recording's late updates.
 
-use dictation::Update;
+use dictation::{DictationError, Update};
 use gpui_kit::{Context, Task, Window};
 
 use crate::dictating::{self, Dictating, Heard, NOTHING_HEARD, Refused};
@@ -52,6 +52,7 @@ impl Field {
         if self.underway.is_some() || !self.can_dictate(cx) {
             return;
         }
+        self.close_microphones(cx);
         let (dictating, updates) = Dictating::begin(recorded, self.place, cx);
         let before = Before::of(self.input.read(cx));
         cx.emit(Event::Started);
@@ -106,13 +107,20 @@ impl Field {
 
     fn heard(&mut self, update: Update, more: &flume::Receiver<Update>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(underway) = self.underway.as_mut() else { return };
-        match underway.dictating.heard(update, more, look::Reach::of(window)) {
+        match underway.dictating.heard(update, more) {
             None => {}
+            Some(Heard::Keep(kept)) => source::keep(*kept, cx),
             Some(Heard::Final(text)) => self.put_in(&text, window, cx),
             Some(Heard::Nothing) => cx.emit(Event::Error(NOTHING_HEARD.to_string())),
-            Some(Heard::Failed(why)) => {
+            Some(Heard::Failed(error)) => {
                 underway.submit = false;
-                cx.emit(Event::Error(why));
+                if underway.started == Started::Button
+                    && let DictationError::Microphone(sound::MicrophoneError::Disconnected(name)) = error
+                {
+                    self.missing = Some(name);
+                } else {
+                    cx.emit(Event::Error(dictating::failure(&error, look::Reach::of(window))));
+                }
             }
         }
         cx.notify();

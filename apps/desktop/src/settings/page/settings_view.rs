@@ -170,6 +170,7 @@ pub(super) struct Setting {
 pub(super) enum Control {
     Switch { is_on: IsOn, set: Set },
     Choice { id: &'static str, chosen: Chosen, menu: Menu },
+    Microphone,
     Permission(crate::permissions::Permission),
 }
 
@@ -365,7 +366,7 @@ fn way_back(width: Pixels, back: Back, window: &Window) -> impl IntoElement {
 
 /// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page that
 /// draws itself brings something into sight by `within`'s handle.
-fn settings_page(page: &Page, within: &Within, window: &Window, cx: &App) -> impl IntoElement {
+fn settings_page(page: &Page, within: &Within, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let on_it = v_flex()
         .flex_none()
         .w_full()

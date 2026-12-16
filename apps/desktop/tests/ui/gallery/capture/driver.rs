@@ -102,6 +102,7 @@ impl Driver {
             Step::Dictate { with, said, shows } => self.dictate(with, said, shows),
             Step::StallDictationDownload => self.stall_dictation_download(),
             Step::DictationModelHere => self.dictation_model_here(),
+            Step::Microphones(names) => self.microphones(names),
             Step::KeepRecordings { taking_bytes } => self.keep_recordings(*taking_bytes),
             Step::FailDictationDownload => self.fail_dictation_download(),
             Step::ConversationReady => self.conversation_ready(),

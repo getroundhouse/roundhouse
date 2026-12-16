@@ -31,7 +31,8 @@ pub use dictation::{Hint, Hints};
 #[cfg(any(test, feature = "testing"))]
 pub use elsewhere::{
     COPIED_ELSEWHERE, clipboard_elsewhere, clipboard_put_back, copy_elsewhere, floats_apart, focus_another_app,
-    hold_right_command, inserted_elsewhere, paste_into_other_apps, press_another_key, watching_other_apps,
+    hold_right_command, inserted_elsewhere, microphone_disconnected_elsewhere, paste_into_other_apps,
+    press_another_key, watching_other_apps,
 };
 pub use elsewhere::{REACHES_OTHER_APPS, RIGHT_COMMAND_DICTATES_AFTER, Strip, dictate_elsewhere, watch_other_apps};
 #[cfg(target_os = "macos")]

@@ -1,7 +1,7 @@
 use gpui_kit::component::menu::{ContextMenu, ContextMenuExt, PopupMenu};
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, DismissEvent, FocusHandle, IntoElement, ParentElement, Pixels,
-    SharedString, Styled, WeakEntity, Window,
+    AnyElement, App, ClipboardItem, Context, DismissEvent, FocusHandle, Focusable as _, IntoElement, ParentElement,
+    Pixels, SharedString, Styled, Task, WeakEntity, Window,
 };
 
 use super::row::Does;
@@ -35,6 +35,57 @@ pub(super) enum Entry {
 impl Menu {
     pub fn open(&self) -> OpenMenu {
         OpenMenu(self.open.clone())
+    }
+
+    /// A menu opened by its host, such as when a button needs a choice after it has tried its action.
+    pub fn in_popover(
+        key: &'static str,
+        window: &mut Window,
+        cx: &mut Context<gpui_kit::base::PopoverState>,
+        build: impl Fn(Self, &mut Window, &mut App) -> Self + 'static,
+    ) -> gpui_kit::AnyView {
+        let state = cx.weak_entity();
+        window
+            .use_keyed_state(key, cx, |window, cx| {
+                let popup = PopupMenu::build(window, cx, menu(build, window));
+                window
+                    .subscribe(&popup, cx, move |_, _: &DismissEvent, window, cx| {
+                        let _ = state.update(cx, |state, cx| state.dismiss(window, cx));
+                    })
+                    .detach();
+                popup.focus_handle(cx).focus(window, cx);
+                popup
+            })
+            .read(cx)
+            .clone()
+            .into()
+    }
+
+    /// Fill this menu once the choices arrive. Closing it or opening a new one leaves the old reply nowhere to go.
+    pub fn loading<T: 'static>(
+        mut self,
+        waiting: &'static str,
+        reading: Task<T>,
+        window: &Window,
+        cx: &mut App,
+        fill: impl FnOnce(Self, T, &mut App) -> Self + 'static,
+    ) -> Self {
+        let window = window.window_handle();
+        let (open, keys, opened_from) = (self.open.clone(), self.keys, self.opened_from);
+        let entries = std::mem::take(&mut self.entries);
+        cx.spawn(async move |cx| {
+            let reply = reading.await;
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = open.update(cx, |popup, cx| {
+                    popup.rebuild(window, cx, |kit, _, cx| {
+                        let menu = Self { kit, open: cx.weak_entity(), keys, opened_from, entries };
+                        fill(menu, reply, cx).kit()
+                    });
+                });
+            });
+        })
+        .detach();
+        self.label(waiting)
     }
 
     pub fn row(mut self, row: MenuRow) -> Self {

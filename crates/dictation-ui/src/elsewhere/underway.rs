@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use dictation::DictationError;
 use gpui_kit::{App, Global, Task};
 
 use super::held::{Asks, Hold, Key, RIGHT_COMMAND_DICTATES_AFTER};
@@ -23,7 +24,8 @@ struct Elsewhere {
     watching: Option<Task<()>>,
     underway: Option<Underway>,
     putting_back: Option<(PutBack, Task<()>)>,
-    /// How many times it has begun dictating, which says which time a strip opened for.
+    strip: Option<Floating>,
+    /// Which hold a strip opened for, in case a new one began while the window opened.
     begun: u64,
 }
 
@@ -32,21 +34,20 @@ impl Global for Elsewhere {}
 enum Underway {
     /// Listening while it isn't yet known that this isn't a shortcut, so nothing is quieted or kept yet.
     Listening {
-        /// Boxed, as what dictates is, since the two differ so in size, and one is under way at a time.
         recorded: Box<Recorded>,
         field: Option<Rect>,
         _timing: Task<()>,
     },
     Dictating(Box<Said>),
+    Disconnected {
+        _closing: Task<()>,
+    },
 }
 
 struct Said {
     dictating: Dictating,
     finals: Vec<String>,
     let_go: bool,
-    /// Which of [`Elsewhere::begun`] this is.
-    begun: u64,
-    strip: Option<Floating>,
     _hearing: Task<()>,
 }
 
@@ -59,10 +60,9 @@ impl Said {
 
 fn take(cx: &mut App) -> Option<Underway> {
     cx.try_global::<Elsewhere>()?;
-    let mut underway = cx.global_mut::<Elsewhere>().underway.take()?;
-    if let Underway::Dictating(said) = &mut underway
-        && let Some(strip) = said.strip.take()
-    {
+    let elsewhere = cx.global_mut::<Elsewhere>();
+    let underway = elsewhere.underway.take()?;
+    if let Some(strip) = elsewhere.strip.take() {
         strip.close(cx);
     }
     Some(underway)
@@ -105,6 +105,9 @@ fn pressed(key: Key, cx: &mut App) {
 }
 
 fn listen(cx: &mut App) {
+    if matches!(cx.global::<Elsewhere>().underway, Some(Underway::Disconnected { .. })) {
+        end(cx);
+    }
     if cx.global::<Elsewhere>().underway.is_some() || !source::ready(cx) {
         return;
     }
@@ -128,8 +131,22 @@ fn begin(cx: &mut App) {
     let Some(Underway::Listening { recorded, field, .. }) = take(cx) else { return };
     source::end_fields(cx);
     let (dictating, updates) = Dictating::begin(*recorded, Place::OtherApp, cx);
-    let begun = cx.global::<Elsewhere>().begun + 1;
-    if let Some(opening) = strip::open(field, dictating.recording.levels(), cx) {
+    open_strip(field, dictating.recording.levels(), cx);
+    let hearing = cx.spawn(async move |cx| {
+        while let Ok(update) = updates.recv_async().await {
+            cx.update(|cx| heard(update, &updates, cx));
+        }
+        cx.update(ended);
+    });
+    let said = Said { dictating, finals: Vec::new(), let_go: false, _hearing: hearing };
+    cx.global_mut::<Elsewhere>().underway = Some(Underway::Dictating(Box::new(said)));
+}
+
+fn open_strip(field: Option<Rect>, levels: flume::Receiver<dictation::Level>, cx: &mut App) {
+    let elsewhere = cx.global_mut::<Elsewhere>();
+    elsewhere.begun += 1;
+    let begun = elsewhere.begun;
+    if let Some(opening) = strip::open(field, levels, cx) {
         cx.spawn(async move |cx| {
             if let Some(strip) = opening.await {
                 cx.update(|cx| strip_opened(begun, strip, cx));
@@ -137,40 +154,53 @@ fn begin(cx: &mut App) {
         })
         .detach();
     }
-    let hearing = cx.spawn(async move |cx| {
-        while let Ok(update) = updates.recv_async().await {
-            cx.update(|cx| heard(update, &updates, cx));
-        }
-        cx.update(ended);
-    });
-    let said = Said { dictating, finals: Vec::new(), let_go: false, begun, strip: None, _hearing: hearing };
-    let elsewhere = cx.global_mut::<Elsewhere>();
-    elsewhere.begun = begun;
-    elsewhere.underway = Some(Underway::Dictating(Box::new(said)));
 }
 
-/// Shows what's been said so far on a strip whose window opened after it began, or closes it if it's said already.
 fn strip_opened(begun: u64, strip: Floating, cx: &mut App) {
-    let said = match cx.global_mut::<Elsewhere>().underway.as_mut() {
-        Some(Underway::Dictating(said)) if said.begun == begun => said,
-        Some(_) | None => return strip.close(cx),
-    };
-    let (words, let_go, view) = (said.words(), said.let_go, strip.strip());
-    said.strip = Some(strip);
-    view.update(cx, |view, cx| view.show(words, cx));
-    if let_go {
-        view.update(cx, Strip::settle);
+    let elsewhere = cx.global_mut::<Elsewhere>();
+    if elsewhere.begun != begun {
+        return strip.close(cx);
+    }
+    let view = strip.strip();
+    match &elsewhere.underway {
+        Some(Underway::Dictating(said)) => {
+            let (words, let_go) = (said.words(), said.let_go);
+            view.update(cx, |view, cx| view.show(words, cx));
+            if let_go {
+                view.update(cx, Strip::settle);
+            }
+        }
+        Some(Underway::Disconnected { .. }) => view.update(cx, Strip::disconnected),
+        _ => return strip.close(cx),
+    }
+    cx.global_mut::<Elsewhere>().strip = Some(strip);
+}
+
+/// Tell the person in the strip without taking focus or putting the message in their document.
+fn disconnected(cx: &mut App) {
+    let closing = cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_secs(3)).await;
+        cx.update(end);
+    });
+    let elsewhere = cx.global_mut::<Elsewhere>();
+    elsewhere.underway = Some(Underway::Disconnected { _closing: closing });
+    if let Some(strip) = elsewhere.strip.as_ref().map(Floating::strip) {
+        strip.update(cx, Strip::disconnected);
     }
 }
 
 fn heard(update: dictation::Update, more: &flume::Receiver<dictation::Update>, cx: &mut App) {
-    let Some(Underway::Dictating(said)) = cx.global_mut::<Elsewhere>().underway.as_mut() else { return };
-    match said.dictating.heard(update, more, strip::AT) {
+    let elsewhere = cx.global_mut::<Elsewhere>();
+    let Some(Underway::Dictating(said)) = elsewhere.underway.as_mut() else { return };
+    match said.dictating.heard(update, more) {
+        Some(Heard::Keep(kept)) => return source::keep(*kept, cx),
         Some(Heard::Final(text)) => said.finals.push(text),
-        // Said to the log as it's heard, and there's nowhere else to say it.
+        Some(Heard::Failed(DictationError::Microphone(sound::MicrophoneError::Disconnected(_)))) => {
+            return disconnected(cx);
+        }
         Some(Heard::Nothing | Heard::Failed(_)) | None => {}
     }
-    if let Some(strip) = said.strip.as_ref().map(Floating::strip) {
+    if let Some(strip) = elsewhere.strip.as_ref().map(Floating::strip) {
         let words = said.words();
         strip.update(cx, |strip, cx| strip.show(words, cx));
     }
@@ -179,16 +209,17 @@ fn heard(update: dictation::Update, more: &flume::Receiver<dictation::Update>, c
 /// Let go of before it dictated, it was a tap, and what was heard is dropped. Otherwise what was said goes in once the
 /// last of it is final.
 fn let_go(cx: &mut App) {
-    match cx.global_mut::<Elsewhere>().underway.as_mut() {
+    let elsewhere = cx.global_mut::<Elsewhere>();
+    match elsewhere.underway.as_mut() {
         Some(Underway::Dictating(said)) => {
             said.let_go = true;
             said.dictating.stop();
-            if let Some(strip) = said.strip.as_ref().map(Floating::strip) {
+            if let Some(strip) = elsewhere.strip.as_ref().map(Floating::strip) {
                 strip.update(cx, Strip::settle);
             }
         }
         Some(Underway::Listening { .. }) => drop(take(cx)),
-        None => {}
+        Some(Underway::Disconnected { .. }) | None => {}
     }
 }
 
@@ -206,6 +237,9 @@ fn cancel(cx: &mut App) {
 
 /// Puts what was said into the field that has focus now, if the key was let go of.
 fn ended(cx: &mut App) {
+    if matches!(cx.global::<Elsewhere>().underway, Some(Underway::Disconnected { .. })) {
+        return;
+    }
     let Some(Underway::Dictating(said)) = take(cx) else { return };
     let text = said.finals.join(" ");
     if !said.let_go || text.is_empty() {
@@ -248,6 +282,12 @@ fn put_back_later(put_back: PutBack, apps: OtherApps, cx: &mut App) {
 pub(crate) fn recording(cx: &App) -> Option<&dictation::Recording> {
     match cx.try_global::<Elsewhere>()?.underway.as_ref()? {
         Underway::Listening { recorded, .. } => Some(&recorded.listening.recording),
+        Underway::Disconnected { .. } => None,
         Underway::Dictating(said) => Some(&said.dictating.recording),
     }
+}
+
+#[cfg(any(test, feature = "testing"))]
+pub fn microphone_disconnected_elsewhere(cx: &App) -> bool {
+    matches!(cx.global::<Elsewhere>().underway, Some(Underway::Disconnected { .. }))
 }

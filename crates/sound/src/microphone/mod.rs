@@ -1,6 +1,7 @@
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple;
 mod capture;
+mod choice;
 mod failure;
 mod input;
 #[cfg(target_os = "linux")]
@@ -12,6 +13,7 @@ mod windows;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use apple::{ask_for_microphone, microphone_permission};
 pub use capture::Microphone;
+pub use choice::{MicrophoneChoice, Microphones};
 pub use failure::MicrophoneError;
 pub use input::InputDevice;
 #[cfg(target_os = "linux")]

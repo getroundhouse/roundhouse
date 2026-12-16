@@ -143,6 +143,33 @@ fn strip(ui: &mut Ui) -> AnyWindowHandle {
 }
 
 #[gpui_kit::test]
+fn a_missing_mic_shows_the_strip_only_on_a_hold_without_muting_or_inserting(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    ready(&mut ui);
+    super::microphone::disconnect_chosen(&mut ui);
+    turn_on(&mut ui);
+
+    hold(&mut ui, true);
+    hold(&mut ui, false);
+    ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
+    ui.cx.run_until_parked();
+    assert_eq!(windows(&mut ui), 1);
+
+    hold(&mut ui, true);
+    ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
+    ui.cx.run_until_parked();
+    ui.wait("the missing microphone", |ui| {
+        windows(ui) == 2 && ui.cx.read(dictation_ui::microphone_disconnected_elsewhere)
+    });
+    assert!(!muted(&mut ui));
+    hold(&mut ui, false);
+    ui.cx.executor().advance_clock(Duration::from_secs(3));
+    ui.cx.run_until_parked();
+    assert_eq!(windows(&mut ui), 1);
+    assert!(inserted(&mut ui).is_empty());
+}
+
+#[gpui_kit::test]
 fn the_strip_takes_no_clicks_and_nothing_is_asked_over_it(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
