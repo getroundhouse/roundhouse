@@ -143,7 +143,7 @@ pub(crate) struct Spot {
 #[derive(Default)]
 pub(crate) struct FindLook {
     needle: Option<Box<dyn Pattern>>,
-    here: Option<Spot>,
+    pub(crate) here: Option<Spot>,
     /// A palette jump marks only the chosen text. Find in chat marks every matching text.
     pub(crate) only_here: bool,
     found: RefCell<Seen>,

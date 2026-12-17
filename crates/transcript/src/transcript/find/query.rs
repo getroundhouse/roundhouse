@@ -22,7 +22,7 @@ pub(crate) enum Finding {
         bar: Bar,
         query: Option<Box<Query>>,
     },
-    /// A palette selection already identifies a message. Only its page needs to load.
+    /// The palette names a message. The log decides which row draws it.
     Message {
         seq: Seq,
         row: usize,
@@ -113,13 +113,6 @@ impl Transcript {
         Some(query.as_ref().map_or_default(|query| query.found(everything_held).said()))
     }
 
-    pub fn found_row(&self) -> Option<usize> {
-        match self.finding.as_ref()? {
-            Finding::Chat { query, .. } => query.as_ref()?.at.map(|at| at.row),
-            Finding::Message { row, pending, .. } => pending.is_none().then_some(*row),
-        }
-    }
-
     /// A call opened to show one stays open.
     pub fn close_find(&mut self, cx: &mut Context<Self>) {
         if self.finding.take().is_none() {
@@ -131,6 +124,7 @@ impl Transcript {
     }
 
     pub(super) fn clear_match(&self) {
+        self.list.let_go();
         self.selection.reveal().done_with(Wanted::Match);
         self.model.borrow_mut().find = Rc::default();
     }

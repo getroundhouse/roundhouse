@@ -229,6 +229,8 @@ fn a_queued_prompt_moves_from_the_end_to_where_the_agent_took_it(cx: &mut TestAp
             t.drawn_event_at(5).is_some_and(|event| event.seq == taken.seq)
         })
     });
+    assert_eq!(ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.found_row()), Some(5));
+    super::jumps::highlighted(&mut ui, prompt);
     ui.press("enter");
     crate::finding::settle_with_the_match_in_view(&mut ui);
     assert_eq!(ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.found_row()), Some(5));

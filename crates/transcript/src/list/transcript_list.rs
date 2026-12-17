@@ -84,6 +84,18 @@ impl TranscriptList {
         self.state.borrow_mut().keep_still(row, open);
     }
 
+    pub(crate) fn hold_at(&self, row: usize) {
+        self.state.borrow_mut().hold_at(row);
+    }
+
+    pub(crate) fn is_holding(&self) -> bool {
+        self.state.borrow().is_holding()
+    }
+
+    pub(crate) fn let_go(&self) {
+        self.state.borrow_mut().let_go();
+    }
+
     pub fn go_to_row(&self, row: usize) {
         self.state.borrow_mut().go_to_row(row);
     }

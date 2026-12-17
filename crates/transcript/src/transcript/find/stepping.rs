@@ -51,33 +51,46 @@ impl Transcript {
         let Some(row) = client_core::session_log::Position::of_place(place).row() else { return };
         self.clear_match();
         self.finding = Some(Finding::Message { seq, row, pending: Some(needle) });
+        self.list.hold_at(row);
         self.go_on(cx);
         cx.notify();
     }
 
     pub(crate) fn go_on(&mut self, cx: &mut Context<Self>) {
         if let Some(Finding::Message { seq, row, pending }) = &mut self.finding {
-            if pending.is_none() || self.log.row_count() == 0 {
+            if !self.list.is_holding() {
+                if pending.is_some() {
+                    self.finding = None;
+                }
                 return;
             }
             let Row::Event(event) = self.log.row(*row) else {
-                self.list.go_to_row(*row);
+                self.list.hold_at(*row);
                 return;
             };
             if event.seq != *seq {
                 self.finding = None;
+                self.clear_match();
                 return;
             }
             let Some(target) = self.log.row_drawing(*seq) else { return };
-            self.list.go_to_row(target);
+            self.list.hold_at(target);
             if target != self.log.row_count() && !is_loaded(&self.log, target) {
                 return;
             }
-            *row = target;
-            let Some(needle) = pending.take() else { return };
-            let texts = found_in_message(&self.log, &self.model.borrow(), &needle, event);
-            if let Some(found) = texts.first() {
-                self.reveal_match(target, found, 0, needle, cx);
+            if let Some(needle) = pending.take() {
+                let texts = found_in_message(&self.log, &self.model.borrow(), &needle, event);
+                if let Some(found) = texts.first() {
+                    self.mark_match(target, found, 0, needle, cx);
+                }
+            }
+            // Even a settled prompt can scroll out of sight if the list starts following the end
+            // before the subscription delivers the rest of the advertised history.
+            if self.log.last().row().is_some_and(|last| is_loaded(&self.log, last)) {
+                self.list.let_go();
+                if self.model.borrow().find.here.is_some() {
+                    self.reveal_match(target, cx);
+                }
             }
             return;
         }
@@ -111,10 +124,11 @@ impl Transcript {
             }
         }
         let Some((found, nth)) = spots.get(at.nth).copied() else { return };
-        self.reveal_match(at.row, found, nth, needle, cx);
+        self.mark_match(at.row, found, nth, needle, cx);
+        self.reveal_match(at.row, cx);
     }
 
-    fn reveal_match(
+    fn mark_match(
         &mut self,
         row: usize,
         found: &Found,
@@ -129,18 +143,21 @@ impl Transcript {
             for (key, fold) in &found.opens {
                 m.choose_fold(key.clone(), *fold, true, &self.list);
             }
-            let mut find = FindLook::new(Some(needle), Some(spot), reveal.clone(), look::colors(cx));
+            let mut find = FindLook::new(Some(needle), Some(spot), reveal, look::colors(cx));
             find.only_here = matches!(self.finding, Some(Finding::Message { .. }));
             m.find = Rc::new(find);
         }
         // What it opened makes its row taller.
         self.list.out_of_date(row..row + 1);
+    }
+
+    fn reveal_match(&self, row: usize, cx: &mut Context<Self>) {
         // What scrolls the chat goes to its row first, if it doesn't show, as the next frame starts.
         let of = match self.log.row(row) {
             Row::Event(event) => Of::Event(event.seq),
             Row::Unloaded => Of::Tail,
         };
-        reveal.want(Wanted::Match, of);
+        self.selection.reveal().want(Wanted::Match, of);
         cx.notify();
     }
 }

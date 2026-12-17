@@ -117,7 +117,7 @@ impl State {
             Keeping::Latest if turned <= px(0.0) => return,
             // From where keeping to the latest row had it.
             Keeping::Latest => self.go_to(self.furthest()),
-            Keeping::Place | Keeping::ToLatest(_) | Keeping::AtBottom(_) => {}
+            Keeping::Place | Keeping::Held | Keeping::ToLatest(_) | Keeping::AtBottom(_) => {}
         }
         self.keeping = Keeping::Place;
         self.moved -= turned;
@@ -127,6 +127,21 @@ impl State {
     pub(super) fn go_to(&mut self, down: Pixels) {
         let (row, offset) = self.heights.row_at(down.clamp(px(0.0), self.furthest()));
         self.send_to(Place { row, offset });
+    }
+
+    pub(in super::super) fn hold_at(&mut self, row: usize) {
+        self.go_to_row(row);
+        self.keeping = Keeping::Held;
+    }
+
+    pub(in super::super) fn is_holding(&self) -> bool {
+        matches!(self.keeping, Keeping::Held)
+    }
+
+    pub(in super::super) fn let_go(&mut self) {
+        if self.is_holding() {
+            self.keeping = Keeping::Place;
+        }
     }
 
     pub(in super::super) fn go_to_row(&mut self, row: usize) {
@@ -167,7 +182,7 @@ impl State {
     pub(in super::super) fn kept_at_bottom(&self) -> Option<usize> {
         match self.keeping {
             Keeping::AtBottom(row) => Some(row),
-            Keeping::Latest | Keeping::Place | Keeping::ToLatest(_) => None,
+            Keeping::Latest | Keeping::Place | Keeping::Held | Keeping::ToLatest(_) => None,
         }
     }
 
@@ -182,7 +197,7 @@ impl State {
         match self.keeping {
             Keeping::Latest => return Start::Latest,
             Keeping::AtBottom(row) => return Start::AtBottom { row },
-            Keeping::Place | Keeping::ToLatest(_) => {}
+            Keeping::Place | Keeping::Held | Keeping::ToLatest(_) => {}
         }
         if self.moved.abs() <= walked {
             return match self.anchor {
@@ -194,11 +209,11 @@ impl State {
         Start::Top { at: Place { row, offset }, moved: px(0.0) }
     }
 
-    /// Whatever it was keeping to, a list laid out with the latest row's end in sight keeps to it again, as someone
-    /// does who has scrolled back down to it.
+    /// Seeing the end resumes following the latest row. While a jump loads, a short first frame
+    /// can show the end before the rows leading up to it arrive.
     pub(in super::super) fn laid_out(&mut self, top: Place, anchor: Option<Anchor>, end_in_sight: bool) {
         (self.top, self.moved, self.anchor) = (top, px(0.0), anchor);
-        if end_in_sight {
+        if end_in_sight && !self.is_holding() {
             self.go_to_latest();
         }
     }
@@ -313,6 +328,8 @@ pub(super) enum Keeping {
     /// Wherever someone scrolled the list or sent it, or the row someone opened or closed something in, as
     /// [`State::keep_still`] says.
     Place,
+    /// Keep the place even in sight of the end, until the jump finishes or someone moves the list.
+    Held,
     /// On its way down by itself, as the button back to it sends it.
     ToLatest(Scrolling),
     /// Keeps a row at the bottom, as the outline sends it to a prompt, until something else moves it.
