@@ -1,6 +1,7 @@
 // Goes at client protocol 8. Clients on 6 rely on the order of requests on the control stream.
 mod in_order;
 mod projects;
+mod providers;
 // Goes at client protocol 8. The JSON session feed sends events and live output through this pump.
 mod pump;
 mod status;

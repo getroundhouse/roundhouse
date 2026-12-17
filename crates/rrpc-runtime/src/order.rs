@@ -188,7 +188,12 @@ impl Driver {
         let result = match frame {
             Frame::Reply(bytes) => Ok(bytes),
             Frame::Failed(e) => Err(e),
-            Frame::Refused(_) | Frame::Accepted { .. } | Frame::Page(_) | Frame::Value(..) | Frame::Progress(_) => {
+            Frame::Registered
+            | Frame::Refused(_)
+            | Frame::Accepted { .. }
+            | Frame::Page(_)
+            | Frame::Value(..)
+            | Frame::Progress(_) => {
                 return Err(Error::Malformed);
             }
         };

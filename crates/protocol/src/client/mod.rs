@@ -28,6 +28,7 @@ pub mod new_workspace;
 pub mod project_tool_servers;
 pub mod projects;
 pub mod proposals;
+pub mod providers;
 pub mod queue;
 pub mod records;
 pub mod references;

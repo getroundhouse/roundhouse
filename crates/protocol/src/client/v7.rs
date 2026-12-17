@@ -19,6 +19,7 @@ pub trait ClientToHub:
     + crate::client::hub::Hub
     + crate::client::connection::Connection
     + crate::client::mcp_oauth::McpOAuth
+    + crate::client::providers::Providers
 {
 }
 
@@ -34,5 +35,13 @@ mod tests {
         assert_eq!(method.kind, rrpc::Kind::Command(rrpc::Retry::Never));
         assert_eq!(method.timeout, Some(Duration::from_secs(3)));
         assert!(method.ordered);
+    }
+
+    #[test]
+    fn a_provider_test_is_an_independent_read_with_one_external_deadline() {
+        let method = ClientToHub::spec().method("Providers.test").unwrap();
+        assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+        assert_eq!(method.timeout, Some(Duration::from_secs(15)));
+        assert!(!method.ordered);
     }
 }

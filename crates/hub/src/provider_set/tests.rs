@@ -7,7 +7,7 @@ use providers::{Capabilities, ProviderError, WorkerBinary};
 
 use super::*;
 use crate::Timers;
-use crate::machine_environment::MachineEnvironment;
+use crate::provider_link::Protocol;
 use crate::provider_link::tests::{provider_making, provider_that_cant_start};
 use crate::published_providers::PublishedProviders;
 use crate::published_providers::tests::nowhere;
@@ -57,19 +57,80 @@ pub(crate) fn loaded(dir: &Path, file: Option<String>) -> ProviderSet {
     if let Some(file) = file {
         std::fs::write(&path, file).unwrap();
     }
-    load(dir, &path, &Arc::new(PublishedProviders::new(nowhere(), None, dir.join("providers"))))
+    load(dir, &path, &Arc::new(PublishedProviders::new(nowhere(), None, dir.join("providers"))), Protocol::One)
 }
 
-fn load(dir: &Path, file: &Path, providers: &Arc<PublishedProviders>) -> ProviderSet {
+pub(crate) fn load(dir: &Path, file: &Path, providers: &Arc<PublishedProviders>, protocol: Protocol) -> ProviderSet {
+    load_within(dir, file, providers, protocol, Timers::DEFAULT.provider_hello_within)
+}
+
+fn load_within(
+    dir: &Path,
+    file: &Path,
+    providers: &Arc<PublishedProviders>,
+    protocol: Protocol,
+    within: std::time::Duration,
+) -> ProviderSet {
     let making = Making {
-        hub_id: &"h".into(),
+        hub_id: "h".into(),
         build: Build::UNSTAMPED,
-        provider_hello_within: Timers::DEFAULT.provider_hello_within,
-        machine: &MachineEnvironment::only(&[]),
-        workers: &Arc::new(PublishedWorkers::none()),
-        providers,
+        protocol,
+        provider_hello_within: within,
+        environment: process::testing::WholeEnvironment::for_a_test(dir)
+            .given()
+            .with("ROUNDHOUSE_TEST_PROVIDER_ARGV", dir.join("argv")),
+        workers: Arc::new(PublishedWorkers::none()),
+        providers: providers.clone(),
     };
-    ProviderSet::load(local(dir), file, &making, &crate::store::tests::open_in(dir)).unwrap()
+    ProviderSet::load(local(dir), file, making, &crate::store::tests::open_in(dir)).unwrap()
+}
+
+pub(crate) const RECORDING: &str = env!("CARGO_BIN_FILE_RECORDING_PROVIDER_recording_provider");
+
+pub(crate) fn recording_args(dir: &Path) -> Vec<String> {
+    let mut args = vec!["--provider-two".to_owned()];
+    for name in ["worker", "instances", "workspaces-root", "clones", "made", "tickets"] {
+        args.extend([format!("--{name}"), dir.join(name).to_str().unwrap().to_owned()]);
+    }
+    args
+}
+
+pub(crate) fn assert_one_launch(dir: &Path, args: &[String]) {
+    let received = std::fs::read(dir.join("argv")).unwrap();
+    let expected = format!("{}\0", args.join("\0"));
+    assert_eq!(received, expected.as_bytes());
+}
+
+/// The same custom command path as a saved provider, with a private provider store beside the test hub's.
+pub(crate) fn recording(dir: &Path) -> ProviderSet {
+    let dir = dir.join("recording-provider");
+    std::fs::create_dir_all(&dir).unwrap();
+    recording_within(&dir, &recording_args(&dir), Timers::DEFAULT.provider_hello_within)
+}
+
+pub(super) fn recording_within(dir: &Path, args: &[String], within: std::time::Duration) -> ProviderSet {
+    let path = dir.join("providers.json");
+    let file = serde_json::json!({"providers": [{"name": "elsewhere", "program": RECORDING, "args": args}]});
+    std::fs::write(&path, file.to_string()).unwrap();
+    let providers = Arc::new(PublishedProviders::new(nowhere(), None, dir.join("providers")));
+    load_within(dir, &path, &providers, Protocol::Two, within)
+}
+
+#[tokio::test]
+async fn the_host_opens_the_custom_child_on_provider_two_and_keeps_local_in_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let set = recording(dir.path());
+    let child = set.program(&"elsewhere".into()).unwrap();
+    assert!(set.program(&"local".into()).is_none());
+    assert!(set.get(&"local".into()).is_some());
+    assert!(set.leaves_github_to_machine(&"elsewhere".into()));
+
+    child.environment().await.unwrap();
+
+    let binding = std::fs::read_to_string(dir.path().join("recording-provider/made.binding")).unwrap();
+    assert_eq!(binding.split_once(' ').unwrap().1, format!("h {}", Build::UNSTAMPED.version()));
+    assert!(!set.leaves_github_to_machine(&"elsewhere".into()));
+    set.shut_down().await;
 }
 
 fn default_name(set: &ProviderSet) -> Result<String, ApiError> {
@@ -142,7 +203,7 @@ async fn an_entry_that_names_a_published_provider_runs_the_one_the_hub_fetches()
     let path = dir.path().join("providers.json");
     let file = serde_json::json!({"default": "vms", "providers": [{"name": "vms", "provider": "vm"}]});
     std::fs::write(&path, file.to_string()).unwrap();
-    let set = load(dir.path(), &path, &Arc::new(kept_in(released, &dir.path().join("providers"))));
+    let set = load(dir.path(), &path, &Arc::new(kept_in(released, &dir.path().join("providers"))), Protocol::One);
     assert!(server.asked().is_empty(), "nothing is fetched until the provider starts");
     assert!(set.leaves_github_to_machine(&"vms".into()));
 

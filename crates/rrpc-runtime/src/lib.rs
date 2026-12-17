@@ -22,6 +22,9 @@ pub use session::Session;
 mod tests;
 
 #[cfg(test)]
+mod deferred_tests;
+
+#[cfg(test)]
 mod sequencing;
 
 #[cfg(test)]

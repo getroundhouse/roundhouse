@@ -1,4 +1,4 @@
-//! Every request is safe to repeat, so one whose provider exits before answering is asked again once, of a new one.
+//! A provider program gets one connection per child. Only Provider 1 repeats unanswered JSON requests.
 
 #[cfg(test)]
 use std::io;
@@ -26,12 +26,19 @@ mod published_tests;
 pub(crate) mod tests;
 
 mod connection;
+mod inventory;
+#[cfg(test)]
+mod inventory_tests;
 mod opening;
 mod provider;
 mod state;
+mod v2;
+#[cfg(test)]
+mod v2_tests;
 
 pub(crate) use connection::{PROGRAM_GRACE, ProgramProvider};
+pub(crate) use inventory::ProbeError;
 #[cfg(test)]
-pub(crate) use opening::{Open, Opened};
-pub(crate) use opening::{Program, ProviderCommand, process};
+pub(crate) use opening::Open;
+pub(crate) use opening::{Program, Protocol, ProviderCommand, process};
 pub(crate) use state::ProgramState;
