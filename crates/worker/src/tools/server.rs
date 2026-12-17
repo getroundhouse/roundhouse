@@ -47,6 +47,18 @@ pub(crate) struct Caller {
     pub(crate) listings: tokio::sync::mpsc::Sender<super::Listing>,
 }
 
+#[cfg(test)]
+impl Caller {
+    pub(super) fn for_a_test(session: &str) -> Self {
+        Self {
+            questions: agents::ChatQuestions::default(),
+            listings: tokio::sync::mpsc::channel(1).0,
+            session_id: session.into(),
+            worktree: "/no/worktree".into(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Addresses {
     pub(crate) tools: String,
@@ -92,8 +104,10 @@ impl Tools {
         Self::new(asks, Build::UNSTAMPED, computers)
     }
 
-    pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) {
-        self.tokens.lock().insert(token, Arc::new(caller));
+    pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) -> Arc<Caller> {
+        let caller = Arc::new(caller);
+        self.tokens.lock().insert(token, caller.clone());
+        caller
     }
 
     /// `None` unless serving.

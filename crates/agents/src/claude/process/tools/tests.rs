@@ -9,7 +9,10 @@ fn tools(config: &Path) -> ToolServers {
     ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
         browser_url: Some("http://127.0.0.1:50123/browser".into()),
-        computer_url: Some("http://127.0.0.1:50123/computer".into()),
+        computer: Some(crate::ComputerServer {
+            url: "http://127.0.0.1:50123/computer".into(),
+            token: ToolsToken::new("launch"),
+        }),
         hubs: vec![HubToolServer {
             id: "t-1".into(),
             name: "linear".into(),
@@ -29,18 +32,18 @@ fn the_cli_is_given_a_file_naming_each_server_and_the_token_which_only_its_user_
 
     assert_eq!(args, ["--mcp-config".into(), config.clone().into_os_string()]);
     let written: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
-    let server = |path: &str| {
+    let server = |path: &str, token: &str| {
         json!({
             "type": "http",
             "url": format!("http://127.0.0.1:50123/{path}"),
-            "headers": { "Authorization": "Bearer token-s" },
+            "headers": { "Authorization": format!("Bearer {token}") },
         })
     };
     let servers = json!({
-        "roundhouse": server("mcp"),
-        "browser": server("browser"),
-        "computer": server("computer"),
-        "linear": server("tool-servers/t-1"),
+        "roundhouse": server("mcp", "token-s"),
+        "browser": server("browser", "token-s"),
+        "computer": server("computer", "launch"),
+        "linear": server("tool-servers/t-1", "token-s"),
     });
     assert_eq!(written, json!({ "mcpServers": servers }));
     #[cfg(unix)]

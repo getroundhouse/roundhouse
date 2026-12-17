@@ -261,7 +261,7 @@ mod tests {
             config: room.path().join("servers.json"),
             tools_url: "http://127.0.0.1:12345/mcp".into(),
             browser_url: None,
-            computer_url: None,
+            computer: None,
             hubs: Vec::new(),
         };
         let binary = BinaryLookup {

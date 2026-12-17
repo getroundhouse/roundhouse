@@ -50,12 +50,7 @@ impl Agent {
         let mut tools = Tools::for_a_test(Arc::new(Asks::new(frames)));
         tools.proxy.upstream = upstream;
         let (listings, received) = mpsc::channel(8);
-        let caller = Caller {
-            questions: agents::ChatQuestions::default(),
-            listings,
-            session_id: "s".into(),
-            worktree: "/no/worktree".into(),
-        };
+        let caller = Caller { listings, ..Caller::for_a_test("s") };
         tools.admit(ToolsToken::new("token-s"), caller);
         tools.proxy.set(servers);
         let tools = Arc::new(tools);

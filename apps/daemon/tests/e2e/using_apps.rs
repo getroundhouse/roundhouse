@@ -26,10 +26,10 @@ fn helpers(daemon: &TestDaemon, workspace: &Workspace) -> Vec<PathBuf> {
     records.filter(|record| record.file_name().unwrap().to_string_lossy().starts_with("computer-")).collect()
 }
 
-/// A running agent keeps the servers it was launched with, so one launched while computer use was on still calls once
-/// it's off, and is told why it can't, which also ends the chat's helper.
+/// The hub starts a new run for the same chat. Its CLI can use apps through a new helper until the hub turns
+/// computer use off. The next call still reaches the hub and its refusal ends that helper.
 #[test]
-fn an_agent_launched_while_computer_use_is_on_uses_an_app_and_once_its_off_is_told_why_not() {
+fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_it_on_the_next_call() {
     let daemon = with_a_stand_in();
     let client = daemon.client();
     client.hub_configure(computer(true)).unwrap();
@@ -38,8 +38,17 @@ fn an_agent_launched_while_computer_use_is_on_uses_an_app_and_once_its_off_is_to
     let opened = calls::run(&client, &chat.id, OPEN, 1);
     let given_while_on = daemon.last_given_servers();
     let helpers_while_on = helpers(&daemon, &workspace);
+    let run = client.session_get(&chat.id).unwrap().agent_capabilities.unwrap().run;
+    let restarted = client.session_restart_agent(&chat.id, run, false).unwrap();
+    assert_ne!(restarted.agent_capabilities.unwrap().run, run);
+    wait_until("the previous run's helper to exit", || helpers(&daemon, &workspace).is_empty());
+    let resumed = calls::run(&client, &chat.id, OPEN, 2);
+    assert!(matches!(resumed.as_slice(), [(said, false)] if said.contains("Opened TextEdit")), "{resumed:?}");
+    let current = helpers(&daemon, &workspace);
+    assert_eq!(current.len(), 1);
+    assert_ne!(current, helpers_while_on);
     client.hub_configure(computer(false)).unwrap();
-    let refused = calls::run(&client, &chat.id, OPEN, 2);
+    let refused = calls::run(&client, &chat.id, OPEN, 3);
 
     assert_eq!(given_while_on, ["computer", "roundhouse"]);
     let [(said, false)] = opened.as_slice() else { panic!("one call that worked: {opened:?}") };

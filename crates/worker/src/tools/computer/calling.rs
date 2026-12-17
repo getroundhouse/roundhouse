@@ -5,6 +5,7 @@ use protocol::worker::{ComputerAllowed, PageImage, PageImageBytes, UseComputer};
 use serde_json::{Map, Value};
 
 use super::Computers;
+use super::chats::Unanswered;
 use super::definitions::Tool;
 use super::input::action_of;
 use crate::asks::Asks;
@@ -32,15 +33,18 @@ pub(crate) async fn call(
             return Err(RpcError::new(Code::InvalidParams, format!("this server offers only {names}")));
         }
     };
+    if computers.run(caller).is_none() {
+        return Ok(Called::failed(Unanswered::NotRunning.to_string()));
+    }
     match asks.heard(caller.session_id.clone(), UseComputer {}).await {
         Ok(Ok(ComputerAllowed {})) => {}
         Ok(Err(refused)) => {
-            computers.end(&caller.session_id).await;
+            computers.end(caller).await;
             return Ok(Called::failed(format!("Roundhouse's hub didn't allow it: {}", refused.message)));
         }
         Err(unheard) => return Ok(Called::failed(format!("Nothing was done, since {unheard}."))),
     }
-    Ok(match computers.act(&caller.session_id, action).await {
+    Ok(match computers.act(caller, action).await {
         Ok(answer) => called(answer),
         Err(why) => Called::failed(why.to_string()),
     })

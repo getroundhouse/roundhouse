@@ -32,12 +32,7 @@ pub(super) async fn hub_answers(
 }
 
 pub(super) fn caller_in(worktree: &Path) -> Caller {
-    Caller {
-        questions: agents::ChatQuestions::default(),
-        listings: tokio::sync::mpsc::channel(1).0,
-        session_id: "s".into(),
-        worktree: worktree.to_path_buf(),
-    }
+    Caller { worktree: worktree.to_path_buf(), ..Caller::for_a_test("s") }
 }
 
 pub(super) fn caller() -> Caller {

@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
+use protocol::model::RunId;
 use protocol::worker::{AskAnswer, AskReply, ComputerAllowed, UseComputer, WorkerAsk, WorkerFrame};
 use serde_json::{Value, json};
 
 use super::support::{answered_with, caller_in, code, headers, request};
 use super::*;
-use crate::tools::{Computers, Lease, Tools};
+use crate::tools::{Caller, Computers, Lease, Tools};
 
 /// As long as a helper takes to exit once its input closes, with room for a busy machine.
 const ENDING: Duration = Duration::from_secs(10);
@@ -29,12 +30,12 @@ enum Hub {
 
 /// Tools whose chat `s` has an agent running for as long as the lease is held, with its helpers' records in `records`,
 /// and whose hub allows each call.
-fn tools(records: &Path) -> (Tools, Lease) {
+fn tools(records: &Path) -> (Tools, Arc<Caller>, Lease) {
     tools_with(records, Arc::new(Mutex::new(Hub::Allows)))
 }
 
 /// As [`tools`], but the hub does what `hub` says when it's asked.
-fn tools_with(records: &Path, hub: Arc<Mutex<Hub>>) -> (Tools, Lease) {
+fn tools_with(records: &Path, hub: Arc<Mutex<Hub>>) -> (Tools, Arc<Caller>, Lease) {
     let (frames, mut sent) = tokio::sync::mpsc::channel(8);
     let asks = Arc::new(Asks::new(frames));
     let answering = asks.clone();
@@ -52,8 +53,10 @@ fn tools_with(records: &Path, hub: Arc<Mutex<Hub>>) -> (Tools, Lease) {
     });
     let mut tools = Tools::for_a_test(asks);
     tools.computers = Arc::new(Computers::stand_in(records.to_path_buf()));
-    let lease = tools.computers.lease(&"s".into());
-    (tools, lease)
+    let caller = Arc::new(caller_in(records));
+    let lease = tools.computers.lease(caller.clone(), RunId::new(1));
+    lease.started(Arc::new(agents::testing::Process::default()));
+    (tools, caller, lease)
 }
 
 /// The numbers the chat's helpers were started with, one for each still running.
@@ -64,13 +67,13 @@ fn helpers(records: &Path) -> Vec<String> {
     numbers
 }
 
-async fn at_computer(tools: &Tools, worktree: &Path, headers: &Headers, body: &[u8]) -> Answer {
-    answered_with(Served::Computer, tools, &caller_in(worktree), headers, body).await
+async fn at_computer(tools: &Tools, caller: &Caller, headers: &Headers, body: &[u8]) -> Answer {
+    answered_with(Served::Computer, tools, caller, headers, body).await
 }
 
-async fn called(tools: &Tools, worktree: &Path, tool: &str, arguments: Value) -> Value {
+async fn called(tools: &Tools, caller: &Caller, tool: &str, arguments: Value) -> Value {
     let call = json!({ "name": tool, "arguments": arguments });
-    at_computer(tools, worktree, &headers("tools/call", Some(tool)), &request("tools/call", &call)).await.to_json()
+    at_computer(tools, caller, &headers("tools/call", Some(tool)), &request("tools/call", &call)).await.to_json()
 }
 
 /// The text the helper answered with.
@@ -82,11 +85,11 @@ fn text_of(result: &Value) -> &str {
 #[tokio::test]
 async fn each_call_is_the_chats_helpers_action_and_its_answer_the_result() {
     let dir = tempfile::tempdir().unwrap();
-    let (tools, _lease) = tools(dir.path());
-    let worktree = Path::new("/the/worktree");
+    let (tools, caller, _lease) = tools(dir.path());
+    let worktree = dir.path();
 
-    let opened = called(&tools, worktree, "open_app", json!({ "app": "TextEdit", "files": ["notes.txt"] })).await;
-    let read = called(&tools, worktree, "read_window", json!({ "window": 1 })).await;
+    let opened = called(&tools, &caller, "open_app", json!({ "app": "TextEdit", "files": ["notes.txt"] })).await;
+    let read = called(&tools, &caller, "read_window", json!({ "window": 1 })).await;
 
     assert!(text_of(&opened).starts_with("Opened TextEdit, with these windows:\n- window 1: \"notes.txt\""));
     let file = worktree.join("notes.txt").display().to_string();
@@ -100,10 +103,10 @@ async fn each_call_is_the_chats_helpers_action_and_its_answer_the_result() {
 #[tokio::test]
 async fn a_screenshot_is_given_as_an_image_after_the_text() {
     let dir = tempfile::tempdir().unwrap();
-    let (tools, _lease) = tools(dir.path());
+    let (tools, caller, _lease) = tools(dir.path());
 
-    called(&tools, dir.path(), "open_app", json!({ "app": "TextEdit" })).await;
-    let shot = called(&tools, dir.path(), "take_screenshot", json!({ "window": 1 })).await;
+    called(&tools, &caller, "open_app", json!({ "app": "TextEdit" })).await;
+    let shot = called(&tools, &caller, "take_screenshot", json!({ "window": 1 })).await;
 
     let content = &shot["result"]["content"];
     assert!(text_of(&shot).starts_with("Untitled in TextEdit, 800 by 600 pixels."), "{shot}");
@@ -115,21 +118,21 @@ async fn a_screenshot_is_given_as_an_image_after_the_text() {
 #[tokio::test]
 async fn what_cant_be_asked_says_why_and_a_tool_it_doesnt_have_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let (tools, lease) = tools(dir.path());
+    let (tools, caller, lease) = tools(dir.path());
 
-    let no_window = called(&tools, dir.path(), "read_window", json!({})).await;
-    let nowhere = called(&tools, dir.path(), "click", json!({ "window": 7 })).await;
-    let from_home = called(&tools, dir.path(), "open_app", json!({ "app": "TextEdit", "files": ["~/a.txt"] })).await;
-    let empty = called(&tools, dir.path(), "open_app", json!({ "app": "TextEdit", "files": [""] })).await;
+    let no_window = called(&tools, &caller, "read_window", json!({})).await;
+    let nowhere = called(&tools, &caller, "click", json!({ "window": 7 })).await;
+    let from_home = called(&tools, &caller, "open_app", json!({ "app": "TextEdit", "files": ["~/a.txt"] })).await;
+    let empty = called(&tools, &caller, "open_app", json!({ "app": "TextEdit", "files": [""] })).await;
     let unknown = at_computer(
         &tools,
-        dir.path(),
+        &caller,
         &headers("tools/call", Some("navigate")),
         &request("tools/call", &json!({ "name": "navigate", "arguments": {} })),
     )
     .await;
     drop(lease);
-    let ended = called(&tools, dir.path(), "read_window", json!({ "window": 7 })).await;
+    let ended = called(&tools, &caller, "read_window", json!({ "window": 7 })).await;
 
     let said = |result: &Value| (result["result"]["isError"].clone(), result["result"]["content"][0]["text"].clone());
     assert_eq!(said(&no_window), (json!(true), json!("Give `window`, a number `open_app` or `list_windows` gave.")));
@@ -149,8 +152,8 @@ async fn what_cant_be_asked_says_why_and_a_tool_it_doesnt_have_is_refused() {
 async fn a_call_the_hub_doesnt_allow_says_why_and_ends_the_chats_helper() {
     let dir = tempfile::tempdir().unwrap();
     let hub = Arc::new(Mutex::new(Hub::Allows));
-    let (tools, _lease) = tools_with(dir.path(), hub.clone());
-    let open = || called(&tools, dir.path(), "open_app", json!({ "app": "TextEdit" }));
+    let (tools, caller, _lease) = tools_with(dir.path(), hub.clone());
+    let open = || called(&tools, &caller, "open_app", json!({ "app": "TextEdit" }));
 
     let first = open().await;
     let while_on = helpers(dir.path());
@@ -172,8 +175,8 @@ async fn a_call_the_hub_doesnt_allow_says_why_and_ends_the_chats_helper() {
 async fn a_call_the_hub_doesnt_answer_does_nothing_and_leaves_the_chats_helper() {
     let dir = tempfile::tempdir().unwrap();
     let hub = Arc::new(Mutex::new(Hub::Allows));
-    let (tools, _lease) = tools_with(dir.path(), hub.clone());
-    let open = || called(&tools, dir.path(), "open_app", json!({ "app": "TextEdit" }));
+    let (tools, caller, _lease) = tools_with(dir.path(), hub.clone());
+    let open = || called(&tools, &caller, "open_app", json!({ "app": "TextEdit" }));
 
     open().await;
     *hub.lock() = Hub::AnswersNothing;
@@ -181,7 +184,7 @@ async fn a_call_the_hub_doesnt_answer_does_nothing_and_leaves_the_chats_helper()
     tokio::time::pause();
     let unheard = open().await;
     tokio::time::resume();
-    let listed = tools.computers.act(&"s".into(), ::computer::Action::Windows { app: None }).await.unwrap().text;
+    let listed = tools.computers.act(&caller, ::computer::Action::Windows { app: None }).await.unwrap().text;
 
     assert_eq!(unheard["result"]["isError"], true);
     assert_eq!(unheard["result"]["content"][0]["text"], "Nothing was done, since the hub didn't answer within 5s.");

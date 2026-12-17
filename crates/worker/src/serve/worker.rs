@@ -75,7 +75,16 @@ pub(super) struct RunningAgent {
     /// The hub's tool servers as the agent was last given them, which say which of those it reports are the hub's.
     pub(super) tools: Given,
     /// Ends the chat's helper as the agent's entry goes, which every way an agent ends comes to.
-    pub(super) _computer: Lease,
+    _computer: Option<Lease>,
+}
+
+impl RunningAgent {
+    pub(super) fn new(process: Arc<dyn AgentProcess>, run: RunId, tools: Given, computer: Option<Lease>) -> Self {
+        if let Some(lease) = &computer {
+            lease.started(process.clone());
+        }
+        Self { process, run, holding: Arc::default(), tools, _computer: computer }
+    }
 }
 
 pub(super) type Given = Arc<Mutex<Option<agents::ToolServers>>>;
