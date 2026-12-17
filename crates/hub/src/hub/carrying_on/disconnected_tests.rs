@@ -169,6 +169,7 @@ async fn a_starts_prompt_dropped_once_the_hub_serves_is_told_to_the_asking_chat_
         effort: None,
         mode: None,
         base_ref: None,
+        provider: None,
         call: None,
         key: "k".into(),
     };

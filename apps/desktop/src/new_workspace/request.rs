@@ -42,6 +42,7 @@ impl Request {
             model: model.clone(),
             effort: effort.clone(),
             mode,
+            provider: None,
         };
         let coming_back = Vec::new();
         Self { project, prompt, coming_back, agent, model, effort, mode, made_of }

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use rrpc::{Error, Result};
 
-use crate::model::{ConfiguredProvider, ProviderDeclaration, ProviderName, Rev};
+use crate::model::{ConfiguredProvider, Project, ProjectId, ProviderDeclaration, ProviderName, Rev};
 use crate::provider::{Feature, ProviderInfo, WorkerFilesystem};
 
 #[rrpc::message]
@@ -59,6 +59,21 @@ impl Configurations {
 
     pub fn info(&self, name: &ProviderName) -> Option<&ProviderInfo> {
         self.display.get(name)?.info.as_ref()
+    }
+
+    /// Those a new workspace of `project` can be made on, by name.
+    pub fn usable_by<'a, 'p>(
+        &'a self,
+        project: &'p ProjectId,
+    ) -> impl Iterator<Item = &'a ConfiguredProvider> + use<'a, 'p> {
+        self.items.iter().filter(move |provider| provider.available_to(project))
+    }
+
+    /// Where a new workspace of `project` runs unless another provider is chosen: where the project runs, or else
+    /// the hub's default, as the hub decides.
+    pub fn default_for<'a>(&'a self, project: &'a Project) -> Option<&'a ProviderName> {
+        let hubs = || self.items.iter().find(|provider| provider.is_default).map(|provider| &provider.name);
+        project.preferred_provider().or_else(hubs)
     }
 }
 
@@ -190,6 +205,31 @@ mod tests {
             assert_eq!(held.apply(next, 6), Err(Error::Malformed));
             assert_eq!(held, before);
         }
+    }
+
+    #[test]
+    fn a_new_workspace_runs_where_its_project_does_or_on_the_hubs_default_among_those_it_can_use() {
+        use crate::model::{MachineSettings, ProviderSettings};
+        let row = |name: &str, is_default, only: Option<&str>| ConfiguredProvider {
+            name: name.into(),
+            settings: Some(ProviderSettings { project: only.map(Into::into), ..ProviderSettings::default() }),
+            kind: None,
+            is_default,
+            status: ProviderStatus::Connected,
+            rev: Rev::new(1),
+        };
+        let items = vec![row("local", false, None), row("sandbox", true, None), row("theirs", false, Some("two"))];
+        let list = Configurations { items, through: Rev::new(1), display: BTreeMap::new() };
+        let mut project = crate::fixtures::project("one");
+        let usable = |id: &ProjectId| list.usable_by(id).map(|p| p.name.as_str()).collect::<Vec<_>>();
+
+        assert_eq!(
+            (usable(&project.id), usable(&"two".into())),
+            (vec!["local", "sandbox"], vec!["local", "sandbox", "theirs"])
+        );
+        assert_eq!(list.default_for(&project).map(ProviderName::as_str), Some("sandbox"));
+        project.machines.insert("local".into(), MachineSettings { preferred: true, ..MachineSettings::default() });
+        assert_eq!(list.default_for(&project).map(ProviderName::as_str), Some("local"));
     }
 
     #[test]

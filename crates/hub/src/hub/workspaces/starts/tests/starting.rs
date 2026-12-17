@@ -26,6 +26,7 @@ pub(super) fn asking(prompt: &str, key: &str) -> StartWorkspace {
         effort: None,
         mode: None,
         base_ref: None,
+        provider: None,
         call: Some(key.into()),
         key: key.into(),
     }

@@ -11,7 +11,7 @@ use keeping::Keeping;
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentDescription, AgentKind, AttachmentId, ModelName, ProjectId, RepositoryId};
+use protocol::model::{AgentDescription, AgentKind, AttachmentId, ModelName, ProjectId, ProviderName, RepositoryId};
 use protocol::prompt::Prompt;
 
 use super::{Request, keeping};
@@ -53,6 +53,8 @@ pub struct NewWorkspaceDialog {
     pub(super) model_lookup: client_ui::FollowedModels,
     pub(super) project: ProjectId,
     pub(super) repository: Option<RepositoryId>,
+    /// `None` for wherever the project's workspaces run.
+    pub(super) provider: Option<ProviderName>,
     pub(super) offer: Offer,
     pub(super) prompt: MessageEditor,
     pub(super) links: Links<()>,
@@ -156,6 +158,7 @@ impl NewWorkspaceDialog {
         Self {
             project,
             repository: None,
+            provider: None,
             offer,
             prompt,
             model_lookup: client_ui::FollowedModels::default(),
@@ -187,6 +190,7 @@ impl NewWorkspaceDialog {
         if project != self.project {
             self.project = project;
             self.repository = None;
+            self.provider = None;
             self.follow_models(ModelCheck::Follow, cx);
             self.keep(true, cx);
             cx.notify();
@@ -208,6 +212,13 @@ impl NewWorkspaceDialog {
         cx.notify();
     }
 
+    /// The project's own provider is kept as none chosen, so the workspace goes on following the project's.
+    pub(super) fn choose_provider(&mut self, provider: Option<ProviderName>, cx: &mut Context<Self>) {
+        self.provider = provider;
+        self.keep(true, cx);
+        cx.notify();
+    }
+
     pub(super) fn create(&mut self, cx: &mut Context<Self>) {
         if self.can_create() {
             // Creating without a first prompt is valid too, so even an empty recording must finish this action.
@@ -223,8 +234,9 @@ impl NewWorkspaceDialog {
             && self.base_agent().is_none_or(|agent| !agent.discovers_models() || self.selection_available())
     }
 
-    /// Keeps the project, repository, model and effort for the next workspace. The hub goes on keeping what's asked for
-    /// until the new workspace's first chat has it, and emptying the prompt here isn't a change the hub hears of.
+    /// Keeps the project, repository, provider, model and effort for the next workspace. The hub goes on keeping what's
+    /// asked for until the new workspace's first chat has it, and emptying the prompt here isn't a change the hub hears
+    /// of.
     pub(crate) fn take_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Request {
         if self.base_agent().is_some_and(AgentDescription::discovers_models) {
             (self.model, self.effort) = self.to_run();

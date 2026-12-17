@@ -28,6 +28,7 @@ fn starting_a_workspace_keeps_its_form() {
         effort: None,
         mode: None,
         base_ref: None,
+        provider: None,
         call: None,
         key: "k".into(),
     };
@@ -41,6 +42,7 @@ fn starting_a_workspace_keeps_its_form() {
         effort: Some(Effort::High),
         mode: Some(ModeChoice::Plan),
         base_ref: Some("origin/main".into()),
+        provider: Some("local".into()),
         call: Some("toolu_01AbC".into()),
         ..least.clone()
     };
@@ -52,7 +54,8 @@ fn starting_a_workspace_keeps_its_form() {
             r#"{"method":"start_workspace","prompt":"Fix it","#,
             r#""attachments":[{"attachment":{"id":"a1","name":"parser.log","media_type":"text/plain","size_bytes":5},"#,
             r#""data":"aGVsbG8="}],"project_id":"p-1","repository":"api","agent":"codex","model":"gpt-5.5","#,
-            r#""effort":"high","mode":"plan","base_ref":"origin/main","call":"toolu_01AbC","key":"k"}"#,
+            r#""effort":"high","mode":"plan","base_ref":"origin/main","provider":"local","call":"toolu_01AbC","#,
+            r#""key":"k"}"#,
         ),
     );
 }

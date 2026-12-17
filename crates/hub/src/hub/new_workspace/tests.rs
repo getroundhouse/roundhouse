@@ -57,6 +57,24 @@ async fn dialogs_file(hub: &Hub, id: &str) -> Result<Vec<u8>, ErrorCode> {
     hub.file_read(FileFor::NewWorkspace, id.into()).await.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
+/// The dialog goes on naming the provider for the next workspace, as it does the model.
+#[tokio::test]
+async fn a_workspace_made_from_the_dialog_runs_on_the_provider_it_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    asked.offer_second(&hub);
+    let address = protocol::model::RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap();
+    hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&address)).unwrap();
+    let made_of = NewWorkspaceDraftToKeep { provider: Some("second".into()), ..in_the_repo(&[]) };
+    hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
+
+    let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
+
+    assert_eq!(made.workspace.provider.as_str(), "second");
+    let kept = in_the_dialog(&hub).await;
+    assert_eq!((kept.text.as_str(), kept.provider), ("", Some("second".into())));
+}
+
 /// The workspace's agent starts only once the worker has put the prompt's file in the worktree.
 #[tokio::test]
 async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied() {

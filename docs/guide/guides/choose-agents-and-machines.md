@@ -21,6 +21,8 @@ If you use an older hub, update it to see **Skip Claude’s safety checks** and 
 
 Open **Settings → Machine providers → Provider settings** to choose a default available to all projects. Under a project’s **Machines**, choose a different provider or **Use hub default** to follow future changes. This affects new workspaces.
 
+To run one workspace somewhere else, choose the provider beside the project at the top of the new workspace dialog. It appears when the project can use more than one. The dialog keeps your choice for the next workspace until you change it or choose another project. On an iPhone or iPad, tap **Runs on** above the repositories when the hub has more than one provider. An agent can name a provider when it starts a workspace, and `roundhouse workspace create` takes `--provider`.
+
 **Configure on hub** opens Local. To choose an agent’s CLI, open **Agent installations** or follow **Local installation** from that agent’s tab. **Managed** uses the version Roundhouse supplies. **System** uses the one on the computer running the local worker, even if you’re connected from another device.
 
 The choice applies to that agent’s next local launch across projects, including account checks, chat titles and model lookups. Running agents keep their versions. If the system copy disappears, install it again or choose **Managed**.

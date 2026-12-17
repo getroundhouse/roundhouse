@@ -5,6 +5,7 @@ use gpui_kit::{
     Window, div, transparent_black,
 };
 use look::Shaped as _;
+use protocol::client::providers::Configurations;
 
 use super::NewWorkspaceDialog;
 use crate::composing::{Composer, Layout, Plan};
@@ -29,7 +30,10 @@ impl Render for NewWorkspaceDialog {
             && !self.selection_available())
         .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
         let body = composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, cx), window, cx);
-        let target = target.child(self.header(window, cx)).child(body);
+        let records = &self.offer.models.0;
+        let providers = crate::hub_list::providers(self.keeping.hub(), cx.entity_id(), records, window, cx).ok();
+        let header = self.header(providers.as_ref().map(|list| list.value.as_ref()), window, cx);
+        let target = target.child(header).child(body);
         // The composer's surface, corners and edge, since it's where a prompt is written.
         let (background, edge) = self.colors(cx);
         div().w_full().bg(background).border(look::EDGE).border_color(edge).corners(look::Corner::Card).child(target)
@@ -37,7 +41,7 @@ impl Render for NewWorkspaceDialog {
 }
 
 impl NewWorkspaceDialog {
-    fn header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn header(&self, providers: Option<&Configurations>, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let projects = &self.offer.projects;
         let name = projects.iter().find(|(id, _)| *id == self.project).map_or_default(|(_, name)| name.clone());
         let (choices, current, this) = (projects.clone(), self.project.clone(), cx.weak_entity());
@@ -65,6 +69,35 @@ impl NewWorkspaceDialog {
                     .menu(Anchor::TopLeft, menu),
             )
             .children(self.repository_picker(cx))
+            .children(providers.and_then(|list| self.provider_picker(list, cx)))
+    }
+
+    /// Only for a project that can run on more than one.
+    fn provider_picker(&self, list: &Configurations, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let choices = list.usable_by(&self.project).map(|p| (p.name.clone(), p.label().to_owned())).collect::<Vec<_>>();
+        if choices.len() < 2 {
+            return None;
+        }
+        let default = list.default_for(self.offer.models.0.project(&self.project)?).cloned();
+        let current = self.provider.clone().or_else(|| default.clone())?;
+        let label =
+            choices.iter().find(|(name, _)| *name == current).map_or_else(|| current.to_string(), |c| c.1.clone());
+        let this = cx.weak_entity();
+        Some(
+            look::button("new-workspace-provider", look::ButtonKind::Borderless, look::ControlSize::Regular, label)
+                .tooltip("Where the workspace runs")
+                .menu(Anchor::TopLeft, move |mut menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App| {
+                    for (name, label) in &choices {
+                        let chosen = (Some(name) != default.as_ref()).then(|| name.clone());
+                        let this = this.clone();
+                        menu =
+                            menu.row(look::menu_row(label.clone()).chosen(*name == current).on_choose(move |_, cx| {
+                                let _ = this.update(cx, |t, cx| t.choose_provider(chosen.clone(), cx));
+                            }));
+                    }
+                    menu
+                }),
+        )
     }
 
     fn repository_picker(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {

@@ -56,6 +56,7 @@ impl Connection {
             name,
             base_ref,
             client_request_id,
+            provider: None,
         })
     }
 

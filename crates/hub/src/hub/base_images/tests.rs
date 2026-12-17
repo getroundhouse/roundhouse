@@ -52,8 +52,9 @@ async fn the_image_and_its_first_workspace_receive_the_project_account() {
         name: Some("birch".into()),
         base_ref: None,
         client_request_id: None,
+        provider: Some("second".into()),
     };
-    let workspace = hub.make_workspace_on(request, None, Some(&"second".into())).await.unwrap();
+    let workspace = hub.make_workspace_on(request, None).await.unwrap();
     let images = remote.base_images_made();
     assert_eq!(images.len(), 1);
     for id in [&images[0], &workspace.instance_id] {

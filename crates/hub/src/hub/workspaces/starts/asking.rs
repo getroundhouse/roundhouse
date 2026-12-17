@@ -51,7 +51,7 @@ impl Hub {
         let (repository, agent) = self.checked(&project_id, &asked).await?;
         let project = self.blocking(move |store| store.get_project(&project_id)).await?;
         let providers = self.providers();
-        let (provider_name, provider) = providers.for_project(&project, None)?;
+        let (provider_name, provider) = providers.for_project(&project, asked.provider.as_ref())?;
         // Refused here, before anything is recorded, as the app's New workspace is.
         let (repository, placement) = self.workspace_on(&project.id, Some(&repository.id), provider.as_ref()).await?;
         let started_by = StartedBy::Session { session_id: session.clone(), call: asked.call.clone() };

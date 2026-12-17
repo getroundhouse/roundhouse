@@ -80,6 +80,10 @@ async fn a_start_that_cant_go_is_refused_and_records_nothing() {
             asked(|asked| StartWorkspace { repository: Some("webb".into()), ..asked }),
             "this project has no repository named webb. It has repo.",
         ),
+        (
+            asked(|asked| StartWorkspace { provider: Some("studio".into()), ..asked }),
+            "This project can’t use a provider named studio. It can use local.",
+        ),
     ];
 
     for (asked, said) in refusals {

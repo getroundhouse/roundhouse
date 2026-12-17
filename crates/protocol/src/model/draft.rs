@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use crate::attachment::Attachment;
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::Effort;
-use crate::model::{ApprovalId, AttachmentId, CommentId, DiffSide, ModelName, ProjectId, RepositoryId, Rev};
+use crate::model::{
+    ApprovalId, AttachmentId, CommentId, DiffSide, ModelName, ProjectId, ProviderName, RepositoryId, Rev,
+};
 
 /// What's in the new-workspace dialog. A hub keeps one, since a person writes one at a time.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -30,6 +32,10 @@ pub struct NewWorkspaceDraft {
     /// `None` for the one the agent starts a chat in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ApprovalMode>,
+    /// Where the workspace runs. `None` for the project's provider, which a hub from before this field uses whatever
+    /// this names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderName>,
     pub rev: Rev,
 }
 
@@ -52,6 +58,8 @@ pub struct NewWorkspaceDraftToKeep {
     pub effort: Option<Effort>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<ApprovalMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderName>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]

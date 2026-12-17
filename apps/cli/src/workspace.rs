@@ -34,10 +34,10 @@ fn resolve_repository(
 
 fn create_workspace(
     client: &Connection,
-    project: &str,
-    repository: Option<&str>,
+    (project, repository): (&str, Option<&str>),
     name: Option<String>,
     base: Option<String>,
+    provider: Option<String>,
 ) -> anyhow::Result<()> {
     let listed = client.repository_selections()?;
     let (project_id, repository_id) = resolve_repository(&listed, project, repository)?;
@@ -47,6 +47,7 @@ fn create_workspace(
         name,
         base_ref: base,
         client_request_id: Some(client_core::new_request_id()),
+        provider: provider.map(protocol::model::ProviderName::from),
     })?;
     println!("{}", workspace.name);
     println!("  path    {}", workspace.path.unwrap_or_default());
@@ -57,8 +58,8 @@ fn create_workspace(
 
 pub(crate) fn workspace_command(client: &Connection, command: WorkspaceCmd) -> anyhow::Result<()> {
     match command {
-        WorkspaceCmd::Create { project, repository, name, base } => {
-            create_workspace(client, &project, repository.as_deref(), name, base)?;
+        WorkspaceCmd::Create { project, repository, name, base, provider } => {
+            create_workspace(client, (&project, repository.as_deref()), name, base, provider)?;
         }
         WorkspaceCmd::List { all } => {
             for workspace in client.workspace_list(all)? {

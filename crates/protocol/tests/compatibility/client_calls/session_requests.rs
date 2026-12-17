@@ -317,11 +317,15 @@ fn every_request_about_files_and_drafts_keeps_its_form() {
 
 #[test]
 fn every_request_about_the_new_workspace_dialog_keeps_its_form() {
-    let dialog =
-        || NewWorkspaceDraftToKeep { text: "fix the login".into(), files: vec!["f1".into()], ..Default::default() };
+    let dialog = || NewWorkspaceDraftToKeep {
+        text: "fix the login".into(),
+        files: vec!["f1".into()],
+        provider: Some("local".into()),
+        ..Default::default()
+    };
     asked(
         ClientRequest::NewWorkspaceDraftKeep(drafts::NewWorkspaceDraftKeep { draft: dialog() }),
-        r#"{"method":"new_workspace_draft_keep","draft":{"text":"fix the login","files":["f1"]}}"#,
+        r#"{"method":"new_workspace_draft_keep","draft":{"text":"fix the login","files":["f1"],"provider":"local"}}"#,
     );
     let file = drafts::NewWorkspaceDraftFileAdd {
         id: "f1".into(),
@@ -344,7 +348,7 @@ fn every_request_about_the_new_workspace_dialog_keeps_its_form() {
     let create = new_workspace::NewWorkspaceCreate { made_of: dialog(), client_request_id: "make it".into() };
     asked(
         ClientRequest::NewWorkspaceCreate(create),
-        r#"{"method":"new_workspace_create","made_of":{"text":"fix the login","files":["f1"]},"client_request_id":"make it"}"#,
+        r#"{"method":"new_workspace_create","made_of":{"text":"fix the login","files":["f1"],"provider":"local"},"client_request_id":"make it"}"#,
     );
 }
 

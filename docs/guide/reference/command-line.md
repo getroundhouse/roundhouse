@@ -55,7 +55,7 @@ Wherever a command takes a session, give it one of:
 
 | Command | What it does |
 |---|---|
-| `roundhouse workspace create <project>` | Makes a worktree on a new branch. With several repositories, pass `--repository <name-or-id>`. `--name` names the workspace and `--base` branches from another ref |
+| `roundhouse workspace create <project>` | Makes a worktree on a new branch. With several repositories, pass `--repository <name-or-id>`. `--name` names the workspace, `--base` branches from another ref and `--provider` runs it on a provider other than the project's, such as `local` |
 | `roundhouse workspace list` | Lists workspaces. `--all` includes archived ones |
 | `roundhouse workspace status <workspace>` | Prints the branch it's on, and the files it has changed |
 | `roundhouse workspace diff <workspace>` | Everything its branch changes against its base |

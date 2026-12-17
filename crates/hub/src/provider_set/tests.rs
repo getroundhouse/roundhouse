@@ -344,5 +344,7 @@ async fn a_project_can_follow_the_hub_or_pin_a_provider_within_its_scope() {
     assert_eq!(set.for_project(&project, Some(&"local".into())).unwrap().0.as_str(), "local");
     project.id = "two".into();
     assert!(chosen(&project).is_err());
-    assert!(set.for_project(&project, Some(&"private".into())).is_err());
+    let refused = set.for_project(&project, Some(&"private".into())).map(|_| ()).unwrap_err();
+    assert_eq!(refused.message, "This project can’t use a provider named private. It can use local, shared.");
+    assert!(set.for_project(&project, Some(&"gone".into())).is_err());
 }

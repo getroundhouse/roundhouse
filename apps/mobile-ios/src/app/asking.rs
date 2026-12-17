@@ -2,7 +2,7 @@
 //! screens whenever they show.
 
 use gpui_kit::{AnyElement, Context, ElementId, IntoElement as _, SharedString, Window};
-use protocol::model::{AgentKind, ProjectId, RepositoryId, WorkspaceId};
+use protocol::model::{AgentKind, ProjectId, ProviderName, RepositoryId, WorkspaceId};
 
 use super::MobileApp;
 use crate::safe_area;
@@ -22,6 +22,10 @@ pub(super) enum Asking {
         repository: Option<RepositoryId>,
         named: SharedString,
         agents: Vec<(AgentKind, SharedString)>,
+    },
+    /// Which of `providers`, by name and label, the next workspaces run on, or each its project's.
+    Provider {
+        providers: Vec<(ProviderName, SharedString)>,
     },
 }
 
@@ -67,6 +71,18 @@ impl MobileApp {
                             app.create_workspace(project.clone(), repository.clone(), Some(kind), window, cx);
                         }),
                     );
+                }
+                sheet
+            }
+            Asking::Provider { providers } => {
+                let choose = |provider: Option<ProviderName>| {
+                    cx.listener(move |app: &mut Self, _, _, cx| app.run_on(provider.clone(), cx))
+                };
+                let sheet = look::action_sheet("Where should new workspaces run?");
+                let mut sheet = sheet.choice("provider-default", "Where each project runs", choose(None));
+                for (name, label) in providers {
+                    let id = ElementId::Name(format!("provider-{name}").into());
+                    sheet = sheet.choice(id, label.clone(), choose(Some(name.clone())));
                 }
                 sheet
             }

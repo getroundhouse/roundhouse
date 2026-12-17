@@ -162,6 +162,7 @@ fn every_request_about_a_workspace_keeps_its_form() {
         name: Some("aspen".into()),
         base_ref: None,
         client_request_id: Some("q".into()),
+        provider: None,
     });
     asked(
         create,

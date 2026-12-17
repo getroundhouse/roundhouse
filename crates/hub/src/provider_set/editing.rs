@@ -21,11 +21,22 @@ impl ProviderSet {
         self.profiles.get(name).is_none_or(|profile| profile.available_to(project))
     }
 
+    /// The one `chosen`, or otherwise the project's. A name chosen that the project can't use is refused with the
+    /// names it can, so an agent that asked for one can ask again.
     pub(crate) fn for_project<'a>(
         &'a self,
         project: &'a Project,
         chosen: Option<&'a ProviderName>,
     ) -> Result<(&'a ProviderName, Arc<dyn Provider>), ApiError> {
+        if let Some(name) = chosen
+            && (self.get(name).is_none() || !self.available(name, &project.id))
+        {
+            let usable = self.configured().map(|(name, ..)| name).filter(|name| self.available(name, &project.id));
+            let mut usable = usable.map(ProviderName::as_str).collect::<Vec<_>>();
+            usable.sort_unstable();
+            let usable = usable.join(", ");
+            return Err(invalid(&format!("This project can’t use a provider named {name}. It can use {usable}.")));
+        }
         let (name, provider) = match chosen.or_else(|| project.preferred_provider()) {
             Some(name) => (
                 name,

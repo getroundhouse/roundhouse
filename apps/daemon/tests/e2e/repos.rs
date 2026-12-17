@@ -107,15 +107,15 @@ fn a_first_project_waits_for_both_checkouts_and_each_workspace_uses_the_one_pick
     {
         let path = path.canonicalize().unwrap();
         let repo = held.repositories.iter().find(|r| r.origin.checkout() == path.to_str()).unwrap();
-        let made = client
-            .call(WorkspaceCreate {
-                project_id: project_id.clone(),
-                repository_id: Some(repo.id.clone()),
-                name: Some(name.into()),
-                base_ref: None,
-                client_request_id: Some(client_core::new_request_id()),
-            })
-            .unwrap();
+        let asked = WorkspaceCreate {
+            project_id: project_id.clone(),
+            repository_id: Some(repo.id.clone()),
+            name: Some(name.into()),
+            base_ref: None,
+            client_request_id: Some(client_core::new_request_id()),
+            provider: None,
+        };
+        let made = client.call(asked).unwrap();
         assert_eq!(made.repository_id.as_ref(), Some(&repo.id));
         let chat = client.session_ensure(&made.id, protocol::model::AgentKind::Claude).unwrap();
         let replies = crate::support::calls::run(&client, &chat.id, crate::tool_servers::CALL, 1);

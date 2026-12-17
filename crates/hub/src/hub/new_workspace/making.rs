@@ -16,6 +16,13 @@ use super::super::Hub;
 use crate::attachment_files::FileFor;
 use crate::store::AddedBy;
 
+/// Only a workspace made from the dialog empties it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    FromTheDialog,
+    ForImageSetup,
+}
+
 impl Hub {
     /// Empties the dialog only once its first chat has the prompt, in its log or its composer, so a client that stops
     /// meanwhile loses nothing.
@@ -24,7 +31,7 @@ impl Hub {
         made_of: NewWorkspaceDraftToKeep,
         client_request_id: ClientRequestId,
     ) -> Result<NewWorkspaceMade, ApiError> {
-        self.new_workspace_on(made_of, client_request_id, None).await
+        self.new_workspace_on(made_of, client_request_id, Asked::FromTheDialog).await
     }
 
     pub(crate) async fn start_image_setup(
@@ -40,15 +47,20 @@ impl Hub {
             "Help set up the base image for this project on provider {:?}. Read get_project for the current script, latest build and repository folders. Check what this project needs and test the commands in this workspace. Use update_project to propose a complete image script with a reason for my approval. It runs once in the parent folder of all the repositories. Keep secrets out of it.",
             asked.provider.as_str()
         );
-        let draft = NewWorkspaceDraftToKeep { project_id: Some(asked.project), text, ..Default::default() };
-        self.new_workspace_on(draft, asked.client_request_id, Some(&asked.provider)).await
+        let draft = NewWorkspaceDraftToKeep {
+            project_id: Some(asked.project),
+            text,
+            provider: Some(asked.provider),
+            ..Default::default()
+        };
+        self.new_workspace_on(draft, asked.client_request_id, Asked::ForImageSetup).await
     }
 
     async fn new_workspace_on(
         self: &Arc<Self>,
         made_of: NewWorkspaceDraftToKeep,
         client_request_id: ClientRequestId,
-        chosen: Option<&protocol::model::ProviderName>,
+        asked: Asked,
     ) -> Result<NewWorkspaceMade, ApiError> {
         let Some(project_id) = made_of.project_id.clone() else {
             let message = "a workspace is made in a repository, and none was named";
@@ -89,12 +101,13 @@ impl Hub {
             name: None,
             base_ref: None,
             client_request_id: Some(client_request_id.clone()),
+            provider: made_of.provider.clone(),
         };
-        let workspace = self.make_workspace_on(request, first_chat, chosen).await?;
+        let workspace = self.make_workspace_on(request, first_chat).await?;
         let (session, unchosen) = self.first_chat(&workspace.id, &made_of).await?;
         let first = self.first_prompt(session, unchosen.clone(), &made_of, &files, &client_request_id);
         let (session, unsent, taken) = first.await;
-        if taken && chosen.is_none() {
+        if taken && asked == Asked::FromTheDialog {
             self.done_with_dialog(&made_of).await;
         }
         Ok(NewWorkspaceMade { workspace, session, unchosen, unsent })
@@ -227,6 +240,7 @@ impl Hub {
             agent: made_of.agent,
             model: made_of.model.clone(),
             effort: made_of.effort.clone(),
+            provider: made_of.provider.clone(),
             ..NewWorkspaceDraftToKeep::default()
         };
         match self.blocking(move |store| store.replace_new_workspace_draft(&now, &emptied)).await {
