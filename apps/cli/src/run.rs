@@ -318,7 +318,48 @@ pub(crate) fn short(id: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::stopped;
+    use clap::Parser;
+    use protocol::client::ClientRequest;
+    use protocol::model::Level;
+
+    use super::{Args, client_command, stopped};
+
+    #[test]
+    fn printing_json_only_reads_the_requested_session() {
+        let hub = test_hub::TestHub::builder().runs_no_browser().build();
+        let workspace = hub.workspace(&hub.project("example"), "parser");
+        let (id, _) = test_hub::starts::delivered(&hub, &workspace);
+        let six = hub.connect("cli").unwrap();
+        let dual = hub.connector_with_seven()(&"cli".into()).unwrap();
+        let (sent, calls) = std::sync::mpsc::channel();
+        hub.wire().add_rule(move |request| {
+            // A stop can arrive after the command has returned.
+            if !matches!(request, ClientRequest::Subscribe(change) if change.start.is_empty()) {
+                sent.send(request.clone()).unwrap();
+            }
+            None
+        });
+
+        for client in [&dual, &six] {
+            let log = ["roundhouse", "log", id.as_str(), "--raw"];
+            let attach = ["roundhouse", "attach", id.as_str(), "--json", "--until-idle"];
+            for args in [&log[..], &attach] {
+                client_command(client, Args::try_parse_from(args).unwrap().command).unwrap();
+            }
+        }
+
+        let mut followed = Vec::new();
+        for call in calls.try_iter() {
+            match call {
+                ClientRequest::SessionGet(get) => assert_eq!(get.id, id),
+                ClientRequest::SessionRead(read) => assert_eq!(read.id, id),
+                ClientRequest::Subscribe(change) => followed.extend(change.start.iter().map(|s| s.subject.level())),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(hub.asked().count("session_read"), 2);
+        assert_eq!(followed, vec![Level::Session { id }; 2]);
+    }
 
     #[test]
     fn stopping_the_hub_says_how_many_agents_it_stopped() {

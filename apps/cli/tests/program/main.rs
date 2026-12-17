@@ -4,6 +4,7 @@
 
 mod application;
 mod auto_update;
+mod events;
 
 use std::path::Path;
 
