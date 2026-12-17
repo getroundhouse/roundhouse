@@ -41,9 +41,12 @@ pub struct WorkspaceRestore {
 
 /// Nothing generated replaces the title typed. It's tidied as [`Title::typed`](crate::model::Title::typed) says, and
 /// refused if that leaves nothing or too much.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRename {
+    #[n(1)]
     pub id: WorkspaceId,
+    #[n(2)]
     pub title: String,
 }
 

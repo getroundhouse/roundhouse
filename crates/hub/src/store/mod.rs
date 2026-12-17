@@ -27,7 +27,7 @@ mod github_accounts;
 mod github_apps;
 mod github_sign_ins;
 mod hub_settings;
-pub(crate) use hub_settings::{SavedSwitch, SwitchEdit};
+pub(crate) use hub_settings::SavedSwitch;
 mod instances;
 mod lines;
 mod logins;
@@ -105,6 +105,7 @@ pub(crate) use sessions::SessionLogin;
 pub use starts::{FilesLetGo, PendingStart, StartRecorded};
 pub(crate) use still_there::Record;
 pub use titles::{Retitle, Retitled};
+pub(crate) use titles::{SavedTitle, TitleTarget};
 pub(crate) use tool_servers::{AddingToolServer, Binding, EditingToolServer, InProjects, KnownBy, OAuthClient};
 pub use workspaces::{Ended, Move, WorkspacePlacement};
 

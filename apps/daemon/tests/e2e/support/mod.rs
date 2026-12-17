@@ -18,6 +18,8 @@ mod follower;
 mod gate;
 pub(crate) mod gh;
 pub(crate) mod github;
+mod losing;
+pub(crate) use losing::LoseReply;
 mod observed;
 mod ports;
 mod processes;

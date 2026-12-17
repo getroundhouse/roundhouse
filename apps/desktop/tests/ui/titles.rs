@@ -7,18 +7,15 @@ use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{SessionStatus, Title, TitleSource};
 use protocol::worker::{TitleFor, TitleReply};
+use test_hub::TestHub;
 use test_hub::events::user_prompt;
-use test_hub::{Asked, TestHub};
 
-use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
+use crate::catching_up::throughout;
+use crate::support::{Ui, direct_source, one_chat, scripted_workspace};
 
 fn rename(ui: &mut Ui, id: &str) {
     ui.right_click(SharedString::from(id.to_string()));
     ui.click_label("Rename…");
-}
-
-fn last_title(asked: &Asked, method: &str) -> Option<String> {
-    asked.last(method)?.get("title")?.as_str().map(str::to_string)
 }
 
 #[gpui_kit::test]
@@ -27,21 +24,33 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     let asked = hub.asked();
     let workspace = hub.workspaces()[0].id.clone();
     let name = hub.workspaces()[0].name.clone();
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    ui.wait("the chat", |ui| ui.transcript().is_some());
     let row = format!("workspace-{workspace}");
     assert!(ui.shows_label(&row, &name), "the name, until there's a prompt");
 
     hub.update_workspace(&workspace, |w| w.title = Title::tidied("say:fix the login"));
     ui.wait("the title", |ui| ui.shows_label(&row, "say:fix the login"));
 
+    let held = hub.wire().held_workspaces.clone();
+    held.hold();
     rename(&mut ui, &row);
     assert!(ui.has_dialog());
     ui.input("Login bug");
     ui.press("enter");
     assert!(!ui.has_dialog());
-    ui.wait("the hub to be asked to rename it", |_| {
-        last_title(&asked, "workspace_rename").as_deref() == Some("Login bug")
+    ui.wait("the committed workspace update to be held", |_| held.held() > 0);
+    let renamed = hub.workspace_record(&workspace);
+    assert_eq!(renamed.label(), "Login bug");
+    let later = hub.update_session(&chat, |s| s.title = Title::tidied("Other change"));
+    assert!(later.rev > renamed.rev);
+    ui.wait("the later chat update", |ui| ui.shows_label(&format!("chat-{chat}"), "Other change"));
+    let finished = ui.view().hub().commands().finished();
+    throughout(&mut ui, "the edit still waits for its workspace", |ui| {
+        finished.is_empty() && ui.shows_label(&row, "say:fix the login")
     });
+    held.let_go();
     ui.wait("the new title", |ui| ui.shows_label(&row, "Login bug"));
     assert!(ui.shows_label("workspace-title", "Login bug"), "the header too");
 
@@ -50,14 +59,18 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     ui.press("escape");
     assert!(!ui.has_dialog());
     ui.wait_for_every_call();
-    assert_eq!(asked.count("workspace_rename"), 1);
+    assert!(!finished.is_empty());
+    assert_eq!(hub.workspace_record(&workspace).label(), "Login bug");
+    assert_eq!(asked.count("workspace_rename"), 0);
 }
 
 #[gpui_kit::test]
 fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let asked = hub.asked();
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    ui.wait("the chat", |ui| ui.transcript().is_some());
     let tab = format!("chat-{chat}");
     assert!(ui.shows_label(&tab, "Untitled"), "until it has a title");
 
@@ -68,16 +81,16 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     ui.click(SharedString::from("rename-confirm"));
 
     assert!(!ui.has_dialog());
-    ui.wait("the hub to be asked to rename the chat", |_| {
-        last_title(&asked, "session_rename").as_deref() == Some("First try")
-    });
     ui.wait("the chat's new title", |ui| ui.shows_label(&tab, "First try"));
 
     rename(&mut ui, &tab);
     ui.press("enter");
     assert!(!ui.has_dialog(), "Return alone keeps the title it has");
     ui.wait_for_every_call();
-    assert_eq!(last_title(&asked, "session_rename").as_deref(), Some("First try"));
+    let saved = hub.session(&chat).unwrap();
+    assert_eq!(saved.title.as_deref(), Some("First try"));
+    assert_eq!(saved.title_source, TitleSource::ByHand);
+    assert_eq!(asked.count("session_rename"), 0);
 }
 
 /// The scripted hook titles only a prompt that carries its title, after `titled:`, and fails any other, as the CLI does

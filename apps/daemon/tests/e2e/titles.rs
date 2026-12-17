@@ -5,11 +5,20 @@
 use std::path::Path;
 
 use client_core::Connection;
+use client_endpoint::{ClientEndpoint, Offer, Selected};
 use protocol::attachment::{Attachment, MediaType};
-use protocol::model::{AttachmentId, Session, TitleSource};
+use protocol::client::sessions::SessionRename;
+use protocol::client::titles::{ChatsClient, RenameOutcome, WorkspacesClient};
+use protocol::client::v7::ClientToHub;
+use protocol::client::workspaces::WorkspaceRename;
+use protocol::model::{AttachmentId, Session, Title, TitleSource};
 use protocol::prompt::Prompt;
+use rrpc::{Error, Reply};
+use rrpc_runtime::{Limits, Session as RpcSession};
 
-use crate::support::{TIMEOUT, TestDaemon, is_alive, patient_with_workers, wait_until, workspace};
+use crate::support::{
+    LoseReply, TIMEOUT, TestDaemon, is_alive, patient_with_workers, wait_for_setup, wait_until, workspace,
+};
 
 fn prompt_for_a_held_title(
     daemon: &TestDaemon,
@@ -93,4 +102,48 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
         wait_until("the call to stop", || !is_alive(pid));
     }
     assert_eq!(workspace(&client, &made.id).title_source, TitleSource::FirstLine, "and its title stays");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lost_title_replies_survive_later_edits_and_a_hub_restart() {
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (made, session) = daemon.workspace(&client);
+    wait_for_setup(&client, &made.id);
+    let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
+    let endpoint = ClientEndpoint::bind(&local_hub::paired_key().unwrap()).await.unwrap();
+    let (Selected::Application { connection, .. }, _) =
+        endpoint.negotiate(&address, Offer::Application).await.unwrap().into_parts()
+    else {
+        panic!("expected Client 7")
+    };
+    let (heard, mut lost) = tokio::sync::mpsc::channel(2);
+    let losing = ClientToHub::client(RpcSession::new(LoseReply(connection, heard), Limits::default()));
+    let chats = ChatsClient::new(losing.clone());
+    let workspaces = WorkspacesClient::new(losing);
+    let chat = SessionRename { id: session.id.clone(), title: " Alpha\n one ".into() };
+    let first = chats.prepare_rename(chat.clone()).unwrap();
+    let title = WorkspaceRename { id: made.id.clone(), title: "  Alpha\t two".into() };
+    let second = workspaces.prepare_rename_with(first.id().clone(), title).unwrap();
+    assert_eq!(first.send_on(&chats).await, Err(Error::Disconnected));
+    assert_eq!(second.send_on(&workspaces).await, Err(Error::Disconnected));
+    assert!(lost.try_recv().is_ok() && lost.try_recv().is_ok());
+    let chat_rev = client.session_get(&session.id).unwrap().rev;
+    let workspace_rev = workspace(&client, &made.id).rev;
+    client.session_rename(&session.id, "Beta one").unwrap();
+    client.workspace_rename(&made.id, "Beta two").unwrap();
+    daemon.restart_hub();
+
+    let fresh = daemon.client();
+    let link = fresh.application_client().unwrap();
+    let expected = |text, rev| Reply::committed(RenameOutcome::Renamed { title: Title::typed(text).unwrap() }, rev);
+    assert_eq!(first.send_on(link).with_reply().await.unwrap(), expected("Alpha one", chat_rev.get()));
+    assert_eq!(second.send_on(link).with_reply().await.unwrap(), expected("Alpha two", workspace_rev.get()));
+    let different = SessionRename { title: "Alpha one".into(), ..chat };
+    let retry = ChatsClient::new(link.clone()).prepare_rename_with(first.id().clone(), different).unwrap();
+    assert_eq!(retry.send_on(link).await, Err(Error::Conflict));
+    let current = workspace(&fresh, &made.id);
+    assert_eq!((current.name, current.branch), (made.name, made.branch));
+    assert_eq!(current.title.as_deref(), Some("Beta two"));
+    assert_eq!(fresh.session_get(&session.id).unwrap().title.as_deref(), Some("Beta one"));
 }

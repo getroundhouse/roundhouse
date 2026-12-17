@@ -57,8 +57,12 @@ async fn a_sibling_can_be_renamed_and_configured_together_and_a_retry_preserves_
     assert_eq!(edited.effort, Effort::Low);
     assert_eq!(edited.mode, plan_mode());
 
+    let same = json!({"chat":chat,"title":"Review"});
+    assert_eq!(w.success("same", "change_chat", &same).await, result);
+    assert_eq!(current().rev, edited.rev);
     w.success("rename", "change_chat", &json!({"chat":chat,"title":"Inspect"})).await;
     w.success("effort", "change_chat", &json!({"chat":chat,"effort":"high"})).await;
+    assert_eq!(w.success("same", "change_chat", &same).await, result);
     assert_eq!(w.success("edit", "change_chat", &args).await, result);
     let after = current();
     assert_eq!(after.title.as_deref(), Some("Inspect"));

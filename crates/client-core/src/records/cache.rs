@@ -17,6 +17,10 @@ use crate::Agents;
 #[derive(Debug, Default)]
 pub struct HubRecords {
     pub(super) records: ByRevision<Record>,
+    /// A late reply, list or notice must not enter the copy carried onto a different connection.
+    pub(crate) origin: std::sync::Weak<()>,
+    /// Waiting for a write must leave the view's change signal for the view.
+    pub(crate) applied: Arc<parking_lot::Condvar>,
     /// A workspace whose level was listed since it was last let go of holds what the hub keeps, rather than nothing
     /// the hub sends.
     pub(super) observations: ByRevision<Observation>,
@@ -52,6 +56,10 @@ impl Taken {
 }
 
 impl HubRecords {
+    pub(crate) fn covers(&self, key: &RecordKey, revision: Rev) -> bool {
+        self.records.covers(key, revision)
+    }
+
     /// A record or a hub-level observation missing from the list is gone, unless the copy held is newer than the list.
     pub fn apply_list(&mut self, mut list: Records) -> bool {
         let at = list.rev;
@@ -64,6 +72,7 @@ impl HubRecords {
         if observed {
             self.shown_observations.take();
         }
+        self.applied.notify_all();
         records || observed
     }
 
@@ -116,6 +125,7 @@ impl HubRecords {
 
     fn apply_listed(&mut self, record: Record) -> bool {
         let changed = self.records.apply(record, &mut self.taken);
+        self.applied.notify_all();
         if changed {
             self.shown.take();
         }
@@ -151,6 +161,7 @@ impl HubRecords {
             | RecordKey::HubUpdate
             | RecordKey::Unknown) => {
                 let changed = self.records.remove(listed, rev, &mut self.taken);
+                self.applied.notify_all();
                 if changed {
                     self.shown.take();
                 }
@@ -287,6 +298,7 @@ impl HubRecords {
     /// After this, the first list of each level replaces what's held of it whatever the revisions, so a hub whose
     /// revisions started again is shown as soon as it lists them.
     pub(crate) fn connected_again(&mut self) {
+        self.applied.notify_all();
         self.records.connected_again(&mut self.taken);
         self.observations.connected_again(&mut self.taken);
         self.subagents.connected_again();

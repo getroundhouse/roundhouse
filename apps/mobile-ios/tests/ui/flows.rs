@@ -314,7 +314,7 @@ fn wait_for_archive(phone: &mut Phone<'_>, hub: &TestHub, id: &WorkspaceId, row:
 fn renames_a_workspace_from_its_menu(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    let mut phone = Phone::open_on(cx, &hub);
+    let mut phone = Phone::open_on_seven(cx, &hub);
     let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
 
@@ -324,6 +324,9 @@ fn renames_a_workspace_from_its_menu(cx: &mut TestAppContext) {
     phone.type_text("Named on the phone");
     phone.tap("rename-confirm");
 
-    phone.wait("the new name", |_| hub.workspace_record(&workspace.id).label() == "Named on the phone");
+    phone.wait("the new title", |_| hub.workspace_record(&workspace.id).label() == "Named on the phone");
     assert!(!phone.has("renaming"));
+    phone.open_chat(&workspace);
+    phone.wait("the header to show the title", |phone| phone.chat_title().as_deref() == Some("Named on the phone"));
+    assert_eq!(hub.asked().count("workspace_rename"), 0);
 }

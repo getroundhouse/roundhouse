@@ -11,7 +11,7 @@ use gpui_kit::{
     Window,
 };
 use look::{ButtonKind, ControlSize, FieldKind, Space};
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename};
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle};
 use protocol::model::{Session, Title, TitleError, Workspace, WorkspaceId};
 
 use super::MobileApp;
@@ -153,7 +153,7 @@ impl MobileApp {
             followed.renaming = None;
         }
         cx.notify();
-        let renamed = hub.ask(WorkspaceRename { id, title });
+        let renamed = hub.rename_workspace(id, title);
         cx.spawn(async move |this, cx| {
             if let Err(e) = renamed.recv().await {
                 let _ =

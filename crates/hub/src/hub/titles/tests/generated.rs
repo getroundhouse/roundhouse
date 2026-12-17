@@ -7,7 +7,7 @@ use protocol::client::HubNotice;
 use protocol::model::TitleSource;
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, answering, held, images, png, within};
+use super::titling::{Named, answering, held, images, png};
 
 #[tokio::test]
 async fn a_generated_title_replaces_the_first_line_of_the_workspace_and_its_chat_from_the_prompt_and_its_images() {
@@ -38,7 +38,7 @@ async fn a_title_typed_while_one_is_generated_stays() {
     for renaming_the_workspace in [true, false] {
         let dir = tempfile::tempdir().unwrap();
         let named = Named::new(dir.path()).await;
-        let (made, chat) = (named.made.id.clone(), named.chat.id.clone());
+        let chat = named.chat.id.clone();
         let (let_go, answer) = held("Fix the login redirect");
         named.answers(answer);
         let mut feed = named.hub.subscribe_feed();
@@ -46,11 +46,13 @@ async fn a_title_typed_while_one_is_generated_stays() {
         named.asked_for(1).await;
 
         let (renamed, typed) = if renaming_the_workspace {
-            let renamed = within(named.hub.workspace_rename(made, "Login bug")).await.unwrap();
+            named.rename_workspace("Login bug").await;
+            let renamed = named.workspace();
             ((renamed.title, renamed.title_source), "Login bug")
         } else {
-            let renamed = within(named.hub.session_rename(chat.clone(), "First try")).await.unwrap();
-            ((renamed.title, renamed.title_source), "First try")
+            named.rename_chat("fix the login").await;
+            let renamed = named.session(&chat);
+            ((renamed.title, renamed.title_source), "fix the login")
         };
         let_go.now();
 

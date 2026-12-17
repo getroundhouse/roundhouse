@@ -2,6 +2,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
+use protocol::client::sessions::SessionRename;
+use protocol::client::titles::{ChatsClient, RenameOutcome, WorkspacesClient};
+use protocol::client::workspaces::WorkspaceRename;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AttachmentId, Session, SessionId, TitleSource, Workspace};
 use protocol::prompt::Prompt;
@@ -114,7 +117,18 @@ pub(super) fn held(title: &str) -> (LetGo, impl Fn(&TitleFor) -> Result<String, 
     (LetGo(let_go), answer)
 }
 
-/// A rename that waited for the call would answer only once the test let it go, so the test fails here first.
-pub(super) async fn within<T>(renaming: impl Future<Output = T>) -> T {
-    tokio::time::timeout(TIMEOUT, renaming).await.expect("the rename waited for the call for a title")
+impl Named {
+    pub(super) async fn rename_workspace(&self, text: &str) {
+        let client = self.hub.seven_for_test("desktop", tokio::runtime::Handle::current());
+        let request = WorkspaceRename { id: self.made.id.clone(), title: text.into() };
+        let outcome = WorkspacesClient::new(client).rename(request).await.unwrap();
+        assert!(matches!(outcome, RenameOutcome::Renamed { title } if title.as_str() == text));
+    }
+
+    pub(super) async fn rename_chat(&self, text: &str) {
+        let client = self.hub.seven_for_test("desktop", tokio::runtime::Handle::current());
+        let request = SessionRename { id: self.chat.id.clone(), title: text.into() };
+        let outcome = ChatsClient::new(client).rename(request).await.unwrap();
+        assert!(matches!(outcome, RenameOutcome::Renamed { title } if title.as_str() == text));
+    }
 }

@@ -8,36 +8,9 @@ use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, Clie
 use protocol::client_to_hub::ClientToHub;
 use protocol::model::Rev;
 use rrpc::{Error, Reply};
-use rrpc_runtime::{Limits, Pipe, Session, Transport};
-use tokio::io::AsyncReadExt as _;
+use rrpc_runtime::{Limits, Session};
 
-use crate::support::{TIMEOUT, TestDaemon, wait_until};
-
-/// Consume the start of the reply on the QUIC stream and close it without forwarding any bytes.
-struct LoseReply(connection_iroh::Connection, tokio::sync::mpsc::Sender<u8>);
-
-impl Transport for LoseReply {
-    fn peer(&self) -> Vec<u8> {
-        self.0.remote_id().as_bytes().to_vec()
-    }
-
-    fn open(&self) -> rrpc::Task<'_, Pipe> {
-        Box::pin(async {
-            let (mut send, mut recv) = self.0.open_bi().await.unwrap();
-            let prefix = rrpc_iroh::PREFIX;
-            send.write_all(&prefix[..1]).await.unwrap();
-            tokio::task::yield_now().await;
-            send.write_all(&prefix[1..]).await.unwrap();
-            let (discard, read) = tokio::io::duplex(1);
-            let heard = self.1.clone();
-            tokio::spawn(async move {
-                heard.send(recv.read_u8().await.unwrap()).await.unwrap();
-                drop(discard);
-            });
-            Ok(Pipe::new(send, read))
-        })
-    }
-}
+use crate::support::{LoseReply, TIMEOUT, TestDaemon, wait_until};
 
 async fn dial(daemon: &TestDaemon, endpoint: &ClientEndpoint, pilot: bool) -> Dialed {
     let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);

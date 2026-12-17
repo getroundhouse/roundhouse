@@ -42,6 +42,8 @@ mod rrpc_error;
 mod sent_call;
 mod switches;
 mod terminals;
+mod titles;
+pub use titles::Renamed;
 mod tool_server;
 mod tool_server_saving;
 mod tool_sign_in;
@@ -56,7 +58,7 @@ pub use admin::{
 pub use api::{new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
 pub use chips::{ChipFeed, ChipKey, ChipView};
 pub use commands::{Commands, Reply};
-pub use feed::RecordsFeed;
+pub use feed::{RecordsFeed, Visibility};
 pub(crate) use follow::Carried;
 pub use follow::FollowError;
 pub use github_account::new_github_sign_in_id;

@@ -48,6 +48,7 @@ pub(super) async fn replay(
             return Err(ApiError::new(protocol::client::ErrorCode::Worker, pending.message()));
         }
         Saved::Switch(_) => return Err(crate::error::internal("a switch receipt outside the switch service")),
+        Saved::Title(_) => return Err(crate::error::internal("a title receipt outside the title service")),
         Saved::Rename(_) => return Err(crate::error::internal("a project rename outside the project service")),
         Saved::ArchiveAfterTurn(_)
         | Saved::NeedsForce(_)

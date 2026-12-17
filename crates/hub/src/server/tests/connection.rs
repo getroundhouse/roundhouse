@@ -69,6 +69,10 @@ impl Connection {
         self.frames.write_all(format!("{line}\n").as_bytes()).await.unwrap();
     }
 
+    pub(super) async fn end_input(&mut self) {
+        self.frames.shutdown().await.unwrap();
+    }
+
     pub(in crate::server) async fn reply_to(&mut self, id: u64) -> ReplyOutcome {
         loop {
             match self.next().await {

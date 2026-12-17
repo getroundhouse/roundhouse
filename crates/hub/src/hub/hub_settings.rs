@@ -9,9 +9,7 @@ use protocol::model::{HubSettings, HubSettingsChange};
 use super::{Counted, Hub, off_thread};
 use crate::browser_sessions::HubBrowser;
 use crate::incoming::ClientAccess;
-use crate::retries::digest;
-use crate::store::operations::Operation;
-use crate::store::{SavedSwitch, Store, SwitchEdit};
+use crate::store::{SavedSwitch, Store};
 
 impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
@@ -66,36 +64,13 @@ impl Hub {
         setting: Switch,
         on: bool,
     ) -> Result<Option<SavedSwitch>, ApiError> {
-        access.authorize_registered()?;
-        let id = request.id();
-        let operation = Operation::new(
-            digest(&(&access.key, request.method(), id.key()))?,
-            digest(&(id.issued_ms(), request.input()))?,
-        )
-        .issued(id.issued_ms());
-        let change = setting.change(on);
-        let hub = self.clone();
-        let count = Counted::request(self);
-        off_thread(move || {
-            let _count = count;
+        self.client_edit(access, request, deadline, move |hub, edit| {
             // Order both protocols through publication, without holding the database writer during effects.
             let Some(_order) = hub.configuring.try_lock_until(deadline) else { return Ok(None) };
-            let edit = hub.store.set_switch(
-                operation,
-                deadline,
-                || access.authorize_registered(),
-                hub.offers(setting).then_some(&change),
-            )?;
-            let saved = match edit {
-                SwitchEdit::TimedOut => return Ok(None),
-                SwitchEdit::Recorded(saved) => saved,
-                SwitchEdit::Applied(saved, settings) => {
-                    hub.publish_settings(*settings, &change);
-                    saved
-                }
-            };
-            access.authorize()?;
-            Ok::<_, ApiError>(Some(saved))
+            let change = setting.change(on);
+            hub.store.set_switch(edit, hub.offers(setting).then_some(&change), |settings| {
+                hub.publish_settings(settings, &change);
+            })
         })
         .await
     }

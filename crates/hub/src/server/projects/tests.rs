@@ -13,7 +13,7 @@ use crate::hub::tests::hub_in;
 use crate::hub::{Counted, Hub};
 use crate::incoming::AdmittedClient;
 use crate::server::rpc::Service;
-use crate::server::tests::WAIT;
+use crate::server::tests::{WAIT, hold_writer, pause_edit};
 
 fn service(hub: &Arc<Hub>) -> (Service, AdmittedClient) {
     let client = AdmittedClient::for_test(hub);
@@ -44,19 +44,6 @@ fn context_until(key: &[u8], request: &Rename, deadline: Instant) -> Context {
     let id = OperationId::new(key.into(), now.as_millis().try_into().unwrap()).unwrap();
     let method = ClientToHub::spec().method("Projects.rename").unwrap();
     Context::incoming(method, deadline, Some(id), &rrpc::encode((request,)).unwrap(), None, false).unwrap()
-}
-
-async fn hold_writer(hub: &Hub) -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle<()>) {
-    let (locked, ready) = tokio::sync::oneshot::channel();
-    let (release, held) = std::sync::mpsc::channel();
-    let store = hub.store().clone();
-    let writer = tokio::task::spawn_blocking(move || {
-        let _lock = store.holding_writes();
-        locked.send(()).unwrap();
-        held.recv_timeout(WAIT).unwrap();
-    });
-    tokio::time::timeout(WAIT, ready).await.unwrap().unwrap();
-    (release, writer)
 }
 
 async fn disconnect(hub: &Arc<Hub>, client: AdmittedClient) -> tokio::task::JoinHandle<()> {
@@ -135,32 +122,13 @@ async fn a_rename_waiting_for_the_writer_expires_without_a_change() {
 #[tokio::test]
 async fn an_admitted_rename_still_counts_for_shutdown_after_its_waiter_leaves() {
     use protocol::client::HubNotice;
-    use rusqlite::functions::FunctionFlags;
 
     use crate::store::SavedRename;
     use crate::store::operations::Saved;
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let start = Arc::new(Notify::new());
-    let entered = start.clone();
-    let (release, held) = std::sync::mpsc::channel();
-    {
-        let writer = hub.store().holding_writes();
-        writer
-            .create_scalar_function("pause_edit", 0, FunctionFlags::SQLITE_INNOCUOUS, move |_| {
-                entered.notify_one();
-                held.recv_timeout(WAIT).unwrap();
-                Ok(0)
-            })
-            .unwrap();
-        writer
-            .execute_batch(
-                "CREATE TEMP TRIGGER pause BEFORE UPDATE OF name ON projects
-            BEGIN SELECT pause_edit(); END",
-            )
-            .unwrap();
-    }
+    let (start, release) = pause_edit(&hub, "name ON projects");
     let mut feed = hub.subscribe_feed();
     let changes = hub.project_changes();
     let (service, client) = service(&hub);

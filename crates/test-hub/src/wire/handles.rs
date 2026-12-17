@@ -36,8 +36,8 @@ fn is_of(asked: &Value, method: &str) -> bool {
     asked.get("method").and_then(Value::as_str) == Some(method)
 }
 
-/// Async gate holding back `Subject::Hub`'s initial list, RPC replies or requests until [`HeldList::let_go`] releases
-/// them. Every clone shares the same gate.
+/// Holds back the initial hub list, workspace notices, replies or requests until [`HeldList::let_go`].
+/// Every clone shares the same gate.
 #[derive(Clone, Default)]
 pub struct HeldList(Arc<Held>);
 
