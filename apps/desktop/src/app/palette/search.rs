@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 use client_core::ClientError;
-use gpui_kit::Context;
+use gpui_kit::{Context, Window};
 use protocol::client::log::{
     Exchange, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptScope, TranscriptSearch,
 };
@@ -10,8 +10,16 @@ use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
 
 use super::{Choice, Palette, choices};
 
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum NarrowPane {
+    #[default]
+    Results,
+    Preview,
+}
+
 #[derive(Default)]
 pub(super) struct Search {
+    pub pane: NarrowPane,
     pub matches: Option<Matches>,
     pub keep: Option<Choice>,
     pub error: Option<String>,
@@ -49,6 +57,29 @@ impl Palette {
         self.search.as_ref()?.matches.as_ref()?.groups.get(index)
     }
 
+    pub(super) fn showing_preview(&self, window: &Window) -> bool {
+        Self::narrow(window) && self.search.as_ref().is_some_and(|s| s.pane == NarrowPane::Preview)
+    }
+
+    pub(super) fn show_preview(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if Self::narrow(window)
+            && self.group(self.at).is_some()
+            && let Some(search) = &mut self.search
+        {
+            search.pane = NarrowPane::Preview;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn show_results(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(search) = &mut self.search {
+            search.pane = NarrowPane::Results;
+            search.open_when_ready = false;
+            self.field.update(cx, |input, cx| input.focus(window, cx));
+            cx.notify();
+        }
+    }
+
     pub(super) fn preview(&mut self, offset: u64, cx: &mut Context<Self>) {
         if let Some(search) = &mut self.search {
             search.offset = offset;
@@ -62,7 +93,8 @@ impl Palette {
         }
     }
 
-    pub(super) fn next_match(&mut self, forward: bool, cx: &mut Context<Self>) {
+    pub(super) fn next_match(&mut self, forward: bool, window: &Window, cx: &mut Context<Self>) {
+        self.show_preview(window, cx);
         let (Some(group), Some(search)) = (self.group(self.at), &self.search) else { return };
         if group.count <= 1 {
             return;

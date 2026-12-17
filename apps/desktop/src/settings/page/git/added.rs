@@ -8,7 +8,6 @@ use protocol::model::{GithubAccount, GithubAccountId, SentCredential};
 use super::super::account_row::{self, Detail, Picture, Row, Tone};
 use super::super::lists::{list as rows_of, said_in_the_list};
 use super::super::{layout, rows};
-use super::git_page::COLUMNS;
 use super::kept::{Asked, Kept, Panel, Shows};
 use super::words::{self, Standing};
 use super::{Drawing, account_menu, app_panel_drawn, app_rows, connect_panels, sign_in_panel};
@@ -25,8 +24,13 @@ pub(super) fn list(drawing: &Drawing<'_>, window: &Window, cx: &App) -> Div {
     let said = accounts.is_empty().then(|| said_in_the_list("git-none-added", words::none_added().into(), window, cx));
     let rows = accounts.iter().map(|account| account_row(drawing, account, window, cx));
     let blocked = blocked(drawing, !accounts.is_empty(), window, cx);
-    let headings = (!accounts.is_empty() && !drawing.layout.compact)
-        .then(|| account_row::headings(["Account", "Connection", "Status"], COLUMNS, window, cx));
+    let headings = account_row::headings(
+        ["Account", "Connection", "Status"],
+        drawing.layout.columns,
+        accounts.is_empty(),
+        window,
+        cx,
+    );
     let entries = rows_of(cx).children(said).children(rows).children(app_rows::not_installed(drawing, window, cx));
     let list = v_flex().children(headings).child(entries);
     let header = v_flex()
@@ -163,5 +167,5 @@ fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, window: &Window, 
         card: None,
         under: failed.into_iter().collect(),
     };
-    account_row::record(shown, COLUMNS, drawing.layout.compact, selected, window, cx)
+    account_row::record(shown, drawing.layout.columns, selected, window, cx)
 }

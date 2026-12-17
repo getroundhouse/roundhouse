@@ -6,7 +6,7 @@ On an iPhone or iPad, [open Changes from a chat](../guides/review-its-changes.md
 
 ## The sidebar of changes
 
-The sidebar on the right, under the pull request's bar. It's open from the start, and `Cmd-Shift-B`, or the button at the right end of the header, hides it and shows it again.
+The sidebar on the right, under the pull request's bar, starts open when there's room. Press `Cmd-Shift-B` or click the button at the right end of the header to hide it or show it again. In a narrow window it opens over the workspace. Choose a file or click outside the sidebar to put it away.
 
 Two tabs switch what it lists:
 

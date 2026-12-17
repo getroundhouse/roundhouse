@@ -33,13 +33,10 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
                 hub: hub.asking.as_ref().map(|asking| asking.hub.clone()),
                 records: hub.records.clone(),
             };
-            let repositories = Repositories {
-                project: project.id.clone(),
-                manage: hub.manage.clone(),
-                disabled: hub.asking.is_none(),
-                records: hub.records.clone(),
-                compact: false,
-            };
+            let project_id = project.id.clone();
+            let manage = hub.manage.clone();
+            let disabled = hub.asking.is_none();
+            let records = hub.records.clone();
             let page = |id, about, draw| Page {
                 id,
                 name: project.name.clone().into(),
@@ -56,7 +53,14 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
                     PageId::Repositories(project.id.clone()),
                     "Repositories Manage repositories Remove from project Location",
                     Box::new(move |within| {
-                        Repositories { compact: within.width < px(580.0), ..repositories.clone() }.into_any_element()
+                        Repositories {
+                            project: project_id.clone(),
+                            manage: manage.clone(),
+                            disabled,
+                            records: records.clone(),
+                            columns: (within.width >= px(580.0)).then_some(COLUMNS),
+                        }
+                        .into_any_element()
                     }),
                 ),
                 super::machines::page(project, hub),
@@ -74,13 +78,13 @@ struct General {
     records: client_core::records::Snapshot,
 }
 
-#[derive(Clone, IntoElement)]
+#[derive(IntoElement)]
 struct Repositories {
     project: ProjectId,
     manage: Manage,
     disabled: bool,
     records: client_core::records::Snapshot,
-    compact: bool,
+    columns: Option<Columns>,
 }
 
 #[derive(Default)]
@@ -183,7 +187,7 @@ impl Repositories {
                     card: None,
                     under: Vec::new(),
                 };
-                account_row::record(row, COLUMNS, self.compact, false, window, cx)
+                account_row::record(row, self.columns, false, window, cx)
             })
             .collect()
     }
@@ -192,8 +196,7 @@ impl Repositories {
 impl RenderOnce for Repositories {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let rows = self.rows(window, cx);
-        let headings = (!self.compact && !rows.is_empty())
-            .then(|| account_row::headings(["Repository", "Location", ""], COLUMNS, window, cx));
+        let headings = account_row::headings(["Repository", "Location", ""], self.columns, rows.is_empty(), window, cx);
         let manage = look::button(
             "project-manage-repositories",
             look::ButtonKind::Main,

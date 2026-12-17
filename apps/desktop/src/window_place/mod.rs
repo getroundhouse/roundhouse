@@ -16,4 +16,4 @@ pub use placement::Opens;
 pub(crate) use placement::SETTLES_AFTER;
 #[cfg(test)]
 use placement::{Attached, DisplayUuid, FILE, Mode, Place, read};
-pub(crate) use placement::{follow, last_look, open_at};
+pub(crate) use placement::{MIN_WIDTH, follow, last_look, minimum_size, open_at};

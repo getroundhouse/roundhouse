@@ -154,6 +154,16 @@ pub fn workspace_sidebar() -> Board {
             says("Only the project list scrolls. Two unread workspaces are above this view and one is below."),
             screen("sidebar-middle").window().cut(0, 0, 1320, 860).id("window"),
         ]),
+        section("Room for the chat").id("narrow").of([
+            says("Keep 360 points for the workspace. When both sidebars no longer fit, put Changes away first. Then put the workspace list away. Keep the widths and open sidebars the person chose."),
+            across().gap(Space::XLarge).align(Align::Start).of([
+                part("With the workspace list").of([screen("workspace-one-sidebar")]),
+                part("At the minimum width").of([screen("workspace-smallest")]),
+                part("Open Changes over the chat").of([screen("workspace-smallest-changes")]),
+            ]),
+            says("When the header runs out of room, keep the workspace title and move the repository, branch and base to the card on the title."),
+            says("The usual buttons and shortcuts show a sidebar over the workspace when it cannot fit alongside. Choose a workspace or file, or click outside, to put it away again."),
+        ]),
         projects(),
         rows(),
         section("The workspace mark").id("mark").of([

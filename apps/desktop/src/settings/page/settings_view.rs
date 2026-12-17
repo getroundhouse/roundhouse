@@ -7,13 +7,14 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{IconName, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, ClickEvent, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
     div,
 };
 
+use super::navigation::Navigation;
 use super::panel::OpenPanel;
 use super::{agents, general, git, layout, notifications, permissions, providers, rows, sidebar, voice};
 use crate::app::TOP_STRIP;
@@ -42,7 +43,7 @@ pub(crate) struct Asking {
     pub(crate) feed: RecordsFeed,
 }
 
-type Back = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+pub(super) type Back = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// `width` is how wide the sidebar it stands in for is, whether or not that's showing. `chosen` is kept by the app
 /// while Settings shows, and `None` is the first page.
@@ -89,42 +90,46 @@ impl RenderOnce for SettingsView {
         let search = window.use_keyed_state("settings-search", cx, |window, cx| {
             InputState::new(window, cx).placeholder(super::sidebar::SEARCH_SAYS)
         });
-        let chosen = self.chosen;
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
-        let sections = found(sections(&self.hub, chosen.read(cx).as_ref()), &search.read(cx).value());
-        let shown = shown(&sections, chosen.read(cx).clone());
-        let second = shown.and_then(|page| sidebar::secondary(&sections, page, &chosen, window, cx));
-        let mut width = window.viewport_size().width - self.width - PAGE_INSET.size() * 2.0;
-        if second.is_some() {
-            width -= sidebar::SECONDARY_WIDTH;
-        }
+        let chosen = self.chosen.read(cx).clone();
+        let sections = found(sections(&self.hub, chosen.as_ref()), &search.read(cx).value());
+        let shown = shown(&sections, chosen);
+        let navigation = Navigation::new(&self, shown, &search, window, cx);
+        let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
         let browsing = shown.is_some_and(|page| matches!(page.id, PageId::Providers | PageId::Machines(_)));
-        let key = format!("hub-provider-{}-{browsing}", chosen.entity_id());
+        let key = format!("hub-provider-{}-{browsing}", self.chosen.entity_id());
         let provider = window.use_keyed_state(key, cx, |_, _| None);
-        let within = Within {
-            hub_name: self.hub_name.clone(),
-            chosen: chosen.clone(),
-            provider,
-            search: search.clone(),
-            width,
-            focus: self.focus.clone(),
-            scroll,
-            open_panel: OpenPanel::default(),
-        };
-        let shown_page = match shown {
-            Some(page) => settings_page(page, &within, window, cx).into_any_element(),
-            None => nothing_found().into_any_element(),
-        };
-        let shown_id = shown.map(|page| &page.id);
-        let scope = sidebar::Scope { width: self.width, switcher: self.switcher, name: self.hub_name };
-        let sidebar = sidebar::sidebar(&search, &sections, shown_id, &chosen, scope, window, cx);
-        let (find, open_panel) = (search.clone(), within.open_panel.clone());
+        let open_panel = OpenPanel::default();
+        let page = navigation.layout.page.map(|width| {
+            let within = Within {
+                hub_name: self.hub_name.clone(),
+                chosen: self.chosen,
+                provider,
+                search: search.clone(),
+                secondary_visible: second.is_some(),
+                width: width - PAGE_INSET.size() * 2.0,
+                focus: self.focus.clone(),
+                scroll,
+                open_panel: open_panel.clone(),
+            };
+            let body = match shown {
+                Some(page) => settings_page(page, &within, window, cx).into_any_element(),
+                None => nothing_found().into_any_element(),
+            };
+            div().flex_1().min_w_0().h_full().child(body)
+        });
+        let sidebar = navigation.layout.primary.map(|width| {
+            let scope = sidebar::Scope { width, switcher: self.switcher, name: self.hub_name };
+            sidebar::sidebar(&search, &sections, shown.map(|page| &page.id), &navigation, scope, window, cx)
+        });
+        let back = navigation.back(self.back, window);
         div()
             .id("settings")
             .key_context(KEY_CONTEXT)
             // With what's typed selected, as a search field does, so what's typed next takes its place.
             .on_action(move |_: &FindSetting, window, cx| {
-                find.update(cx, |search, cx| {
+                navigation.show_all(cx);
+                search.update(cx, |search, cx| {
                     search.focus(window, cx);
                     search.select_all(window, cx);
                 });
@@ -140,10 +145,10 @@ impl RenderOnce for SettingsView {
             .size_full()
             .flex()
             .child(takes_focus(&self.focus, window))
-            .child(sidebar)
+            .children(sidebar)
             .children(second)
-            .child(div().flex_1().min_w_0().h_full().child(shown_page))
-            .child(way_back(self.width, self.back, window))
+            .children(page)
+            .child(back)
     }
 }
 
@@ -271,6 +276,7 @@ pub(super) struct Within {
     pub(super) chosen: Entity<Option<PageId>>,
     pub(super) provider: Entity<Option<protocol::model::ProviderName>>,
     pub(super) search: Entity<InputState>,
+    pub(super) secondary_visible: bool,
     pub(super) width: Pixels,
     pub(super) focus: FocusHandle,
     pub(super) scroll: ScrollHandle,
@@ -346,25 +352,6 @@ pub(super) fn shown(sections: &[Section], chosen: Option<PageId>) -> Option<&Pag
     chosen.and_then(|id| pages().find(|page| page.id == id)).or_else(|| pages().next())
 }
 
-/// Muted, since it's not what Settings is for. A press on it is the button's, so it doesn't move the window.
-fn way_back(width: Pixels, back: Back, window: &Window) -> impl IntoElement {
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .w(width)
-        .h(TOP_STRIP.height(window))
-        .flex()
-        .items_center()
-        .justify_end()
-        .pr(look::Space::Medium)
-        .child(
-            look::button("settings-back", look::ButtonKind::Quiet, look::ControlSize::Regular, "Back")
-                .icon(IconName::ArrowLeft)
-                .on_click(move |event, window, cx| back(event, window, cx)),
-        )
-}
-
 /// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page that
 /// draws itself brings something into sight by `within`'s handle.
 fn settings_page(page: &Page, within: &Within, window: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -394,6 +381,6 @@ fn settings_page(page: &Page, within: &Within, window: &mut Window, cx: &mut App
     div().relative().size_full().overflow_hidden().child(bounce).vertical_scrollbar(&within.scroll)
 }
 
-fn nothing_found() -> impl IntoElement {
+pub(super) fn nothing_found() -> impl IntoElement {
     look::nothing_to_show("No settings match").id("settings-nothing-found")
 }

@@ -38,7 +38,7 @@ When it finishes, the workspace's title turns bright in the sidebar until you've
 
 ## 5. Review the changes
 
-The sidebar on the right lists every file the workspace changes. Click one to see its diff.
+The sidebar on the right lists every file the workspace changes. If it's hidden, press `Cmd-Shift-B` to open it. Click a file to see its diff.
 
 ![A file's diff, with a comment on a changed line](../../spec/screens/diff.png)
 

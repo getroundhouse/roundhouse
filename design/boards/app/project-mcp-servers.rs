@@ -33,7 +33,10 @@ fn adding() -> Part {
 
 fn managing() -> Part {
     section("Manage a connection").id("manage").of([
-        says("Open the menu on one row. A new sign-in updates this server. In less space, move the host under the name and leave the menu at the end."),
+        says("When the project sidebar is hidden, name the project below the page title. Before the first server is added, always explain which workspaces will get its tools."),
+        says("Give Server and Host equal space up to the width of a settings form. Keep the status and menu together at the end. Below 640 points of list space, move the host under the name."),
+        part("On a wide display").of([screen("settings-mcp-wide").id("wide")]),
+        says("Open the menu on one row. A new sign-in updates this server."),
         across().align(Align::Start).gap(Space::XXLarge).of([
             part("Actions on Linear").of([screen("settings-mcp-menu").id("menu")]),
             part("A smaller window").of([screen("settings-mcp-narrow").id("narrow")]),

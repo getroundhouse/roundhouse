@@ -79,7 +79,7 @@ impl AppView {
         let pane = self.selected_pane().map(|pane| pane.read(cx));
         let says = menus::Says {
             performance_stats: window.frame_history().is_some(),
-            sidebar_open: Side::Left.chosen(cx).sidebar == Sidebar::Open,
+            sidebar_open: Side::Left.state(cx) == Sidebar::Open,
             diff_open: pane.is_some_and(|pane| pane.changes_open(cx)),
             showing: pane.map_or(Showing::Chat, WorkspacePane::showing),
             marking: self.marking_showing(cx),

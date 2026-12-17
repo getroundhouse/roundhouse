@@ -55,6 +55,11 @@ fn openings() -> Vec<(String, Place, Opens)> {
             Place { display: None, ..on_the_laptop((40.0, 60.0), (1200.0, 800.0)) },
             Some(windowed(1, (40.0, 60.0), (1200.0, 800.0))),
         ),
+        (
+            "a saved narrow window",
+            on_the_laptop((40.0, 60.0), (310.0, 800.0)),
+            Some(windowed(1, (40.0, 60.0), (480.0, 800.0))),
+        ),
         ("partly off its display", on_the_laptop((1400.0, 900.0), size), Some(windowed(1, (1400.0, 900.0), size))),
         ("on a display that's gone", place("at the office", (40.0, 60.0), (1800.0, 1200.0), Mode::Windowed), None),
         // Out of reach, as when the display is set to show less than it did.

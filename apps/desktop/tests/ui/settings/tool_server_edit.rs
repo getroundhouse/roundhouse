@@ -42,10 +42,19 @@ fn the_editor_keeps_a_draft_when_the_window_shrinks(cx: &mut TestAppContext) {
     let server = added_elsewhere(&hub, "docs", "Docs", serving.server().as_str(), ToolServerAuthGiven::Neither);
     ui.wait("the server", |ui| ui.has(more(&server)));
     assert!(ui.shows_label(&row(&server), "None"));
+    ui.press("secondary-f");
+    ui.input("mcp");
+    ui.frame();
     edit(&mut ui, &server);
     type_in(&mut ui, "mcp-name", "Manuals");
-    ui.cx.simulate_window_resize(ui.handle, size(px(960.0), px(760.0)));
-    assert!(ui.visible("mcp-panel-go"));
+    for width in [960.0, 800.0, 480.0, 1320.0, 480.0] {
+        ui.cx.simulate_window_resize(ui.handle, size(px(width), px(760.0)));
+        ui.frame();
+        assert!(ui.has("mcp-add"), "the editor stays over the list at {width}");
+        assert!(ui.visible("mcp-panel-go"));
+        let panel = ui.bounds("mcp-panel");
+        assert!(panel.left() >= px(0.0) && panel.right() <= px(width), "{panel:?} at {width}");
+    }
     save(&mut ui);
     ui.wait("the draft saved after resizing", |ui| named(ui, "Manuals").is_some());
 }
@@ -282,4 +291,38 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
     save(&mut ui);
     assert_eq!(asked.count("tool_server_save"), 2);
     assert_eq!(url_of(&ui, "Search"), keyed);
+}
+
+#[gpui_kit::test]
+fn a_settings_page_keeps_its_room_and_its_way_back_to_search(cx: &mut TestAppContext) {
+    let hub = super::tool_sign_in::project_hub();
+    let mut ui = in_servers(cx, &hub);
+    let project = "settings-page-project-repo-1";
+    let servers = "settings-page-mcp";
+    for width in [920.0, 919.0, 700.0, 699.0, 480.0] {
+        ui.cx.simulate_window_resize(ui.handle, size(px(width), px(760.0)));
+        ui.frame();
+        assert!(ui.visible("mcp-add"));
+        assert!(ui.bounds("settings-body").size.width >= px(480.0));
+        assert_eq!(ui.has(project), width >= 920.0);
+        assert_eq!(ui.has(servers), width >= 700.0);
+    }
+    ui.click("settings-back");
+    assert!(ui.has(servers) && !ui.has("mcp-add"));
+    ui.click("settings-all");
+    assert!(ui.has(project) && !ui.has(servers));
+    ui.click(project);
+    ui.click(servers);
+    assert!(ui.has("mcp-add"));
+
+    ui.press("secondary-f");
+    ui.input("mcp");
+    ui.frame();
+    assert!(ui.has(project) && !ui.has("settings-app"));
+    ui.click(project);
+    assert!(!ui.has("project-general"));
+    ui.click(servers);
+    assert!(ui.has("mcp-add"));
+    ui.press("escape");
+    assert!(!ui.has("mcp-add"));
 }

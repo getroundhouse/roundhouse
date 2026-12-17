@@ -33,11 +33,11 @@ Use `Ctrl` on a Mac and `Alt` on Windows and Linux. In a terminal these keys go 
 | `Cmd-K` | Find a workspace or run a command |
 | `>` | At the start of the query, show only commands |
 | `Cmd-Shift-K` | Search transcripts |
-| `Cmd-Enter` | Search transcripts for the text in the palette |
+| `Cmd-Enter` | Search transcripts for the text in the palette. In a narrow window, preview the selected transcript result |
 | Up, Down | Select a result |
 | `Cmd-G`, `Cmd-Shift-G` | In transcript search, the next or previous matching message in this workspace |
 | Enter | Open the selection |
-| Escape | Back to the palette from transcript search, or close it if opened directly |
+| Escape | Back from a separate preview to results. From results, return to the palette or close search if opened directly |
 
 ## Chats
 

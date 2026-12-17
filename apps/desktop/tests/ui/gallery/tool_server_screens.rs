@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use gpui_kit::px;
 use test_hub::TestHub;
 
 use super::frame::Frame;
@@ -33,6 +34,33 @@ const fn dialog(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]
 }
 
 pub(crate) const SCREENS: &[Screen] = &[
+    mcp(
+        "settings-mcp-wide",
+        tool_servers,
+        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(1650.0))],
+    ),
+    mcp(
+        "settings-mcp-one-sidebar",
+        tool_servers,
+        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(800.0))],
+    ),
+    mcp(
+        "settings-mcp-smallest",
+        chat_servers_wanting_more_access,
+        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(480.0))],
+    ),
+    mcp(
+        "settings-project-smallest",
+        tool_servers,
+        &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROJECT,
+            SERVERS,
+            Step::WindowWidth(px(480.0)),
+            Step::Click("settings-back"),
+        ],
+    ),
     mcp("settings-mcp", tool_servers, &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS]),
     mcp(
         "settings-mcp-more-access",
@@ -48,7 +76,12 @@ pub(crate) const SCREENS: &[Screen] = &[
     mcp(
         "settings-mcp-narrow",
         tool_servers,
-        &[Step::Select(FOCUS), Step::WindowWidth(gpui_kit::px(1010.0)), Step::OpenSettings, PROJECT, SERVERS],
+        &[Step::Select(FOCUS), Step::WindowWidth(px(1010.0)), Step::OpenSettings, PROJECT, SERVERS],
+    ),
+    dialog(
+        "settings-mcp-add-smallest",
+        tool_servers,
+        &[Step::Select(FOCUS), Step::OpenSettings, PROJECT, SERVERS, Step::WindowWidth(px(480.0)), ADD],
     ),
     dialog(
         "settings-mcp-remove",

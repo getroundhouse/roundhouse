@@ -4,7 +4,7 @@
 
 use gpui_kit::{
     AppContext as _, InputEvent as _, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, TestAppContext, point,
-    px,
+    px, size,
 };
 
 use super::made_up::in_a_workspace;
@@ -103,4 +103,37 @@ fn click_at(ui: &mut Ui<'_>, position: Point<Pixels>) {
         })
         .unwrap();
     ui.frame();
+}
+
+#[gpui_kit::test]
+fn in_a_page_wide_window_the_search_reports_an_empty_result_and_opens_a_hub_page(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = in_a_workspace(cx);
+    ui.cx.simulate_window_resize(ui.handle, size(px(480.0), px(760.0)));
+    open_settings(&mut ui);
+    assert_eq!(left(&mut ui), (true, false));
+    search_for(&mut ui, "nothing like it");
+    assert!(ui.has("settings-nothing-found"));
+    search_for(&mut ui, "awake");
+    ui.click("settings-page-hub-general");
+    assert_eq!(left(&mut ui), (false, true));
+    ui.click("settings-back");
+    assert!(ui.has("settings-page-hub-general"));
+    ui.click("settings-back");
+    assert!(!settings_showing(&mut ui));
+}
+
+#[gpui_kit::test]
+fn narrowing_the_window_while_typing_keeps_the_search(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = in_a_workspace(cx);
+    open_settings(&mut ui);
+    search_for(&mut ui, "thin");
+    for (width, typed) in [(800.0, "ki"), (480.0, "ng")] {
+        ui.cx.simulate_window_resize(ui.handle, size(px(width), px(760.0)));
+        ui.frame();
+        type_after(&mut ui, typed);
+        assert!(ui.has("settings-app") && !ui.has("settings-page-hub-general"));
+    }
+    ui.click("settings-app");
+    ui.click("settings-page-general");
+    assert_eq!(left(&mut ui), (true, false));
 }

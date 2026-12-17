@@ -13,7 +13,7 @@ use super::words::{self, Says, Standing};
 use super::{Drawing, account_menu, card};
 
 /// Room for `Max · Claude account`, and for `Ends in 30 days, on Dec 1, 2026` after its warning sign.
-const COLUMNS: Columns = Columns { how: px(160.0), detail: px(240.0) };
+pub(super) const COLUMNS: Columns = Columns { how: px(160.0), detail: px(240.0) };
 /// Beside its window and how much of it is left.
 const BAR_WIDTH: Pixels = px(32.0);
 /// As small as the bars beside Send.
@@ -26,7 +26,7 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx:
     let id = SharedString::from(format!("account-{}", account.id));
     let detail = match words::says(drawing.records, account, standing.as_ref(), drawing.now_ms) {
         Says::Standing(said, tone) => Some(Detail::Said(said, tone)),
-        Says::Limits(limits) => Some(Detail::Drawn(limits_left(&id, &limits, drawing.layout.compact, cx))),
+        Says::Limits(limits) => Some(Detail::Drawn(limits_left(&id, &limits, drawing.layout.columns.is_none(), cx))),
         Says::NoLimitsYet => Some(Detail::Said(words::NO_LIMITS_YET.to_string(), Tone::Faint)),
         Says::Nothing => None,
     };
@@ -49,7 +49,7 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, window: &Window, cx:
         name: called,
         under: not_disconnected.into_iter().collect(),
     };
-    account_row::record(shown, COLUMNS, drawing.layout.compact, selected, window, cx)
+    account_row::record(shown, drawing.layout.columns, selected, window, cx)
 }
 
 /// Said in words too, as one label, for assistive apps, which can't see the bars.

@@ -4,7 +4,6 @@ use protocol::model::{GithubAccount, GithubApp, GithubInstallation};
 
 use super::super::account_row::{self, Detail, Picture, Row, Tone, failed_line};
 use super::app_menu::{app_menu, installation_menu};
-use super::git_page::COLUMNS;
 use super::kept::Asked;
 use super::words::Standing;
 use super::{Drawing, app_words};
@@ -56,5 +55,5 @@ fn app_row(drawing: &Drawing<'_>, app: &GithubApp, window: &Window, cx: &App) ->
         card: None,
         under: failed.into_iter().collect(),
     };
-    account_row::record(shown, COLUMNS, drawing.layout.compact, false, window, cx)
+    account_row::record(shown, drawing.layout.columns, false, window, cx)
 }

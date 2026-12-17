@@ -66,7 +66,7 @@ impl RenderOnce for AgentsPage {
         let (agents, scroll, open_panel) = (records.agents(), &self.within.scroll, &self.within.open_panel);
         let state = kept.read(cx);
         let editing = state.panel.is_some() || state.reserving.is_some();
-        let layout = layout::Collection::new(self.within.width, editing);
+        let layout = layout::Collection::new(self.within.width, editing, row::COLUMNS);
         let drawing = Drawing { layout, records, kept: &kept, agents, scroll, open_panel, now_ms, defaults };
         let kinds: Vec<_> = drawing.agents.with_logins().collect();
         let connect = connect_button(&drawing, &kinds, state.can_ask() && state.panel.is_none());

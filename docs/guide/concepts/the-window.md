@@ -4,6 +4,8 @@ What each part of the app is called, here and in the rest of this guide.
 
 ![A workspace in Roundhouse](../../spec/screens/conversation.png)
 
+As you narrow the window, Roundhouse puts away the sidebar of changes first, then the workspace list. Use the same buttons or shortcuts to open either over your work. Widening the window brings back the sidebars you had open at the widths you chose.
+
 ## The sidebar
 
 On the left. It lists your projects, each with its workspaces under it.
@@ -27,7 +29,7 @@ In the middle, the workspace that's selected. The app opens on the one it was le
 
 | Part | What it is |
 |---|---|
-| The header | The workspace's title, with its branch and its base |
+| The header | The workspace's title, with its branch and its base. In a narrow window, hover over the title to see them |
 | The tabs | A tab for each chat, after the file tab, the subagent tab and the proposal tab when they're open, then one for each terminal, and the `+` that opens a new chat or a new terminal |
 | The chat | The conversation: your prompts, and what the agent said and did |
 | The outline | Short ticks at the chat's right, one for each prompt |
@@ -37,7 +39,7 @@ The composer's bottom row has a `+` that attaches files and turns on plan mode, 
 
 ## The sidebar of changes
 
-On the right. It's open from the start, so a workspace's changes and its pull request are always in view.
+On the right. It starts open when there's room.
 
 | Part | What it is |
 |---|---|
@@ -53,4 +55,4 @@ Clicking a file, in either tab of the sidebar of changes, shows it in the worksp
 
 ## In place of the workspace
 
-Home shows in place of the workspace, and goes away when you pick one. Settings shows in place of the sidebar and the workspace, and `Back`, Escape or `Cmd-W` goes back. Escape first closes a panel that's open there.
+Home shows in place of the workspace and goes away when you pick one. [Settings](../reference/settings.md) fills the window. Press Escape or `Cmd-W` to leave Settings. Escape first closes an open panel.

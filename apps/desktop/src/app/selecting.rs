@@ -52,6 +52,7 @@ impl AppView {
     }
 
     fn show_selection(&mut self, cx: &mut Context<Self>) {
+        crate::sides::dismiss(cx);
         if self.archived.as_ref().is_some_and(|history| Some(&history.id) == self.selected()) {
             self.close_home();
             self.read_on_screen_now(cx);

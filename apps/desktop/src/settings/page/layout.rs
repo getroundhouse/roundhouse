@@ -5,6 +5,8 @@ use gpui_kit::{
 };
 use look::{Lined as _, Space, Type, Typeset as _};
 
+use super::account_row::Columns;
+
 pub(super) const FORM: Pixels = px(880.0);
 pub(super) const RECORDS: Pixels = px(1040.0);
 pub(super) const HELP: Pixels = px(600.0);
@@ -34,13 +36,13 @@ pub(super) fn rail(cx: &App) -> Div {
 #[derive(Clone, Copy)]
 pub(super) struct Collection {
     split: bool,
-    pub(super) compact: bool,
+    pub(super) columns: Option<Columns>,
 }
 
 impl Collection {
-    pub(super) fn new(width: Pixels, editing: bool) -> Self {
+    pub(super) fn new(width: Pixels, editing: bool, columns: Columns) -> Self {
         let split = editing && fits_beside_list(width);
-        Self { split, compact: split || width < px(640.0) }
+        Self { split, columns: (!split && width >= px(640.0)).then_some(columns) }
     }
 
     pub(super) fn show(self, list: Div, editor: Option<AnyElement>, cx: &App) -> Div {

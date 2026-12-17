@@ -40,7 +40,7 @@ fn in_the_corner(starts: Pixels, window: &Window) -> Div {
 }
 
 fn sidebar_toggle(cx: &mut Context<AppView>) -> look::Button {
-    let says = match Side::Left.chosen(cx).sidebar {
+    let says = match Side::Left.state(cx) {
         Sidebar::Open => "Hide sidebar",
         Sidebar::Hidden => "Show sidebar",
     };

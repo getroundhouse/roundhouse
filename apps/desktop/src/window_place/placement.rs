@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use client_core::this_device::{Saver, read_json, write_json};
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Context, DisplayId, Global, Pixels, Task, Window, WindowBounds, point, px, size,
+    AnyWindowHandle, App, Bounds, Context, DisplayId, Global, Pixels, Size, Task, Window, WindowBounds, point, px, size,
 };
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +20,13 @@ const USUAL_SIZE: (f32, f32) = (1320.0, 860.0);
 /// The height of the strip along the window's top, which it's moved by, so it has to be on its display for the window
 /// to open where it was.
 const WITHIN_REACH: Pixels = px(40.0);
+
+/// One settings page with its margins, after both navigation columns have folded away.
+pub(crate) const MIN_WIDTH: Pixels = px(480.0);
+
+pub(crate) fn minimum_size() -> Size<Pixels> {
+    size(MIN_WIDTH, WITHIN_REACH)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opens {
@@ -147,11 +154,12 @@ impl Place {
         if ![self.x, self.y, self.width, self.height].into_iter().all(f32::is_finite) {
             return None;
         }
-        let bounds = Bounds::new(point(px(self.x), px(self.y)), size(px(self.width), px(self.height)));
+        let mut bounds = Bounds::new(point(px(self.x), px(self.y)), size(px(self.width), px(self.height)));
         let strip = Bounds::new(bounds.origin, size(bounds.size.width, WITHIN_REACH));
         let showing = strip.intersect(&display.bounds).size;
         let within_reach =
             bounds.size.height >= WITHIN_REACH && showing.width >= WITHIN_REACH && showing.height >= WITHIN_REACH;
+        bounds.size.width = bounds.size.width.max(MIN_WIDTH);
         within_reach.then_some(Opening {
             display: display.id,
             bounds: match self.mode {

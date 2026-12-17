@@ -12,8 +12,8 @@ fn quick() -> Part {
         ]),
         across().gap(Space::XLarge).align(Align::Start).of([
             part("In a narrow window").width(640).of([
-                screen("palette-narrow").cut(0, 70, 640, 508),
-                says("The palette grows to 840 points. When a row runs out of room, the branch shortens first so the title and workspace name stay readable."),
+                screen("palette-narrow").cut(0, 70, 640, 662),
+                says("Below 700 points, the filters move below the query. Each workspace gets two lines. In wider windows the palette grows to 840 points, shortening the branch first."),
             ]),
             part("An exact command").width(872).of([
                 screen("palette-exact").cut(224, 70, 872, 348),
@@ -40,7 +40,7 @@ fn search() -> Part {
                 says("Click a workspace or use Up and Down to preview a match. Each message counts once. The age under the count is how long ago the newest match was sent. Double-click the row or press Enter to open the highlighted message."),
             ]),
             part("An older match in a narrow window").width(640).of([
-                screen("transcript-older").cut(0, 70, 640, 610),
+                screen("transcript-older").cut(0, 70, 640, 518),
                 says("Cmd-G and Cmd-Shift-G move between matches in the workspace. The preview shows the highlighted message’s age and local time beside the author. The list keeps the age of the newest match."),
             ]),
         ]),
@@ -50,6 +50,26 @@ fn search() -> Part {
                 says("Search transcripts stays below the scrolling results. When nothing else matches, Enter takes you there."),
             ]),
             part("A phrase in a prompt").width(1056).of([screen("transcript-search").cut(132, 70, 1056, 610)]),
+        ]),
+    ])
+}
+
+fn narrow() -> Part {
+    section("Search in small windows").id("narrow").of([
+        says("Below 700 points, the list and the exchange take turns using the full width. That leaves room for each title and for reading a conversation."),
+        across().gap(Space::XLarge).align(Align::Start).of([
+            part("Workspaces and commands").width(480).of([
+                screen("palette-compact").cut(0, 70, 480, 740),
+                says("The project, workspace name, pull request and age go below the title. A matching branch appears there too."),
+            ]),
+            part("Matching workspaces").width(480).of([
+                screen("transcript-results").cut(0, 70, 480, 518),
+                says("Click a workspace or press Cmd-Enter to preview the exchange. Enter goes straight to the matching message."),
+            ]),
+            part("Read the exchange").width(480).of([
+                screen("transcript-preview").cut(0, 70, 480, 518),
+                says("Choose Results or press Escape to return to the same workspace and match. Editing the query brings back the list."),
+            ]),
         ]),
     ])
 }
@@ -68,5 +88,5 @@ fn archived() -> Part {
 }
 
 pub fn command_k() -> Board {
-    board("Search and commands").status(Status::Ready).of([quick(), search(), archived()])
+    board("Search and commands").status(Status::Ready).of([quick(), search(), narrow(), archived()])
 }

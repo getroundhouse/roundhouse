@@ -137,7 +137,7 @@ impl AppView {
     pub(crate) fn reveal_project(&mut self, project: &ProjectId, cx: &mut Context<Self>) {
         let Some((_, group)) = self.sidebar.groups.iter().find(|(id, _)| id == project) else { return };
         self.sidebar_scroll.set_offset(gpui_kit::point(self.sidebar_scroll.offset().x, -group.start));
-        if Side::Left.chosen(cx).sidebar == Sidebar::Hidden {
+        if Side::Left.state(cx) == Sidebar::Hidden {
             Side::Left.toggle(cx);
         }
         self.expand_project(project, cx);

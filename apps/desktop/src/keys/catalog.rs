@@ -143,13 +143,13 @@ fn palette(cx: &App) -> Section {
     let mut section = Section::new("Command palette and search", Lucide::Search);
     section.input("Show commands only", &[">"]);
     section.action("Search transcripts", &crate::SearchTranscripts, cx);
-    section.action("Search transcripts for the current query", &crate::ExpandPalette, cx);
+    section.action("Search transcripts or preview a result in a narrow window", &crate::ExpandPalette, cx);
     section.input("Move between results", &["up", "down"]);
     section.input("Focus filters", &["tab"]);
     section.input("Open the selected result", &["enter"]);
     section.action("Next matching message", &crate::FindNext, cx);
     section.action("Previous matching message", &crate::FindPrevious, cx);
-    section.action("Back to the palette or close search", &crate::LeavePalette, cx);
+    section.action("Back to results, back to the palette or close search", &crate::LeavePalette, cx);
     section
 }
 

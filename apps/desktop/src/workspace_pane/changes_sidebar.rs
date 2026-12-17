@@ -16,7 +16,11 @@ use crate::sides::{self, Side, Sidebar};
 
 impl WorkspacePane {
     pub fn changes_open(&self, cx: &App) -> bool {
-        Side::Right.chosen(cx).sidebar == Sidebar::Open
+        Side::Right.state(cx) == Sidebar::Open
+    }
+
+    fn tracking_changes(&self, cx: &App) -> bool {
+        Side::Right.chosen(cx).sidebar == Sidebar::Open || self.changes_open(cx)
     }
 
     pub fn toggle_changes(&mut self, cx: &mut Context<Self>) {
@@ -63,7 +67,8 @@ impl WorkspacePane {
         if !self.worktree_readable() {
             return;
         }
-        let open = self.changes_open(cx);
+        // Keep a folded sidebar current so widening the window needs no further worktree event.
+        let open = self.tracking_changes(cx);
         match &self.diff {
             Some(diff) if open || diff.tab.is_some() => self.reread_worktree(cx),
             // The changes it starts reading choose the tab, and All files lists its files if it's the one.
@@ -117,7 +122,7 @@ impl WorkspacePane {
 
     /// Lists the files again while All files shows, and not otherwise, since a big repository has thousands.
     fn list_files_if_shown(&mut self, cx: &mut Context<Self>) {
-        let shown = self.changes_open(cx) && self.sidebar_tab() == Some(SidebarTab::AllFiles);
+        let shown = self.tracking_changes(cx) && self.sidebar_tab() == Some(SidebarTab::AllFiles);
         let Some(diff) = self.diff.as_mut().filter(|_| shown) else { return };
         diff.files_behind = false;
         diff.all_files.update(cx, AllFiles::refresh);

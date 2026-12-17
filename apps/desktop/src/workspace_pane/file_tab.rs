@@ -194,6 +194,9 @@ impl WorkspacePane {
     /// the sidebar's marked row and what's in front stay as they are, and while what's typed can't be saved, the file
     /// stays shown.
     fn go(&mut self, to: TabTo, cx: &mut Context<Self>) {
+        if self.drawn() && Side::Right.over(cx) {
+            crate::sides::dismiss(cx);
+        }
         let Some(diff) = &mut self.diff else { return };
         let here = diff.tab.as_ref().map(|tab| (tab.opened, &tab.path));
         // Asking to go anywhere replaces where a leave waiting was to go, or a link being followed, and asking for the

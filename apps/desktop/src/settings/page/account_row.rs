@@ -18,6 +18,14 @@ pub(super) struct Columns {
     pub(super) detail: Pixels,
 }
 
+impl Columns {
+    /// Share the space before the status equally between the name (including its icon) and the host.
+    pub(super) fn balanced(width: Pixels, detail: Pixels, window: &Window) -> Self {
+        let how = (width - menu_space(window) - detail) / 2.0 - look::Space::Medium.size();
+        Self { how, detail }
+    }
+}
+
 pub(super) struct Row {
     /// An ID for tests to find it by, and the start of its parts' IDs.
     pub(super) id: SharedString,
@@ -73,30 +81,36 @@ pub(super) enum Tone {
     Problem,
 }
 
-pub(super) fn headings(labels: [&'static str; 3], columns: Columns, window: &Window, cx: &App) -> Div {
+fn menu_space(window: &Window) -> Pixels {
+    look::Space::Large.size() + look::ControlSize::Small.height(window)
+}
+
+pub(super) fn headings(
+    labels: [&'static str; 3],
+    columns: Option<Columns>,
+    empty: bool,
+    window: &Window,
+    cx: &App,
+) -> Option<Div> {
+    let columns = columns.filter(|_| !empty)?;
     let text =
         |s: &'static str| div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_muted).child(s);
-    h_flex()
-        .gap(look::Space::Medium)
-        .pb(look::Space::Medium)
-        .pr(look::Space::Large.size() + look::ControlSize::Small.height(window))
-        .child(text(labels[0]).flex_1())
-        .child(text(labels[1]).w(columns.how))
-        .child(text(labels[2]).w(columns.detail))
+    Some(
+        h_flex()
+            .gap(look::Space::Medium)
+            .pb(look::Space::Medium)
+            .pr(menu_space(window))
+            .child(text(labels[0]).flex_1())
+            .child(text(labels[1]).w(columns.how))
+            .child(text(labels[2]).w(columns.detail)),
+    )
 }
 
 pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyElement {
-    record(row, columns, false, false, window, cx)
+    record(row, Some(columns), false, window, cx)
 }
 
-pub(super) fn record(
-    row: Row,
-    columns: Columns,
-    compact: bool,
-    selected: bool,
-    window: &Window,
-    cx: &App,
-) -> AnyElement {
+pub(super) fn record(row: Row, columns: Option<Columns>, selected: bool, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     // What the line is, to assistive apps, when it has a card, which they're told of as it takes the focus.
     let label =
@@ -117,7 +131,13 @@ pub(super) fn record(
         Detail::Drawn(drawn) => drawn,
     });
     let cells = h_flex().flex_1().min_w_0().gap(look::Space::Medium).child(picture(row.picture, window, cx));
-    let said = if compact {
+    let said = if let Some(columns) = columns {
+        cells
+            .h(look::RowSize::Large.height(window) - look::EDGE)
+            .child(name)
+            .child(column(columns.how, window, cx).children(row.how))
+            .child(column(columns.detail, window, cx).children(detail))
+    } else {
         let notes = v_flex()
             .flex_1()
             .min_w_0()
@@ -132,12 +152,6 @@ pub(super) fn record(
         } else {
             cells.child(notes.children(detail))
         }
-    } else {
-        cells
-            .h(look::RowSize::Large.height(window) - look::EDGE)
-            .child(name)
-            .child(column(columns.how, window, cx).children(row.how))
-            .child(column(columns.detail, window, cx).children(detail))
     };
     let said = match row.card {
         Some(card) => with_card(&row.id, said, label, card),
@@ -145,9 +159,8 @@ pub(super) fn record(
     };
     let line = h_flex()
         .items_center()
-        .gap(look::Space::Large)
         .child(said)
-        .child(h_flex().flex_none().w(look::ControlSize::Small.height(window)).justify_end().children(row.menu));
+        .child(h_flex().flex_none().w(menu_space(window)).justify_end().children(row.menu));
     let line = if selected { line.bg(colors.inset) } else { line };
     v_flex().id(row.id).line_under(cx).child(line).children(row.under).test_support().into_any_element()
 }
