@@ -74,6 +74,7 @@ impl AppView {
             }
             return;
         }
+        crate::sides::dismiss(cx);
         let opened_on = cx.entity_id();
         let pages = HashMap::from([(opened_on, cx.new(|_| page))]);
         self.settings.0.replace(Some(Shown { opened_on, focus_before: window.focused(cx), pages }));

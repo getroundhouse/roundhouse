@@ -23,9 +23,9 @@ impl Render for AppView {
         if window.focused(cx).is_none() {
             self.focus_what_shows(window, cx);
         }
-        self.keep_menus_current(window, cx);
         self.keep_dialog_current(cx);
         self.place_sidebars(window, cx);
+        self.keep_menus_current(window, cx);
         let arranged = crate::sidebar::arrange(self, window, cx);
         if self.settings_open() || Side::Left.shown(cx).is_none() {
             self.sidebar.not_drawn();
@@ -50,10 +50,11 @@ impl Render for AppView {
         }
         let main = self.beside_the_sidebar(home, window, cx);
         // Built only while some of it shows.
-        let sidebar = Side::Left.shown(cx).map(|shown| {
+        let mut sidebar = Side::Left.shown(cx).map(|shown| {
             let sidebar = crate::sidebar::render(self, arranged, window, cx).into_any_element();
             sides::frame(Side::Left, shown, sidebar, cx)
         });
+        let over = sidebar.take_if(|_| Side::Left.over(cx));
         let root = self.with_shortcuts(h_flex(), cx);
         self.root(root, window, cx)
             .children(sidebar)
@@ -66,6 +67,7 @@ impl Render for AppView {
                     .children(self.stopped_strip(self.error.is_none(), window, cx))
                     .child(div().flex_1().min_h_0().child(main)),
             )
+            .children(over)
             .children(corner::menus(self, window, cx))
             .child(corner::corner(window, cx))
             .children(window_buttons::of_windows(window, cx))

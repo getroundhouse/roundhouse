@@ -55,7 +55,11 @@ fn drag_edge_at(ui: &mut Ui, edge: &'static str, down: Pixels, to: Pixels) {
 
 /// Too narrow for both sidebars at their usual widths, so the right gives way to 300px and the left to 240px.
 fn narrow_the_window(ui: &mut Ui) {
-    ui.cx.simulate_window_resize(ui.handle, size(px(900.0), px(800.0)));
+    resize(ui, px(900.0));
+}
+
+fn resize(ui: &mut Ui, width: Pixels) {
+    ui.cx.simulate_window_resize(ui.handle, size(width, px(800.0)));
     ui.frame();
 }
 
@@ -225,6 +229,7 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
 
     let switcher = ui.bounds("hub-switcher");
     ui.press("secondary-,");
+    ui.click("settings-all");
     assert_eq!(ui.bounds("hub-switcher"), switcher, "Settings keeps the width that fit beside the changes");
     ui.click("settings-back");
 
@@ -268,4 +273,76 @@ fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_th
 
     assert!(ui.has(LEFT_EDGE), "the sidebar shows again");
     assert!(ui.view().error.is_some(), "and the error is still there");
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_folds_changes_first_and_remembers_both_widths(cx: &mut TestAppContext) {
+    let (_hub, mut ui, _) = with_two_workspaces(cx);
+    let wide = window_width(&mut ui);
+    drag_edge(&mut ui, LEFT_EDGE, px(345.0));
+    drag_edge(&mut ui, RIGHT_EDGE, wide - px(510.0));
+    ui.input("half");
+
+    resize(&mut ui, px(880.0));
+    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(220.0), px(300.0)));
+    for width in [879.0, 580.0] {
+        resize(&mut ui, px(width));
+        assert!(ui.has(LEFT_EDGE) && !ui.has("sidebar-tab-changes"));
+        assert!(ui.bounds("toggle-diff").right() <= px(width));
+    }
+    for width in [579.0, 480.0] {
+        resize(&mut ui, px(width));
+        assert!(!ui.has("add-project") && !ui.has("sidebar-tab-changes"));
+        assert!(ui.bounds("workspace-title").left() > ui.bounds("toggle-sidebar").right());
+    }
+    ui.input(" typed");
+    assert_eq!(ui.composer_text(), "half typed");
+    resize(&mut ui, wide);
+    assert_eq!((left_shown(&mut ui), right_shown(&mut ui)), (px(345.0), px(510.0)));
+}
+
+#[gpui_kit::test]
+fn either_sidebar_can_open_over_the_chat_without_changing_which_stay_open(cx: &mut TestAppContext) {
+    let (_hub, mut ui, other) = with_two_workspaces(cx);
+    let wide = window_width(&mut ui);
+    ui.click("toggle-sidebar");
+    resize(&mut ui, px(660.0));
+    assert_eq!(right_shown(&mut ui), px(300.0));
+    resize(&mut ui, px(659.0));
+    assert!(!ui.has(RIGHT_EDGE));
+    resize(&mut ui, px(480.0));
+    let title = ui.bounds("workspace-title");
+    ui.click("toggle-diff");
+    assert!(ui.has("sidebar-tab-changes") && !ui.has(RIGHT_EDGE));
+    assert_eq!(ui.bounds("workspace-title").left(), title.left());
+    ui.click_at(point(px(100.0), px(200.0)));
+    assert!(!ui.has("sidebar-tab-changes"));
+
+    ui.press("secondary-shift-b");
+    assert!(ui.has("sidebar-tab-changes"));
+    ui.press("secondary-b");
+    assert!(ui.has("add-project") && !ui.has(LEFT_EDGE) && !ui.has("sidebar-tab-changes"));
+    ui.click(SharedString::from(format!("workspace-{other}")));
+    ui.wait("the selected workspace", |ui| ui.view().selected() == Some(&other) && !ui.has("add-project"));
+
+    resize(&mut ui, wide);
+    assert!(!ui.has(LEFT_EDGE) && ui.has(RIGHT_EDGE));
+}
+
+#[gpui_kit::test]
+fn a_file_opens_in_the_space_the_temporary_sidebar_covered(cx: &mut TestAppContext) {
+    let (_hub, mut ui, _) = crate::all_files::browsing_on_a_hub(cx);
+    resize(&mut ui, px(580.0));
+    ui.click("toggle-diff");
+    ui.wait("the files over the workspace", |ui| ui.has("all-file-notes.md"));
+    assert!(ui.has(LEFT_EDGE));
+    ui.click("all-file-notes.md");
+    ui.wait("the file to open", |ui| ui.has("show-file-tab") && !ui.has("sidebar-tab-all-files"));
+    assert!(ui.has(LEFT_EDGE));
+    resize(&mut ui, px(480.0));
+    ui.click("toggle-sidebar");
+    assert!(ui.has("add-project"));
+    let toggle = ui.bounds("toggle-diff").center();
+    ui.click_at(toggle);
+    assert!(!ui.has("add-project") && !ui.has("sidebar-tab-all-files"), "the click only dismisses the list");
 }

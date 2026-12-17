@@ -134,9 +134,10 @@ pub fn dimensions() -> Board {
                     "A plan, a table or options side by side open in a tab in the pane, never in a sidebar.",
                 ),
                 explained(
-                    "Not built: a layout for every width",
-                    "The desktop app always lays out its wide layout, and the iPhone app its compact one, even on an iPad.",
+                    "Keep the active pane usable",
+                    "On desktop, rearrange content within its pane first. When the panes stop fitting together, put away secondary panes, then navigation. Restore the chosen widths as space returns. Stop at 480 points for the window.",
                 ),
+                explained("Not built: a wider layout on iPad", "The iPhone app still uses its compact layout on iPad."),
             ]),
         ]),
         section("Not a dimension yet").id("not-yet").of([stack().of([

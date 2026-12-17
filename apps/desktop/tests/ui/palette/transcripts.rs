@@ -5,6 +5,7 @@ use protocol::model::{RevisionNumber, Seq, SessionStatus, WorkspaceStatus};
 use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
 
+use super::made_up::{sidebar_exchange, two_matching_chats};
 use crate::support::{Ui, archive_elsewhere, open_on_the_chat, with_a_chat};
 
 #[gpui_kit::test]
@@ -42,8 +43,7 @@ fn a_closed_chat_in_an_archive_stays_closed_and_archived_after_a_jump(cx: &mut T
 fn direct_search_steps_to_a_prompt_outside_the_loaded_pages(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("signals"), "oak");
-    let mut events = Vec::new();
-    turn(&mut events, user_prompt("change the sidebar"), [text("a", "Okay")]);
+    let mut events = sidebar_exchange();
     turn(&mut events, user_prompt("Count."), (0..700).map(|i| text(&format!("m{i}"), "count")));
     turn(&mut events, user_prompt("move the sidebar"), [text("b", "Done")]);
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
@@ -72,16 +72,7 @@ fn direct_search_steps_to_a_prompt_outside_the_loaded_pages(cx: &mut TestAppCont
 #[gpui_kit::test]
 fn double_clicking_opens_the_match_selected_in_the_preview(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let project = hub.project("signals");
-    let first = hub.workspace(&project, "oak");
-    let mut events = Vec::new();
-    turn(&mut events, user_prompt("change the sidebar"), [text("a", "Okay")]);
-    turn(&mut events, user_prompt("move the sidebar"), [text("b", "Done")]);
-    let chat = hub.chat(&first, SessionStatus::Idle, events);
-    let second = hub.workspace(&project, "maple");
-    let mut events = Vec::new();
-    turn(&mut events, user_prompt("hide the sidebar"), [text("c", "Done")]);
-    let current = hub.chat(&second, SessionStatus::Idle, events);
+    let (current, other) = two_matching_chats(&hub);
     let mut ui = open_on_the_chat(cx, &hub, &current);
     ui.press("secondary-shift-k");
     ui.input("sidebar");
@@ -97,7 +88,7 @@ fn double_clicking_opens_the_match_selected_in_the_preview(cx: &mut TestAppConte
 
     ui.wait("the older prompt in the other chat", |ui| {
         ui.transcript()
-            .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &chat && t.found_row() == Some(1)))
+            .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &other && t.found_row() == Some(1)))
     });
     assert!(!ui.has_dialog());
     assert_eq!(hub.asked().count("transcript_preview"), 3);

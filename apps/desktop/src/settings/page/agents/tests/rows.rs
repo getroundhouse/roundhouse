@@ -7,7 +7,7 @@ use super::super::super::account_row::Tone;
 use super::super::super::layout;
 use super::super::super::panel::OpenPanel;
 use super::super::kept::Kept;
-use super::super::row::changes_at_ms;
+use super::super::row::{COLUMNS, changes_at_ms};
 use super::super::words::{self, Says};
 use super::super::{Drawing, listed};
 use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, claude, holding, limit};
@@ -91,7 +91,7 @@ fn the_default_is_the_account_the_hubs_settings_name_for_its_kind(cx: &mut TestA
     let chosen = [claude_default(&"a2".into())];
     let records = holding([], []);
     let drawing = |defaults| Drawing {
-        layout: layout::Collection::new(layout::RECORDS, false),
+        layout: layout::Collection::new(layout::RECORDS, false, COLUMNS),
         records: &records,
         kept: &kept,
         agents: &agents,

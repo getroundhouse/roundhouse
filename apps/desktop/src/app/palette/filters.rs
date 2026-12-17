@@ -1,6 +1,6 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::h_flex;
-use gpui_kit::{Anchor, App, Context, Div, ParentElement as _, Styled as _, WeakEntity, Window};
+use gpui_kit::{Anchor, App, Context, Div, ParentElement as _, Styled as _, WeakEntity, Window, div};
 use look::{ButtonKind, ControlSize, Space};
 use protocol::model::ProjectId;
 
@@ -21,6 +21,7 @@ impl Palette {
         let this = cx.weak_entity();
         let project = look::button("palette-project", ButtonKind::Quiet, ControlSize::Small, name.to_owned())
             .icon(Lucide::Folder)
+            .full_width()
             .menu(Anchor::TopRight, move |menu, _, _| {
                 let all = item(&this, "All projects", current.is_none(), Filter::Project(None));
                 projects.iter().fold(menu.scrolls().row(all).separator(), |menu, (id, name)| {
@@ -36,7 +37,7 @@ impl Palette {
                     menu.row(item(&this, archive_label(scope), scope == current, Filter::Archive(scope)))
                 })
             });
-        h_flex().flex_none().gap(Space::XSmall).child(project).child(archive)
+        h_flex().min_w_0().gap(Space::XSmall).child(div().min_w_0().child(project)).child(archive)
     }
 
     fn filter(&mut self, filter: &Filter, window: &mut Window, cx: &mut Context<Self>) {

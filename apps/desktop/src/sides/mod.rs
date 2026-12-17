@@ -11,11 +11,13 @@ pub(crate) use clearance::{
 #[cfg(test)]
 mod tests;
 
+mod frame;
 mod placement;
 
+pub(crate) use frame::frame;
 #[cfg(test)]
 pub(crate) use placement::Chosen;
 use placement::Sides;
-pub(crate) use placement::{Beside, Side, Sidebar, frame, place, sliding};
+pub(crate) use placement::{Beside, Side, Sidebar, between, dismiss, place, sliding};
 #[cfg(test)]
 use placement::{Change, Placed, dragged};

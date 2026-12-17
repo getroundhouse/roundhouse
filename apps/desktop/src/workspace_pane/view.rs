@@ -8,7 +8,7 @@ use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, ElementId, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div,
+    StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{InRegion as _, LineText, Region, Typeset as _};
 use protocol::model::{Session, SessionStatus};
@@ -135,7 +135,10 @@ impl WorkspacePane {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let clear = sides::clearance(AtTheTop::Header, window, cx);
+        let room = sides::between(window, cx) - clear.start - clear.end;
         let controls = match sidebar {
+            // With the window buttons here as well, the action stays in the changes sidebar.
+            Sidebar::Hidden if room < px(360.0) => None,
             Sidebar::Open => None,
             Sidebar::Hidden => {
                 let on_action = cx.listener(|t, action, _, cx| t.act(*action, cx));
@@ -143,10 +146,11 @@ impl WorkspacePane {
                 crate::pull_request::controls(&self.pull_request(), &self.busy, doing, on_action, window, cx)
             }
         };
+        let compact = room < px(480.0) || (controls.is_some() && room < px(640.0));
         look::bar(look::BarKind::Words, look::BarSize::Regular)
             .region(Region::Header)
             .clear(clear.start, clear.end)
-            .child(self.heading(line_text, window, cx))
+            .child(self.heading(line_text, compact, window, cx))
             .children(controls)
             .child(
                 look::icon_button(
@@ -169,7 +173,13 @@ impl WorkspacePane {
 
     /// The branch and where it started are set on the title's baseline, rather than centred, which would leave them
     /// sitting higher, since they're smaller and the branch is in the code font.
-    fn heading(&self, line_text: &LineText, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn heading(
+        &self,
+        line_text: &LineText,
+        compact: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
         let LineText { body, detail, code } = line_text;
@@ -194,7 +204,6 @@ impl WorkspacePane {
             self.linked.on_this_machine(),
             &warnings,
         );
-        let title = workspace_card::card(title, said, open_git);
         let records = self.shown.all();
         let repository = self
             .workspace()
@@ -203,22 +212,27 @@ impl WorkspacePane {
             .and_then(|id| records.repository(id))
             .map(|r| records.repository_label(r).to_owned())
             .or_else(|| records.project(&self.workspace().project_id).map(|p| p.name.clone()));
-        let branch = words().text_color(muted).child(self.workspace().branch.to_string());
-        let base = words().text_color(faint);
-        let base = base.child(format!("from {}", self.workspace().base_ref.as_deref().unwrap_or("?")));
-        h_flex()
+        let branch = &self.workspace().branch;
+        let base = self.workspace().base_ref.as_deref().unwrap_or("?");
+        let location = compact.then(|| format!("{} / {branch} from {base}", repository.as_deref().unwrap_or("?")));
+        let title = workspace_card::card(title, said, location, open_git);
+        let heading = h_flex()
             .flex_1()
             .min_w_0()
             .gap(look::Space::Small)
             .overflow_hidden()
             .whitespace_nowrap()
             .child(title)
-            .child(div().flex_none().child(self.regenerate_title_button(cx)))
+            .child(div().flex_none().child(self.regenerate_title_button(cx)));
+        if compact {
+            return heading;
+        }
+        heading
             .child(body.set(div().flex_none().text_color(faint).child("/")))
             .children(repository.map(|name| body.set(words().text_color(muted).child(name))))
             .child(body.set(div().flex_none().text_color(faint).child("/")))
-            .child(code.set(branch))
-            .child(detail.set(base))
+            .child(code.set(words().text_color(muted).child(branch.to_string())))
+            .child(detail.set(words().text_color(faint).child(format!("from {base}"))))
     }
 
     /// Greyed out until there's a title, which the first prompt gives. A workspace renamed by hand before that has
@@ -245,7 +259,7 @@ impl Render for WorkspacePane {
         let changes = self.changes_sidebar(&line_text, window, cx);
         // By what's chosen, from the moment it is, rather than by how far the sidebar has slid. Hidden while there's no
         // diff yet, so the header shows the pull request meanwhile.
-        let sidebar = if self.diff.is_some() { Side::Right.chosen(cx).sidebar } else { Sidebar::Hidden };
+        let sidebar = if self.diff.is_some() { Side::Right.state(cx) } else { Sidebar::Hidden };
         let header = self.header(sidebar, &line_text, window, cx).into_any_element();
         let tabs = self.tab_row(window, cx).into_any_element();
         let tab =

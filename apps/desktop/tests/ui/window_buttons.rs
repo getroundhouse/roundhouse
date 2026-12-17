@@ -88,3 +88,30 @@ fn click(ui: &mut Ui<'_>, id: &'static str) -> DispatchEventResult {
     ui.frame();
     pressed
 }
+
+#[gpui_kit::test]
+fn at_the_minimum_width_windows_buttons_leave_room_for_the_title_and_changes(cx: &mut TestAppContext) {
+    cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
+    let (_hub, mut ui) = in_a_workspace(cx);
+    let width = px(480.0);
+    ui.cx.simulate_window_resize(ui.handle, size(width, px(800.0)));
+    assert!(ui.bounds("toggle-diff").right() <= width - BUTTONS);
+    assert!(ui.bounds("workspace-title").size.width > px(0.0));
+    ui.click("toggle-diff");
+    ui.wait("the action in the sidebar", |ui| ui.has("pull-request-action"));
+    assert!(ui.bounds("pull-request-action").right() <= width - BUTTONS);
+}
+
+#[gpui_kit::test]
+fn the_way_back_from_each_settings_list_clears_the_window_buttons(cx: &mut TestAppContext) {
+    cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
+    let (_hub, mut ui) = in_a_workspace(cx);
+    let width = px(480.0);
+    ui.cx.simulate_window_resize(ui.handle, size(width, px(800.0)));
+    crate::settings::open_settings(&mut ui);
+    for button in ["settings-back", "settings-all", "settings-back"] {
+        assert!(ui.bounds(button).right() <= width - BUTTONS);
+        ui.click(button);
+    }
+    assert!(ui.has("workspace-title"));
+}

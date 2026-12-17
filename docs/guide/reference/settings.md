@@ -2,12 +2,14 @@
 
 Settings brings together this app, the selected hub and its projects. For a repository’s own settings, see [Repository settings](repository-settings.md).
 
-`Cmd-,`, the gear at the bottom of the sidebar, or Settings… in the app menu, or in File on Windows and Linux, shows Settings in place of the sidebar and the workspace. `Back`, Escape or `Cmd-W` goes back to where you were. Escape first closes an open dialog or panel, as **Cancel** does.
+`Cmd-,`, the gear at the bottom of the sidebar, or Settings… in the app menu, or in File on Windows and Linux, shows Settings in place of the sidebar and the workspace. Escape or `Cmd-W` goes back to where you were. Escape first closes an open dialog or panel, as **Cancel** does.
+
+When a page fills the window, choose **Back** to see its list of pages. From a project or the app’s pages, choose **All settings** to switch projects or search. **Back** above the search field closes Settings. `Cmd-F` takes you straight to search at any width.
 
 ![General, the first page of Settings](../../spec/screens/settings.png)
 
 - **Switches and menus take effect immediately.** To rename a project or provider, edit the name and click **Save** or press Return. Clicking away leaves the saved name alone.
-- **Switching hubs keeps Settings open.** Each hub remembers its page until you go Back. After that, switching hubs shows workspaces again.
+- **Switching hubs keeps Settings open.** Each hub remembers its page until you close Settings. After that, switching hubs shows workspaces again.
 - **A search at the top finds a setting** by what it's called or what it does. `Cmd-F` puts the cursor in it.
 
 ## Projects

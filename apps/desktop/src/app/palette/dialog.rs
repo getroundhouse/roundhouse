@@ -2,7 +2,7 @@ use client_core::Hub;
 use client_core::records::Snapshot;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, ClickEvent, Context, Entity, EventEmitter, ScrollStrategy, UniformListScrollHandle, Window, px,
+    AppContext as _, ClickEvent, Context, Entity, EventEmitter, ListAlignment, ListOffset, ListState, Window, px,
 };
 use protocol::model::{ProjectId, WorkspaceId};
 
@@ -30,7 +30,7 @@ pub(super) struct Palette {
     pub archive: ArchiveFilter,
     pub rows: Vec<Choice>,
     pub at: usize,
-    pub scroll: UniformListScrollHandle,
+    pub scroll: ListState,
     pub search: Option<Search>,
     pub back: Option<(String, Option<Choice>)>,
     /// Only one hub call at a time. When it returns, the current selection determines what to ask next.
@@ -51,7 +51,9 @@ impl AppView {
         let palette = cx.new(|cx| {
             cx.subscribe_in(&field, window, |p: &mut Palette, _, event, window, cx| match event {
                 InputEvent::Change => p.typed(cx),
-                InputEvent::PressEnter { secondary: true, .. } if p.search.is_none() => p.expand(window, cx),
+                InputEvent::PressEnter { secondary: true, .. } if p.search.is_none() || Palette::narrow(window) => {
+                    p.expand(window, cx);
+                }
                 InputEvent::PressEnter { .. } => p.choose(window, cx),
                 InputEvent::Blur => {
                     if let Some(search) = &mut p.search {
@@ -73,7 +75,7 @@ impl AppView {
                 text: String::new(),
                 rows: Vec::new(),
                 at: 0,
-                scroll: UniformListScrollHandle::new(),
+                scroll: ListState::new(0, ListAlignment::Top, px(100.0)),
                 search: expanded.then(Search::default),
                 back: None,
                 busy: false,
@@ -87,7 +89,7 @@ impl AppView {
         })
         .detach();
         look::open_plain_dialog(window, cx, move |window, cx| {
-            // A workspace shares a line with its branch and pull request. Transcripts add a preview beside the list.
+            // Leave room for a branch and pull request, or a preview beside the transcript results.
             let width = if palette.read(cx).search.is_some() { px(1024.0) } else { px(840.0) };
             let width = width.min(window.viewport_size().width - look::Space::Large.size() * 2.0);
             look::plain_dialog(palette.clone(), width).on_confirm(|_, _| false)
@@ -111,8 +113,9 @@ impl Palette {
             .and_then(|c| self.rows.iter().position(|row| row == c))
             .or_else(|| self.rows.iter().position(|row| !matches!(row, Choice::Heading(_))))
             .unwrap_or(0);
-        if self.scrolling() > 0 {
-            self.scroll.scroll_to_item(self.at.saturating_sub(1), ScrollStrategy::Top);
+        self.scroll.reset(self.scrolling());
+        if self.at > 0 {
+            self.scroll.scroll_to(ListOffset { item_ix: self.at - 1, offset_in_item: px(0.0) });
         }
         self.request(cx);
         cx.notify();
@@ -133,6 +136,7 @@ impl Palette {
 
     pub(super) fn expand(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.search.is_some() {
+            self.show_preview(window, cx);
             return;
         }
         self.back = Some((self.text.clone(), self.rows.get(self.at).cloned()));
@@ -140,6 +144,16 @@ impl Palette {
         let query = if self.text.trim_start().starts_with('>') { String::new() } else { self.text.clone() };
         self.reset_field(query, window, cx);
         self.rebuild(None, cx);
+    }
+
+    pub(super) fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.showing_preview(window) {
+            self.show_results(window, cx);
+        } else if self.back.is_some() {
+            self.return_to_quick(window, cx);
+        } else {
+            look::close_dialog(window, cx);
+        }
     }
 
     pub(super) fn return_to_quick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -156,8 +170,11 @@ impl Palette {
                 break;
             }
         }
-        if self.at < self.scrolling() {
-            self.scroll.scroll_to_item(self.at, ScrollStrategy::Nearest);
+        // Wrapping up can land on an item the list hasn't measured yet.
+        if self.at + 1 == self.scrolling() {
+            self.scroll.scroll_to_end();
+        } else if self.at < self.scrolling() {
+            self.scroll.scroll_to_reveal_item(self.at);
         }
         self.preview(0, cx);
         cx.notify();
@@ -182,6 +199,10 @@ impl Palette {
                 self.preview(search.offset, cx);
             }
             self.field.update(cx, |input, cx| input.focus(window, cx));
+            if Self::narrow(window) {
+                self.show_preview(window, cx);
+                return;
+            }
             if event.click_count() != 2 {
                 return;
             }
@@ -203,7 +224,12 @@ impl Palette {
                 look::close_dialog(window, cx);
                 window.dispatch_action(action, cx);
             }
-            Choice::Workspace(_) if self.search.is_some() => self.open_match(cx),
+            Choice::Workspace(_) if self.search.is_some() => {
+                if self.search.as_ref().is_some_and(|s| s.exchange.is_none()) {
+                    self.show_preview(window, cx);
+                }
+                self.open_match(cx);
+            }
             Choice::Workspace(id) => cx.emit(Visit { workspace: id, jump: None }),
         }
     }
@@ -212,7 +238,7 @@ impl Palette {
         let Some(Choice::Workspace(id)) = self.rows.get(self.at) else { return };
         let Some(search) = &mut self.search else { return };
         let Some(exchange) = &search.exchange else {
-            // The second click can arrive before the hub answers the first.
+            // Enter or a second click can arrive while the hub is still sending the exchange.
             search.open_when_ready = search.error.is_none();
             return;
         };

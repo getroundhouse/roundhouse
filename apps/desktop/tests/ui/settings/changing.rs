@@ -15,7 +15,7 @@ use crate::support;
 use crate::support::{Ui, labelled};
 
 pub(super) fn settings_showing(ui: &mut Ui<'_>) -> bool {
-    ui.has("settings-back")
+    ui.has("settings-back") || ui.has("settings-all")
 }
 
 /// Opens Settings from the menus: the app menu on a Mac, and File elsewhere.

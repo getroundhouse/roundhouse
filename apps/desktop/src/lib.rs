@@ -180,6 +180,7 @@ pub fn open_main_window(
     let (display_id, window_bounds) = window_place::open_at(opens, &hub.paths.data_dir, cx);
     let options = WindowOptions {
         window_bounds: Some(window_bounds),
+        window_min_size: Some(window_place::minimum_size()),
         display_id,
         // No system title bar: the sidebar and the workspace header run to the top edge. The title still names the
         // window in the Window menu and Mission Control.

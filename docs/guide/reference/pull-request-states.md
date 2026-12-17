@@ -66,7 +66,7 @@ Work in the worktree, such as uncommitted files, has no sign, since its button s
 
 ## While the sidebar is hidden
 
-With the sidebar of changes hidden, the workspace's header shows the pull request's number and the button, with the sign beside the number.
+When there's room, the workspace's header shows the pull request's number, sign and button. If the window is too narrow, press `Cmd-Shift-B` to see them in the sidebar of changes.
 
 ## When it's read
 

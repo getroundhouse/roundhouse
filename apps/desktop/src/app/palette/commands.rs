@@ -40,7 +40,7 @@ pub(super) fn commands(app: &AppView, window: &Window, cx: &App) -> Vec<Command>
             commands.push(Command { name: name.to_owned(), icon, binding, action, group });
         }
     };
-    let left = Side::Left.chosen(cx).sidebar == Sidebar::Open;
+    let left = Side::Left.state(cx) == Sidebar::Open;
     let right = app.selected_pane().is_some_and(|pane| pane.read(cx).changes_open(cx));
     add(Group::App, "New workspace…", Lucide::Plus, Box::new(crate::NewWorkspace));
     add(Group::Workspace, "New chat", Lucide::MessageSquare, Box::new(crate::NewChat));

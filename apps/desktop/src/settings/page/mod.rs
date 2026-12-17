@@ -9,6 +9,7 @@ mod layout;
 mod lists;
 mod login_timing;
 mod machines;
+mod navigation;
 mod notifications;
 mod panel;
 mod permission_row;

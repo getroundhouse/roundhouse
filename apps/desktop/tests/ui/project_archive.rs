@@ -1,5 +1,5 @@
 #![cfg(test)]
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, px, size};
 use test_hub::{GithubRepositories, TestHub};
 
 use crate::settings::open_settings;
@@ -21,6 +21,12 @@ fn a_project_can_be_archived_restored_and_deleted_from_settings(cx: &mut TestApp
     ui.click("confirm");
     ui.wait("the archive", |ui| ui.has(format!("restore-project-{id}")));
     assert!(ui.view().records().projects().is_empty());
+
+    ui.cx.simulate_window_resize(ui.handle, size(px(480.0), px(760.0)));
+    ui.frame();
+    ui.click("settings-back");
+    assert!(!ui.has(format!("restore-project-{id}")));
+    ui.click("settings-archived-projects");
     ui.click(format!("restore-project-{id}"));
     ui.wait("General", |ui| ui.has("archive-project"));
 

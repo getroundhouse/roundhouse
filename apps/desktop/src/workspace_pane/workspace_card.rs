@@ -2,14 +2,19 @@
 
 use client_core::records::{Snapshot, WorkerBuild};
 use client_ui::WorkspaceDetails;
-use gpui_kit::{Anchor, IntoElement, Role, SharedString, StyleRefinement, Styled as _};
-use look::HoverCard;
+use gpui_kit::{Anchor, IntoElement, ParentElement as _, Role, SharedString, StyleRefinement, Styled as _, div};
+use look::{HoverCard, Typeset as _};
 use protocol::model::{PORTS_PER_WORKSPACE, Workspace};
 
 use crate::warnings::{self, OpenGit, Warning};
 
 /// A warning's Open Settings does what `open_git` does.
-pub(super) fn card(name: impl IntoElement + 'static, said: Said, open_git: OpenGit) -> HoverCard {
+pub(super) fn card(
+    name: impl IntoElement + 'static,
+    said: Said,
+    location: Option<String>,
+    open_git: OpenGit,
+) -> HoverCard {
     // It holds a button, so it waits a moment for the pointer to cross from the name to it.
     look::hover_card_with_a_button("workspace-card-hover")
         .anchor(Anchor::TopLeft)
@@ -20,9 +25,12 @@ pub(super) fn card(name: impl IntoElement + 'static, said: Said, open_git: OpenG
         .on_focus(Role::Group, said.details.name.clone(), "Workspace details")
         .trigger(name)
         .content(move |_, window, cx| {
-            let warnings =
+            let mut details =
                 said.warnings.iter().map(|warning| warnings::drawn(warning, &open_git, window, cx)).collect::<Vec<_>>();
-            said.details.popover(warnings, window, cx)
+            if let Some(text) = &location {
+                details.push(div().typeset_code(window, cx).child(text.clone()).into_any_element());
+            }
+            said.details.popover(details, window, cx)
         })
 }
 

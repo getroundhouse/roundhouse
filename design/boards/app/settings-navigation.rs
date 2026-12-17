@@ -53,6 +53,15 @@ pub fn settings_navigation() -> Board {
                 part("The narrowest sidebar").of([screen("settings-sidebar-narrow").cut(0, 0, 220, 560)]),
             ]),
         ]),
+        section("Keep the current page in view").id("narrow").of([
+            says("Reserve 480 points for the page including its margins. Below 920 points, list the project or app pages in the first column. All settings returns to search, hubs and projects."),
+            across().gap(Space::XXLarge).align(Align::Start).of([
+                part("One sidebar").of([screen("settings-mcp-one-sidebar")]),
+                part("Below 700 points").of([screen("settings-mcp-smallest")]),
+                part("Back to the project").of([screen("settings-project-smallest")]),
+            ]),
+            says("When the page fills the window, Back opens its list. Keep the current page and its edits as the window changes size. Search always opens the full list."),
+        ]),
         section("From a project to app settings").id("device").of([
             says("Choose App settings to open General. The hub’s pages and projects stay in place, so you can choose roundhouse to return to the project."),
             across().gap(Space::XXLarge).align(Align::Start).of([

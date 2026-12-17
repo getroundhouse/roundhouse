@@ -21,6 +21,36 @@ const WORKSPACE: Step = Step::Hover { on: Target::Id("workspace-title"), shows: 
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
+        name: "workspace-one-sidebar",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(800.0))],
+    },
+    Screen {
+        name: "workspace-smallest",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0))],
+    },
+    Screen {
+        name: "workspace-smallest-changes",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0)), Step::Click("toggle-diff")],
+    },
+    Screen {
+        name: "workspace-smallest-card",
+        hub: Some(conversation),
+        frame: WORKSPACE_CARD,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0)), WORKSPACE],
+    },
+    Screen {
+        name: "workspace-smallest-list",
+        hub: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::WindowWidth(px(480.0)), Step::Click("toggle-sidebar")],
+    },
+    Screen {
         name: "workspace-card",
         hub: Some(|| at_station(conversation(), EUSTON)),
         frame: WORKSPACE_CARD,

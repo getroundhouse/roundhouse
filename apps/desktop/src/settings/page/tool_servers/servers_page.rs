@@ -3,7 +3,8 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, Context, Entity, IntoElement, RenderOnce, Window};
 use protocol::model::Project;
 
-use super::super::layout::Collection;
+use super::super::account_row::Columns;
+use super::super::layout::{self, Collection};
 use super::kept::Kept;
 use super::{Asking, Body, OfHub, Page, PageId, Within, added, words};
 use crate::tool_sign_in::ToolSigningIn;
@@ -30,7 +31,7 @@ struct ServersPage {
 }
 
 pub(super) struct Drawing<'a> {
-    pub(super) layout: Collection,
+    pub(super) columns: Option<Columns>,
     pub(super) kept: &'a Entity<Kept>,
     pub(super) records: &'a Snapshot,
     pub(super) project: &'a Project,
@@ -60,8 +61,9 @@ impl RenderOnce for ServersPage {
             kept.project = self.project.clone();
             kept.asking = self.asking;
         });
-        let layout = Collection::new(self.within.width, false);
-        let drawing = Drawing { layout, kept: &kept, records: &self.records, project: &self.project };
-        added::list(&drawing, window, cx)
+        let widths = Columns::balanced(self.within.width.min(layout::FORM), gpui_kit::px(200.0), window);
+        let columns = Collection::new(self.within.width, false, widths).columns;
+        let drawing = Drawing { columns, kept: &kept, records: &self.records, project: &self.project };
+        added::list(&drawing, self.within.secondary_visible, window, cx)
     }
 }

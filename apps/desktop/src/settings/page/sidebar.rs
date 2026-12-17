@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, InRegion as _, Lined as _, Typeset as _};
 
+use super::navigation::Navigation;
 use super::{FIND_KEY, Page, PageId, Section};
 use crate::app::TOP_STRIP;
 
@@ -37,9 +38,13 @@ fn project(id: &PageId) -> Option<&protocol::model::ProjectId> {
     }
 }
 
-fn app_entry(first: &Page, chosen: &Entity<Option<PageId>>, window: &Window, cx: &App) -> look::ListRow {
+pub(super) fn grouped(id: &PageId) -> bool {
+    app(id) || project(id).is_some()
+}
+
+fn app_entry(first: &Page, navigation: &Navigation, window: &Window, cx: &App) -> look::ListRow {
     let colors = look::colors(cx);
-    row(&first.id, "settings-app".into(), Lucide::AppWindow, APP_SETTINGS.into(), chosen, window)
+    row(&first.id, "settings-app".into(), Lucide::AppWindow, APP_SETTINGS.into(), navigation, window)
         .button(APP_SETTINGS)
         .child(Icon::new(Lucide::ChevronRight).sized(look::IconSize::Regular, window).text_color(colors.text_faint))
 }
@@ -72,11 +77,11 @@ pub(super) fn sidebar(
     search: &Entity<InputState>,
     sections: &[Section],
     shown: Option<&PageId>,
-    chosen: &Entity<Option<PageId>>,
+    navigation: &Navigation,
     scope: Scope,
     window: &Window,
     cx: &App,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let colors = look::colors(cx);
     let headed = sections.iter().map(|section| {
         let rows = v_flex().gap(look::Space::XSmall).mt(look::Space::Large);
@@ -84,10 +89,10 @@ pub(super) fn sidebar(
             .pages
             .iter()
             .any(|p| p.id == PageId::ArchivedProjects)
-            .then(|| archive_link(chosen, shown, search, cx));
+            .then(|| archive_link(navigation, shown, search, cx));
         let heading = section_heading(section.heading, archived, &scope, window, cx);
         if let Some(first) = section.pages.first().filter(|p| app(&p.id)) {
-            return rows.child(heading).child(app_entry(first, chosen, window, cx));
+            return rows.child(heading).child(app_entry(first, navigation, window, cx));
         }
         let mut last = None;
         let pages = section.pages.iter().filter_map(|page| {
@@ -100,13 +105,15 @@ pub(super) fn sidebar(
             }
             last = key;
             let active = shown == Some(&page.id) || key.is_some() && key == shown.and_then(project);
-            let item = row(&page.id, page.id.row_id(), page.icon, page.name.clone(), chosen, window)
+            let item = row(&page.id, page.id.row_id(), page.icon, page.name.clone(), navigation, window)
                 .listed(page.name.clone())
                 .chosen(active);
             Some(item.children(key.map(|_| Icon::new(Lucide::ChevronRight).sized(look::IconSize::Regular, window))))
         });
         rows.line_over(cx).pt(look::Space::Medium).child(heading).children(pages)
     });
+    let empty = sections.is_empty() && navigation.layout.page.is_none();
+    let pages = v_flex().id("settings-pages").flex_1().min_h_0().children(headed);
     // Lay the switcher above search but keep search first in the Tab order.
     crate::sidebar::navigation(window)
         .region(look::Region::LeftSidebar)
@@ -121,7 +128,7 @@ pub(super) fn sidebar(
                 .flex_1()
                 .min_h_0()
                 .child(search_field(search))
-                .child(v_flex().id("settings-pages").flex_1().min_h_0().children(headed).overflow_y_scrollbar()),
+                .child(pages.children(empty.then(super::settings_view::nothing_found)).overflow_y_scrollbar()),
         )
         .children(scope.switcher)
 }
@@ -129,10 +136,11 @@ pub(super) fn sidebar(
 pub(super) fn secondary(
     sections: &[Section],
     page: &Page,
-    chosen: &Entity<Option<PageId>>,
+    navigation: &Navigation,
     window: &Window,
     cx: &App,
 ) -> Option<Div> {
+    let width = navigation.layout.secondary?;
     let in_project = project(&page.id);
     let label = if in_project.is_some() {
         "Project settings"
@@ -166,12 +174,12 @@ pub(super) fn secondary(
             PageId::Machines(_) => ("Machines".into(), Lucide::Cpu, "project-providers".into()),
             _ => (p.name.clone(), p.icon, p.id.row_id()),
         };
-        Some(row(&p.id, id, icon, label.clone(), chosen, window).listed(label).chosen(p.id == page.id))
+        Some(row(&p.id, id, icon, label.clone(), navigation, window).listed(label).chosen(p.id == page.id))
     });
     Some(
         v_flex()
             .flex_none()
-            .w(SECONDARY_WIDTH)
+            .w(width)
             .h_full()
             .pt(TOP_STRIP.height(window))
             .line_right(cx)
@@ -192,39 +200,29 @@ fn row(
     id: SharedString,
     icon: Lucide,
     label: SharedString,
-    chosen: &Entity<Option<PageId>>,
+    navigation: &Navigation,
     window: &Window,
 ) -> look::ListRow {
-    let (target, chosen) = (target.clone(), chosen.clone());
+    let (target, navigation) = (target.clone(), navigation.clone());
     look::list_row(id, look::RowSize::Regular)
-        .on_click(move |_, _, cx| {
-            chosen.update(cx, |chosen, cx| {
-                *chosen = Some(target.clone());
-                cx.notify();
-            });
-        })
+        .on_click(move |_, window, cx| navigation.choose(target.clone(), window, cx))
         .child(Icon::new(icon).sized(look::IconSize::Large, window))
         .child(div().flex_1().min_w_0().truncate().child(label))
 }
 
 fn archive_link(
-    chosen: &Entity<Option<PageId>>,
+    navigation: &Navigation,
     shown: Option<&PageId>,
     search: &Entity<InputState>,
     cx: &App,
 ) -> look::Button {
-    let chosen = chosen.clone();
+    let navigation = navigation.clone();
     let active = shown == Some(&PageId::ArchivedProjects);
     let button =
         look::button("settings-archived-projects", look::ButtonKind::Quiet, look::ControlSize::Small, "Archived")
             .icon(Lucide::Archive)
             .accessibility_label("Archived projects")
             .on(active)
-            .on_click(move |_, _, cx| {
-                chosen.update(cx, |chosen, cx| {
-                    *chosen = Some(PageId::ArchivedProjects);
-                    cx.notify();
-                });
-            });
+            .on_click(move |_, window, cx| navigation.choose(PageId::ArchivedProjects, window, cx));
     if active || !search.read(cx).value().is_empty() { button } else { button.shown_while_over("projects-heading") }
 }

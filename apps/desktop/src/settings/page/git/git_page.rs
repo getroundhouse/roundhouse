@@ -11,7 +11,7 @@ use super::words::Standing;
 use super::{Asking, Body, OfHub, Page, PageId, Within, added, words};
 
 /// Room for `Signed in` or `Token`, and for when a token ends.
-pub(super) const COLUMNS: Columns = Columns { how: px(140.0), detail: px(200.0) };
+const COLUMNS: Columns = Columns { how: px(140.0), detail: px(200.0) };
 
 pub(in super::super) fn page(hub: &OfHub) -> Page {
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
@@ -74,7 +74,7 @@ impl RenderOnce for GitPage {
         let focus = self.within.focus.clone();
         kept.update(cx, |kept, cx| kept.drawn(self.asking, focus, &self.records, changes_at_ms, cx));
         let (scroll, open_panel) = (&self.within.scroll, &self.within.open_panel);
-        let layout = Collection::new(self.within.width, kept.read(cx).panel.is_some());
+        let layout = Collection::new(self.within.width, kept.read(cx).panel.is_some(), COLUMNS);
         let drawing = Drawing { layout, kept: &kept, records: &self.records, scroll, open_panel, now_ms, github };
         added::list(&drawing, window, cx)
     }

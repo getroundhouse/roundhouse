@@ -1,6 +1,6 @@
 # Review its changes
 
-Everything a workspace changes is listed beside its chat. Read the diff, comment on the lines you'd change, and send the comments back to the agent.
+The Changes tab lists everything a workspace changes. Read the diff, comment on the lines you'd change, and send the comments back to the agent.
 
 ## On an iPhone or iPad
 
@@ -17,7 +17,7 @@ To comment on a line or browse **All files**, use the desktop app.
 
 ## See what changed
 
-The sidebar on the right lists every file the workspace changes against its base, with the lines each adds and removes. It switches to its Changes tab by itself the first time there's something to review.
+The sidebar on the right lists every file the workspace changes against its base, with the lines each adds and removes. It switches to its Changes tab by itself the first time there's something to review. If the sidebar is hidden, press `Cmd-Shift-B` to open it.
 
 ![The sidebar of changes, with a comment waiting](../../spec/screens/changes.png)
 

@@ -33,6 +33,7 @@ impl AppView {
     /// Opens Home with its search focused, since the composer under it is hidden. It shows what it did when it was last
     /// open.
     pub(crate) fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        crate::sides::dismiss(cx);
         self.main = Main::Home;
         self.home.search.update(cx, |search, cx| search.focus(window, cx));
         // The chat showing is hidden, so a reply that comes now isn't read.

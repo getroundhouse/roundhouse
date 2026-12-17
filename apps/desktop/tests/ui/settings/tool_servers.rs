@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use desktop::app::AppView;
-use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+use gpui_kit::{AppContext as _, SharedString, TestAppContext, px, size};
 use hub::{ToolServerAsks, ToolServerScript};
 use protocol::model::{ToolServer, ToolServerAuth, ToolServerAuthGiven, ToolServerId, ToolServerKey};
 
@@ -222,4 +222,46 @@ fn two_projects_can_use_the_same_name_and_url_with_independent_credentials(cx: &
     ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
     assert!(ui.has(row(&first)) && !ui.has(row(&second.id)));
+}
+
+#[gpui_kit::test]
+fn the_servers_subtitle_tracks_the_project_sidebar_and_the_empty_list(cx: &mut TestAppContext) {
+    let hub = super::tool_sign_in::project_hub();
+    let mut ui = in_servers(cx, &hub);
+    assert!(ui.has("mcp-subtitle"));
+    let id = added_elsewhere(&hub, "docs", "Docs", URL, ToolServerAuthGiven::Neither);
+    ui.wait("the server", |ui| ui.has(row(&id)));
+    assert!(!ui.has("mcp-subtitle"));
+
+    for width in [699.0, 480.0, 700.0] {
+        ui.cx.simulate_window_resize(ui.handle, size(px(width), px(760.0)));
+        assert_eq!(ui.has("mcp-subtitle"), width < 700.0);
+    }
+    ui.click("settings-all");
+    assert!(ui.has("mcp-subtitle"));
+}
+
+#[gpui_kit::test]
+fn the_host_moves_under_the_name_only_below_640_points_of_list_space(cx: &mut TestAppContext) {
+    let hub = super::tool_sign_in::project_hub();
+    let mut ui = in_servers(cx, &hub);
+    let id = added_elsewhere(&hub, "docs", "Docs", URL, ToolServerAuthGiven::Neither);
+    ui.wait("the server", |ui| ui.has(row(&id)));
+    let mut at = |width| {
+        ui.cx.simulate_window_resize(ui.handle, size(px(width), px(760.0)));
+        let server = ui.bounds(row(&id));
+        assert_eq!(server.right(), ui.bounds("mcp-add").right());
+        server.size
+    };
+
+    let wide = at(1650.0);
+    assert_eq!(wide.width, px(880.0));
+    // The two sidebars take 290 and 220 points, the page margins another 64.
+    assert_eq!(at(1214.0), size(px(640.0), wide.height));
+    let compact = at(1213.0);
+    assert!(compact.height > wide.height);
+    for width in [920.0, 919.0, 700.0, 699.0, 480.0] {
+        assert_eq!(at(width).height, compact.height);
+    }
+    assert_eq!(at(1650.0), wide);
 }
