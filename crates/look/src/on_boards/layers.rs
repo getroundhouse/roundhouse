@@ -18,7 +18,7 @@ pub fn surface_layers() -> Undecided {
             .gap(Space::Large)
             .child(inside([("1 · Dialog", c.dialog), ("List", c.inset), ("Search", c.inset)]))
             .child(inside([("2 · Page", c.pane), ("Form", c.pane), ("Token field", field)]))
-            .child(inside([("3 · Sidebar", c.sidebar), ("Panel", s.panel), ("Main action", s.main)]));
+            .child(inside([("3 · Sidebar", c.sidebar), ("Update", c.sidebar_status), ("Main action", s.main)]));
         let popup = |name, fill| {
             let sample = over(cx).p(Space::Large).child(label("Popup", c.over, c, window));
             v_flex()
@@ -34,14 +34,14 @@ pub fn surface_layers() -> Undecided {
             .gap(Space::Large)
             .child(popup("4 · Sidebar", c.sidebar))
             .child(popup("5 · Hover card", c.over))
-            .child(popup("6 · Panel", s.panel));
+            .child(popup("6 · Update", c.sidebar_status));
         let row = |title, samples| v_flex().gap(Space::Medium).child(div().emphasis().child(title)).child(samples);
         v_flex()
             .gap(Space::XLarge)
             .text_color(c.text)
             .typeset(Type::Body, window)
             .child(row("Contained  ·  Compare each fill with its immediate surroundings", contained))
-            .child(row("Floating  ·  One popup over a darker, equal or lighter background", floating))
+            .child(row("Floating  ·  The same popup over the sidebar, a hover card and an update", floating))
             .into_any_element()
     })
 }
