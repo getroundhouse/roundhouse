@@ -18,6 +18,7 @@ use crate::server::tests::WAIT;
 fn service(hub: &Arc<Hub>) -> Service {
     Service {
         hub: hub.clone(),
+        paired: None,
         access: ClientAccess { key: "cli".into(), revoked: watch::channel(false).1 },
         limits: Limits { frame_bytes: 256, page_bytes: 32, snapshot_bytes: 1024, ..Limits::default() },
     }

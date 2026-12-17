@@ -9,6 +9,8 @@ use crate::paired_hubs::PairedHubs;
 pub enum VaultError {
     #[error(transparent)]
     Key(#[from] device_key::KeyError),
+    #[error(transparent)]
+    Discovery(#[from] client_endpoint::DiscoveryUnavailable),
     #[error("couldn't {doing} {path}: {source}")]
     File {
         doing: &'static str,
@@ -122,7 +124,10 @@ mod device {
             if let Some(dir) = self.file.parent() {
                 std::fs::create_dir_all(dir).map_err(failed)?;
             }
-            std::fs::write(&self.file, serde_json::to_vec(hubs)?).map_err(failed)
+            // A failed update to a hub's capabilities must leave the saved pairings intact.
+            let partial = self.file.with_extension("partial");
+            std::fs::write(&partial, serde_json::to_vec(hubs)?).map_err(failed)?;
+            std::fs::rename(partial, &self.file).map_err(failed)
         }
 
         fn key(&self) -> Result<ClientKey, VaultError> {

@@ -1,10 +1,10 @@
-//! A hub a device paired with, which it dials by its key through the relay its pairing link named.
+//! A paired hub keeps its identity across changes to its addresses and relay.
 
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result};
-use client_endpoint::{ClientKey, DialError, Offer, PairedEndpoint, Route, not_listed};
+use client_endpoint::{ClientKey, DialError, DiscoveryKey, Offer, PairedEndpoint, Route, not_listed};
 use connection_iroh::TransportError;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
@@ -12,6 +12,7 @@ use protocol::model::HubKey;
 use protocol::pairing::PairingLink;
 use serde::{Deserialize, Serialize};
 
+use crate::discovery::Discovery;
 use crate::{Channel, block_on};
 
 /// How long pairing, or a dial and its hello, gets, through a relay across networks.
@@ -33,7 +34,7 @@ pub struct PairedHub {
 }
 
 impl PairedHub {
-    fn address(&self) -> HubAddress {
+    pub(super) fn address(&self) -> HubAddress {
         HubAddress { key: self.hub_key.to_string(), relay: self.relay.clone(), direct: self.direct.clone() }
     }
 }
@@ -54,18 +55,21 @@ pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str
         relay: link.relay.clone(),
         direct: link.direct.clone(),
     };
-    let request = PairRequest { code: link.code.clone(), device_name: device_name.to_string() };
-    let (address, key) = (hub.address(), key.clone());
+    let discovery = Discovery::for_hub(key, &hub.hub_key)?;
+    let request =
+        PairRequest { discovery: discovery.enabled(), code: link.code.clone(), device_name: device_name.to_string() };
+    let (address, dialing_as) = (hub.address(), key.clone());
     let paired = block_on(async move {
-        let endpoint = PairedEndpoint::of(&key, route, &address).await?;
-        let paired = tokio::time::timeout(WITHIN, endpoint.pair(&address, &request))
+        let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
+        let paired = tokio::time::timeout(WITHIN, endpoint.pair_with_discovery(&address, &request))
             .await
             .map_err(|_| DialError::from(TransportError::Dial(format!("no answer within {WITHIN:?}"))))
             .and_then(|paired| paired);
         endpoint.let_go().await;
         paired
     })?;
-    paired.map_err(refused_or_unreached)?;
+    let (_, secret) = paired.map_err(refused_or_unreached)?;
+    discovery.paired(secret.as_ref())?;
     Ok(hub)
 }
 
@@ -83,19 +87,24 @@ fn connect_within(
     client: &str,
     within: Duration,
 ) -> Result<Connection> {
+    let discovery = Discovery::for_hub(key, &hub.hub_key)?;
+    let saved = discovery.read()?;
     let deadline = Instant::now() + within;
-    let (channel, dialed) = reach(hub, key, route, Offer::Application, within)?;
+    let (channel, dialed) = reach(hub, key, route, Offer::Application, within, saved)?;
     let connection = Connection::over(channel.application(Some(deadline))?)?;
+    discovery.check_current()?;
     // A hub that doesn't list the key may close the connection just as we open the first stream.
     connection
         .hello_until(Introduction::on(client, client), Some(deadline))
         .map_err(|e| if refused_by_key(&dialed) { not_paired() } else { e })?;
+    discovery.check_current()?;
     Ok(connection)
 }
 
 /// Inspect or manage a paired hub even when the application protocols no longer overlap.
 pub fn admin(hub: &PairedHub, key: &ClientKey, route: Route) -> Result<client_core::HubAdmin> {
-    let (channel, _) = reach(hub, key, route, Offer::Admin, WITHIN)?;
+    let saved = Discovery::for_hub(key, &hub.hub_key)?.read()?;
+    let (channel, _) = reach(hub, key, route, Offer::Admin, WITHIN, saved)?;
     channel.admin()
 }
 
@@ -105,18 +114,20 @@ fn reach(
     route: Route,
     offer: Offer,
     within: Duration,
+    nearby: Option<DiscoveryKey>,
 ) -> Result<(Channel, connection_iroh::Connection)> {
     let (address, dialing_as) = (hub.address(), key.clone());
     block_on(async move {
         let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
-        let dialed = match tokio::time::timeout(within, endpoint.negotiate(&address, offer)).await {
-            Ok(Ok(dialed)) => {
-                let connection = dialed.connection().clone();
-                Ok((Channel::new(dialed, endpoint.closer(), None), connection))
-            }
-            Ok(Err(e)) => Err(e),
-            Err(_) => Err(TransportError::Dial(format!("no handshake within {within:?}")).into()),
-        };
+        let dialed =
+            match tokio::time::timeout(within, endpoint.negotiate_with_discovery(&address, offer, nearby)).await {
+                Ok(Ok(dialed)) => {
+                    let connection = dialed.connection().clone();
+                    Ok((Channel::new(dialed, endpoint.closer(), None), connection))
+                }
+                Ok(Err(e)) => Err(e),
+                Err(_) => Err(TransportError::Dial(format!("no handshake within {within:?}")).into()),
+            };
         endpoint.let_go().await;
         dialed
     })?
@@ -135,7 +146,7 @@ pub(crate) fn not_paired() -> ClientError {
         .into()
 }
 
-fn refused_or_unreached(e: DialError) -> ClientError {
+pub(super) fn refused_or_unreached(e: DialError) -> ClientError {
     match e {
         DialError::Refused(why) => ApiError::new(ErrorCode::Unauthorized, why).into(),
         DialError::NotListed => not_paired(),
@@ -145,6 +156,7 @@ fn refused_or_unreached(e: DialError) -> ClientError {
 
 #[cfg(test)]
 mod tests {
+    use client_endpoint::DiscoveryUnavailable;
     use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, client_list};
     use protocol::dialing::ClientProtocol;
 
@@ -245,14 +257,26 @@ mod tests {
         use connection_iroh::{read_frame, write_frame};
         use serde_json::{Value, json};
 
+        struct Empty;
+        impl client_endpoint::DiscoveryKeys for Empty {
+            fn read(&self, _: &HubKey) -> std::result::Result<Option<DiscoveryKey>, DiscoveryUnavailable> {
+                Ok(None)
+            }
+
+            fn set(&self, _: &HubKey, _: Option<&DiscoveryKey>) -> std::result::Result<(), DiscoveryUnavailable> {
+                panic!("Client 6 cannot enroll the client");
+            }
+        }
+
         let dir = tempfile::tempdir().unwrap();
-        let key = ClientKey::make();
+        let key = ClientKey::make().with_discovery_keys(std::sync::Arc::new(Empty));
         let (paired, hub) = loopback(dir.path(), Some(&key)).await;
         let exchange = async move {
             let peer = hub.accept().await.unwrap().await.unwrap();
             let (mut send, mut recv) = peer.accept_bi().await.unwrap();
             let hello: Value = read_frame(&mut recv).await.unwrap();
             assert_eq!(hello["request"]["streams"], true);
+            assert!(hello["request"].get("nearby").is_none());
             let reply = json!({
                 "frame": "reply", "id": hello["id"],
                 "response": {"result": "hello", "protocol_version": 6, "hub_version": "older"}

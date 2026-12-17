@@ -124,7 +124,12 @@ fn tapping_the_paired_hubs_rtt_pauses_performance_stats_and_dragging_keeps_the_p
     phone.tap("show-performance-stats");
     phone.tap("Network");
     assert!(phone.has_control("Pause"));
-    assert!(!phone.has("network-relay"));
+    assert!(!phone.has("connection-destination"));
+    let name = phone.vault.load().shown().unwrap().hub_name.clone();
+    phone.tap("Hub connection");
+    phone.wait("the paired hub in Performance Stats", |phone| phone.has_control(&format!("Connected to {name}")));
+    assert!(!phone.has("relay-hostname"));
+    phone.tap("Network");
 
     let at = phone.bounds("performance-chart").center();
     phone.touch(TouchPhase::Started, at);
@@ -132,6 +137,9 @@ fn tapping_the_paired_hubs_rtt_pauses_performance_stats_and_dragging_keeps_the_p
     phone.touch(TouchPhase::Ended, at);
     assert!(phone.has_control("Resume"));
 
+    phone.tap("Hub connection");
+    assert!(phone.has_control("Resume"));
+    phone.tap("Network");
     let hold_and_drag = |phone: &mut Phone<'_>| {
         let across = at + point(px(48.0), px(0.0));
         phone.touch(TouchPhase::Started, at);

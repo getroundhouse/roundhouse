@@ -14,9 +14,14 @@ testing = []
 base64.workspace = true
 connection-iroh.workspace = true
 iroh.workspace = true
+n0-future.workspace = true
+parking_lot.workspace = true
 protocol.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

@@ -15,6 +15,7 @@ use client_endpoint::ClientKey;
 pub use kept::KeyError;
 use parking_lot::Mutex;
 pub use store::{Store, StoreError};
+use system::DiscoveryStore;
 
 type Open = Box<dyn Fn() -> Result<Box<dyn Store>, StoreError> + Send + Sync>;
 
@@ -49,6 +50,8 @@ impl DeviceKey {
         let read = (self.open)().map_err(KeyError::from).and_then(|store| kept::read_or_make(&*store, &self.lock));
         match read {
             Ok(read) => {
+                let keys = std::sync::Arc::new(DiscoveryStore::for_client(&read));
+                let read = read.with_discovery_keys(keys);
                 *key = Some(read.clone());
                 Ok(read)
             }

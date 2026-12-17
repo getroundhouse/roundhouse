@@ -10,7 +10,7 @@ use tokio::sync::{MutexGuard, watch};
 use tokio::time::Instant;
 use tracing::{info, warn};
 
-use super::Hub;
+use super::{Counted, Hub};
 use crate::incoming::Endpoint;
 use crate::remote::codes::Waiting;
 use crate::remote::{DeviceLink, Revoke};
@@ -28,6 +28,7 @@ impl Hub {
         match self.blocking(Store::has_paired_devices).await {
             Ok(false) => {}
             Ok(true) => {
+                self.incoming.restore_discovery().await;
                 if let Err(e) = self.incoming.ensure_listening(Endpoint::Relayed).await {
                     warn!(
                         name: "device.not_listening",
@@ -103,20 +104,41 @@ impl Hub {
         Ok(devices)
     }
 
+    pub(crate) async fn enroll_discovery(
+        self: &Arc<Self>,
+        connection: &connection_iroh::Connection,
+        check: Option<[u8; 16]>,
+        revoked: &watch::Receiver<bool>,
+    ) -> bool {
+        let changing = self.remote.changing.clone().lock_owned().await;
+        // Revocation can win the lock after admission but before enrollment.
+        if *revoked.borrow() {
+            return false;
+        }
+        // An RPC timeout must not release the lock while the disk write can still undo a revocation.
+        let (hub, connection) = (self.clone(), connection.clone());
+        tokio::spawn(async move {
+            let _changing = changing;
+            let _count = Counted::request(&hub);
+            hub.incoming.enroll(&connection, check).await
+        })
+        .await
+        .unwrap_or(false)
+    }
+
     /// Takes the device off the list, and closes every connection it has open at once.
     pub(crate) async fn device_revoke(&self, id: DeviceId) -> Result<(), ApiError> {
         let _changing = self.remote.changing.lock().await;
         let key = id.as_str().to_string();
         let unlisted = self.authorized_clients.remove(key).await?;
+        // Don't keep sessions alive during cleanup. A device revoking itself can lose the reply.
+        self.remote.close_all(&id);
+        self.incoming.forget_discovery(id.as_str()).await;
         let forgetting = id.as_str().to_string();
         let noted = self.blocking(move |store| store.remove_paired_device(&forgetting)).await;
         if unlisted || matches!(noted, Ok(true)) {
             info!(name: "device.revoked", device = %id, "Revoked a device");
         }
-        // Once the key is off the list, whether or not the store says so, so a connection it has can't outlast it.
-        // Nothing between this and the answer but what has to be, since a client that revokes the key it's connected by
-        // is closed with the rest, and hears the answer only if it's sent first.
-        self.remote.close_all(&id);
         noted?;
         Ok(())
     }
@@ -129,7 +151,8 @@ impl Hub {
         code: &PairingCode,
         device_name: &str,
         key: &str,
-    ) -> Result<Device, ApiError> {
+        connection: Option<&connection_iroh::Connection>,
+    ) -> Result<(Device, bool), ApiError> {
         let name = device_name_from(device_name)?.to_string();
         let _changing = self.claim(code).await?;
         let now = match self.list_paired(key, &name).await {
@@ -140,11 +163,15 @@ impl Hub {
                 return Err(e);
             }
         };
+        let discovery = match connection {
+            Some(connection) => self.incoming.enroll(connection, None).await,
+            None => false,
+        };
         let device = Device { id: key.into(), name, paired_at_ms: now, last_seen_ms: now, connections: 0 };
         info!(name: "device.paired", device = %device.id, "Paired a device by its key");
         self.remote.codes.lock().paired(code, device.clone());
         self.remote.paired.notify_waiters();
-        Ok(device)
+        Ok((device, discovery))
     }
 
     /// Notes that `key` paired, and then lists it under `name`, which is what admits it, so a key is listed only once

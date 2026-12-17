@@ -85,14 +85,16 @@ fn performance_stats_measure_an_exchange_with_the_local_hub() {
     let client = daemon.client();
     let hub = client_core::Hub::caught_up_on(&client);
     let watching = hub.watch_requests();
-    let (round, before) = hub.network();
-    let before = before.unwrap();
+    let reading = hub.network();
+    assert!(reading.connected);
+    let before = reading.network.unwrap();
+    assert!(before.direct.is_none() && before.relay.is_none());
     assert_eq!(before.path, Some(client_core::diagnostics::Path::Loopback));
     assert!(before.rtt.is_some());
     client.device_list().unwrap();
-    let (same_round, after) = hub.network();
-    let after = after.unwrap();
-    assert_eq!(same_round, round);
+    let next = hub.network();
+    assert_eq!(next.round, reading.round);
+    let after = next.network.unwrap();
     assert!(after.received > before.received && after.sent > before.sent);
     let call = watching.completed().into_iter().find(|c| c.name == "DeviceList").unwrap();
     assert_eq!(

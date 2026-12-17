@@ -35,6 +35,10 @@
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Roundhouse hears what you dictate on this iPhone, so nothing you say leaves it.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_roundhouse._udp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Roundhouse connects to the hub running on your computer, to show your workspaces and chats.</string>
 	<!-- An iPhone app runs at 60 Hz without this, whatever its display link asks for. -->
