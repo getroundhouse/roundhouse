@@ -69,11 +69,13 @@ ids!(
     ClientMessageId,
     /// A UUID chosen by whoever has the file first: a client before it adds the file, or the worker for an image a
     /// tool sent back. Unique within its session.
+    #[rrpc::message(transparent)]
     AttachmentId,
     ClientRequestId,
     /// One invocation across connections. Independent of the number used to deliver its reply.
     RpcId,
     MessageId,
+    #[rrpc::message(transparent)]
     ToolUseId,
     TaskId,
     /// The ID its agent gives it, such as Claude's `agent_id`. One recorded before subagents had their own IDs is
@@ -88,6 +90,7 @@ ids!(
     RemoteName,
     /// A UUID, since a path names a new worktree once the last there is removed.
     ChildWorktreeId,
+    #[rrpc::message(transparent)]
     ProposalId,
     /// A worker's own name for something it asks its hub to make, so a hub that hears the ask again makes it once.
     /// Unique within the session that asked.

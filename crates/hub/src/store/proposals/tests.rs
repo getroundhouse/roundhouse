@@ -263,3 +263,45 @@ fn a_follower_hears_each_proposal_revision_once_even_if_the_call_is_retried() {
     assert_eq!(notices[1]["revision"], 2);
     assert_eq!(notices[1]["title"], "Revision 2");
 }
+
+#[test]
+fn an_answer_taken_back_during_a_page_does_not_change_the_rows_under_its_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = std::sync::Arc::new(store_with_session(dir.path()));
+    let (proposal, _) = made(store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0);
+    let response = Response::Chose(Choice { chosen: vec![OptionPlace(0)], ..answered() });
+    let answer = AnswerToKeep {
+        revision: RevisionNumber::FIRST,
+        response: &response,
+        request: &"reply".into(),
+        message: "message".into(),
+        told: &|_, _| Prompt::new("I chose A"),
+    };
+    let Answering::Kept { proposal: kept, .. } = store.answer_proposal(&proposal.id, answer).unwrap() else { panic!() };
+
+    // As the reader takes the version, commit a real unqueue on the other connection before it reads the answer.
+    let writer = std::sync::Arc::downgrade(&store);
+    let chat = proposal.session_id.clone();
+    {
+        let reader = lock(&store.reader);
+        reader
+            .create_scalar_function("take_back", 1, rusqlite::functions::FunctionFlags::SQLITE_UTF8, move |ctx| {
+                writer.upgrade().unwrap().unqueue_prompt(&chat, &"message".into()).unwrap();
+                ctx.get::<i64>(0)
+            })
+            .unwrap();
+        reader
+            .execute_batch(
+                "CREATE TEMP VIEW proposals AS SELECT id, session_id, take_back(rev) AS rev FROM main.proposals",
+            )
+            .unwrap();
+    }
+    let page = store.read_revisions(&proposal.id, RevisionNumber::FIRST, 1).unwrap();
+    lock(&store.reader).execute_batch("DROP VIEW temp.proposals").unwrap();
+
+    assert_eq!(page.proposal, (&kept).into());
+    assert_eq!(page.items, [kept.current]);
+    let now = store.get_proposal(&proposal.id).unwrap();
+    assert_ne!(page.proposal.rev, now.rev);
+    assert_eq!(now.current.response, None);
+}

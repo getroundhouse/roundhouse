@@ -2,12 +2,16 @@ use serde::{Deserialize, Serialize};
 
 /// A structure rather than one document, so a client can draw an outline, each option as a card, and a choice for each
 /// question. Nothing is checked as it's read: [`Proposed::check`] says whether one can be made.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Proposed {
+    #[n(1)]
     pub title: String,
     /// Markdown, before the first question.
     #[serde(default)]
+    #[n(2)]
     pub context: String,
+    #[n(3)]
     pub questions: Vec<ProposalQuestion>,
 }
 
@@ -26,42 +30,57 @@ impl ProposalQuestion {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProposalQuestion {
+    #[n(1)]
     pub header: String,
+    #[n(2)]
     pub text: String,
     /// Markdown between the question and the options.
     #[serde(default)]
+    #[n(3)]
     pub details: String,
+    #[n(4)]
     pub options: Vec<ProposalOption>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub recommended: Option<Recommendation>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProposalOption {
+    #[n(1)]
     pub label: String,
     /// One line, under the label.
     #[serde(default)]
+    #[n(2)]
     pub description: String,
     /// Markdown: the option in full.
     #[serde(default)]
+    #[n(3)]
     pub body: String,
     /// Given to keep an option's letter when one before it was dropped. `None` takes the first letter no other option
     /// has. An older worker reads each option by its place instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub letter: Option<OptionLetter>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Recommendation {
+    #[n(1)]
     pub option: OptionPlace,
     /// Markdown.
     #[serde(default)]
+    #[n(2)]
     pub why: String,
 }
 
 /// From 0. The person and the agent name an option by its letter instead.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(transparent)]
 pub struct OptionPlace(pub u8);
@@ -72,9 +91,16 @@ impl OptionPlace {
     }
 }
 
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(try_from = "String", into = "String")]
-pub struct OptionLetter(char);
+pub struct OptionLetter(#[cbor(decode_with = "letter")] char);
+
+fn letter<C>(decoder: &mut rrpc::minicbor::Decoder<'_>, _: &mut C) -> Result<char, rrpc::minicbor::decode::Error> {
+    OptionLetter::uppercase(decoder.char()?)
+        .map(|letter| letter.0)
+        .ok_or_else(|| rrpc::minicbor::decode::Error::message("expected an option letter from A to Z"))
+}
 
 impl TryFrom<String> for OptionLetter {
     type Error = String;
@@ -94,8 +120,11 @@ impl OptionLetter {
     pub fn read(written: &str) -> Option<Self> {
         let mut chars = written.trim().chars();
         let (Some(only), None) = (chars.next(), chars.next()) else { return None };
-        let upper = only.to_ascii_uppercase();
-        upper.is_ascii_uppercase().then_some(Self(upper))
+        Self::uppercase(only.to_ascii_uppercase())
+    }
+
+    fn uppercase(c: char) -> Option<Self> {
+        c.is_ascii_uppercase().then_some(Self(c))
     }
 
     fn all() -> impl Iterator<Item = Self> {

@@ -8,13 +8,18 @@ pub const MAX_NOTE_BYTES: usize = 16 * 1024;
 
 /// Stored in `proposal_revisions.response`. Keep reading `Chose` and `AnotherRound` after their RPCs retire.
 /// `Unknown`, a newer hub's kind, is still a response, so the revision doesn't wait for the person.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Response {
-    Chose(Choice),
-    Replied(ProposalResponse),
-    AnotherRound(Round),
+    #[n(1)]
+    Chose(#[n(1)] Choice),
+    #[n(2)]
+    Replied(#[n(1)] ProposalResponse),
+    #[n(3)]
+    AnotherRound(#[n(1)] Round),
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
@@ -28,46 +33,65 @@ impl Response {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     /// One option for each question, in the questions' order.
+    #[n(1)]
     pub chosen: Vec<OptionPlace>,
     /// The agent reads it with the proposal, not in the prompt.
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[n(2)]
     pub note: String,
+    #[n(3)]
     pub at_ms: i64,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Round {
     /// What the next revision should change. Never empty.
+    #[n(1)]
     pub note: String,
+    #[n(2)]
     pub at_ms: i64,
 }
 
 /// One slot per question, including those left undecided.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProposalResponse {
     /// The chat that answered. Only the hub sets this, from the authenticated caller.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub by: Option<crate::model::SessionId>,
+    #[n(2)]
     pub answers: Vec<ProposalPart>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[n(3)]
     pub note: String,
+    #[n(4)]
     pub at_ms: i64,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProposalPart {
+    #[n(1)]
     Chosen {
+        #[n(1)]
         place: OptionPlace,
     },
+    #[n(2)]
     Written {
+        #[n(1)]
         text: String,
     },
+    #[n(3)]
     Undecided,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
