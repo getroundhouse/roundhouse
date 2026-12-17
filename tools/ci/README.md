@@ -1,6 +1,6 @@
 # CI builds and caches
 
-Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/workflows/ci.yml) selects and how Linux builds share a cache. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
+Run `node --test tools/ci/*.test.mjs` to test which jobs [ci.yml](../../.github/workflows/ci.yml) selects, how Linux builds share a cache, and how [agent-review.yml](../../.github/workflows/agent-review.yml) keeps its issue. The tests use synthetic GitHub responses and stand-in build tools. The `changes` job needs no checkout or write permission.
 
 ## Comparing build memory and time
 

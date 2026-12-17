@@ -53,6 +53,14 @@
       ],
     },
     {
+      description: [
+        "Codex tags each release rust-vX.Y.Z, which Renovate doesn't match to the npm version without help, so its PRs would carry no release notes.",
+        'The prefix is optional because the same pattern also filters the npm versions, and it drops prereleases, which Renovate skips anyway.',
+      ],
+      matchPackageNames: ['@openai/codex'],
+      extractVersion: '^(?:rust-v)?(?<version>\\d+\\.\\d+\\.\\d+)$',
+    },
+    {
       description: 'CI runs everything for a Cargo.lock change but the gallery, which is pixel for pixel.',
       matchManagers: [
         'cargo',
@@ -478,7 +486,8 @@
     antigravity: {
       defaultRegistryUrlTemplate: 'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json',
       format: 'json',
-      transformTemplates: ['{"releases": [{"version": version}]}'],
+      // The manifest has no notes, and the GitHub releases are tagged with the bare version Renovate looks for.
+      transformTemplates: ['{"releases": [{"version": version}], "sourceUrl": "https://github.com/google-antigravity/antigravity-cli"}'],
     },
   },
   customManagers: [
