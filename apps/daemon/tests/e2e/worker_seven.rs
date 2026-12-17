@@ -182,6 +182,7 @@ fn an_instance_without_a_workspace_cannot_grant_access_and_losing_its_key_revoke
         hub.store().forget_dialing_worker(&instance).unwrap();
         assert_eq!(check().await, Err(rrpc::Error::Unauthorized));
         assert_eq!(link.build().await, Err(rrpc::Error::Unauthorized));
+        assert_eq!(link.bind_github().await, Err(rrpc::Error::Unauthorized));
         drop(link);
         assert!(accept(hub, &listener).await.is_none());
         assert_eq!(worker.task.await.unwrap().unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
@@ -279,6 +280,7 @@ fn a_lost_admission_reply_recovers_only_the_same_key_and_a_new_worker_displaces_
         let (id, _kept) = recovered.unwrap();
         assert_eq!(id, first);
         let held = held.unwrap();
+        assert_eq!(previous.as_ref().unwrap().bind_github().await, Err(rrpc::Error::Disconnected));
         assert_eq!(previous.unwrap().shutdown().await, Err(rrpc::Error::Disconnected));
         let (fresh, second) = tokio::join!(different.dial_admitted_v7(&another.secret), accept(hub, &listener));
         assert_eq!(fresh.unwrap().0, other, "the known key left the other instance's ticket untouched");

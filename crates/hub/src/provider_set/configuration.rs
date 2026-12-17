@@ -7,6 +7,7 @@ use std::time::Duration;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{HubId, ProviderName, WorkerTarget};
+use protocol::provider::machines::GithubCredentials;
 use providers::{Provider, WorkerBuilds};
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
@@ -154,6 +155,17 @@ impl ProviderSet {
 
     pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
         self.get(name).is_none_or(|provider| !provider.capabilities().has(protocol::provider::Feature::ProjectGithub))
+    }
+
+    pub(crate) fn github_credentials(&self, name: &ProviderName) -> Option<GithubCredentials> {
+        let provider = self.by_name.get(name)?;
+        if let Some(program) = self.program(name) {
+            return program.github_credentials();
+        }
+        if name.is_local() {
+            return Some(GithubCredentials::Machine);
+        }
+        provider.capabilities().has(providers::Feature::ProjectGithub).then_some(GithubCredentials::Supplied)
     }
 
     pub(crate) fn configured(&self) -> impl Iterator<Item = (&ProviderName, bool, &dyn Provider)> {

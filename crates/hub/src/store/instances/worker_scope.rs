@@ -1,4 +1,4 @@
-use protocol::model::{InstanceId, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{InstanceId, ProviderName, SessionId, WorkspaceId, WorkspaceStatus};
 use rusqlite::{OptionalExtension, params};
 
 use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_of};
@@ -11,7 +11,7 @@ pub(crate) enum WorkerScope {
 }
 
 columns! {
-    struct ScopeColumns { workspace = "w.id", open_chat = "s.id IS NOT NULL" }
+    struct ScopeColumns { provider = "i.provider", workspace = "w.id", open_chat = "s.id IS NOT NULL" }
 }
 
 impl Store {
@@ -22,7 +22,7 @@ impl Store {
         instance: &InstanceId,
         key: &str,
         chat: Option<&SessionId>,
-    ) -> Result<Option<WorkerScope>, StoreError> {
+    ) -> Result<Option<(ProviderName, WorkerScope)>, StoreError> {
         let sql = format!(
             "SELECT {} FROM instances i LEFT JOIN workspaces w
                    ON w.instance_id = i.id AND w.status = ?3 AND w.path IS NOT NULL AND i.stage = ?5
@@ -41,11 +41,12 @@ impl Store {
         let scope = lock(&self.reader)
             .query_row(&sql, args, |row| {
                 let c = ScopeColumns::at(0);
-                Ok(match row.at::<Option<String>>(c.workspace)? {
+                let scope = match row.at::<Option<String>>(c.workspace)? {
                     Some(_) if chat.is_some() && !row.at::<bool>(c.open_chat)? => WorkerScope::ChatUnavailable,
                     Some(id) => WorkerScope::Workspace(id.into()),
                     None => WorkerScope::WithoutWorkspace,
-                })
+                };
+                Ok((row.at::<String>(c.provider)?.into(), scope))
             })
             .optional()?;
         Ok(scope)

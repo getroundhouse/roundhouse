@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 use protocol::model::{HubId, ProviderDeclaration};
+use protocol::provider::machines::GithubCredentials;
 use protocol::provider::{
     ANSWERED_WITHIN, Hello, HelloReply, ProviderCall, ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest,
     ProviderResponse, Reply, Request,
@@ -62,10 +63,6 @@ impl ProgramProvider {
             shut: watch::channel(false).0,
             published,
         }
-    }
-
-    pub(crate) fn state(&self) -> watch::Receiver<ProgramState> {
-        self.state.subscribe()
     }
 
     /// Connects to the provider, so a problem with it is found before anything needs it.
@@ -255,6 +252,14 @@ impl Connection {
         match &self.channel {
             Channel::Json(calls) => calls.is_open(),
             Channel::Typed(_) => self.reporting.lock().is_some(),
+        }
+    }
+
+    pub(super) fn github_credentials(&self) -> Option<GithubCredentials> {
+        match &self.channel {
+            Channel::Json(calls) if calls.writer_closed() => None,
+            Channel::Typed(rpc) if rpc.is_stopped() => None,
+            Channel::Json(_) | Channel::Typed(_) => self.reporting.lock().as_ref()?.github_credentials(),
         }
     }
 

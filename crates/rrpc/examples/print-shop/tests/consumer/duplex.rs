@@ -56,10 +56,13 @@ async fn exchange(a: impl Duplex, b: impl Duplex) {
     assert!(matches!(reverse.next().await,Ok(Update::Value(value)) if value==title(&long)));
     drop((watch, reverse));
     assert_eq!(left.current().await.unwrap(), title(&long));
+    assert!(!a.is_stopped());
     a.close(Error::Unauthorized);
+    assert!(a.is_stopped());
     a.close(Error::Disconnected);
     assert_eq!(a.closed().await, Error::Unauthorized);
     assert_eq!(b.closed().await, Error::Disconnected);
+    assert!(b.is_stopped());
     assert_eq!(left.current().await, Err(Error::Unauthorized));
 }
 

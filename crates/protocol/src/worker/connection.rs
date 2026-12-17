@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{RunId, SessionId};
+use crate::provider::machines::GithubCredentials;
 
 /// A hub from before ranges leaves out the oldest version, since it speaks only the newest.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -100,6 +101,10 @@ pub enum StopOutcome {
 pub trait Worker {
     #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = safe)]
     fn build() -> Query<String>;
+
+    /// Bind once per worker process. A new connection must confirm the same source.
+    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = never)]
+    fn bind_github(source: GithubCredentials) -> Command<()>;
 
     #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = never)]
     fn shutdown() -> Command<StopOutcome>;

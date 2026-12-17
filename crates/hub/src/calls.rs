@@ -113,6 +113,11 @@ impl<O> Calls<O> {
     pub(crate) fn is_open(&self) -> bool {
         self.lines.lock().is_some() && self.waiting.lock().is_some()
     }
+
+    /// The writer can exit on a broken pipe while the reader still awaits replies.
+    pub(crate) fn writer_closed(&self) -> bool {
+        self.lines.lock().as_ref().is_none_or(mpsc::Sender::is_closed)
+    }
 }
 
 async fn write_lines(mut writer: Box<dyn AsyncWrite + Send + Unpin>, mut lines: mpsc::Receiver<Vec<u8>>) {
@@ -177,6 +182,7 @@ mod tests {
     async fn a_call_that_cant_be_queued_is_forgotten() {
         let (ours, theirs) = tokio::io::duplex(1024);
         let calls = Calls::<&str>::new(Box::new(ours));
+        assert!(!calls.writer_closed());
         // So writing fails, and what writes the lines stops taking them.
         drop(theirs);
 
@@ -194,6 +200,7 @@ mod tests {
         })
         .await;
 
+        assert!(calls.writer_closed());
         assert_eq!(calls.waiting(), 0);
     }
 
