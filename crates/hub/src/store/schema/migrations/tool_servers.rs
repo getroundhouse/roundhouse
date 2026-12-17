@@ -54,3 +54,30 @@ pub(super) const PROJECT_TOOL_SERVERS: &str = r"
 
 /// Startup removes the credential files that no remaining server uses.
 pub(super) const REMOVE_GLOBAL_SERVERS: &str = "DELETE FROM tool_servers WHERE projects = 'every';";
+
+/// Registrations survive their last server. The file contains the secret alone.
+pub(super) const OAUTH_CLIENTS: &str = "
+    CREATE TABLE oauth_clients (
+        id INTEGER PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        issuer TEXT NOT NULL,
+        client_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        secret_file TEXT,
+        rev INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(project_id, issuer, client_id)
+    );
+    ALTER TABLE tool_servers ADD COLUMN oauth_client INTEGER REFERENCES oauth_clients(id);
+    CREATE INDEX servers_by_oauth_client ON tool_servers(oauth_client);
+    CREATE TRIGGER oauth_clients_rev_on_insert AFTER INSERT ON oauth_clients BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE oauth_clients SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER oauth_clients_rev_on_update AFTER UPDATE ON oauth_clients WHEN NEW.rev = OLD.rev BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+        UPDATE oauth_clients SET rev = (SELECT value FROM counters WHERE name = 'rev') WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER oauth_clients_rev_on_delete AFTER DELETE ON oauth_clients BEGIN
+        UPDATE counters SET value = value + 1 WHERE name = 'rev';
+    END;
+";

@@ -9,6 +9,8 @@ use crate::store::later_ms;
 pub(super) struct KeptSignIn {
     /// Finishing it again is answered by it.
     pub(super) made_by: ToolSignInId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) device: Option<protocol::model::DeviceId>,
     pub(super) renewable: Renewable,
     /// `None` where it was made with the client document, and once its authorization server has said it knows no such
     /// client.
@@ -18,6 +20,8 @@ pub(super) struct KeptSignIn {
     /// `None` once it's gone, after which only the person signing in again brings it back, with what it was asked to
     /// allow.
     pub(super) tokens: Option<KeptTokens>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) cant_renew: bool,
     /// Empty where it hasn't said, which means what it was asked for, and in a file from a build that didn't keep it.
     #[serde(default, skip_serializing_if = "ToolScopes::is_empty")]
     pub(super) granted: ToolScopes,
@@ -39,19 +43,22 @@ impl KeptSignIn {
     #[cfg(any(test, feature = "testing"))]
     pub(super) fn seeded(url: protocol::model::ToolServerUrl, status: ToolSignInStatus) -> Self {
         let tokens = match status {
-            ToolSignInStatus::Works | ToolSignInStatus::NeedsMoreAccess => {
+            ToolSignInStatus::Works | ToolSignInStatus::CantRenew | ToolSignInStatus::NeedsMoreAccess => {
                 Some(KeptTokens { access: AccessToken::new("seeded-access-token"), ends_at_ms: None, refresh: None })
             }
             ToolSignInStatus::NeedsSignIn | ToolSignInStatus::Unknown => None,
         };
         let wants = match status {
             ToolSignInStatus::NeedsMoreAccess => ToolScopes::of(["seeded:more"]),
-            ToolSignInStatus::Works | ToolSignInStatus::NeedsSignIn | ToolSignInStatus::Unknown => {
-                ToolScopes::default()
-            }
+            ToolSignInStatus::Works
+            | ToolSignInStatus::CantRenew
+            | ToolSignInStatus::NeedsSignIn
+            | ToolSignInStatus::Unknown => ToolScopes::default(),
         };
         Self {
             made_by: ToolSignInId::from("seeded"),
+            device: None,
+            cant_renew: status == ToolSignInStatus::CantRenew,
             renewable: Renewable::seeded(url),
             registration: None,
             number: TokenNumber::FIRST,
@@ -67,6 +74,7 @@ impl KeptSignIn {
 
     pub(super) fn new(
         made_by: ToolSignInId,
+        device: Option<protocol::model::DeviceId>,
         signed_in: SignedIn,
         given_at_ms: i64,
         number: TokenNumber,
@@ -79,7 +87,17 @@ impl KeptSignIn {
         let granted = granted.unwrap_or_default();
         // What was wanted after this one was asked for is still to ask for, unless it was granted all the same.
         let wants = before.map_or_default(|before| before.wants.clone().without(renewable.scopes()).without(&granted));
-        Self { made_by, renewable, registration, number, tokens: Some(tokens), granted, wants }
+        Self {
+            made_by,
+            device,
+            cant_renew: false,
+            renewable,
+            registration,
+            number,
+            tokens: Some(tokens),
+            granted,
+            wants,
+        }
     }
 
     /// Beyond what its server says then, so nothing that worked stops working. What was granted may be more than was
@@ -97,11 +115,11 @@ impl KeptSignIn {
     pub(super) fn renewed(self, granted: Granted, given_at_ms: i64) -> Self {
         let (tokens, granted) = KeptTokens::given(granted, given_at_ms);
         let granted = granted.unwrap_or(self.granted);
-        Self { number: self.number.next(), tokens: Some(tokens), granted, ..self }
+        Self { cant_renew: false, number: self.number.next(), tokens: Some(tokens), granted, ..self }
     }
 
     pub(super) fn gone(self) -> Self {
-        Self { tokens: None, ..self }
+        Self { tokens: None, cant_renew: false, ..self }
     }
 
     pub(super) fn unregistered(self) -> Self {
@@ -110,6 +128,7 @@ impl KeptSignIn {
 
     pub(super) fn status(&self) -> ToolSignInStatus {
         match self.tokens {
+            Some(_) if self.cant_renew => ToolSignInStatus::CantRenew,
             Some(_) if self.wants.is_empty() => ToolSignInStatus::Works,
             Some(_) => ToolSignInStatus::NeedsMoreAccess,
             None => ToolSignInStatus::NeedsSignIn,

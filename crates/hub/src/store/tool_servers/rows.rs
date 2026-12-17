@@ -157,13 +157,22 @@ impl Store {
     /// Its secret is in its file already. On disk before this returns, so a secret the hub has said it holds isn't lost
     /// to a power cut.
     pub(crate) fn add_tool_server(&self, adding: &AddingToolServer<'_>) -> Result<ToolServer, StoreError> {
+        self.add_with_client(adding, None)
+    }
+
+    pub(crate) fn add_with_client(
+        &self,
+        adding: &AddingToolServer<'_>,
+        client: Option<&super::Binding<'_>>,
+    ) -> Result<ToolServer, StoreError> {
         let AddingToolServer { id, name, url, auth, secret, project } = *adding;
         let auth = serde_json::to_string(auth)?;
         self.lasting(|tx| {
+            let binding = client.map(|app| app.bind(tx)).transpose()?;
             let kind = if project.is_some() { ONLY } else { EVERY };
             tx.execute(
-                "INSERT INTO tool_servers (id, name, url, auth, secret_file, projects) VALUES (?, ?, ?, ?, ?, ?)",
-                params![id.as_str(), name.as_str(), url.as_str(), auth, secret.map(LoginFile::as_str), kind],
+                "INSERT INTO tool_servers (id, name, url, auth, secret_file, projects, oauth_client) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                params![id.as_str(), name.as_str(), url.as_str(), auth, secret.map(LoginFile::as_str), kind, binding],
             )?;
             if let Some(project) = project {
                 let insert = "INSERT INTO project_tool_servers (project_id, server_id) VALUES (?, ?)";
@@ -181,17 +190,32 @@ impl Store {
         id: &ToolServerId,
         editing: &EditingToolServer<'_>,
     ) -> Result<Option<ToolServer>, StoreError> {
+        self.edit_with_client(id, editing, None)
+    }
+
+    pub(crate) fn edit_with_client(
+        &self,
+        id: &ToolServerId,
+        editing: &EditingToolServer<'_>,
+        client: Option<&super::Binding<'_>>,
+    ) -> Result<Option<ToolServer>, StoreError> {
         let EditingToolServer { name, url, known_by } = *editing;
         let auth = known_by.map(|known_by| serde_json::to_string(known_by.auth)).transpose()?;
         let secret = known_by.and_then(|known_by| known_by.secret).map(LoginFile::as_str);
         self.lasting(|tx| {
+            let binding = client.map(|app| app.bind(tx)).transpose()?;
             let update = "UPDATE tool_servers
                 SET name = coalesce(?2, name), url = coalesce(?3, url), auth = coalesce(?4, auth),
-                    secret_file = iif(?4 IS NULL, secret_file, ?5)
+                    secret_file = iif(?4 IS NULL, secret_file, ?5),
+                    oauth_client = iif(?4 IS NULL, oauth_client, ?6)
                 WHERE id = ?1 AND (name IS NOT coalesce(?2, name) OR url IS NOT coalesce(?3, url)
+                    OR oauth_client IS NOT iif(?4 IS NULL, oauth_client, ?6)
                     OR auth IS NOT coalesce(?4, auth) OR secret_file IS NOT iif(?4 IS NULL, secret_file, ?5))";
             let (name, url) = (name.map(ToolServerName::as_str), url.map(ToolServerUrl::as_str));
-            if tx.execute(update, params![id.as_str(), name, url, auth, secret])? == 0 {
+            if tx.execute(update, params![id.as_str(), name, url, auth, secret, binding])? == 0 {
+                if matches!(client, Some(super::Binding::New { .. })) {
+                    return Err(rusqlite::Error::QueryReturnedNoRows);
+                }
                 return Ok(None);
             }
             Ok(row_of(tx, id)?.map(|(server, _)| server))

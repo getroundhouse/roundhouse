@@ -82,7 +82,12 @@ fn takes(was: &ToolServer, way: Way, url: Url) -> Takes {
 }
 
 fn is_signed_in(auth: &ToolServerAuth) -> bool {
-    matches!(auth, ToolServerAuth::SignIn { status: ToolSignInStatus::Works | ToolSignInStatus::NeedsMoreAccess })
+    matches!(
+        auth,
+        ToolServerAuth::SignIn {
+            status: ToolSignInStatus::Works | ToolSignInStatus::CantRenew | ToolSignInStatus::NeedsMoreAccess
+        }
+    )
 }
 
 fn auth(was: &ToolServer, typed: &Typed) -> Option<ToolServerAuthEdit> {

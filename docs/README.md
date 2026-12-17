@@ -1,7 +1,5 @@
 # Docs
 
-Every doc in the repo, what each is for, and who decides it.
-
 A folder holds one kind of doc:
 
 | Folder | What its docs hold | Decided by |
@@ -74,6 +72,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/git.md` | What git does that took an experiment to find, or that more than one place in the code depends on |
 | `docs/reference/file-watching.md` | What the OS's file watchers do through `notify`, as found by experiment or read from its source |
 | `docs/reference/github.md` | How GitHub and `gh` behave, where more than one place in the code depends on it, or it took an experiment to find |
+| `docs/reference/mcp-oauth.md` | How MCP servers handle OAuth clients, permissions and sign-in |
 | `docs/reference/starting-processes.md` | Forking, `posix_spawn` and controlling terminals on Unix |
 | `docs/reference/launchd.md` | What launchd does to a hub run as a launch daemon, and to the processes it starts, as found by experiment |
 | `docs/reference/microsandbox.md` | How microsandbox behaves under the provider, and how to set the provider up on a hub's machine |

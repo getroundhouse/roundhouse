@@ -9,6 +9,7 @@ use crate::login_files::{LoginSecret, Stored};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum ToolServerSecret {
+    OAuth(protocol::client::mcp_oauth::ClientSecret),
     Key(ToolServerKey),
     SignIn(Box<KeptSignIn>),
 }
@@ -18,6 +19,9 @@ pub(super) enum ToolServerSecret {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "format", rename_all = "snake_case")]
 enum Form {
+    OAuth {
+        secret: protocol::client::mcp_oauth::ClientSecret,
+    },
     Key {
         key: ToolServerKey,
     },
@@ -31,6 +35,7 @@ impl LoginSecret for ToolServerSecret {
 
     fn to_bytes(&self) -> io::Result<Vec<u8>> {
         let form = match self {
+            ToolServerSecret::OAuth(secret) => Form::OAuth { secret: secret.clone() },
             ToolServerSecret::Key(key) => Form::Key { key: key.clone() },
             ToolServerSecret::SignIn(kept) => Form::SignIn(kept.clone()),
         };
@@ -42,6 +47,7 @@ impl LoginSecret for ToolServerSecret {
     /// form.
     fn from_bytes(bytes: Vec<u8>) -> io::Result<Stored<Self>> {
         Ok(match serde_json::from_slice(&bytes) {
+            Ok(Form::OAuth { secret }) => Stored::Secret(ToolServerSecret::OAuth(secret)),
             Ok(Form::Key { key }) => Stored::Secret(ToolServerSecret::Key(key)),
             Ok(Form::SignIn(kept)) => Stored::Secret(ToolServerSecret::SignIn(kept)),
             Ok(Form::Newer) => Stored::Newer,

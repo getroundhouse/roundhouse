@@ -14,4 +14,7 @@ impl rrpc::Profile for ClientV7 {
     subscription_open_timeout = OPEN,
     subscription_read_timeout = INITIAL_READ,
 )]
-pub trait ClientToHub: crate::client::projects::Projects + crate::client::hub::Hub {}
+pub trait ClientToHub:
+    crate::client::projects::Projects + crate::client::hub::Hub + crate::client::mcp_oauth::McpOAuth
+{
+}

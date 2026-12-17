@@ -99,6 +99,10 @@ impl StandIn {
         change(&mut self.state.script.lock());
     }
 
+    pub fn register_client(&self, redirect: String) -> String {
+        self.state.tokens.lock().register(vec![redirect])
+    }
+
     pub fn end_access_tokens(&self) {
         self.state.tokens.lock().end_access();
     }

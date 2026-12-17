@@ -44,6 +44,23 @@ impl ToolSignIn {
         redirect: RedirectUri,
     ) -> Result<Started, Failure> {
         let scopes = if way.offline { offline(scopes) } else { scopes };
+        self.begin_with_scopes(way, client, scopes, redirect)
+    }
+
+    /// Ask for exactly the scopes returned by [`Way::reviewed_scopes`].
+    pub fn begin_with_scopes(
+        &self,
+        way: Way,
+        client: Client,
+        scopes: ToolScopes,
+        redirect: RedirectUri,
+    ) -> Result<Started, Failure> {
+        if let Client::Supplied(supplied) = &client
+            && (supplied.issuer != way.issuer
+                || redirect.as_str() != protocol::client::mcp_oauth::registered_redirect())
+        {
+            return Err(Failure::WrongIssuer);
+        }
         let (state, verifier) = (SignInState::new(random()?), Verifier::new(random()?));
         let mut page = way.authorization_endpoint.clone();
         {
@@ -59,7 +76,9 @@ impl ToolSignIn {
                 asks.append_pair("scope", &scopes.to_string());
             }
             // OIDC gives a refresh token only to someone asked to consent, by Core 1.0, section 11.
-            if has_offline(&scopes) {
+            if way.issuer.is_google() {
+                asks.append_pair("access_type", "offline").append_pair("prompt", "consent");
+            } else if has_offline(&scopes) {
                 asks.append_pair("prompt", "consent");
             }
         }

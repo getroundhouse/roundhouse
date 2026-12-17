@@ -15,7 +15,6 @@ gpui_kit::assets::icon_assets!(
         House,
         Image,
         Keyboard,
-        KeyRound,
         Laptop,
         ListTree,
         Lock,

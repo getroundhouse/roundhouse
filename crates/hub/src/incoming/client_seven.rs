@@ -7,7 +7,12 @@ use std::time::Duration;
 use client_endpoint::{ClientKey, DialError, Offer, PairedEndpoint, Route};
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
 use protocol::client::hub::HubClient;
+use protocol::client::mcp_oauth::{
+    Begin, Change, ClientSecret, Clients as OAuthClients, Finish, Finished, Manage, McpOAuthClient, Problem, Review,
+    Saved, Selection, Setup, Started, Target, registered_redirect,
+};
 use protocol::client::projects::{Edit, ProjectsClient, Rename, RenameOutcome};
+use protocol::client::tool_sign_ins::ToolSignInReturned;
 use protocol::client::v7::ClientToHub;
 use protocol::dialing::{ClientProtocol, HubAddress};
 use protocol::paths::AUTHORIZED_CLIENTS_FILE;
@@ -15,6 +20,7 @@ use rrpc::{Apply as _, Update};
 use rrpc_runtime::Compression;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
+use tool_sign_in::{AuthorizationPage, Script, StandIn};
 
 use super::{Endpoint, Incoming};
 use crate::hub::tests::hub_in;
@@ -146,6 +152,111 @@ async fn status_can_be_first_and_neither_reading_nor_watching_it_counts_as_work(
     assert_eq!(idle.clients, 1);
     let projects = ProjectsClient::new(rpc.client::<ClientToHub>().unwrap());
     assert_eq!(projects.summaries().snapshot().await.unwrap().projects[0].id.as_str(), "r");
+    wire.close(0u32.into(), b"done");
+    listener.close().await;
+}
+
+fn target(server: &StandIn, name: &str) -> Target {
+    Target {
+        project: "r".into(),
+        server: name.into(),
+        name: name.into(),
+        url: server.server().as_str().into(),
+        existing: None,
+    }
+}
+
+fn request(server: &StandIn, name: &str, client: Selection, scope: &str) -> Begin {
+    Begin {
+        id: name.into(),
+        target: target(server, name),
+        issuer: server.issuer(),
+        client,
+        scopes: vec![scope.into()],
+        redirect: registered_redirect(),
+    }
+}
+
+async fn visit(client: &McpOAuthClient, server: &StandIn, begin: Begin) -> Finish {
+    let id = begin.id.clone();
+    let Started::Page(page) = client.begin(begin).await.unwrap() else { panic!() };
+    assert!(!page.as_str().contains("synthetic-secret"));
+    let returned = server.visit(&AuthorizationPage::new(page.as_str()));
+    Finish { id, returned: ToolSignInReturned::new(returned) }
+}
+
+fn edit(saved: &Saved, change: Change) -> Manage {
+    Manage { project: "r".into(), registration: saved.registration.clone(), revision: saved.revision, change }
+}
+
+async fn share(client: &McpOAuthClient, server: &StandIn) -> Saved {
+    let Review::Settings(checked) = client.inspect(target(server, "Drive")).await.unwrap() else { panic!() };
+    assert_eq!(checked.setup, Setup::Registered);
+    assert!(checked.clients.is_empty() && checked.selected.is_empty());
+    assert_eq!(checked.offered, ["read", "write"]);
+    let client_id = server.register_client(registered_redirect());
+    let new = Selection::New {
+        client_id: client_id.clone(),
+        name: "Office".into(),
+        secret: Some(ClientSecret::new("synthetic-secret")),
+    };
+    let mut bad = request(server, "Review", new.clone(), "read");
+    bad.issuer.push('/');
+    assert_eq!(client.begin(bad).await.unwrap(), Started::Failed(Problem::ReviewIssuer));
+    let mut empty = request(server, "Review", new.clone(), "read");
+    empty.scopes.clear();
+    assert_eq!(client.begin(empty).await.unwrap(), Started::Failed(Problem::ReviewPermissions));
+    let cancelled = visit(client, server, request(server, "Cancelled", new.clone(), "read")).await;
+    client.cancel(cancelled.id.clone()).await.unwrap();
+    assert_eq!(client.finish(cancelled).await.unwrap(), Finished::Failed(Problem::StartAgain));
+    assert_eq!(client.clients("r".into()).await.unwrap(), OAuthClients::List(Vec::new()));
+
+    let drive = visit(client, server, request(server, "Drive", new, "read")).await;
+    assert_eq!(client.finish(drive.clone()).await.unwrap(), Finished::SignedIn("Drive".into()));
+    assert_eq!(client.finish(drive).await.unwrap(), Finished::SignedIn("Drive".into()));
+    let Review::Settings(checked) = client.inspect(target(server, "Gmail")).await.unwrap() else { panic!() };
+    assert!(checked.selected.is_empty());
+    let first = &checked.clients[0];
+    let saved = Selection::Saved { client_id, revision: first.revision };
+    let gmail = visit(client, server, request(server, "Gmail", saved, "write")).await;
+    client.finish(gmail).await.unwrap();
+    let OAuthClients::List(mut saved) = client.clients("r".into()).await.unwrap() else { panic!() };
+    assert_eq!(saved.len(), 1);
+    saved.pop().unwrap()
+}
+
+#[tokio::test]
+async fn two_sign_ins_share_one_registration_over_client_seven() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let key = ClientKey::make();
+    let listener = Listener::start(dir.path(), &hub, &key).await;
+    let device = PairedEndpoint::of(&key, Route::Any, &listener.address).await.unwrap();
+    let wire = device.dial_protocol(&listener.address, ClientProtocol::V7).await.unwrap();
+    let rpc = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
+    let client = McpOAuthClient::new(rpc.client::<ClientToHub>().unwrap());
+    let server = StandIn::with(Script {
+        client_documents: false,
+        client_auth_methods: Some(vec!["client_secret_post"]),
+        challenge_scope: None,
+        server_scopes: Some(vec!["read", "write"]),
+        ..Script::default()
+    })
+    .await;
+    let app = share(&client, &server).await;
+    assert_eq!(app.servers.len(), 2);
+    assert!(app.has_secret);
+    assert_eq!(
+        client.manage(edit(&app, Change::Rename(" ".into()))).await.unwrap(),
+        OAuthClients::Failed(Problem::CheckName)
+    );
+    let invalid = Change::Replace { secret: ClientSecret::new(" "), confirmed: app.servers.clone() };
+    assert_eq!(client.manage(edit(&app, invalid)).await.unwrap(), OAuthClients::Failed(Problem::CheckSecret));
+    assert_eq!(client.manage(edit(&app, Change::Remove)).await.unwrap(), OAuthClients::Failed(Problem::Changed));
+    let OAuthClients::List(renamed) = client.manage(edit(&app, Change::Rename("Default".into()))).await.unwrap() else {
+        panic!()
+    };
+    assert_eq!(renamed[0].name, "Default");
     wire.close(0u32.into(), b"done");
     listener.close().await;
 }

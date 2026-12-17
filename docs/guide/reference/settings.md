@@ -297,6 +297,10 @@ When you click **Sign in**, the hub asks the server how it's signed in to, which
 
 The hub keeps the sign-in in its own data, and renews it, as [Where data is kept](where-data-is-kept.md) says. No agent is given it: its calls go through Roundhouse on its machine, which adds the token of the moment.
 
+**On Client 7**, you can [use your own OAuth client](../guides/use-an-oauth-client.md) when a service needs a registered app. Open **OAuth settings** to choose the client and permissions for this server. Click **OAuth clients** beside **Add server** to rename a client, replace its secret or remove an unused client. Roundhouse still needs to verify the service and its support for PKCE with S256.
+
+#### Sign-in on Client 6
+
 Roundhouse says who it is by [a document on its site](https://getroundhouse.dev/oauth/client.json). Where a service doesn't take that, the hub registers Roundhouse with the service as you sign in, which can take half a minute more, and uses the same registration each time you sign in to that server again.
 
 Some servers can't be signed in to. One whose service takes only apps it was told of beforehand, or only apps with a secret, can't be, and nor can one whose service won't register Roundhouse, that doesn't keep a sign-in safe with PKCE, or that doesn't say where to sign in. The dialog is then there again as you typed it, and says why. Choose **Key** in it if the server gave you one. If it says that the server has no sign-in, anyone who can reach it can use it, so choose **None**, or **Key** if it gave you one. A server over plain HTTP can be signed in to only on the hub's machine or a private network. An agent sends that sign-in over plain HTTP only where the server's name comes to such an address on the agent's own machine, so one on a laptop away from the network is told to give the server an https URL.

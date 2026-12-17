@@ -28,6 +28,14 @@ impl ToolSignIn {
     /// A server that answers anyone may still take a sign-in, which only its metadata says, and has none where that's
     /// missing or can't be read.
     pub async fn find(&self, server: &ToolServerUrl) -> Result<Found, Failure> {
+        match self.discover(server).await? {
+            Found::SignIn(ref way) if let Takes::Manual(reason) = &way.takes => Ok(Found::NoWay(reason.clone())),
+            found @ (Found::SignIn(_) | Found::NoSignIn | Found::NoWay(_)) => Ok(found),
+        }
+    }
+
+    /// Also returns a verified way when the person must supply a registration.
+    pub async fn discover(&self, server: &ToolServerUrl) -> Result<Found, Failure> {
         let by = Instant::now() + FIND_WITHIN;
         let url = url_of(server)?;
         let timed_out = || Failure::TimedOut { host: url.host_str().unwrap_or_default().to_string() };
@@ -61,6 +69,7 @@ async fn look(calls: &Caller<'_>, server: &ToolServerUrl, url: &Url, challenge: 
     };
     // Which of several authorization servers is the client's choice, and the first is the one the server puts first.
     let Some(issuer) = metadata.authorization_servers.first() else { return Ok(Said::Nothing) };
+    let issuer = super::way::discovery_issuer(url, issuer);
     match authorization_server_metadata(calls, issuer).await? {
         Read::Right(of_issuer) => Ok(Said::Found(way(calls, server, challenge, metadata, of_issuer)?)),
         Read::OfAnother(said) => {
@@ -84,9 +93,9 @@ fn way(
     let host = || host_of(issuer.as_str()).unwrap_or_default();
     let takes = match (&authorization_server.registration_endpoint, authorization_server.takes_client_documents()) {
         (_, true) => Takes::Documents,
-        (None, false) => return Ok(Found::NoWay(NoToolSignIn::OnlyRegisteredClients { host: host() })),
+        (None, false) => Takes::Manual(NoToolSignIn::OnlyRegisteredClients { host: host() }),
         (Some(_), false) if !authorization_server.takes_clients_without_secrets() => {
-            return Ok(Found::NoWay(NoToolSignIn::OnlyClientsWithSecrets { host: host() }));
+            Takes::Manual(NoToolSignIn::OnlyClientsWithSecrets { host: host() })
         }
         (Some(endpoint), false) => Takes::Registered { endpoint: calls.address(endpoint)? },
     };
@@ -94,7 +103,8 @@ fn way(
         return Ok(Found::NoWay(NoToolSignIn::NoS256 { host: host() }));
     }
     let says_iss = authorization_server.says_iss();
-    let scopes = challenge.scope.unwrap_or_else(|| ToolScopes::of(metadata.scopes_supported.unwrap_or_default()));
+    let offered = ToolScopes::of(metadata.scopes_supported.unwrap_or_default());
+    let scopes = challenge.scope.clone().unwrap_or_else(|| offered.clone());
     let offline = lists_offline(&authorization_server.scopes_supported.unwrap_or_default());
     Ok(Found::SignIn(Box::new(Way {
         server: server.clone(),
@@ -104,6 +114,9 @@ fn way(
         token_endpoint: calls.address(&authorization_server.token_endpoint)?,
         takes,
         says_iss,
+        offered,
+        required: challenge.scope.unwrap_or_default(),
+        methods: authorization_server.token_endpoint_auth_methods_supported,
         scopes,
         offline,
     })))

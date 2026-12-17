@@ -102,7 +102,7 @@ pub(crate) use sessions::SessionLogin;
 pub use starts::{FilesLetGo, PendingStart, StartRecorded};
 pub(crate) use still_there::Record;
 pub use titles::{Retitle, Retitled};
-pub(crate) use tool_servers::{AddingToolServer, EditingToolServer, InProjects, KnownBy};
+pub(crate) use tool_servers::{AddingToolServer, Binding, EditingToolServer, InProjects, KnownBy, OAuthClient};
 pub use workspaces::{Ended, Move, WorkspacePlacement};
 
 mod database;

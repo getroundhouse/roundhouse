@@ -34,6 +34,7 @@ pub(super) fn another_way(no_page: &NoPage, to_do: &str) -> String {
 pub(super) fn known_by(auth: &ToolServerAuth) -> Option<(&'static str, Tone)> {
     match auth {
         ToolServerAuth::Key { .. } => Some(("Key", Tone::Plain)),
+        ToolServerAuth::SignIn { status: ToolSignInStatus::CantRenew } => Some(("Can’t renew access", Tone::Problem)),
         ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn } => Some(("Sign in again", Tone::Warning)),
         // Not that it needs it, since it works for all else.
         ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsMoreAccess } => {

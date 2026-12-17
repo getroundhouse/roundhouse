@@ -41,10 +41,10 @@ mod tests {
         let of = |numbers: std::ops::Range<usize>| ToolScopes::of(numbers.map(|n| format!("scope:{n}")));
 
         let few = offline(of(0..3));
-        let most = offline(of(0..32));
+        let most = offline(of(0..128));
 
         assert_eq!(few.to_string(), "scope:0 scope:1 scope:2 offline_access");
-        assert_eq!(most, ToolScopes::of([OFFLINE_ACCESS]).and(&of(0..31)));
+        assert_eq!(most, ToolScopes::of([OFFLINE_ACCESS]).and(&of(0..127)));
         assert_eq!(offline(ToolScopes::default()), ToolScopes::default());
     }
 }

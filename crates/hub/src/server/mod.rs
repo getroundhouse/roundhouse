@@ -16,12 +16,15 @@ use connection::{Closer, Connection, Outgoing};
 pub(crate) use connection::{PUMP_PAGE_EVENTS, serve_dialed, serve_local};
 
 mod admin;
+mod oauth;
 // Goes at client protocol 8 for application requests. Keep the three calls allowed before Hello.
 mod dispatch;
 mod hello;
 // Goes at client protocol 8 once JSON retries expire. Shared operation receipts can outlive this reply format.
 mod replay;
 mod rpc;
+#[cfg(feature = "testing")]
+mod seven;
 
 #[cfg(test)]
 mod tests;
