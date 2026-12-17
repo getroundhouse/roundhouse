@@ -91,6 +91,7 @@ pub use agents::ModelPreflight;
 pub use coordinator::Hub;
 use coordinator::new_id;
 pub(crate) use coordinator::off_thread;
+pub(crate) use devices::PairingStartError;
 pub(crate) use dirs::HubDirs;
 pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]

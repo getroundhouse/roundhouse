@@ -89,4 +89,5 @@ pub use subscribing::Subscription;
 mod transport;
 
 mod devices;
-pub use devices::PairingWait;
+mod pairing;
+pub use pairing::Invitation;

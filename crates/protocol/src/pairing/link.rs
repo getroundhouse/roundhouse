@@ -8,6 +8,7 @@
 
 use std::fmt;
 
+use rrpc::minicbor::{Decode, Decoder, Encode, Encoder, decode as cbor_decode, encode};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::PairingCode;
@@ -93,6 +94,19 @@ impl fmt::Display for PairingLink {
             write!(f, "&addr={}", Encoded(&addr.to_string()))?;
         }
         write!(f, "&code={}", Encoded(self.code.as_str()))
+    }
+}
+
+impl<C> Encode<C> for PairingLink {
+    fn encode<W: encode::Write>(&self, e: &mut Encoder<W>, _: &mut C) -> Result<(), encode::Error<W::Error>> {
+        e.str(&self.to_string())?;
+        Ok(())
+    }
+}
+
+impl<'a, C> Decode<'a, C> for PairingLink {
+    fn decode(d: &mut Decoder<'a>, _: &mut C) -> Result<Self, cbor_decode::Error> {
+        Self::parse(d.str()?).map_err(|_| cbor_decode::Error::message("invalid pairing link"))
     }
 }
 

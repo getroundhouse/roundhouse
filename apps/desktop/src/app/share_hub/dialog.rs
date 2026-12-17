@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use client_core::{Hub, PairingWait};
+use client_core::{Hub, Invitation};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -10,8 +10,7 @@ use gpui_kit::{
     Window, div,
 };
 use look::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, Space, Type, Typeset as _};
-use protocol::client::devices::PairingStart;
-use protocol::pairing::{Device, Pairing};
+use protocol::client::pairing::PairedDevice;
 
 use super::qr::{self, QrMatrix};
 use crate::app::{HubSource, hubs};
@@ -20,8 +19,8 @@ use crate::waiting_line::waiting_line;
 
 enum State {
     Creating,
-    Ready { pairing: Pairing, qr: Option<QrMatrix>, copied: bool },
-    Paired { device: Device },
+    Ready { pairing: Invitation, qr: Option<QrMatrix>, copied: bool },
+    Paired { device: PairedDevice },
     Expired,
     Failed(String),
 }
@@ -30,7 +29,6 @@ struct ShareHub {
     state: State,
     work: Option<Task<()>>,
     expiry: Option<Task<()>>,
-    waiting: Option<PairingWait>,
 }
 
 pub(crate) fn open(window: &mut Window, cx: &mut App) {
@@ -38,7 +36,7 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
         return;
     }
     let sharing = cx.new(|cx| {
-        let mut sharing = ShareHub { state: State::Creating, work: None, expiry: None, waiting: None };
+        let mut sharing = ShareHub { state: State::Creating, work: None, expiry: None };
         sharing.generate(cx);
         sharing
     });
@@ -48,7 +46,7 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
 fn local_hub(cx: &App) -> Option<(Hub, HubSource)> {
     let view = hubs::local_view(cx)?;
     let app = view.read(cx);
-    // Pairing is local administration. Never send this request on a saved remote connection.
+    // The menu always offers to share this machine, even while viewing a remote hub.
     let hub = app.hub().clone();
     (app.is_connected() && app.hub.remote.is_none()).then(|| (hub, app.hub.clone()))
 }
@@ -57,7 +55,6 @@ impl ShareHub {
     fn closed(&mut self, _: &mut Context<Self>) {
         self.work = None;
         self.expiry = None;
-        self.waiting = None;
     }
 
     fn generate(&mut self, cx: &mut Context<Self>) {
@@ -68,15 +65,21 @@ impl ShareHub {
             return;
         };
         self.state = State::Creating;
-        let creating = hub.ask(PairingStart);
+        let creating = hub.pairing_start();
         self.work = Some(cx.spawn(async move |this, cx| {
-            let result = creating.recv().await;
-            let _ = this.update(cx, |this, cx| this.started(result, source, cx));
+            let result = creating.await;
+            let _ = this.update(cx, |this, cx| this.started(result, &hub, source, cx));
         }));
         cx.notify();
     }
 
-    fn started(&mut self, result: client_core::Result<Pairing>, source: HubSource, cx: &mut Context<Self>) {
+    fn started(
+        &mut self,
+        result: client_core::Result<Invitation>,
+        hub: &Hub,
+        source: HubSource,
+        cx: &mut Context<Self>,
+    ) {
         let pairing = match result {
             Ok(pairing) => pairing,
             Err(error) => {
@@ -87,39 +90,25 @@ impl ShareHub {
         };
         let wait_ms = pairing.expires_at_ms.saturating_sub(look::now_ms(cx)).max(0).unsigned_abs();
         let qr = QrMatrix::of(&pairing.link.to_string());
-        let wait = PairingWait::start(move || source.connect_local("pairing-wait"), pairing.code.clone());
-        let paired_rx = wait.recv().clone();
-        self.waiting = Some(wait);
+        let wait = hub.pairing_wait(&pairing, move || source.connect_local("pairing-wait"));
         self.state = State::Ready { pairing, qr, copied: false };
-        self.work = Some(cx.spawn(async move |this, cx| match paired_rx.recv_async().await {
-            Ok(Ok(device)) => {
-                let _ = this.update(cx, |this, cx| {
-                    this.expiry = None;
-                    this.waiting = None;
-                    this.state = State::Paired { device };
-                    cx.notify();
-                });
-            }
-            Ok(Err(error)) => {
-                let _ = this.update(cx, |this, cx| {
-                    this.expiry = None;
-                    this.waiting = None;
-                    this.state = if error.is_not_found() {
-                        State::Expired
-                    } else {
-                        State::Failed(format!("Lost connection while waiting for a device: {error}"))
-                    };
-                    cx.notify();
-                });
-            }
-            Err(_) => {}
+        self.work = Some(cx.spawn(async move |this, cx| {
+            let result = wait.await;
+            let _ = this.update(cx, |this, cx| {
+                this.expiry = None;
+                this.state = match result {
+                    Ok(device) => State::Paired { device },
+                    Err(error) if error.is_not_found() => State::Expired,
+                    Err(error) => State::Failed(format!("Lost connection while waiting for a device: {error}")),
+                };
+                cx.notify();
+            });
         }));
         self.expiry = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(wait_ms)).await;
             let _ = this.update(cx, |this, cx| {
                 if matches!(this.state, State::Ready { .. }) {
                     this.work = None;
-                    this.waiting = None;
                     this.state = State::Expired;
                     cx.notify();
                 }
@@ -133,7 +122,6 @@ impl ShareHub {
         // A sleeping machine can resume before the timer runs. Never copy a link already known to be expired.
         if pairing.expires_at_ms <= look::now_ms(cx) {
             self.work = None;
-            self.waiting = None;
             self.state = State::Expired;
         } else {
             cx.write_to_clipboard(ClipboardItem::new_string(pairing.link.to_string()));

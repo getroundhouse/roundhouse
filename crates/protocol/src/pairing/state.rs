@@ -1,5 +1,4 @@
-//! A hub on a Mac authenticates its own user by its Unix socket. A device on the network pairs once with a short-lived
-//! code from a pairing link, and authenticates each connection after with the token it gets, before its hello.
+//! A pairing link admits the key proved by the joining device.
 
 use serde::{Deserialize, Serialize};
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};

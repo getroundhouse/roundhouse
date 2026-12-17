@@ -2077,6 +2077,7 @@ dependencies = [
  "anyhow",
  "clap",
  "client-core",
+ "client-dial",
  "environment-printer",
  "libc",
  "local-hub",

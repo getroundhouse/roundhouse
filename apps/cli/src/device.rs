@@ -49,7 +49,7 @@ fn pair(client: &Connection) -> anyhow::Result<()> {
     let minutes =
         Duration::from_millis(u64::try_from(pairing.expires_at_ms - now_ms()).unwrap_or(0)).as_secs().div_ceil(60);
     println!("The code works once, for the next {minutes} minutes. Waiting for a device...");
-    match client.pairing_wait(&pairing.code) {
+    match client_dial::block_on(client.pairing_wait(&pairing))? {
         Ok(device) => {
             println!("Paired with {}", device.name);
             Ok(())

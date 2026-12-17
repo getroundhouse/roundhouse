@@ -115,12 +115,12 @@ async fn a_device_that_paired_is_listed_and_admitted_on_both_endpoints_by_the_ke
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
 
-    let paired = device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
-    let again = device.pair(pairing.code.as_str(), "Ada’s iPhone").await;
+    let paired = device.pair(pairing.link.code.as_str(), "Ada’s iPhone").await.unwrap();
+    let again = device.pair(pairing.link.code.as_str(), "Ada’s iPhone").await;
 
     assert_eq!(paired.as_str(), device.key.public());
     assert!(matches!(again, Err(DialError::Refused(_))), "a code pairs once: {again:?}");
-    assert_eq!(running.local.pairing_wait(&pairing.code).unwrap().id, paired);
+    assert_eq!(running.local.pairing_wait(&pairing).await.unwrap().id, paired);
     assert!(
         running.list().lines().any(|line| line == format!("{} Ada’s iPhone", device.key.public())),
         "{}",
@@ -165,15 +165,27 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
 
 #[tokio::test(flavor = "multi_thread")]
 async fn revoking_a_device_closes_its_live_connection_at_once() {
+    use protocol::client::pairing::{PairingClient, StartOutcome, Status};
+
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    let id = device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
+    let id = device.pair(pairing.link.code.as_str(), "Ada’s iPhone").await.unwrap();
     let mut asking = dialed(&device).await;
     assert!(matches!(asking.ask(ClientRequest::HubStatus).await, ReplyOutcome::Response(_)));
 
+    let wire = device.endpoint.negotiate(&device.hub, client_endpoint::Offer::Application).await.unwrap();
+    let app = client_dial::Channel::new(wire, None).connect("desktop".into(), Instant::now() + WITHIN).unwrap();
+    let pairing = PairingClient::new(app.application_client().unwrap().clone());
+    let StartOutcome::Created(invitation) = pairing.start().await.unwrap() else { panic!("no invitation") };
+    let rrpc::Admission::Accepted(mut status) = pairing.status(invitation.id).watch().await.unwrap() else {
+        panic!("watch refused")
+    };
+    assert!(matches!(status.initial, Status::Waiting { .. }));
+
     running.local.device_revoke(&id).unwrap();
 
+    assert!(tokio::time::timeout(WITHIN, status.next()).await.unwrap().is_err());
     let closed = tokio::time::timeout(Duration::from_secs(3), asking.dialed.connection.closed()).await;
     assert!(closed.is_ok(), "the connection stayed open after the device was revoked");
     assert!(!running.list().contains(&device.key.public()), "{}", running.list());
@@ -189,7 +201,7 @@ async fn the_device_list_holds_only_those_that_paired() {
     hub_endpoint::client_list::add(&running.paths.authorized_clients, &own.public(), "desktop").unwrap();
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    let id = device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
+    let id = device.pair(pairing.link.code.as_str(), "Ada’s iPhone").await.unwrap();
 
     let listed = running.local.device_list().unwrap();
 
@@ -204,7 +216,7 @@ async fn a_device_that_paired_is_admitted_again_by_the_hub_that_follows() {
     let mut running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    let id = device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
+    let id = device.pair(pairing.link.code.as_str(), "Ada’s iPhone").await.unwrap();
 
     running.restart();
 
@@ -220,7 +232,7 @@ async fn the_device_a_request_is_from_is_the_key_it_proved_on_either_endpoint() 
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    device.pair(pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
+    device.pair(pairing.link.code.as_str(), "Ada’s iPhone").await.unwrap();
     let start = || {
         ClientRequest::SessionConversationStart(protocol::client::conversation::SessionConversationStart {
             id: "no-such-chat".into(),
@@ -349,7 +361,7 @@ async fn an_incomplete_call_doesnt_hold_up_another_call_or_control() {
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    device.pair(pairing.code.as_str(), "phone").await.unwrap();
+    device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
     let mut peer = Asking { dialed: device.dial().await.unwrap(), next: 1 };
     let hello = Hello {
         rrpc: protocol::client::Rrpc::default(),

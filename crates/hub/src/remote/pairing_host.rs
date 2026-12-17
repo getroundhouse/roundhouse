@@ -30,7 +30,10 @@ impl PairingHost for ThisMachine {
     async fn prepare(&self) -> Result<PairingLink, ApiError> {
         let hub_name = this_machine_name().await;
         let code = PairingCode::from(random_text::<16>()?);
-        let hub = self.endpoints.listen(Endpoint::Relayed).await?.address().await;
+        let endpoint = self.endpoints.listen(Endpoint::Relayed).await.inspect_err(|error| {
+            tracing::warn!(name: "device.not_listening", %error, "Couldn't listen for a new device");
+        })?;
+        let hub = endpoint.address().await;
         Ok(PairingLink {
             hub_name,
             hub_key: hub.key,
