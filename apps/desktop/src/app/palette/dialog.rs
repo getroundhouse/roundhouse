@@ -34,7 +34,7 @@ pub(super) struct Palette {
     pub search: Option<Search>,
     pub back: Option<(String, Option<Choice>)>,
     /// Only one hub call at a time. When it returns, the current selection determines what to ask next.
-    pub busy: bool,
+    pub pending: super::search::Pending,
 }
 
 fn placeholder(expanded: bool) -> &'static str {
@@ -78,7 +78,7 @@ impl AppView {
                 scroll: ListState::new(0, ListAlignment::Top, px(100.0)),
                 search: expanded.then(Search::default),
                 back: None,
-                busy: false,
+                pending: super::search::Pending::Idle,
             };
             p.rebuild(None, cx);
             p
@@ -100,7 +100,12 @@ impl AppView {
 
 impl Palette {
     pub(super) fn typed(&mut self, cx: &mut Context<Self>) {
-        self.text = self.field.read(cx).value().to_string();
+        // Several changes in one frame can all report the same final text.
+        let value = self.field.read(cx).value();
+        if value.as_ref() == self.text {
+            return;
+        }
+        self.text = value.to_string();
         if self.search.is_some() {
             self.search = Some(Search::default());
         }
@@ -164,6 +169,9 @@ impl Palette {
     }
 
     pub(super) fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        if self.rows.is_empty() {
+            return;
+        }
         for _ in 0..self.rows.len() {
             self.at = crate::app::wrapped_step(self.at, by, self.rows.len());
             if !matches!(self.rows[self.at], Choice::Heading(_)) {

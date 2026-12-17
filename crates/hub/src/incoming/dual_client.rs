@@ -1,4 +1,4 @@
-//! Hold the hub's ends of real app connections so either protocol can go away independently.
+//! Hold the hub's ends of real client connections so tests can control when each is accepted, served or closed.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use client_core::{Connection, OnHub};
 use client_dial::PairedHub;
-use client_endpoint::{ClientKey, Route};
+use client_endpoint::{ClientKey, ConnectionError, PairedEndpoint, Route};
 use connection_iroh::Connection as Wire;
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
 use protocol::client::admin::ClientInUse;
 use protocol::client::projects::{Rename, RenameOutcome};
-use protocol::dialing::ClientProtocol::{self, V6, V7};
+use protocol::dialing::ClientProtocol::{self, Admin1, Legacy, V6, V7};
+use protocol::dialing::NOT_LISTED;
 use protocol::model::Rev;
 use protocol::paths::AUTHORIZED_CLIENTS_FILE;
 use tokio::sync::mpsc;
@@ -89,6 +90,37 @@ impl Listener {
         .await;
         self.endpoint.close().await;
     }
+}
+
+#[tokio::test]
+async fn revocation_between_handshake_and_first_request_blocks_every_listed_protocol() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
+    let address = listener.endpoint.address().await;
+    let device = PairedEndpoint::of(&listener.key, Route::Any, &address).await.unwrap();
+    let id = listener.key.public().into();
+    let mut connections = Vec::new();
+    for (protocol, first) in [(Admin1, b"r"), (V7, b"r"), (V6, b"{"), (Legacy, b"{")] {
+        // The dial can finish while the hub is still checking the key. Wait for both ends of the handshake.
+        let (dialed, _) = tokio::join!(device.dial_protocol(&address, protocol), listener.serve(protocol));
+        let wire = dialed.unwrap();
+        let stream = wire.open_bi().await.unwrap();
+        connections.push((protocol, wire, stream, first));
+    }
+
+    // The hub cannot see a stream until its first byte, so none of these connections is registered for revocation.
+    assert_eq!(listener.hub.remote.connection_count(&id), 0);
+    listener.hub.device_revoke(id).await.unwrap();
+
+    for (_, _, (send, _), first) in &mut connections {
+        send.write_all(*first).await.unwrap();
+    }
+    for (protocol, wire, _stream, _) in connections {
+        let reason = timeout(WITHIN, wire.closed()).await.unwrap_or_else(|_| panic!("{protocol:?} stayed open"));
+        let ConnectionError::ApplicationClosed(close) = reason else { panic!("{protocol:?} closed with {reason}") };
+        assert_eq!(close.error_code, NOT_LISTED.into(), "{protocol:?}");
+    }
+    listener.empty().await;
 }
 
 pub(super) async fn ready(window: &OnHub, connections: &mut mpsc::UnboundedReceiver<Connection>) -> Connection {

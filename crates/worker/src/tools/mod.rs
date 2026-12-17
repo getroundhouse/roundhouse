@@ -17,6 +17,7 @@ mod computer;
 mod definition;
 mod files;
 mod http;
+mod hub;
 mod input;
 mod listings;
 pub(crate) use listings::{Listing, Source};
@@ -29,6 +30,8 @@ mod server;
 use calls::key_of;
 pub use computer::ComputerHelper;
 pub(crate) use computer::{Computers, Lease};
+#[cfg(any(test, feature = "testing"))]
+pub use http::TestToolsV7;
 use protocol::mcp::call_of;
 pub(crate) use server::{Addresses, Caller, Tools};
 use server::{BROWSER_PATH, COMPUTER_PATH, PATH};

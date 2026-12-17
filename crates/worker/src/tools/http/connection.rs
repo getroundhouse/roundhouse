@@ -16,6 +16,7 @@ use protocol::worker::ToolsToken;
 use tokio::net::TcpStream;
 use tracing::debug;
 
+use super::super::hub::{Link, ToolHub};
 use super::super::mcp::{Headers, Said, Served};
 use super::super::{BROWSER_PATH, COMPUTER_PATH, PATH, Tools, mcp, proxy};
 use super::{AnswerBody, empty, whole};
@@ -84,7 +85,7 @@ impl Route {
 
 /// Refuses what isn't from one of this worker's agents before reading the body.
 pub(super) async fn respond<B>(
-    tools: &Tools,
+    tools: &Tools<impl ToolHub>,
     port: u16,
     method: &Method,
     uri: &hyper::Uri,
@@ -108,22 +109,26 @@ where
         refused.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         return refused;
     };
+    let link = tools.asks.for_request();
     let body = match Limited::new(body, route.max_body_bytes()).collect().await {
         Ok(body) => body.to_bytes(),
         Err(e) if e.is::<LengthLimitError>() => return empty(StatusCode::PAYLOAD_TOO_LARGE),
         Err(_) => return empty(StatusCode::BAD_REQUEST),
     };
-    match route {
-        Route::Roundhouse => {
-            let reply = mcp::forward(tools, &caller, headers_of(headers), &body).await;
+    match (route, link) {
+        (Route::Roundhouse, Link::Six(asks)) => {
+            let reply = mcp::forward(asks, &caller, headers_of(headers), &body).await;
             built_in(&caller, protocol::worker::TOOLS_SERVER, reply)
         }
-        Route::Local(served) => {
-            let reply = mcp::local(served, tools, &caller, &headers_of(headers), &body).await;
+        (Route::Roundhouse | Route::Server(_) | Route::Local(Served::Browser), Link::Seven(_)) => {
+            empty(StatusCode::NOT_FOUND)
+        }
+        (Route::Local(served), link) => {
+            let reply = mcp::local(served, tools, link, &caller, &headers_of(headers), &body).await;
             built_in(&caller, served.name(), reply.into())
         }
-        Route::Server(id) => {
-            let asked = proxy::Asked { method, headers, body, caller: &caller, asks: &tools.asks };
+        (Route::Server(id), Link::Six(asks)) => {
+            let asked = proxy::Asked { method, headers, body, caller: &caller, asks };
             tools.proxy.forward(&id, asked).await
         }
     }
@@ -151,7 +156,7 @@ fn is_local(host: Option<&HeaderValue>, port: u16) -> bool {
     host.eq_ignore_ascii_case(&format!("127.0.0.1:{port}")) || host.eq_ignore_ascii_case(&format!("localhost:{port}"))
 }
 
-fn caller_for(tools: &Tools, route: &Route, headers: &HeaderMap) -> Option<Arc<Caller>> {
+fn caller_for(tools: &Tools<impl ToolHub>, route: &Route, headers: &HeaderMap) -> Option<Arc<Caller>> {
     let said = headers.get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = said.split_once(' ')?;
     if !scheme.eq_ignore_ascii_case("bearer") {

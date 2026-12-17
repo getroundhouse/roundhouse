@@ -42,6 +42,7 @@ mod terminals;
 mod tool_server;
 mod tool_server_saving;
 mod tool_sign_in;
+pub mod transcripts;
 mod typed;
 mod updates;
 mod workspace_level;

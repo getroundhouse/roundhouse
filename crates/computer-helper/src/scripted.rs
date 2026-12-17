@@ -231,7 +231,7 @@ impl Driver for Scripted {
     fn end(self) {}
 }
 
-async fn held(folder: &Path) -> Result<(), String> {
+pub async fn held(folder: &Path) -> Result<(), String> {
     std::fs::write(folder.join("asked"), "").map_err(|e| format!("Couldn't say it was asked: {e}"))?;
     let answer = folder.join("answer");
     if waiting::task::up_to(HELD_AT_MOST, || answer.exists()).await {

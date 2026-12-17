@@ -22,12 +22,16 @@ pub enum WorkspaceStatus {
     Unknown,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum ArchiveFilter {
+    #[n(1)]
     Hide,
     #[default]
+    #[n(2)]
     Show,
+    #[n(3)]
     Only,
 }
 

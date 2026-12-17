@@ -1,4 +1,18 @@
+use protocol::client::{ClientRequest, ErrorCode};
 use rrpc::{Pending, Result};
+
+use crate::Connection;
+use crate::stand_in_hub::{Does, StandIn, refusing_every_start};
+
+/// A caught-up hub starts background subscriptions. Refuse them without closing the connection under test.
+pub(crate) fn control_pipe(key: &str) -> (Connection, flume::Receiver<ClientRequest>) {
+    StandIn::default()
+        .dialed_as(key)
+        .connect_pipe("test", |r| {
+            Does::Answers(Box::new(refusing_every_start(&r, ErrorCode::Unsupported, "no control reads")))
+        })
+        .unwrap()
+}
 
 pub(crate) struct Query {
     pub(crate) request: rrpc::Request,

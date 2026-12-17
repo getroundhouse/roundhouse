@@ -109,38 +109,3 @@ async fn admin_one_refuses_conditional_shutdown_and_out_of_profile_frames_on_the
     }
     assert!(running.local.hub_status().is_ok());
 }
-
-/// No stream is visible to the hub until the first byte. A completed handshake alone cannot preserve access.
-#[tokio::test(flavor = "multi_thread")]
-async fn revocation_between_handshake_and_first_request_blocks_every_listed_protocol() {
-    let running = Running::start().await;
-    let pairing = running.local.pairing_start().unwrap();
-    let device = Device::of(&pairing.link).await;
-    let id = device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
-    let (Selected::Admin(admin), _) = device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap().into_parts()
-    else {
-        panic!("expected admin v1");
-    };
-    let (Selected::Client(mut app), _) =
-        device.endpoint.negotiate(&device.hub, Offer::Control).await.unwrap().into_parts()
-    else {
-        panic!("expected the application");
-    };
-    let primary = device.endpoint.negotiate(&device.hub, Offer::Application).await.unwrap();
-    assert_eq!(primary.connection().alpn(), ClientProtocol::V7.alpn());
-    let (mut first, _read) = primary.connection().open_bi().await.unwrap();
-    let mut legacy = device.dial().await.unwrap();
-    let (mut send, _recv) = admin.open_bi().await.unwrap();
-    assert_eq!(app.connection.alpn(), ClientProtocol::V6.alpn());
-    assert_eq!(legacy.connection.alpn(), ClientProtocol::Legacy.alpn());
-
-    running.local.device_revoke(&id).unwrap();
-    send.write_all(b"r").await.unwrap();
-    first.write_all(b"r").await.unwrap();
-    app.send.write_all(b"{").await.unwrap();
-    legacy.send.write_all(b"{").await.unwrap();
-    for connection in [admin, primary.connection().clone(), app.connection, legacy.connection] {
-        let reason = tokio::time::timeout(WITHIN, connection.closed()).await.expect("key was not checked again");
-        assert!(client_endpoint::not_listed(&reason), "{reason}");
-    }
-}

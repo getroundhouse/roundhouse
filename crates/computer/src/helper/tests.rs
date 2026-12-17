@@ -105,10 +105,13 @@ async fn an_action_given_up_on_before_its_turn_is_never_asked() {
     waiting::task::until(WAIT, "the helper was asked the first", || dir.path().join("first/asked").exists()).await;
     // Asked once, so it's waiting its turn, then given up on.
     let given_up = tokio::time::timeout(Duration::ZERO, helper.act(held_in(&second))).await;
+    let ready = first.join("answer");
+    let withdrawn = helper.enqueue(held_in(&second), move || !ready.exists());
     std::fs::write(dir.path().join("first/answer"), "").unwrap();
     let first_answer = asking.await.unwrap();
     let listed = helper.act(Action::Windows { app: None }).await;
 
+    assert!(matches!(withdrawn.await, Err(Failed::Withdrawn)));
     assert!(given_up.is_err(), "the second was answered before the first: {given_up:?}");
     assert_eq!(first_answer.unwrap().summary, format!("Opened held {}", first.display()));
     assert_eq!(listed.unwrap().summary, "Listed the windows");

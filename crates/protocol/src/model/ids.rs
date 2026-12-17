@@ -45,6 +45,7 @@ ids!(
     ProjectId,
     #[rrpc::message(transparent)]
     RepositoryId,
+    #[rrpc::message(transparent)]
     WorkspaceId,
     #[rrpc::message(transparent)]
     DeviceId,

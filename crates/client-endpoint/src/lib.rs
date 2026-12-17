@@ -14,4 +14,6 @@ pub use client_endpoint::{ClientEndpoint, Closer, Dialed, Negotiated, Offer, Pai
 pub use client_key::{ClientKey, DiscoveryKeys, DiscoveryUnavailable};
 pub use connection_iroh::nearby::DiscoveryKey;
 pub use error::{DialError, not_listed};
+#[cfg(any(test, feature = "testing"))]
+pub use iroh::endpoint::ConnectionError;
 pub use pairings::{Pairing, Pairings};
