@@ -68,15 +68,27 @@ impl Incoming for Feed {
     }
 }
 
-struct Link(ProjectList, flume::Receiver<Result<Delivery>>);
+struct Link {
+    initial: ProjectList,
+    updates: flume::Receiver<Result<Delivery>>,
+    activity: Option<flume::Receiver<Result<Vec<u8>>>>,
+}
+
+impl Link {
+    fn new(initial: ProjectList, updates: flume::Receiver<Result<Delivery>>) -> Self {
+        Self { initial, updates, activity: None }
+    }
+}
 
 impl rrpc::Link for Link {
     fn identity(&self, _: Option<Vec<u8>>) -> Result<rrpc::OperationId> {
         panic!("a read needs no operation")
     }
 
-    fn enqueue(&self, _: rrpc::Request) -> Result<rrpc::Pending<Vec<u8>>> {
-        panic!("unexpected call")
+    fn enqueue(&self, request: rrpc::Request) -> Result<rrpc::Pending<Vec<u8>>> {
+        assert_eq!(request.method.name, "Connection.set_activity");
+        let reply = self.activity.clone().unwrap();
+        Ok(rrpc::Pending::new(request.deadline.unwrap(), Box::pin(async move { reply.recv_async().await.unwrap() })))
     }
 
     fn exchange(&self, request: rrpc::Request) -> Task<'_, Opening> {
@@ -84,9 +96,9 @@ impl rrpc::Link for Link {
         assert_eq!(request.method.name, "Projects.summaries");
         Box::pin(async {
             Ok(Opening::Accepted {
-                initial: rrpc::encode(&self.0)?,
-                through: self.0.through.get(),
-                next: Some(Box::new(Feed(self.1.clone()))),
+                initial: rrpc::encode(&self.initial)?,
+                through: self.initial.through.get(),
+                next: Some(Box::new(Feed(self.updates.clone()))),
             })
         })
     }
@@ -103,7 +115,7 @@ fn list(name: &str, revision: u64) -> ProjectList {
 fn connect(hub: &str, caller: &str, initial: ProjectList) -> (Connection, flume::Sender<Result<Delivery>>) {
     let (client, _) = stand_in_hub::pipe(|_| Does::Nothing);
     let (tx, rx) = flume::bounded(4);
-    let link = ProjectLink::new(hub.into(), caller.into(), Link(initial, rx), schedule);
+    let link = ProjectLink::new(hub.into(), caller.into(), Link::new(initial, rx), schedule);
     assert!(client.inner.projects.set(link).is_ok());
     (client, tx)
 }
@@ -237,7 +249,7 @@ fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
         Does::Answers(Box::new(stand_in_hub::refusing_every_start(&request, ErrorCode::Unauthorized, "revoked")))
     });
     let (_tx, rx) = flume::bounded(1);
-    let link = ProjectLink::new("hub".into(), "device".into(), Link(list("Alpha", 1), rx), schedule);
+    let link = ProjectLink::new("hub".into(), "device".into(), Link::new(list("Alpha", 1), rx), schedule);
     assert!(client.inner.projects.set(link).is_ok());
     let names = client.watch_projects();
     let mut driver = Driver::take();
@@ -282,4 +294,47 @@ fn only_the_same_authenticated_scope_can_keep_names_while_waiting_for_a_replacem
     assert_eq!(names.wait_through(Rev::new(1), Instant::now()), Err(Error::Unsupported));
     legacy.disconnect();
     client.disconnect();
+}
+
+#[test]
+fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without_a_transport_reason() {
+    use protocol::client::v7::ClientToHub;
+
+    let (updates, stream) = flume::bounded(1);
+    let connect = |name| {
+        let (reply, replies) = flume::bounded(1);
+        let link = Link { initial: list(name, 1), updates: stream.clone(), activity: Some(replies) };
+        let (connection, _) =
+            Connection::application(ClientToHub::client(link), stand_in_hub::Device, schedule).unwrap();
+        (connection, reply)
+    };
+    let (first, first_reply) = connect("Old");
+    let hub = Hub::caught_up_on(&first);
+    let direct = first.watch_projects();
+    let mut original = Driver::take();
+    assert!(!original.poll());
+    let names = hub.watch_projects();
+    let mut previous = Driver::take();
+    assert!(!previous.poll());
+    assert!(direct.current().unwrap().unwrap().fresh);
+    hub.set_in_use(false);
+
+    let (second, second_reply) = connect("New");
+    hub.carry_on_to(&second);
+    let mut replacement = Driver::take();
+    assert!(!replacement.poll());
+    first_reply.send(Err(Error::Unauthorized)).unwrap();
+    let within = Duration::from_secs(5);
+    waiting::thread::until(within, "the revoked connection stayed open", || first.is_disconnected());
+    assert_eq!(direct.current(), Err(Error::Unauthorized));
+    let new = names.current().unwrap().unwrap();
+    assert!(new.fresh);
+    assert_eq!(*new.value, list("New", 1));
+    assert!(!second.is_disconnected());
+
+    second_reply.send(Err(Error::Unauthorized)).unwrap();
+    hub.commands().finished().recv_timeout(within).unwrap();
+    assert!(second.is_disconnected());
+    assert_eq!(names.current(), Err(Error::Unauthorized));
+    drop(updates);
 }

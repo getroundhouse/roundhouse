@@ -5,13 +5,12 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use connection_iroh::{TransportError, address_file, direct_address, loopback_only, no_relay_transport, relay_url};
-use iroh::endpoint::{ConnectOptions, Connection, ConnectionError, RecvStream, SendStream, presets};
+use iroh::endpoint::{ConnectOptions, Connection, RecvStream, SendStream, presets};
 use iroh::{Endpoint, EndpointAddr, RelayMap, RelayMode};
 use protocol::client::Outcome;
-use protocol::dialing::{
-    CLIENT_ALPN, ClientProtocol, DevicePaired, HubAddress, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED,
-};
+use protocol::dialing::{CLIENT_ALPN, ClientProtocol, DevicePaired, HubAddress, PAIR_ALPN, PairRequest};
 
+use crate::error::dial_error;
 use crate::searches::Searches;
 use crate::{ClientKey, DialError, DiscoveryKey};
 
@@ -55,11 +54,19 @@ static SHARED: tokio::sync::Mutex<Shared> = tokio::sync::Mutex::const_new(BTreeM
 
 /// Closes a client's endpoint, which says goodbye to its hubs, for a connection that outlives the endpoint's owner. A
 /// paired endpoint closes only once nothing else holds it.
+#[derive(Clone)]
 pub struct Closer(Arc<Endpoint>);
 
 impl Closer {
     pub fn key(&self) -> String {
         self.0.id().to_string()
+    }
+
+    /// Goes at client protocol 7. Use the same endpoint and the address captured at negotiation.
+    pub async fn companion(&self, hub: &HubAddress) -> Result<Selected, DialError> {
+        let protocols = [ClientProtocol::V6.alpn(), ClientProtocol::Admin1.alpn()];
+        let connection = dial_paired(&self.0, hub, &protocols, false).await?;
+        Selected::on(connection, hub).await
     }
 
     pub async fn close(self) {
@@ -73,39 +80,56 @@ impl Closer {
 #[derive(Clone, Copy)]
 pub enum Offer {
     Application,
+    /// A caller that takes the JSON streams apart.
+    Control,
     Admin,
 }
 
 impl Offer {
     fn alpns(self) -> Vec<&'static [u8]> {
         let protocols = match self {
-            // Goes at client protocol 7. Replace the offer of 6 only after a released hub accepts 7.
-            Self::Application => &[ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy][..],
+            // Goes at client protocol 7. Keep 6 for a hub that doesn't yet offer 7.
+            Self::Application => ClientProtocol::SUPPORTED,
+            Self::Control => &[ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy][..],
             Self::Admin => ClientProtocol::ADMIN,
         };
         protocols.iter().map(|protocol| protocol.alpn()).collect()
     }
 }
 
-pub enum Negotiated {
+/// A dial and the endpoint that proved its device key. Only that endpoint can produce this pair.
+pub struct Negotiated(Selected, Closer);
+
+impl Negotiated {
+    pub fn connection(&self) -> &Connection {
+        self.0.connection()
+    }
+
+    pub fn into_parts(self) -> (Selected, Closer) {
+        (self.0, self.1)
+    }
+}
+
+pub enum Selected {
+    Application { connection: Connection, address: HubAddress },
     Client(Dialed),
     Admin(Connection),
 }
 
-impl Negotiated {
+impl Selected {
     pub fn connection(&self) -> &Connection {
         match self {
             Self::Client(dialed) => &dialed.connection,
-            Self::Admin(connection) => connection,
+            Self::Application { connection, .. } | Self::Admin(connection) => connection,
         }
     }
 
-    async fn on(connection: Connection) -> Result<Self, DialError> {
+    async fn on(connection: Connection, address: &HubAddress) -> Result<Self, DialError> {
         match ClientProtocol::selected(connection.alpn()) {
             Some(ClientProtocol::V6 | ClientProtocol::Legacy) => open(connection).await.map(Self::Client),
             Some(ClientProtocol::Admin1) => Ok(Self::Admin(connection)),
-            // Goes at client protocol 7. Rejecting V7 here keeps the incomplete profile out of normal dials.
-            Some(ClientProtocol::V7) | None => Err(TransportError::Dial("unexpected client protocol".into()).into()),
+            Some(ClientProtocol::V7) => Ok(Self::Application { connection, address: address.clone() }),
+            None => Err(TransportError::Dial("unexpected client protocol".into()).into()),
         }
     }
 }
@@ -137,17 +161,19 @@ impl ClientEndpoint {
 
     /// Open the original, unversioned protocol for a caller that speaks only that wire.
     pub async fn dial(&self, address_file: &Path) -> Result<Dialed, DialError> {
-        open(self.connect(address_file, &[CLIENT_ALPN]).await?).await
+        open(self.connect(&address_file::read(address_file)?, &[CLIENT_ALPN]).await?).await
     }
 
     pub async fn negotiate(&self, address_file: &Path, offer: Offer) -> Result<Negotiated, DialError> {
-        Negotiated::on(self.connect(address_file, &offer.alpns()).await?).await
+        // Pin both connections to this reading. A local dial ignores any relay in the file.
+        let mut hub = address_file::read(address_file)?;
+        hub.relay = None;
+        let selected = Selected::on(self.connect(&hub, &offer.alpns()).await?, &hub).await?;
+        Ok(Negotiated(selected, self.closer()))
     }
 
-    /// Read the address file each time, so a hub that came back on another port is found.
-    async fn connect(&self, address_file: &Path, alpns: &[&[u8]]) -> Result<Connection, DialError> {
-        let hub = address_file::read(address_file)?;
-        let addr = direct_address(&hub)?;
+    async fn connect(&self, hub: &HubAddress, alpns: &[&[u8]]) -> Result<Connection, DialError> {
+        let addr = direct_address(hub)?;
         connect(&self.endpoint, addr, alpns, HANDSHAKE_WITHIN, ConnectOptions::new()).await
     }
 
@@ -196,7 +222,7 @@ impl PairedEndpoint {
         key: Option<DiscoveryKey>,
     ) -> Result<Negotiated, DialError> {
         let connection = self.connect_with_discovery(hub, &offer.alpns(), key).await?;
-        Negotiated::on(connection).await
+        Ok(Negotiated(Selected::on(connection, hub).await?, self.closer()))
     }
 
     /// The caller starts Client 7 directly on the negotiated wire, with no control stream.
@@ -328,26 +354,6 @@ async fn connect(
 async fn open(connection: Connection) -> Result<Dialed, DialError> {
     let (send, recv) = connection.open_bi().await.map_err(|e| dial_error(&e))?;
     Ok(Dialed { connection, send, recv })
-}
-
-/// Whether the hub closed the connection because it no longer lists this client's key.
-#[must_use]
-pub fn not_listed(error: &ConnectionError) -> bool {
-    matches!(error, ConnectionError::ApplicationClosed(closed)
-        if closed.error_code == NOT_LISTED.into() || closed.error_code == REVOKED.into())
-}
-
-/// [`DialError::NotListed`] if the hub closed the connection because it doesn't list the client's key, wherever in the
-/// dial `error` has that as its cause.
-fn dial_error(error: &(dyn std::error::Error + 'static)) -> DialError {
-    let mut cause = Some(error);
-    while let Some(error) = cause {
-        if error.downcast_ref::<ConnectionError>().is_some_and(not_listed) {
-            return DialError::NotListed;
-        }
-        cause = error.source();
-    }
-    TransportError::Dial(error.to_string()).into()
 }
 
 #[cfg(test)]

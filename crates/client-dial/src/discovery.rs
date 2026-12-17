@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use client_core::{ClientError, Result};
 use client_endpoint::{ClientKey, DiscoveryKey, DiscoveryKeys, DiscoveryUnavailable, Pairing};
+use protocol::client::hub::{HubClient, Nearby, NearbyOffer};
 use protocol::model::HubKey;
+use rrpc::Error;
 
 pub(super) struct Discovery(Option<(Arc<dyn DiscoveryKeys>, Pairing)>);
 
@@ -44,11 +46,36 @@ impl Discovery {
         Ok(())
     }
 
-    pub(super) fn enrolled(&self, key: &DiscoveryKey) -> Result<()> {
-        if let Some((store, pairing)) = &self.0 {
-            pairing.update(&**store, Some(key)).map_err(no_key)?;
+    pub(super) async fn nearby(
+        self,
+        client: rrpc::Client,
+        wire: connection_iroh::Connection,
+        saved: Option<DiscoveryKey>,
+    ) -> Result<Nearby> {
+        self.check_current()?;
+        let client = HubClient::new(client);
+        let offer = match saved {
+            Some(secret) => NearbyOffer::Check(secret.check(&wire).map_err(|_| Error::Internal)?),
+            None if self.enabled() => NearbyOffer::Enroll,
+            None => NearbyOffer::MethodsOnly,
+        };
+        let reply = client.nearby(offer).await?;
+        if reply.enrolled && self.enabled() {
+            let secret = DiscoveryKey::derive(&wire).map_err(|_| Error::Internal)?;
+            tokio::task::spawn_blocking(move || self.enrolled(&secret)).await.map_err(std::io::Error::other)??;
+        } else {
+            self.check_current()?;
         }
-        self.check_current()
+        Ok(reply)
+    }
+
+    fn enrolled(&self, key: &DiscoveryKey) -> Result<()> {
+        if let Some((store, pairing)) = &self.0 {
+            let updated = pairing.update(&**store, Some(key));
+            self.check_current()?;
+            updated.map_err(no_key)?;
+        }
+        Ok(())
     }
 }
 

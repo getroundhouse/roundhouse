@@ -23,7 +23,7 @@ pub(crate) struct AdmittedClient {
     pub(crate) endpoint: Endpoint,
     pub(crate) link: DeviceLink,
     revoke: Revoke,
-    _counted: Counted,
+    pub(crate) counted: Option<Counted>,
 }
 
 #[derive(Clone)]
@@ -49,7 +49,7 @@ impl AdmittedClient {
     /// Check the list again while registering for revocation. The key can have been removed since the handshake.
     async fn listed(hub: &Arc<Hub>, key: &str, endpoint: Endpoint) -> Option<Self> {
         let (link, revoke) = hub.admit_listed(key).await.ok()?;
-        Some(Self { endpoint, link, revoke, _counted: Counted::client(hub) })
+        Some(Self { endpoint, link, revoke, counted: Some(Counted::client(hub)) })
     }
 
     pub(crate) fn revoked(&self) -> watch::Receiver<bool> {
@@ -61,12 +61,12 @@ impl AdmittedClient {
     }
 
     pub(crate) async fn serve_local(
-        self,
+        mut self,
         hub: Arc<Hub>,
         read: impl AsyncRead + Unpin,
         write: impl AsyncWrite + Unpin + Send + 'static,
     ) {
-        server::serve_local(hub.clone(), read, write, &self).await;
+        server::serve_local(hub.clone(), read, write, &mut self).await;
         self.disconnected(&hub).await;
     }
 
@@ -76,7 +76,7 @@ impl AdmittedClient {
             endpoint: Endpoint::Loopback,
             link: DeviceLink::named("a-test-key", "test"),
             revoke: Arc::new(watch::Sender::new(false)),
-            _counted: Counted::client(hub),
+            counted: Some(Counted::client(hub)),
         }
     }
 }
@@ -99,11 +99,12 @@ pub(super) async fn serve(hub: Arc<Hub>, connection: Connection, endpoint: Endpo
         connection.close(0u32.into(), b"no stream opened");
         return;
     };
-    let Some(client) = AdmittedClient::listed(&hub, &connection_iroh::remote_key(&connection), endpoint).await else {
+    let Some(mut client) = AdmittedClient::listed(&hub, &connection_iroh::remote_key(&connection), endpoint).await
+    else {
         connection.close(protocol::dialing::NOT_LISTED.into(), b"not listed");
         return;
     };
-    server::serve_dialed(&hub, &client, protocol, &connection, (send, recv)).await;
+    server::serve_dialed(&hub, &mut client, protocol, &connection, (send, recv)).await;
     client.disconnected(&hub).await;
     if connection.close_reason().is_some() {
         return;

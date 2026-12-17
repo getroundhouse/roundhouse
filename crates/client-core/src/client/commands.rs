@@ -52,18 +52,34 @@ impl Running {
 pub struct Commands(Arc<Running>);
 
 impl Commands {
-    /// Hears once no call started with [`Connection::start`] is under way, at once if none is.
+    pub(crate) fn start<T: Send + 'static>(&self, call: impl FnOnce() -> Result<T> + Send + 'static) -> Reply<T> {
+        let (reply, replied) = Reply::channel();
+        let failed = reply.clone();
+        // Counted before this returns, so a `finished` asked for after it always waits for it.
+        self.0.begin();
+        let ending = Ending(self.0.clone());
+        let spawned = std::thread::Builder::new().name("hub-client-call".to_string()).spawn(move || {
+            let _ = reply.send(call());
+            drop(ending);
+        });
+        if let Err(e) = spawned {
+            let _ = failed.send(Err(ClientError::Io(e)));
+        }
+        replied
+    }
+
+    /// Hears once no call is under way, at once if none is.
     pub fn finished(&self) -> flume::Receiver<()> {
         self.0.finished()
     }
 }
 
 /// Ends a started call however its thread ends, even by panicking, or by never starting, in the count it began in.
-struct Ending(Connection, Arc<Running>);
+struct Ending(Arc<Running>);
 
 impl Drop for Ending {
     fn drop(&mut self) {
-        self.1.end();
+        self.0.end();
     }
 }
 
@@ -96,20 +112,8 @@ impl Connection {
     /// Returns at once, so the caller never waits on the hub. The call runs to the end whatever the caller does next,
     /// even quitting, and [`Commands::finished`] waits for it.
     pub fn start<T: Send + 'static>(&self, call: impl FnOnce(&Connection) -> Result<T> + Send + 'static) -> Reply<T> {
-        let (reply, replied) = Reply::channel();
-        let failed = reply.clone();
-        // Counted before this returns, so a `finished` asked for after it always waits for it.
-        let running = self.lasting().running;
-        running.begin();
-        let ending = Ending(self.clone(), running);
-        let spawned = std::thread::Builder::new().name("hub-client-call".to_string()).spawn(move || {
-            let _ = reply.send(call(&ending.0));
-            drop(ending);
-        });
-        if let Err(e) = spawned {
-            let _ = failed.send(Err(ClientError::Io(e)));
-        }
-        replied
+        let connection = self.clone();
+        self.commands().start(move || call(&connection))
     }
 
     /// Taken now, on the caller's thread, so it's in the order the prompts were written rather than the order their

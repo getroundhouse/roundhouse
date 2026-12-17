@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use protocol::attachment::Attachment;
 use protocol::client::Request;
+use protocol::client::hub::HubStatus;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
 
 use super::Kept;
@@ -18,6 +19,11 @@ pub struct Hub {
 }
 
 impl Hub {
+    /// Read or follow the build and counters on the current connection. A reconnect needs a fresh read.
+    pub fn status(&self) -> rrpc::Result<rrpc::Read<HubStatus, HubStatus>> {
+        self.ready().map_err(|_| rrpc::Error::Disconnected)?.status()
+    }
+
     pub fn watch_projects(&self) -> crate::ProjectWatch {
         self.kept.watch_projects()
     }
@@ -26,7 +32,7 @@ impl Hub {
         Hub { kept }
     }
 
-    /// `None` until there's been a connection. They carry on over every later one.
+    /// Available once a connection starts the records feed. A different protocol needs its own baseline.
     pub fn records(&self) -> Option<RecordsFeed> {
         self.kept.records()
     }

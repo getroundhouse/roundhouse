@@ -8,7 +8,7 @@ use crate::client::v7::ClientV7;
 /// across application breaks so an older client can still inspect and restart a newer hub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClientProtocol {
-    /// Binary application calls on independent streams. Only offered by an explicit test listener.
+    /// Binary application calls on independent streams.
     V7,
     /// Goes at client protocol 8. The hub still accepts 6 while clients move to 7.
     V6,
@@ -19,7 +19,7 @@ pub enum ClientProtocol {
 
 impl ClientProtocol {
     pub const ADMIN: &'static [Self] = &[Self::Admin1, Self::Legacy];
-    pub const SUPPORTED: &'static [Self] = &[Self::V6, Self::Admin1, Self::Legacy];
+    pub const SUPPORTED: &'static [Self] = &[Self::V7, Self::V6, Self::Admin1, Self::Legacy];
 
     pub const fn alpn(self) -> &'static [u8] {
         match self {
@@ -31,7 +31,6 @@ impl ClientProtocol {
     }
 
     pub fn selected(alpn: &[u8]) -> Option<Self> {
-        // Goes at client protocol 7. The extra lookup lets tests select 7 before the hub advertises it.
-        Self::SUPPORTED.iter().copied().chain([Self::V7]).find(|protocol| protocol.alpn() == alpn)
+        Self::SUPPORTED.iter().copied().find(|protocol| protocol.alpn() == alpn)
     }
 }

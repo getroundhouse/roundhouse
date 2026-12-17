@@ -1,4 +1,4 @@
-use client_endpoint::{Negotiated, Offer};
+use client_endpoint::{Offer, Selected};
 use protocol::client::admin_v1::{AdminClient, AdminV1};
 use protocol::client::projects::{ProjectsClient, Rename};
 use protocol::client_to_hub::ClientToHub;
@@ -14,7 +14,9 @@ async fn admin_streams_are_independent_limited_to_recovery_and_revoked_together(
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     let id = device.pair(pairing.code.as_str(), "phone").await.unwrap();
-    let Negotiated::Admin(connection) = device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap() else {
+    let (Selected::Admin(connection), _) =
+        device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap().into_parts()
+    else {
         panic!("the hub selected the application protocol for recovery");
     };
     assert_eq!(connection.alpn(), ClientProtocol::Admin1.alpn());
@@ -54,7 +56,9 @@ async fn a_versioned_client_cannot_select_another_version_in_hello() {
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     device.pair(pairing.code.as_str(), "phone").await.unwrap();
-    let Negotiated::Client(dialed) = device.endpoint.negotiate(&device.hub, Offer::Application).await.unwrap() else {
+    let (Selected::Client(dialed), _) =
+        device.endpoint.negotiate(&device.hub, Offer::Control).await.unwrap().into_parts()
+    else {
         panic!("the hub selected recovery despite a shared application protocol");
     };
     assert_eq!(dialed.connection.alpn(), ClientProtocol::V6.alpn());
@@ -80,7 +84,9 @@ async fn admin_one_refuses_conditional_shutdown_and_out_of_profile_frames_on_the
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     device.pair(pairing.code.as_str(), "phone").await.unwrap();
-    let Negotiated::Admin(connection) = device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap() else {
+    let (Selected::Admin(connection), _) =
+        device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap().into_parts()
+    else {
         panic!("expected admin v1");
     };
     // A Start with a unit argument, no watch and five seconds remaining.
@@ -111,12 +117,18 @@ async fn revocation_between_handshake_and_first_request_blocks_every_listed_prot
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     let id = device.pair(pairing.code.as_str(), "phone").await.unwrap();
-    let Negotiated::Admin(admin) = device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap() else {
+    let (Selected::Admin(admin), _) = device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap().into_parts()
+    else {
         panic!("expected admin v1");
     };
-    let Negotiated::Client(mut app) = device.endpoint.negotiate(&device.hub, Offer::Application).await.unwrap() else {
+    let (Selected::Client(mut app), _) =
+        device.endpoint.negotiate(&device.hub, Offer::Control).await.unwrap().into_parts()
+    else {
         panic!("expected the application");
     };
+    let primary = device.endpoint.negotiate(&device.hub, Offer::Application).await.unwrap();
+    assert_eq!(primary.connection().alpn(), ClientProtocol::V7.alpn());
+    let (mut first, _read) = primary.connection().open_bi().await.unwrap();
     let mut legacy = device.dial().await.unwrap();
     let (mut send, _recv) = admin.open_bi().await.unwrap();
     assert_eq!(app.connection.alpn(), ClientProtocol::V6.alpn());
@@ -124,9 +136,10 @@ async fn revocation_between_handshake_and_first_request_blocks_every_listed_prot
 
     running.local.device_revoke(&id).unwrap();
     send.write_all(b"r").await.unwrap();
+    first.write_all(b"r").await.unwrap();
     app.send.write_all(b"{").await.unwrap();
     legacy.send.write_all(b"{").await.unwrap();
-    for connection in [admin, app.connection, legacy.connection] {
+    for connection in [admin, primary.connection().clone(), app.connection, legacy.connection] {
         let reason = tokio::time::timeout(WITHIN, connection.closed()).await.expect("key was not checked again");
         assert!(client_endpoint::not_listed(&reason), "{reason}");
     }

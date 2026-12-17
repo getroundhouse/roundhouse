@@ -2,8 +2,8 @@
 //! as `docs/decisions/hub-updates-itself-while-no-client-is-in-use.md` says.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
+use parking_lot::Mutex;
 use protocol::client::ErrorCode;
 use tokio::sync::{Notify, watch};
 use tracing::warn;
@@ -25,7 +25,7 @@ impl ClientsInUse {
     /// A connection is in use from the start, so one whose client never says otherwise holds the hub back.
     pub(crate) fn connection(&self) -> InUse {
         self.count.send_modify(|count| *count += 1);
-        InUse { count: Arc::clone(&self.count), in_use: AtomicBool::new(true) }
+        InUse { reports: Arc::new(ActivityReports { count: self.count.clone(), current: Mutex::new(Some(true)) }) }
     }
 
     pub(crate) fn none(&self) -> bool {
@@ -39,20 +39,36 @@ impl ClientsInUse {
 
 /// One connection's part in [`ClientsInUse`], which comes off the count as the connection ends, however it ends.
 pub(crate) struct InUse {
+    pub(crate) reports: Arc<ActivityReports>,
+}
+
+/// A handler can outlive the connection. Serialize a report and its count change with retirement.
+pub(crate) struct ActivityReports {
     count: Arc<watch::Sender<u32>>,
-    in_use: AtomicBool,
+    current: Mutex<Option<bool>>,
+}
+
+impl ActivityReports {
+    pub(crate) fn set(&self, in_use: bool) -> bool {
+        let mut current = self.current.lock();
+        let Some(previous) = current.as_mut() else { return false };
+        if std::mem::replace(previous, in_use) != in_use {
+            self.count.send_modify(|count| if in_use { *count += 1 } else { *count -= 1 });
+        }
+        true
+    }
 }
 
 impl InUse {
     pub(crate) fn set(&self, in_use: bool) {
-        if self.in_use.swap(in_use, Ordering::Relaxed) != in_use {
-            self.count.send_modify(|count| if in_use { *count += 1 } else { *count -= 1 });
-        }
+        self.reports.set(in_use);
     }
 
     /// As the connection stops reading, since what it was asked can hold it for a while after.
     pub(crate) fn end(&self) {
-        self.set(false);
+        if self.reports.current.lock().take() == Some(true) {
+            self.reports.count.send_modify(|count| *count -= 1);
+        }
     }
 }
 

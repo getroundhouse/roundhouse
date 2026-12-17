@@ -8,6 +8,7 @@ pub mod admin_v1;
 pub mod agent;
 pub mod attachments;
 pub mod comments;
+pub mod connection;
 pub mod conversation;
 pub mod devices;
 pub mod drafts;

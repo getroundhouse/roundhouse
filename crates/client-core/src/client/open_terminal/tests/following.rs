@@ -206,7 +206,7 @@ fn an_old_picture_does_not_send_input_queued_at_the_handoff() {
     watch.recv_timeout(WAIT).unwrap();
 
     // Hold the picture's request for history in the writer. Applying the picture takes the input queue after that.
-    let writer = client.inner.writer.lock();
+    let writer = client.inner.writer.as_ref().unwrap().lock();
     let next_id = client.inner.next_id.load(Ordering::Relaxed);
     answer.send(()).unwrap();
     waiting::thread::until(WAIT, "the view never asked for history", || {

@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use client_endpoint::{ClientEndpoint, Dialed};
+use client_endpoint::{ClientEndpoint, Dialed, Offer, Selected};
 use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, Hello, HubFrame, Outcome};
 use protocol::client_to_hub::ClientToHub;
@@ -41,9 +41,13 @@ impl Transport for LoseReply {
 
 async fn dial(daemon: &TestDaemon, endpoint: &ClientEndpoint, pilot: bool) -> Dialed {
     let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
-    let mut peer = endpoint.dial(&address).await.unwrap();
+    let (Selected::Client(mut peer), _) = endpoint.negotiate(&address, Offer::Control).await.unwrap().into_parts()
+    else {
+        panic!("expected the control protocol");
+    };
+    assert_eq!(peer.connection.alpn(), protocol::dialing::ClientProtocol::V6.alpn());
     let request = ClientRequest::Hello(Hello {
-        rrpc: protocol::client::Rrpc { projects_v1: pilot, zstd_v1: true },
+        rrpc: protocol::client::Rrpc { companion: false, projects_v1: pilot, zstd_v1: true },
         durable_retries_v1: true,
         streams: true,
         protocol_version: CLIENT_PROTOCOL_VERSION,
@@ -66,10 +70,17 @@ async fn call(peer: &mut Dialed, id: u64, request: ClientRequest) -> ClientRespo
     response
 }
 
+// The lost reply comes from the negotiated Client 6 Projects session.
+fn client_six(daemon: &TestDaemon) -> client_core::Connection {
+    let client = local_hub::open_local(&daemon.paths()).unwrap();
+    client.hello("cli".into()).unwrap();
+    client
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_original_cli_receipt_survives_a_lost_reply_a_later_save_and_a_hub_restart() {
     let mut daemon = TestDaemon::start();
-    let cli = daemon.client();
+    let cli = client_six(&daemon);
     let project = cli.repo_add(daemon.repo().to_str().unwrap()).unwrap();
     let app = daemon.hub();
     let hub = app.hub();
@@ -105,7 +116,13 @@ async fn the_original_cli_receipt_survives_a_lost_reply_a_later_save_and_a_hub_r
     daemon.restart_hub();
     wait_until("the app to reconnect", || hub.caught_up() && hub.round() != round);
 
-    let fresh = daemon.client();
+    let application = daemon.client();
+    assert!(hub.status().unwrap().snapshot().await.is_ok());
+    assert_eq!(application.send_project_rename(&prepared), Err(Error::Incompatible));
+    let fresh = client_six(&daemon);
+    let current =
+        application.prepare_project_rename(Rename { project: project.id.clone(), name: "Gamma".into() }).unwrap();
+    assert_eq!(fresh.send_project_rename(&current), Err(Error::Incompatible));
     tokio::task::spawn_blocking(move || {
         let replay = fresh.send_project_rename(&prepared).unwrap();
         assert_eq!(replay, Reply::committed(RenameOutcome::Renamed { name: "Alpha".into() }, receipt.get()));

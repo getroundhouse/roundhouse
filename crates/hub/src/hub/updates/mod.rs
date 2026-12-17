@@ -13,6 +13,6 @@ mod updating;
 
 #[cfg(test)]
 pub(crate) use by_itself::ClientsInUse;
-pub(crate) use by_itself::InUse;
+pub(crate) use by_itself::{ActivityReports, InUse};
 pub(crate) use looking::Updates;
 pub use reading::UpdateFeed;

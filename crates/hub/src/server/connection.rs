@@ -80,7 +80,7 @@ enum Ending {
 
 pub(crate) async fn serve_dialed(
     hub: &Arc<Hub>,
-    client: &AdmittedClient,
+    client: &mut AdmittedClient,
     protocol: ClientProtocol,
     connection: &connection_iroh::Connection,
     (send, recv): (connection_iroh::SendStream, connection_iroh::RecvStream),
@@ -101,7 +101,7 @@ pub(crate) async fn serve_local(
     hub: Arc<Hub>,
     read: impl AsyncRead + Unpin,
     write: impl AsyncWrite + Unpin + Send + 'static,
-    client: &AdmittedClient,
+    client: &mut AdmittedClient,
 ) {
     let hello = HelloState::new(client, crate::versions::CLIENTS, None);
     serve_connection(hub, read, write, hello).await;
@@ -204,7 +204,7 @@ where
             Ok(asked) => (asked, None),
             Err(error) => (ClientRequest::Unknown, Some(error)),
         };
-        let (outcome, close) = match hello.receive(hub.build(), asked) {
+        let (outcome, close) = match hello.receive(hub.build(), asked, &connection.in_use) {
             HelloAction::Handle(handled) => {
                 let read = unreadable.map_or(Ok(handled), Err);
                 let mut greeting = hello.greeting();

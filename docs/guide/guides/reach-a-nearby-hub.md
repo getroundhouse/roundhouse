@@ -12,7 +12,7 @@ Some guest networks prevent devices from finding or reaching each other. If the 
 
 ## If you paired before updating
 
-If you paired before both devices supported nearby discovery, update Roundhouse on both devices and [pair again](connect-another-hub.md) to set it up. You can keep using your existing pairing over the internet.
+Update Roundhouse on both devices and connect once over the internet. The devices set up nearby discovery during that connection. If you can’t connect over the internet, you can [pair again](connect-another-hub.md).
 
 ## What nearby devices can see
 

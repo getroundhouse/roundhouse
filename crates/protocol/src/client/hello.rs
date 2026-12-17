@@ -27,6 +27,9 @@ pub struct Hello {
 /// The client offers these in its hello. Only the options the hub accepts apply to this connection.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rrpc {
+    /// Goes at client protocol 8. This Client 6 connection belongs to a client counted on 7.
+    #[serde(rename = "client_7_companion", default, skip_serializing_if = "std::ops::Not::not")]
+    pub companion: bool,
     /// Goes at client protocol 8. Clients on 6 need agreement before opening binary Projects streams.
     #[serde(rename = "rrpc_projects_v1", default, skip_serializing_if = "std::ops::Not::not")]
     pub projects_v1: bool,

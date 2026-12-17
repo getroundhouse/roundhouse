@@ -24,7 +24,7 @@ fn device(link: &DeviceLink, endpoint: Endpoint, said: Option<&str>) -> ClientDe
 }
 
 pub(super) struct HelloState<'a> {
-    pub(super) client: &'a AdmittedClient,
+    pub(super) client: &'a mut AdmittedClient,
     said: Option<String>,
     pub(super) dialed: Option<connection_iroh::Connection>,
     /// A version selected in ALPN fixes the only version a hello can confirm.
@@ -52,7 +52,7 @@ pub(super) enum HelloAction {
 
 impl<'a> HelloState<'a> {
     pub(super) fn new(
-        client: &'a AdmittedClient,
+        client: &'a mut AdmittedClient,
         versions: Versions,
         dialed: Option<connection_iroh::Connection>,
     ) -> Self {
@@ -69,7 +69,7 @@ impl<'a> HelloState<'a> {
         device(&self.client.link, self.client.endpoint, self.said.as_deref())
     }
 
-    pub(super) fn receive(&mut self, build: Build, request: ClientRequest) -> HelloAction {
+    pub(super) fn receive(&mut self, build: Build, request: ClientRequest, in_use: &crate::hub::InUse) -> HelloAction {
         if self.greeted || works_without_hello(&request) {
             return HelloAction::Handle(request);
         }
@@ -84,7 +84,15 @@ impl<'a> HelloState<'a> {
         reply.streams = self.dialed.is_some();
         self.durable = offer.durable_retries_v1;
         reply.durable_retries_v1 = self.durable;
-        if reply.streams && self.durable && offer.rrpc.projects_v1 {
+        // Goes at client protocol 8. The client counts on 7. Keep this admission for revocation and
+        // count its requests normally. Retiring the hold also makes late activity reports harmless.
+        if offer.rrpc.companion
+            && self.dialed.as_ref().is_some_and(|wire| wire.alpn() == protocol::dialing::ClientProtocol::V6.alpn())
+        {
+            self.client.counted.take();
+            in_use.end();
+            reply.rrpc.companion = true;
+        } else if reply.streams && self.durable && offer.rrpc.projects_v1 {
             reply.rrpc.projects_v1 = true;
             reply.rrpc.zstd_v1 = offer.rrpc.zstd_v1 && self.client.endpoint == Endpoint::Relayed;
             self.projects = Some(if reply.rrpc.zstd_v1 { Compression::Zstd } else { Compression::Plain });

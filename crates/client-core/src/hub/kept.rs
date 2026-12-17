@@ -15,7 +15,7 @@ pub(crate) struct Kept {
     hub_version: Mutex<String>,
     device: Mutex<Option<DeviceId>>,
     rounds: Mutex<Vec<flume::Sender<()>>>,
-    connected_once: AtomicBool,
+    uses_records_feed: AtomicBool,
     on_this_machine: AtomicBool,
     ready: Mutex<Option<Connection>>,
     round: AtomicU64,
@@ -42,7 +42,7 @@ impl Kept {
             hub_version: Mutex::new(String::new()),
             device: Mutex::new(None),
             rounds: Mutex::default(),
-            connected_once: AtomicBool::new(false),
+            uses_records_feed: AtomicBool::new(false),
             on_this_machine: AtomicBool::new(false),
             ready: Mutex::new(None),
             round: AtomicU64::new(0),
@@ -63,7 +63,7 @@ impl Kept {
     }
 
     pub(crate) fn records(&self) -> Option<RecordsFeed> {
-        self.connected_once.load(Ordering::SeqCst).then(|| self.feed.clone())
+        self.uses_records_feed.load(Ordering::SeqCst).then(|| self.feed.clone())
     }
 
     /// Whether or not there's been a connection.
@@ -116,21 +116,27 @@ impl Kept {
 
     /// The records go on to `connection` before everything open, since what follows a session takes what it's sent
     /// into the records.
-    pub(crate) fn connected(&self, connection: &Connection) -> RecordsFeed {
+    pub(crate) fn connected(&self, connection: &Connection) -> Option<RecordsFeed> {
         connection.share(&self.lasting);
         // Goes at client protocol 7. Clients on 6 learn the build in Hello. Use `Hub.status` for display.
         connection.hub_version().clone_into(&mut self.hub_version.lock());
-        self.feed.reconnect(connection);
-        self.drafts.reconnect(connection);
+        // Goes at client protocol 7. Only 6 can establish readiness from the JSON records feed.
+        let feed = connection.has_control().then(|| {
+            self.feed.reconnect(connection);
+            self.drafts.reconnect(connection);
+            self.feed.clone()
+        });
         *self.device.lock() = connection.device().cloned();
-        self.connected_once.store(true, Ordering::SeqCst);
+        self.uses_records_feed.store(feed.is_some(), Ordering::SeqCst);
         self.on_this_machine.store(connection.hub_on_this_machine(), Ordering::SeqCst);
         self.in_use.connected(connection);
         let mut opened = self.opened.lock();
         opened.connection = Some(connection.clone());
         opened.projects.reconnect(connection);
-        opened.each.retain(|open| open.carry_on(connection));
-        self.feed.clone()
+        if feed.is_some() {
+            opened.each.retain(|open| open.carry_on(connection));
+        }
+        feed
     }
 
     pub(crate) fn watch_projects(&self) -> crate::ProjectWatch {
@@ -166,14 +172,16 @@ impl Kept {
     ) -> T {
         let mut opened = self.opened.lock();
         opened.each.retain(|open| !open.gone());
-        let open = start(opened.connection.as_ref());
+        // The carried sessions, logs and terminals still follow the JSON records feed.
+        let open = start(opened.connection.as_ref().filter(|c| c.has_control()));
         opened.each.push(carried(&open));
         open
     }
 
-    /// Drops the connection once the link has gone, so no view keeps one open.
-    pub(crate) fn let_go(&self) {
+    /// Release the link's references. Calls and draft flushes already started can finish on their own.
+    pub(crate) fn let_go(&self) -> Option<Connection> {
         *self.ready.lock() = None;
-        self.opened.lock().connection = None;
+        self.in_use.let_go();
+        self.opened.lock().connection.take()
     }
 }
