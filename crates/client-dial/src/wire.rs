@@ -26,19 +26,23 @@ pub(super) fn runtime() -> io::Result<&'static Runtime> {
     started.as_ref().map_err(|e| io::Error::other(format!("starting the runtime iroh runs on: {e}")))
 }
 
-/// Runs `future` on the client's runtime and waits for it, from a thread that may be inside another runtime, such as a
-/// test's, where waiting on this one directly isn't allowed.
+/// Runs `future` on the client's runtime and waits for it, even from a task on this or another Tokio runtime.
 pub fn block_on<F: Future + Send>(future: F) -> io::Result<F::Output>
 where
     F::Output: Send,
 {
     let runtime = runtime()?;
-    if Handle::try_current().is_ok() {
+    if let Ok(current) = Handle::try_current() {
         std::thread::scope(|scope| {
-            scope
-                .spawn(|| runtime.block_on(future))
-                .join()
-                .map_err(|_| io::Error::other("the wait for iroh ended in a panic"))
+            let wait = scope.spawn(|| runtime.block_on(future));
+            // Hand off the client's only worker when a task on that runtime waits. For example, if the
+            // disconnect watcher drops the last link, the worker must drive the close and its timeout.
+            let joined = if current.id() == runtime.handle().id() {
+                tokio::task::block_in_place(|| wait.join())
+            } else {
+                wait.join()
+            };
+            joined.map_err(|_| io::Error::other("the wait for iroh ended in a panic"))
         })
     } else {
         Ok(runtime.block_on(future))
@@ -326,6 +330,30 @@ impl Write for Writer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_client_can_close_its_endpoint_from_its_runtime() {
+        // Allow time to schedule the close and its timeout even on a busy runtime.
+        const REPORT_WITHIN: Duration = CLOSE_WITHIN.saturating_mul(3);
+        let key = client_endpoint::ClientKey::make();
+        let endpoint = block_on(client_endpoint::ClientEndpoint::bind(&key)).unwrap().unwrap();
+        let (done, closed) = std::sync::mpsc::channel();
+        runtime().unwrap().spawn(async move {
+            close(endpoint.closer());
+            done.send(()).unwrap();
+        });
+
+        assert_eq!(closed.recv_timeout(REPORT_WITHIN), Ok(()));
+    }
+
+    #[test]
+    fn calls_from_other_runtimes_and_plain_threads_run_on_the_client_runtime() {
+        let client = runtime().unwrap().handle().id();
+        let check = || assert_eq!(block_on(async { Handle::current().id() }).unwrap(), client);
+        check();
+        tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(async { check() });
+        tokio::runtime::Builder::new_multi_thread().worker_threads(1).build().unwrap().block_on(async { check() });
+    }
 
     fn open_paths<'a>(paths: impl Iterator<Item = (&'a TransportAddr, bool, Duration)>) -> Network {
         let mut reading = Network::default();
