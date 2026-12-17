@@ -16,6 +16,8 @@ pub enum Kind {
     Command(Retry),
     Query(Retry),
     State,
+    /// A state baseline with no following updates.
+    Snapshot,
     Live,
     Events(crate::Processing),
 }
@@ -66,6 +68,9 @@ impl Context {
         minimum: Option<u64>,
         watching: bool,
     ) -> Result<Self> {
+        if watching && method.kind == Kind::Snapshot {
+            return Err(Error::Unsupported);
+        }
         let deduplicated = method.kind == Kind::Command(Retry::Deduplicated);
         if deduplicated != id.is_some() {
             return Err(Error::Malformed);

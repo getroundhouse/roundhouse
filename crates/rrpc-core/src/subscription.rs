@@ -206,13 +206,13 @@ impl<S: Message, U: Message> Updates<S, U> {
 type Signature<S, U, R> = std::marker::PhantomData<fn() -> (S, U, R)>;
 
 #[must_use]
-pub struct AdmittedRead<S, U, R> {
+pub struct AdmittedRead<S, U, R, const WATCH: bool = true> {
     pub(crate) client: Client,
     pub(crate) request: Result<Request>,
     marker: Signature<S, U, R>,
 }
 
-impl<S: Message, U: Message, R: Message> AdmittedRead<S, U, R> {
+impl<S: Message, U: Message, R: Message, const WATCH: bool> AdmittedRead<S, U, R, WATCH> {
     pub fn new(client: Client, request: Result<Request>) -> Self {
         Self { client, request, marker: std::marker::PhantomData }
     }
@@ -245,7 +245,9 @@ impl<S: Message, U: Message, R: Message> AdmittedRead<S, U, R> {
             Admission::Refused(r) => Admission::Refused(r),
         })
     }
+}
 
+impl<S: Message, U: Message, R: Message> AdmittedRead<S, U, R> {
     pub async fn watch(self) -> Result<Admission<Watch<S, U>, R>> {
         let mut request = self.request?;
         request.watching = true;
@@ -261,9 +263,9 @@ impl<S: Message, U: Message, R: Message> AdmittedRead<S, U, R> {
 }
 
 #[must_use]
-pub struct Read<S, U>(AdmittedRead<S, U, ()>);
+pub struct Read<S, U, const WATCH: bool = true>(AdmittedRead<S, U, (), WATCH>);
 
-impl<S: Message, U: Message> Read<S, U> {
+impl<S: Message, U: Message, const WATCH: bool> Read<S, U, WATCH> {
     pub fn new(client: Client, request: Result<Request>) -> Self {
         Self(AdmittedRead::new(client, request))
     }
@@ -282,7 +284,9 @@ impl<S: Message, U: Message> Read<S, U> {
             Admission::Refused(()) => Err(Error::Malformed),
         }
     }
+}
 
+impl<S: Message, U: Message> Read<S, U> {
     pub async fn watch(self) -> Result<Watch<S, U>> {
         match self.0.watch().await? {
             Admission::Accepted(value) => Ok(value),

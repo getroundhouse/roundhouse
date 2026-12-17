@@ -109,17 +109,28 @@ impl crate::Hub {
 }
 
 impl Connection {
-    /// Run a finite read on the link's executor. The caller and the exchange share one deadline.
     pub(super) fn list_snapshot<S: List>(&self, minimum: Option<Rev>) -> Result<S> {
+        self.snapshot(|client| {
+            let mut read = S::read(client);
+            if let Some(through) = minimum {
+                read = read.at_least(through.get());
+            }
+            read.snapshot()
+        })
+    }
+
+    /// Run a finite read on the link's executor. The caller and the exchange share one deadline.
+    pub(super) fn snapshot<S, F>(&self, start: impl FnOnce(rrpc::Client) -> F) -> Result<S>
+    where
+        S: Send + 'static,
+        F: Future<Output = Result<S>> + Send + 'static,
+    {
         let until = Instant::now() + INITIAL_READ;
         let link = self.project_link()?;
-        let mut read = S::read(link.client(until));
-        if let Some(through) = minimum {
-            read = read.at_least(through.get());
-        }
+        let read = start(link.client(until));
         let (send, recv) = flume::bounded(1);
         let _running = link.schedule(Box::pin(async move {
-            let _ = send.try_send(read.snapshot().await);
+            let _ = send.try_send(read.await);
         }))?;
         recv.recv_deadline(until).map_err(|error| match error {
             flume::RecvTimeoutError::Timeout => Error::Timeout,

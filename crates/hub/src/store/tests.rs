@@ -8,6 +8,10 @@ use protocol::model::{
 
 use super::*;
 
+pub(crate) fn hold_reader(store: &Store) -> parking_lot::MutexGuard<'_, rusqlite::Connection> {
+    store.reader.lock()
+}
+
 /// Opens a store in `dir`, with its backups beside it. One that isn't there yet starts as a copy of one already
 /// migrated.
 pub(crate) fn open_in(dir: &Path) -> Store {

@@ -1,13 +1,19 @@
 use std::fmt;
 use std::ops::Range;
 
+use rrpc::minicbor::{Decoder, decode};
 use serde::{Deserialize, Serialize};
 
 /// It never holds a credential, so it's kept, sent and logged as it is. One git can carry is cut out by
 /// [`RepoUrl::without_credential`], and refused everywhere else, including as it's read.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]
-pub struct RepoUrl(String);
+pub struct RepoUrl(#[cbor(decode_with = "validated")] String);
+
+fn validated<C>(decoder: &mut Decoder<'_>, _: &mut C) -> Result<String, decode::Error> {
+    RepoUrl::try_from(decoder.str()?.to_owned()).map(String::from).map_err(decode::Error::message)
+}
 
 /// It never holds the text, since that can be a credential.
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]

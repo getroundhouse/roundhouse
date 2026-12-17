@@ -84,6 +84,8 @@ A reply with a valid frame and matching number completes its turn even if the ca
 
 ## Subscriptions
 
+Use `#[subscription] fn inventory() -> Snapshot<Stock>;` for a paged state read that ends after one value. The handler returns `Feed<Stock, ()>`. The caller uses `.snapshot()`. For a typed refusal before registration, declare `Admission<Snapshot<Stock>, Reason>`.
+
 Both deadlines start at submission. The open timeout covers registration or refusal. The read timeout includes registration, the baseline and every page. A method can override the read timeout with `#[subscription(read_timeout = SCAN_LIMIT)]`.
 
 Use `Feed::new(value, through)` when the encoded baseline is ready within the open timeout. For a slower scan, check access and install the receiver first, then return `Feed::deferred(scan()).follow(next)`. The future yields `rrpc::Result<(S, u64)>` with the snapshot and its position.
@@ -139,6 +141,20 @@ Pass the resulting `Pinned` handle to `upload`. Keep it and the destination iden
 `Snapshot` and the sample upload `Receiver` keep bytes in memory. The host binds identities to authorized peers and operations, manages leases and persists receiver state before acknowledging uploads.
 
 ## Declaration errors
+
+A finite read has no watch.
+
+```compile_fail,E0599
+#[rrpc::service]
+trait Store {
+    #[subscription]
+    fn inventory() -> Snapshot<u64>;
+}
+
+fn follow(store: StoreClient) {
+    let _ = store.inventory().watch();
+}
+```
 
 A missing deadline fails during expansion.
 

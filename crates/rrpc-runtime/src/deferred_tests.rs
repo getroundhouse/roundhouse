@@ -15,6 +15,12 @@ const SCAN: Duration = Duration::from_secs(15);
 trait Stock {
     #[subscription(read_timeout = SCAN)]
     fn count() -> Admission<State<u64, u64>, u8>;
+
+    #[subscription]
+    fn inventory() -> Snapshot<u64>;
+
+    #[subscription]
+    fn lookup(id: u8) -> Admission<Snapshot<u64>, u8>;
 }
 
 #[rrpc::protocol(subscription_open_timeout = OPEN, subscription_read_timeout = READ)]
@@ -27,17 +33,33 @@ struct Scan {
 
 struct Counter(mpsc::Sender<Scan>);
 
-impl Stock for Counter {
-    fn count(&self, _: Context) -> impl Future<Output = Result<Admission<Feed<u64, u64>, u8>>> {
-        let changed = Arc::new(Notify::new());
+impl Counter {
+    fn scan<U: rrpc::Message>(&self, changed: Arc<Notify>) -> Feed<u64, U> {
         let (complete, result) = oneshot::channel();
-        let scan = Scan { complete, changed: changed.clone() };
+        let scan = Scan { complete, changed };
         let scans = self.0.clone();
-        let feed = Feed::deferred(async move {
+        Feed::deferred(async move {
             scans.try_send(scan).unwrap();
             result.await.unwrap()
         })
-        .follow(move || {
+    }
+}
+
+impl Stock for Counter {
+    fn inventory(&self, cx: Context) -> impl Future<Output = Result<Feed<u64, ()>>> {
+        assert!(!cx.watching());
+        std::future::ready(Ok(self.scan(Arc::default())))
+    }
+
+    fn lookup(&self, cx: Context, id: u8) -> impl Future<Output = Result<Admission<Feed<u64, ()>, u8>>> {
+        assert!(!cx.watching());
+        let answer = if id == 1 { Admission::Accepted(Feed::new(42, 7)) } else { Admission::Refused(id) };
+        std::future::ready(Ok(answer))
+    }
+
+    fn count(&self, _: Context) -> impl Future<Output = Result<Admission<Feed<u64, u64>, u8>>> {
+        let changed = Arc::new(Notify::new());
+        let feed = self.scan(changed.clone()).follow(move || {
             let changed = changed.clone();
             async move {
                 changed.notified().await;
@@ -54,6 +76,39 @@ fn counter() -> (StockClient, mpsc::Receiver<Scan>) {
     let (sender, scans) = mpsc::channel(1);
     tokio::spawn(Server::new(Store::server(Counter(sender)), limits).serve_pipes(peer));
     (StockClient::new(Store::client(Session::new(transport, limits))), scans)
+}
+
+#[tokio::test(start_paused = true)]
+async fn finite_reads_use_the_full_page_budget_and_keep_typed_refusals() {
+    let (client, mut scans) = counter();
+    let mut snapshot = tokio::spawn(client.inventory().at_least(7).snapshot());
+    let scan = timeout(OPEN, scans.recv()).await.unwrap().unwrap();
+    assert!(timeout((OPEN + READ) / 2, &mut snapshot).await.is_err());
+    scan.complete.send(Ok((42, 7))).unwrap();
+    assert_eq!(snapshot.await.unwrap(), Ok(42));
+
+    let start = Instant::now();
+    let pending = tokio::spawn(client.inventory().snapshot());
+    let mut scan = timeout(OPEN, scans.recv()).await.unwrap().unwrap();
+    assert_eq!(pending.await.unwrap(), Err(Error::Timeout));
+    assert!(start.elapsed() >= READ && start.elapsed() < READ + Duration::from_millis(10));
+    timeout(OPEN, scan.complete.closed()).await.unwrap();
+    assert_eq!(client.lookup(1).at_least(8).snapshot().await, Err(Error::Lagged));
+    assert_eq!(client.lookup(1).snapshot().await, Ok(Admission::Accepted(42)));
+    assert_eq!(client.lookup(2).snapshot().await, Ok(Admission::Refused(2)));
+}
+
+#[tokio::test]
+async fn raw_watches_of_finite_methods_are_refused_before_dispatch() {
+    let (transport, peer) = channel();
+    let client = Store::client(Session::new(transport, Limits::default()));
+    let (sender, _scans) = mpsc::channel(1);
+    tokio::spawn(Server::new(Store::server(Counter(sender)), Limits::default()).serve_pipes(peer));
+    for (method, input) in [("Stock.inventory", encode(()).unwrap()), ("Stock.lookup", encode((1u8,)).unwrap())] {
+        let request = client.request(method, input, None);
+        let raw = rrpc::Read::<u64, ()>::new(client.clone(), request);
+        assert!(matches!(timeout(OPEN, raw.watch()).await, Ok(Err(Error::Unsupported))));
+    }
 }
 
 #[tokio::test(start_paused = true)]

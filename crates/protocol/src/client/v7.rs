@@ -27,6 +27,7 @@ pub trait ClientToHub:
     + crate::client::pairing::Pairing
     + crate::client::proposals::Proposals
     + crate::client::providers::Providers
+    + crate::client::repositories::Repositories
     + crate::client::transcripts::Transcripts
 {
 }

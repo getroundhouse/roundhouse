@@ -1,25 +1,25 @@
 use anyhow::bail;
-use client_core::Connection;
+use client_core::{Connection, RepositorySelection};
 use protocol::model::{BranchName, Workspace, by_id_or_name};
 
 use crate::args::WorkspaceCmd;
 use crate::run::short;
 
 fn resolve_repository(
-    listed: &protocol::client::records::Projects,
+    listed: &[RepositorySelection],
     project: &str,
     repository: Option<&str>,
 ) -> anyhow::Result<(protocol::model::ProjectId, Option<protocol::model::RepositoryId>)> {
-    let matches = by_id_or_name(listed.projects.iter(), project, |p| (p.id.as_str(), &p.name));
+    let matches = by_id_or_name(listed.iter(), project, |p| (p.id.as_str(), &p.name));
     let found = match matches.as_slice() {
         [one] => *one,
         [] => bail!("no project matches {project}. Add one with `roundhouse repo add <path>`"),
         _ => bail!("more than one project matches {project}. Use its ID."),
     };
-    let choices = listed.repositories.iter().filter(|r| r.project_id == found.id).collect::<Vec<_>>();
+    let choices = &found.repositories;
     let matching = match repository {
-        Some(name) => by_id_or_name(choices.iter().copied(), name, |r| (r.id.as_str(), &r.name)),
-        None => choices.clone(),
+        Some(name) => by_id_or_name(choices.iter(), name, |r| (r.id.as_str(), &r.name)),
+        None => choices.iter().collect(),
     };
     let repository_id = match matching.as_slice() {
         [one] => Some(one.id.clone()),
@@ -39,7 +39,7 @@ fn create_workspace(
     name: Option<String>,
     base: Option<String>,
 ) -> anyhow::Result<()> {
-    let listed = client.call(protocol::client::records::ProjectList)?;
+    let listed = client.repository_selections()?;
     let (project_id, repository_id) = resolve_repository(&listed, project, repository)?;
     let workspace = client.call(protocol::client::workspaces::WorkspaceCreate {
         project_id,
@@ -122,41 +122,47 @@ pub(crate) fn find_workspace(client: &Connection, query: &str) -> anyhow::Result
 
 #[cfg(test)]
 mod tests {
-    use protocol::client::records::Projects;
-    use protocol::model::{Repository, Rev};
+    use client_core::RepositorySelection;
+    use protocol::client::repositories::Member;
 
     use super::resolve_repository;
 
     #[test]
     fn creating_a_workspace_only_needs_a_repository_when_theres_a_choice() {
         let project = protocol::fixtures::project("site");
-        let repo = |id: &str, name: &str| Repository {
-            detached: false,
+        let repo = |id: &str, name: &str| Member { id: id.into(), name: name.into(), origin: project.origin.clone() };
+        let selection = |id: &str| RepositorySelection {
             id: id.into(),
-            project_id: project.id.clone(),
-            name: name.into(),
-            short_name: None,
+            name: id.into(),
+            repositories: vec![],
             origin: project.origin.clone(),
-            link: project.link.clone(),
-            rev: Rev::default(),
         };
-        let mut listed = Projects { projects: vec![project.clone()], repositories: vec![] };
+        let mut listed = vec![selection("site")];
         assert_eq!(resolve_repository(&listed, "site", None).unwrap().1, None, "a hub before repositories");
-        listed.repositories.push(repo("1234", "web"));
+        listed[0].repositories.push(repo("1234", "web"));
         assert_eq!(resolve_repository(&listed, "site", None).unwrap().1, Some("1234".into()));
-        listed.repositories.push(repo("5678", "api"));
-        assert!(resolve_repository(&listed, "site", None).unwrap_err().to_string().contains("--repository"));
+        listed[0].repositories.push(repo("5678", "api"));
+        assert_eq!(
+            resolve_repository(&listed, "site", None).unwrap_err().to_string(),
+            "choose one repository with --repository from web (1234), api (5678)"
+        );
         assert_eq!(resolve_repository(&listed, "site", Some("api")).unwrap().1, Some("5678".into()));
         assert_eq!(resolve_repository(&listed, "site", Some("12")).unwrap().1, Some("1234".into()));
-        listed.projects.push(protocol::fixtures::project("site-2"));
-        listed.projects[0].name = "site-".into();
+        listed.push(selection("site-2"));
+        listed[0].name = "site-".into();
         assert_eq!(resolve_repository(&listed, "site-", Some("web")).unwrap().0, project.id);
-        listed.repositories.push(repo("api-prefix", "12"));
+        listed[0].repositories.push(repo("api-prefix", "12"));
         assert_eq!(resolve_repository(&listed, "site", Some("api")).unwrap().1, Some("5678".into()));
         assert_eq!(resolve_repository(&listed, "site", Some("12")).unwrap().1, Some("api-prefix".into()));
         assert!(resolve_repository(&listed, "sit", None).unwrap_err().to_string().contains("more than one project"));
-        listed.repositories.push(repo("9012", "api"));
+        listed[0].repositories.push(repo("9012", "api"));
         assert!(resolve_repository(&listed, "site", Some("api")).is_err());
         assert!(resolve_repository(&listed, "site", Some("missing")).is_err());
+        listed[1].name = "site-".into();
+        assert!(resolve_repository(&listed, "site-", None).unwrap_err().to_string().contains("more than one project"));
+        assert!(resolve_repository(&listed, "missing", None).unwrap_err().to_string().contains("no project matches"));
+        listed[1].name = "site".into();
+        listed[0].repositories.push(repo("another", "1234"));
+        assert_eq!(resolve_repository(&listed, "site", Some("1234")).unwrap(), (project.id, Some("1234".into())));
     }
 }

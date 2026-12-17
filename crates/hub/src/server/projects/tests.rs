@@ -355,3 +355,43 @@ async fn a_large_update_relists_or_stops_without_claiming_unapplied_progress() {
     assert_eq!(watch.through(), applied);
     assert_eq!(api.summaries().snapshot().await, Err(Error::TooLarge));
 }
+
+#[tokio::test]
+async fn repository_selections_keep_the_original_project_across_pages_and_fail_without_the_last_page() {
+    use protocol::client::repositories::RepositoriesClient;
+    use protocol::client::v7::ClientToHub as Seven;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let (handler, _client) = service(&hub);
+    let limits = handler.limits;
+    let path = "a".repeat(limits.frame_bytes + 1);
+    let old = hub.store().add_project(&"old".into(), &"first".into(), "Site", &path, 0).unwrap();
+    let before = hub.store().current_rev().unwrap();
+    let pause = Arc::new(Pause::default());
+    let server = Server::new(Seven::server(handler), limits);
+    let streams = Streams { server, pause: Some(pause.clone()) };
+    let reader = RepositoriesClient::new(Seven::client(Session::new(streams, limits)));
+
+    let opening = tokio::spawn(reader.selections().snapshot());
+    tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
+    hub.store().set_archived(&old.id, old.rev, true).unwrap();
+    let new = hub.store().add_project(&"new".into(), &"second".into(), "Site", &"b".repeat(300), 0).unwrap();
+    pause.resume.notify_one();
+    let held = opening.await.unwrap().unwrap();
+    assert_eq!(held.through, before);
+    assert_eq!(held.projects[0].id, old.id);
+    assert_eq!(held.projects[0].first.origin.checkout(), Some(path.as_str()));
+    pause.resume.notify_one();
+    let fresh = reader.selections().snapshot().await.unwrap();
+    assert_eq!(fresh.projects[0].id, new.id);
+    assert_eq!(fresh.projects[0].first.id.as_str(), "second");
+    pause.started.notified().await;
+
+    let pending = tokio::spawn(reader.selections().snapshot());
+    tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
+    tokio::time::pause();
+    tokio::time::advance(protocol::client_to_hub::INITIAL_READ).await;
+    assert_eq!(pending.await.unwrap(), Err(Error::Timeout));
+    pause.resume.notify_one();
+}
