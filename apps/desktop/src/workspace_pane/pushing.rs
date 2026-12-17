@@ -120,8 +120,12 @@ fn token_refused(installation: Option<&InstalledApp>) -> ToDo {
 }
 
 impl WorkspacePane {
-    pub(super) fn push_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let Said { wrong, then, install_at } = said(self.shown.github_reach()?)?;
+    pub(super) fn push_line(
+        &self,
+        providers: &protocol::client::providers::Configurations,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let Said { wrong, then, install_at } = said(self.shown.github_reach(providers)?)?;
         // One paragraph, so what to do wraps on from what's wrong.
         let words = format!("{wrong} {then}");
         let size = look::ControlSize::Small;

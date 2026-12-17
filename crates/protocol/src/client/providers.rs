@@ -5,7 +5,7 @@ use std::time::Duration;
 use rrpc::{Error, Result};
 
 use crate::model::{ConfiguredProvider, ProviderDeclaration, ProviderName, Rev};
-use crate::provider::{Feature, ProviderInfo};
+use crate::provider::{Feature, ProviderInfo, WorkerFilesystem};
 
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +28,11 @@ pub struct Display {
     pub sizes: bool,
     #[n(3)]
     pub base_images: bool,
+    // Goes at client protocol 8. Early Client 7 hubs omit these hints. Warn only on a known yes.
+    #[n(4)]
+    pub separate_filesystem: Option<bool>,
+    #[n(5)]
+    pub project_github: Option<bool>,
 }
 
 impl From<&ProviderDeclaration> for Display {
@@ -36,11 +41,22 @@ impl From<&ProviderDeclaration> for Display {
             info: value.info.clone(),
             sizes: value.capabilities.has(Feature::Sizes),
             base_images: value.capabilities.has(Feature::BaseImages),
+            separate_filesystem: Some(value.environment.filesystem == WorkerFilesystem::Separate),
+            project_github: Some(value.capabilities.has(Feature::ProjectGithub)),
         }
     }
 }
 
 impl Configurations {
+    pub fn get(&self, name: &ProviderName) -> Option<&ConfiguredProvider> {
+        self.items.iter().find(|p| p.name == *name)
+    }
+
+    /// A folder still needs a remote while a provider is disconnected.
+    pub fn has_separate_filesystem(&self) -> bool {
+        self.display.values().any(|d| d.separate_filesystem == Some(true))
+    }
+
     pub fn info(&self, name: &ProviderName) -> Option<&ProviderInfo> {
         self.display.get(name)?.info.as_ref()
     }
@@ -156,7 +172,16 @@ mod tests {
             |list: &mut Configurations| list.items[1].name = "farm".into(),
             |list: &mut Configurations| list.items[0].rev = Rev::new(7),
             |list: &mut Configurations| {
-                list.display.insert("gone".into(), Display { info: None, sizes: true, base_images: true });
+                list.display.insert(
+                    "gone".into(),
+                    Display {
+                        info: None,
+                        sizes: true,
+                        base_images: true,
+                        separate_filesystem: None,
+                        project_github: None,
+                    },
+                );
             },
         ] {
             let mut next = baseline.clone();
@@ -165,5 +190,27 @@ mod tests {
             assert_eq!(held.apply(next, 6), Err(Error::Malformed));
             assert_eq!(held, before);
         }
+    }
+
+    #[test]
+    fn an_earlier_display_supplies_neither_warning() {
+        #[rrpc::message]
+        struct Earlier {
+            #[n(1)]
+            info: Option<ProviderInfo>,
+            #[n(2)]
+            sizes: bool,
+            #[n(3)]
+            base_images: bool,
+        }
+
+        let earlier = Earlier { info: None, sizes: true, base_images: false };
+        let mut display: Display = rrpc::decode(&rrpc::encode(earlier).unwrap()).unwrap();
+        assert_eq!((display.separate_filesystem, display.project_github), (None, None));
+
+        display.separate_filesystem = Some(true);
+        display.project_github = Some(false);
+        let read: Earlier = rrpc::decode(&rrpc::encode(display).unwrap()).unwrap();
+        assert!(read.sizes && !read.base_images && read.info.is_none());
     }
 }

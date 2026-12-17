@@ -1,6 +1,7 @@
 use client_core::records::Snapshot;
 use gpui_kit::SharedString;
-use protocol::model::{Account, Workspace};
+use protocol::client::providers::Configurations;
+use protocol::model::{Account, ProviderName, Workspace};
 
 pub(crate) const MACHINE: &str = if cfg!(target_os = "macos") { "Mac" } else { "computer" };
 
@@ -9,16 +10,15 @@ pub(crate) const THIS_MACHINE: &str = if cfg!(target_os = "macos") { "This Mac" 
 /// This machine, as a sentence names it after its first word, such as "The model is on this Mac."
 pub(crate) const HERE: &str = if cfg!(target_os = "macos") { "this Mac" } else { "this computer" };
 
-pub(crate) fn runs_on(records: &Snapshot, workspace: &Workspace, here: bool) -> SharedString {
+pub(crate) fn provider<'a>(list: Option<&'a Configurations>, name: &'a ProviderName) -> &'a str {
+    list.and_then(|l| l.get(name)).map_or_else(|| name.as_str(), |p| p.label())
+}
+
+pub(crate) fn runs_on(list: Option<&Configurations>, workspace: &Workspace, here: bool) -> SharedString {
     if workspace.provider.is_local() {
         return if here { THIS_MACHINE } else { "This hub" }.into();
     }
-    records
-        .providers()
-        .iter()
-        .find(|p| p.name == workspace.provider)
-        .map_or_else(|| workspace.provider.to_string(), |p| p.label().to_owned())
-        .into()
+    provider(list, &workspace.provider).to_owned().into()
 }
 
 /// The name the person gave it, for one whose login they gave the hub, since a token doesn't say whose it is, and

@@ -65,4 +65,5 @@ pub use hub::LinkHeld;
 pub use hub::OnHub;
 pub use hub::{Hub, Round, StopIfIdle};
 pub use new_chat::new_chat_settings;
+pub use rrpc_views::Published;
 pub use sending::{NotTaken, Taking, Written};

@@ -90,6 +90,7 @@ impl WorkspaceDetails {
                 .role(Role::Label)
                 .aria_label(said)
                 .child(value.flex_1().min_w_0())
+                .test_support()
         };
         let version = self.version.clone().map(|version| {
             let moving = self.moving_to.as_ref().map(|to| {

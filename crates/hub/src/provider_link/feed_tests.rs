@@ -137,9 +137,16 @@ async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provi
     assert!(matches!(stale.as_ref(), HubNotice::Observation(Observation::ProviderDeclared {
         declaration: Observed::AsOf {value, ..}, ..
     }) if value.info.as_ref().unwrap().first.value=="one" && value.capabilities.targets == [protocol::model::WorkerTarget::from("one")]));
-    status(&mut feed, ProviderStatus::Disconnected).await;
+    let offline = status(&mut feed, ProviderStatus::Disconnected).await;
+    let list = hub.provider_configurations().await.unwrap();
+    assert!(list.items.contains(&offline));
+    assert!(list.has_separate_filesystem());
+    assert_eq!(list.display[&offline.name].project_github, Some(true));
     assert_eq!(provider.github_credentials(), None);
 
     reconnect(&provider, &answer, &mut feed, &hub, "two").await;
+    let list = hub.provider_configurations().await.unwrap();
+    assert_eq!(list.display[&offline.name].project_github, Some(false));
+    assert_eq!(list.info(&offline.name).unwrap().first.value, "two");
     assert_eq!(provider.github_credentials(), None);
 }

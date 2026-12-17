@@ -8,6 +8,7 @@ use gpui_kit::{
     div,
 };
 use protocol::client::admin::HubConfigure;
+use protocol::client::providers::Configurations;
 use protocol::model::{AgentKind, HubSettingsChange};
 
 use super::super::machine_info::Machine;
@@ -41,6 +42,7 @@ impl RenderOnce for AgentsPage {
         let kept = window.use_keyed_state(key, cx, |_, _| Kept::default());
         let now_ms = look::now_ms(cx);
         let records = &self.records;
+        let providers = self.within.configurations(records, window, cx).ok().map(|list| list.value);
         let changes_at_ms = row::changes_at_ms(records, records.accounts(), now_ms, look::next_day_at_ms(now_ms, cx));
         let agents = records.agents().named().cloned().collect::<Vec<_>>();
         let settings = records.hub_settings();
@@ -81,11 +83,11 @@ impl RenderOnce for AgentsPage {
                 records,
                 agents: &agents,
                 agent,
-                machines: &machine_logins(records, info),
+                machines: &machine_logins(providers.as_deref(), info),
                 defaults: settings.and_then(|s| s.account_defaults.as_deref()).unwrap_or_default(),
                 page: &state.page,
                 // Goes at client protocol 7. On 6, machine info signals both CLI choice and Claude-only checks.
-                local: info.is_some() && records.providers().iter().any(|p| p.name.is_local()),
+                local: info.is_some() && providers.as_ref().is_some_and(|l| l.items.iter().any(|p| p.name.is_local())),
                 skip_checks: info.and(settings).and_then(|s| s.allow_asked_in_full_access),
                 now_ms,
                 disabled: !state.can_ask() || busy,
@@ -99,15 +101,17 @@ impl RenderOnce for AgentsPage {
     }
 }
 
-fn machine_logins(records: &Snapshot, info: Option<&protocol::client::machines::MachineInfo>) -> Vec<MachineLogin> {
+fn machine_logins(
+    providers: Option<&Configurations>,
+    info: Option<&protocol::client::machines::MachineInfo>,
+) -> Vec<MachineLogin> {
     info.into_iter()
         .flat_map(|m| &m.logins)
         .map(|m| {
             let machine = if m.provider.is_local() {
                 info.map_or("Local", |i| &i.name).to_owned()
             } else {
-                let provider = records.providers().iter().find(|p| p.name == m.provider);
-                let label = provider.map_or_else(|| m.provider.as_str(), |p| p.label());
+                let label = crate::names::provider(providers, &m.provider);
                 format!("{label} · {}", m.machine)
             };
             MachineLogin {

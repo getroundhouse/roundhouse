@@ -15,21 +15,17 @@ use super::creation::{Folder, Page};
 use super::rows::{self, Row, Selection};
 
 impl Adding {
-    pub(super) fn existing(&self) -> Vec<Row> {
-        if self.page.choosing() {
-            return Vec::new();
-        }
-        let separate = self.records.has_provider_with_separate_filesystem();
-        self.project
-            .iter()
-            .flat_map(|id| self.records.repositories(id))
-            .filter(|repo| {
-                !self
-                    .state
-                    .selected()
-                    .iter()
-                    .any(|r| matches!(&r.choice,RepositoryChoice::SetUpFolder{repository:Some(id),..} if id==&repo.id))
-            })
+    pub(super) fn existing(&self) -> impl Iterator<Item = &protocol::model::Repository> {
+        let project = self.project.as_ref().filter(|_| !self.page.choosing());
+        project.into_iter().flat_map(|id| self.records.repositories(id)).filter(|repo| {
+            !self.state.selected().iter().any(
+                |r| matches!(&r.choice, RepositoryChoice::SetUpFolder { repository: Some(id), .. } if id == &repo.id),
+            )
+        })
+    }
+
+    fn existing_rows(&self, separate: bool) -> Vec<Row> {
+        self.existing()
             .map(|repo| Row {
                 made: false,
                 linkable: (self.can_create && repo.origin.url().is_none() && repo.origin.checkout().is_some())
@@ -60,9 +56,9 @@ impl Adding {
         selected.iter().filter(|_| !self.page.choosing()).cloned().chain(others).collect()
     }
 
-    pub(super) fn list(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn list(&self, separate: bool, cx: &mut Context<Self>) -> AnyElement {
         let choices = self.choices();
-        let existing = self.existing();
+        let existing = self.existing_rows(separate);
         let count = choices.len() + existing.len();
         if count == 0 {
             match self.state.listed() {
@@ -85,7 +81,7 @@ impl Adding {
         let rows = uniform_list(
             "add-project-rows",
             count,
-            cx.processor(move |this, range, window, cx| this.rows(range, &existing, &choices, window, cx)),
+            cx.processor(move |this, range, window, cx| this.rows(range, &existing, &choices, separate, window, cx)),
         );
         div()
             .id("add-project-list")
@@ -100,6 +96,7 @@ impl Adding {
         range: Range<usize>,
         existing: &[Row],
         choices: &[PickedRepository],
+        separate: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -139,13 +136,13 @@ impl Adding {
                 }
                 let index = index - existing.len();
                 let Some(pick) = choices.get(index).cloned() else { return rows::reading_more(window, cx) };
-                let row = self.describe(&pick, index);
+                let row = self.describe(&pick, index, separate);
                 self.choice_row(row, pick, index, window, cx)
             })
             .collect()
     }
 
-    fn describe(&self, pick: &PickedRepository, index: usize) -> Row {
+    fn describe(&self, pick: &PickedRepository, index: usize, separate: bool) -> Row {
         let checked = !self.page.choosing() && index < self.state.selected().len();
         let mut row = Row {
             id: format!("project-folder-{index}"),
@@ -175,9 +172,7 @@ impl Adding {
                     row.name = repository.to_string();
                     row.linked = true;
                 }
-                row.warning = !linking
-                    && self.records.has_provider_with_separate_filesystem()
-                    && folder.is_some_and(|f| !f.has_address);
+                row.warning = !linking && separate && folder.is_some_and(|f| !f.has_address);
                 row.place = folder_tooltip(path, folder);
             }
             RepositoryChoice::Github { .. }
@@ -196,7 +191,7 @@ impl Adding {
                 } else {
                     row.id = format!("project-new-{index}");
                     row.made = true;
-                    row.warning = !row.linked && self.records.has_provider_with_separate_filesystem();
+                    row.warning = !row.linked && separate;
                 }
             }
         }

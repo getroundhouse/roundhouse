@@ -11,6 +11,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{InRegion as _, LineText, Region, Typeset as _};
+use protocol::client::providers::Configurations;
 use protocol::model::{Session, SessionStatus};
 
 use super::setup::setup_log_view;
@@ -130,6 +131,7 @@ impl WorkspacePane {
     fn header(
         &self,
         sidebar: Sidebar,
+        providers: Option<&Configurations>,
         line_text: &LineText,
         window: &Window,
         cx: &mut Context<Self>,
@@ -150,7 +152,7 @@ impl WorkspacePane {
         look::bar(look::BarKind::Words, look::BarSize::Regular)
             .region(Region::Header)
             .clear(clear.start, clear.end)
-            .child(self.heading(line_text, compact, window, cx))
+            .child(self.heading(line_text, compact, providers, window, cx))
             .children(controls)
             .child(
                 look::icon_button(
@@ -177,6 +179,7 @@ impl WorkspacePane {
         &self,
         line_text: &LineText,
         compact: bool,
+        providers: Option<&Configurations>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -199,6 +202,7 @@ impl WorkspacePane {
         });
         let said = workspace_card::Said::of(
             self.shown.all(),
+            providers,
             self.workspace(),
             &self.linked.hub_version(),
             self.linked.on_this_machine(),
@@ -260,7 +264,14 @@ impl Render for WorkspacePane {
         // By what's chosen, from the moment it is, rather than by how far the sidebar has slid. Hidden while there's no
         // diff yet, so the header shows the pull request meanwhile.
         let sidebar = if self.diff.is_some() { Side::Right.state(cx) } else { Sidebar::Hidden };
-        let header = self.header(sidebar, &line_text, window, cx).into_any_element();
+        // Local has a fixed label and uses the machine's GitHub login, so neither display needs the list.
+        let providers = if self.workspace().provider.is_local() {
+            None
+        } else {
+            crate::provider_list::read(&self.linked, cx.entity_id(), self.shown.all(), window, cx).ok()
+        };
+        let providers = providers.as_ref().map(|list| list.value.as_ref());
+        let header = self.header(sidebar, providers, &line_text, window, cx).into_any_element();
         let tabs = self.tab_row(window, cx).into_any_element();
         let tab =
             self.diff.as_ref().filter(|_| self.showing() == Showing::File).map(|diff| match self.file_tab_opened() {
@@ -273,7 +284,7 @@ impl Render for WorkspacePane {
             None if self.showing() == Showing::Proposal => self.proposal_view(window, cx),
             None => match self.terminal_view() {
                 Some(terminal) => terminal,
-                None => self.chat(window, cx),
+                None => self.chat(providers, window, cx),
             },
         };
         h_flex()
@@ -284,7 +295,7 @@ impl Render for WorkspacePane {
 }
 
 impl WorkspacePane {
-    fn chat(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn chat(&self, providers: Option<&Configurations>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
         // A chat that needs an account says so in its card.
@@ -292,7 +303,7 @@ impl WorkspacePane {
         let cache_expired =
             self.session().and_then(|s| prompt_cache::expired_line(self.shown.all(), s, look::now_ms(cx)));
         let setup_line = self.setup_line(cx);
-        let push_line = self.push_line(cx);
+        let push_line = providers.and_then(|list| self.push_line(list, cx));
         let usage = self.usage(cx);
         let reserve_line = reserving::reserve_line(usage.as_ref(), cx);
         let account_wait = self.account_wait(window, cx);

@@ -47,6 +47,7 @@ pub use client_ui::patch;
 mod permissions;
 mod preferences;
 mod prompt_cache;
+mod provider_list;
 pub mod pull_request;
 pub mod reading_aloud;
 mod rename;

@@ -71,6 +71,53 @@ fn local_installation_opens_the_hubs_agent_installations_from_agents(cx: &mut Te
     assert!(!ui.has("accounts-connect"));
 }
 
+#[gpui_kit::test]
+fn machine_logins_follow_provider_labels_while_agents_is_open(cx: &mut TestAppContext) {
+    use protocol::client::machines::{ChangeProvider, MachineLogin, ProviderChange, ReadMachineInfo};
+    use protocol::client::{ClientRequest, ClientResponse};
+    use protocol::model::{AgentAccount, ProviderSettings};
+
+    let hub = TestHub::new();
+    let editor = hub.connect("editor").unwrap();
+    let remote = editor.records().unwrap().providers.into_iter().find(|p| p.name.as_str() == "remote").unwrap();
+    let mut info = editor.call(ReadMachineInfo {}).unwrap();
+    for name in ["remote", "retired"] {
+        info.logins.push(MachineLogin {
+            agent: AgentKind::Claude,
+            provider: name.into(),
+            instance: "one".into(),
+            machine: "maple".into(),
+            identity: AgentAccount { logged_in: true, ..Default::default() },
+            read_at_ms: test_hub::NOW_MS,
+        });
+    }
+    hub.wire().respond(
+        |r| matches!(r, ClientRequest::MachineInfo(_)),
+        move |_| Ok(ClientResponse::MachineInfo(info.clone())),
+    );
+    let mut ui = Ui::open_with_provider_list(cx, &hub);
+    to_agents(&mut ui);
+    ui.wait("Local and both machine logins", |ui| {
+        ui.on("local-installation")
+            && ui.label("machine-remote-one").is_some_and(|text| text.contains("remote · maple"))
+            && ui.label("machine-retired-one").is_some_and(|text| text.contains("retired · maple"))
+    });
+
+    let settings = ProviderSettings { label: Some("Build farm".into()), ..Default::default() };
+    editor
+        .call(ChangeProvider {
+            name: remote.name,
+            expected: Some(remote.rev),
+            change: ProviderChange::Save { settings },
+        })
+        .unwrap();
+
+    ui.wait("the new label beside the same machine", |ui| {
+        ui.label("machine-remote-one").is_some_and(|text| text.contains("Build farm · maple"))
+    });
+    assert!(ui.view().records().providers().is_empty());
+}
+
 // Goes at client protocol 7. This hub predates machine info and the Claude-only permission.
 #[gpui_kit::test]
 fn an_older_hub_keeps_account_defaults_without_showing_new_controls(cx: &mut TestAppContext) {

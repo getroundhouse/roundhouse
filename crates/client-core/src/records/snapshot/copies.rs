@@ -370,16 +370,9 @@ impl InWorkspace {
     }
 
     /// The project's permissions only predict pushes on workers that use its login.
-    pub fn github_reach(&self) -> Option<&Reach> {
-        use protocol::model::Observed;
+    pub fn github_reach(&self, providers: &protocol::client::providers::Configurations) -> Option<&Reach> {
         let workspace = self.workspace();
-        let managed = match self.all.provider_declaration(&workspace.provider) {
-            Observed::Current { value } | Observed::AsOf { value, .. } => {
-                value.capabilities.has(protocol::provider::Feature::ProjectGithub)
-            }
-            Observed::Unknown | Observed::NotKnown => false,
-        };
-        if !managed {
+        if providers.display.get(&workspace.provider)?.project_github != Some(true) {
             return None;
         }
         self.all.github_reach(workspace.repository_id.as_ref()?)

@@ -72,6 +72,16 @@ impl<'a> Ui<'a> {
         Self::open_on_from(cx, hub, None)
     }
 
+    /// A Client 7 reader must work even when no provider rows or notices arrive on the control connection.
+    pub(crate) fn open_with_provider_list(cx: &'a mut TestAppContext, hub: &TestHub) -> Self {
+        hub.wire().omit_provider_records();
+        let (dir, source) = direct_source(hub);
+        let mut ui = Self::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+        ui.client_dir = Some(dir);
+        assert!(ui.view().records().providers().is_empty());
+        ui
+    }
+
     pub(crate) fn open_on_from(cx: &'a mut TestAppContext, hub: &TestHub, checkout: Option<Checkout>) -> Self {
         let (dir, source) = direct_source(hub);
         let mut ui = Self::open_on_source_from(cx, source, checkout);

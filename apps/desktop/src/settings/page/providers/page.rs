@@ -29,7 +29,7 @@ struct ProvidersPage {
 impl RenderOnce for ProvidersPage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (providers, fresh) = match self.within.configurations(&self.records, window, cx) {
-            Ok(list) => list,
+            Ok(list) => (list.value, list.fresh),
             Err(message) => return div().child(message),
         };
         let width = self.within.width;
