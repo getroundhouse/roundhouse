@@ -212,7 +212,7 @@ fn preview_card(link: &PairingLink, device_name: Option<&str>, window: &Window, 
         .gap(Space::XSmall)
         .bg(colors.inset)
         .border(EDGE)
-        .border_color(colors.edge)
+        .border_color(look::surfaces(cx).status_edge)
         .corners(Corner::Control)
         .child(
             h_flex()

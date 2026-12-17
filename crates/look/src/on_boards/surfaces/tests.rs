@@ -18,6 +18,14 @@ fn the_same_ink_reads_on_every_enabled_fill() {
 }
 
 #[test]
+fn a_status_has_a_quieter_edge_than_a_lighter_panel() {
+    let c = Colors::dark();
+    let s = Surfaces::from(&c);
+    assert!(c.inset.l < s.status_edge.l && s.status_edge.l < s.panel_edge.l);
+    assert!(s.panel_edge.l < c.edge.l);
+}
+
+#[test]
 fn a_panel_is_quieter_than_a_raised_control_and_the_prompt_is_quieter_than_the_action() {
     let c = Colors::dark();
     let s = Surfaces::from(&c);

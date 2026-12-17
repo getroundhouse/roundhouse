@@ -5,11 +5,6 @@ use gpui_kit::{AppContext as _, IntoElement, ParentElement as _, Styled};
 use super::super::Undecided;
 use crate::{ControlSize, FieldKind, Space, field};
 
-pub(super) fn focus_edge(cx: &gpui_kit::App) -> gpui_kit::Hsla {
-    let c = crate::colors(cx);
-    c.control_edge.blend(crate::Strength::Strong.of(c.brand))
-}
-
 /// Hold the focus edge on the name so it can be judged beside an idle search at each size.
 pub fn field_focus() -> Undecided {
     Undecided::new(move |window, cx| {
@@ -20,7 +15,7 @@ pub fn field_focus() -> Undecided {
         v_flex()
             .w_full()
             .gap(Space::Medium)
-            .child(name.drawn(window, cx).border_color(focus_edge(cx)))
+            .child(name.drawn(window, cx).border_color(crate::surfaces(cx).field_focus))
             .child(search)
             .into_any_element()
     })

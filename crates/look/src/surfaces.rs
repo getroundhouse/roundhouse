@@ -5,6 +5,10 @@ use crate::{Colors, Strength, controls};
 /// Opaque even on a tinted card. Only the fine line round the action takes some of what's under it.
 pub struct Surfaces {
     pub(crate) panel: Hsla,
+    pub(crate) panel_edge: Hsla,
+    /// Around a status on the inset fill.
+    pub status_edge: Hsla,
+    pub(crate) sidebar_status_edge: Hsla,
     pub prompt: Hsla,
     pub(crate) checked: Hsla,
     pub(crate) field_focus: Hsla,
@@ -18,12 +22,17 @@ pub struct Surfaces {
 
 impl From<&Colors> for Surfaces {
     fn from(c: &Colors) -> Self {
+        let panel = c.raised.blend(Strength::XStrong.of(c.inset));
+        let panel_edge = |fill: Hsla| fill.blend(Strength::XStrong.of(c.edge));
         let main = c.inset.blend(Strength::Strong.of(c.brand));
         let (main_hover, main_pressed) = controls::filled_states(main, c);
         Self {
-            panel: c.raised.blend(Strength::XStrong.of(c.inset)),
+            panel,
+            panel_edge: panel_edge(panel),
+            status_edge: panel_edge(c.inset),
+            sidebar_status_edge: panel_edge(c.sidebar_status),
             prompt: c.pane.blend(Strength::XSoft.of(c.brand)),
-            field_focus: c.control_edge.blend(Strength::XXStrong.of(c.brand)),
+            field_focus: c.control_edge.blend(Strength::Strong.of(c.brand)),
             main,
             main_hover,
             main_pressed,

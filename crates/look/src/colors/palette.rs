@@ -64,6 +64,9 @@ const GREEN: Srgb = Srgb::from_hex(0x6c_c488);
 const RED: Srgb = Srgb::from_hex(0xee_6f64);
 /// The darkest, so everything else is lighter than the page.
 const PAGE: Stop = Stop(0);
+const SIDEBAR: Stop = Stop(1);
+/// A status sits as far above the sidebar as an inset does above the page.
+const INSET_STEPS: u8 = 2;
 /// Where body text reads best.
 const TEXT: Contrast = Contrast(92.0);
 pub(super) const MUTED: Contrast = Contrast(60.0);
@@ -88,11 +91,13 @@ colors! {
         /// The workspace's pane and the window's ground.
         pane = Grey(PAGE),
         /// The sidebars.
-        sidebar = Grey(Stop(1)),
+        sidebar = Grey(SIDEBAR),
         /// A dialog, so what's in it is lighter than it, as what's on the pane is.
         dialog = Grey(PAGE),
         /// What's set into a surface, such as the composer or a call's output.
-        inset = Grey(Stop(2)),
+        inset = Grey(Stop(PAGE.0 + INSET_STEPS)),
+        /// A status in the sidebar, such as an update waiting to install.
+        sidebar_status = Grey(Stop(SIDEBAR.0 + INSET_STEPS)),
         /// What opens over the rest, such as a menu, a tooltip or a hover card.
         over = Grey(Stop(3)),
         /// What's raised where it sits, such as a pill or a file's header.

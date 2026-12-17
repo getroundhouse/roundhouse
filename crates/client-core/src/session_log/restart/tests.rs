@@ -1,6 +1,7 @@
 use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::{self, event};
-use protocol::model::{ApprovalId, OpenApproval, Place, Seq};
+use protocol::model::{ApprovalId, OpenApproval, Place, QueuedPrompt, Seq};
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::super::pages::page_range;
 use super::super::tests::{is_rewritten, page, rewritten};
@@ -22,6 +23,33 @@ fn notes(log: &SessionLog, recorded: &RecordedApprovals) -> Vec<String> {
         request.why.clone().unwrap_or_default()
     };
     log.open_approvals(recorded).iter().map(note).collect()
+}
+
+#[test]
+fn a_restored_log_keeps_local_prompts_and_refetches_the_requests_still_wanted() {
+    let mut log = SessionLog::new(Place::new(600));
+    let seq = Seq::new(5);
+    log.waiting_on(&waiting(seq));
+    log.install_request(seq, Some(asked(seq, "before")));
+    assert_eq!(notes(&log, &waiting(seq)), ["before"]);
+    let prompt = QueuedPrompt {
+        intent: None,
+        client_msg_id: "m1".into(),
+        prompt: Prompt::new("next"),
+        from: PromptFrom::Person,
+        compaction: None,
+    };
+    log.add_pending(prompt.clone());
+    log.take_changes();
+
+    log.reaches(Place::default());
+    assert_eq!(log.pending(), [prompt]);
+    assert_eq!(log.received(), Position::default());
+    assert!(notes(&log, &waiting(seq)).is_empty());
+    assert_eq!(log.requests_to_fetch(), [seq]);
+    let changes = log.take_changes();
+    assert!(changes.requests_fetched);
+    assert_eq!(changes.rows, Some(0..601));
 }
 
 #[test]

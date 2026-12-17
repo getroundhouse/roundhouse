@@ -8,8 +8,10 @@ named! {
     CardKind {
         /// Opens over what's there, such as a hover card.
         Over,
-        /// Sits where it is, outside the chat, such as the update card.
+        /// Stays in place, such as a checkout note or a proposal choice.
         InPlace,
+        /// Sits in the sidebar while something is under way or waiting, such as an update.
+        SidebarStatus,
         /// A form set into the page, with an edge to keep it apart from the rows around it.
         Inset,
         /// Set in the chat's column, such as the compaction's summary.
@@ -30,14 +32,20 @@ impl CardKind {
         match self {
             CardKind::Over => colors.over,
             CardKind::InPlace => surfaces.panel,
+            CardKind::SidebarStatus => colors.sidebar_status,
             CardKind::Inset | CardKind::Chat => colors.inset,
             CardKind::NeedsYou => WASH.of(colors.needs_you),
             CardKind::Stopped => WASH.of(colors.stopped),
         }
     }
 
-    pub(super) fn edged(self) -> bool {
-        matches!(self, CardKind::Over | CardKind::InPlace | CardKind::Inset)
+    pub(super) fn edge(self, colors: &Colors, surfaces: &crate::Surfaces) -> Option<Hsla> {
+        match self {
+            CardKind::InPlace => Some(surfaces.panel_edge),
+            CardKind::SidebarStatus => Some(surfaces.sidebar_status_edge),
+            CardKind::Over | CardKind::Inset => Some(colors.edge),
+            CardKind::Chat | CardKind::NeedsYou | CardKind::Stopped => None,
+        }
     }
 
     pub(super) fn casts_a_shadow(self) -> bool {
@@ -48,7 +56,7 @@ impl CardKind {
         match self {
             CardKind::NeedsYou => Some(colors.needs_you),
             CardKind::Stopped => Some(colors.stopped),
-            CardKind::Over | CardKind::InPlace | CardKind::Inset | CardKind::Chat => None,
+            CardKind::Over | CardKind::InPlace | CardKind::SidebarStatus | CardKind::Inset | CardKind::Chat => None,
         }
     }
 

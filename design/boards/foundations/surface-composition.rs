@@ -1,4 +1,4 @@
-// The build examples show the aligned account form, the panel border and how Help overlaps the sidebar.
+// A surface can share a background with its container, sit beside a pane or float across both.
 use board::prelude::*;
 
 fn layers() -> Part {
@@ -18,11 +18,11 @@ fn contained() -> Part {
             ]),
             part("2 · Connect an account").width(764).of([
                 says("The form shares the page background. Only the command and fields have their own fills. The action ends at the right edge of the fields."),
-                screen("settings-agents-connecting").built("form-aligned").id("form").cut(556, 178, 764, 500),
+                screen("settings-agents-connecting").id("form").cut(556, 178, 764, 500),
             ]),
             part("3 · Update ready").width(290).of([
-                says("The panel is lighter than the sidebar. Its button stands out in copper."),
-                screen("update-ready").built("panel-soft").id("update-panel").cut(0, 606, 290, 254),
+                says("The update sits two grey steps above the sidebar, just as a small status sits two above Settings. Its button stands out in copper."),
+                screen("update-ready").id("update-panel").cut(0, 606, 290, 254),
             ]),
         ]),
     ])
@@ -37,7 +37,7 @@ fn floating() -> Part {
                     .height(100)
                     .of([says("Open Help at the foot of the sidebar. The menu is a little lighter than the area behind it.")]),
                 screen("help-menu").id("help").cut(0, 560, 290, 300),
-                screen("help-closed").built("help-and-update").id("sidebar").cut(0, 560, 290, 300),
+                screen("sidebar-on-home").id("sidebar").cut(0, 560, 290, 300),
             ]),
             part("5 · Menu over a pull request").width(432).of([
                 stack().height(100).of([says(
@@ -47,10 +47,10 @@ fn floating() -> Part {
                 screen("reference-card-pull-request").id("hover").cut(0, 90, 432, 300),
             ]),
             part("6 · Help over Update ready").width(290).of([
-                stack()
-                    .height(100)
-                    .of([says("Open Help with an update waiting. The same menu is darker than the card and covers part of Restart to update.")]),
-                screen("help-over-update").built("help-and-update").id("over-panel").cut(0, 560, 290, 300),
+                stack().height(100).of([says(
+                    "Open Help with an update waiting. The menu and card share a grey. The menu’s edge and shadow show where it covers Restart to update.",
+                )]),
+                screen("help-over-update").id("over-panel").cut(0, 560, 290, 300),
                 screen("update-ready").id("panel").cut(0, 560, 290, 300),
             ]),
         ]),
@@ -63,7 +63,7 @@ fn anchors() -> Part {
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("An anchor outside the popup").width(320).of([
                 says("The info icon opens Update details. The update card sits in the sidebar. The details float above it, with a gap between the two. Neither one sets the other’s colour."),
-                screen("update-details").built("panel-soft").id("update").cut(0, 496, 290, 364),
+                screen("update-details").id("update").cut(0, 496, 290, 364),
             ]),
             part("A menu across three backgrounds").width(464).of([
                 says("The model menu opens from the composer and crosses the pane and a code block. It keeps one background along its entire length."),
@@ -103,7 +103,7 @@ fn alignment() -> Part {
             ]),
             part("Connect an account").of([
                 says("Use the same gap. Align the headings and keep actions within the field width."),
-                screen("settings-agents-connecting").built("form-aligned").window().id("aligned"),
+                screen("settings-agents-connecting").window().id("aligned"),
             ]),
         ]),
     ])
@@ -117,18 +117,18 @@ fn panel_edges() -> Part {
                 stack()
                     .height(100)
                     .of([says("The border is softer than the divider above both the build note and the restart prompt.")]),
-                screen("all-files").built("checkout-soft").window().id("checkout").cut(0, 650, 290, 210),
-                screen("restart-to-update-question").built("panel-soft").window().id("restart").cut(0, 596, 290, 264),
+                screen("checkout-note").id("checkout").cut(0, 650, 290, 210),
+                screen("restart-to-update-question").id("restart").cut(0, 596, 290, 264),
             ]),
             part("Under a popup").width(290).of([
                 stack().height(100).of([says("Only the panel below has a softer border. The popup keeps its usual edge and shadow.")]),
-                screen("update-details").built("panel-soft").window().id("details").cut(0, 460, 290, 400),
+                screen("update-details").id("details").cut(0, 460, 290, 400),
             ]),
             part("Several answers together").width(388).of([
                 stack()
                     .height(100)
                     .of([says("The choices and the written answer share one border style. The buttons keep their own outlines.")]),
-                screen("proposal-writing").built("panel-soft").window().id("answers").cut(500, 187, 388, 456),
+                screen("proposal-writing").window().id("answers").cut(500, 187, 388, 456),
             ]),
         ]),
     ])

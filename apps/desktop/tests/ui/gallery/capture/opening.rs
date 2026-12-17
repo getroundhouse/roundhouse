@@ -8,6 +8,7 @@ use test_hub::TestHub;
 
 use super::Driver;
 use crate::gallery::frame;
+use crate::gallery::steps::Step;
 use crate::support::hub_source;
 
 /// The key the app dials the gallery's hub as, so a world puts a chat's conversation on it to have it here.
@@ -15,7 +16,7 @@ pub(crate) const THIS_MAC: &str = "this-mac";
 
 pub(super) fn open(
     build_hub: Option<fn() -> TestHub>,
-    saved_hubs: &[&str],
+    steps: &[Step],
     wide: bool,
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (tempfile::TempDir, Driver) {
@@ -26,8 +27,11 @@ pub(super) fn open(
         this_mac(&hub.paths.data_dir);
         let started = build();
         started.keep_terminal_sizes();
-        if !saved_hubs.is_empty() {
-            write_saved_hubs(&hub.paths.data_dir, saved_hubs);
+        if let Some(names) = steps.iter().find_map(|step| match step {
+            Step::SavedHubs(names) => Some(*names),
+            _ => None,
+        }) {
+            write_saved_hubs(&hub.paths.data_dir, names);
         }
         hub = hub.clone().with_direct(started.connector_as(THIS_MAC));
         started
@@ -49,9 +53,12 @@ pub(super) fn open(
     // The app loads the highlighter on a separate thread, and draws code plain until it has, so load it first for
     // a picture of the app once it's ready.
     look::preload_highlighting();
-    // As people see it, so no checkout.
+    let checkout = steps.iter().find_map(|step| match step {
+        Step::Checkout(note) => Some(desktop::checkout::Checkout::new("/w/aspen".into(), Some((*note).into()))),
+        _ => None,
+    });
     let told = hub.clone();
-    let opening = cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx));
+    let opening = cx.update(|cx| desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx));
     let (handle, view) = cx.foreground_executor().block_test(opening).unwrap();
     // Scrollbars hold visible for 2 s by the wall clock after a scroll; zeroing the idle hold keeps still captures
     // free of transient scrollbars without waiting out the real clock.

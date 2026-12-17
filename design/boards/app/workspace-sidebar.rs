@@ -117,7 +117,11 @@ fn footer() -> Part {
         across().gap(Space::XLarge).align(Align::Start).of([
             example("Help", "Check for updates or open the changelog.", screen("help-menu").cut(0, 684, 290, 176)),
             example("Checking", "The controls stay in place while the app checks.", screen("checking-for-updates").cut(0, 684, 290, 176)),
-            example("Update ready", "The update card sits above the build number.", screen("update-ready").cut(0, 684, 290, 176)),
+            example(
+                "Update ready",
+                "Keep the card two grey steps above the sidebar, even when the update is finishing and the main button is gone.",
+                screen("update-ready").cut(0, 684, 290, 176),
+            ),
             example("Update problem", "Point at the message for details.", screen("update-problem-card").cut(0, 684, 322, 176)),
         ]),
     ])

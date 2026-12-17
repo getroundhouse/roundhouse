@@ -32,6 +32,10 @@ pub(in super::super) struct Apart {
 }
 
 impl Apart {
+    pub(in super::super) fn unfetched(&mut self) -> Self {
+        Self { wanted: std::mem::take(&mut self.wanted), ..Self::default() }
+    }
+
     pub(in super::super) fn fetch_failed(&mut self) {
         self.failed.append(&mut self.in_flight);
     }
