@@ -93,10 +93,17 @@ impl rrpc::Link for Link {
 
     fn exchange(&self, request: rrpc::Request) -> Task<'_, Opening> {
         assert!(request.watching);
-        assert_eq!(request.method.name, "Projects.summaries");
-        Box::pin(async {
+        Box::pin(async move {
+            let initial = match request.method.name {
+                "Projects.summaries" => rrpc::encode(&self.initial)?,
+                "AgentCatalog.current" => rrpc::encode(protocol::client::agent_catalog::Catalog {
+                    through: self.initial.through,
+                    entries: Vec::new(),
+                })?,
+                name => panic!("unexpected subscription {name}"),
+            };
             Ok(Opening::Accepted {
-                initial: rrpc::encode(&self.initial)?,
+                initial,
                 through: self.initial.through.get(),
                 next: Some(Box::new(Feed(self.updates.clone()))),
             })
@@ -337,4 +344,38 @@ fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without
     assert!(second.is_disconnected());
     assert_eq!(names.current(), Err(Error::Unauthorized));
     drop(updates);
+}
+
+#[test]
+fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
+    use protocol::client::v7::ClientToHub;
+
+    let (updates, stream) = flume::bounded(1);
+    let link = Link::new(list("Alpha", 1), stream);
+    let (connection, _) = Connection::application(ClientToHub::client(link), stand_in_hub::Device, schedule).unwrap();
+    let hub = Hub::caught_up_on(&connection);
+    let first = hub.watch_models(false).unwrap().unwrap();
+    let second = connection.watch_models().unwrap();
+    let mut driver = Driver::take();
+    assert!(!driver.poll());
+    for watch in [&first, &second] {
+        assert!(watch.changed().try_recv().is_ok());
+        assert!(watch.current().unwrap().unwrap().fresh);
+    }
+    updates.send(Err(Error::Unauthorized)).unwrap();
+    assert!(driver.poll());
+    for watch in [&first, &second] {
+        assert!(watch.changed().try_recv().is_ok());
+        assert_eq!(watch.wait_through(Rev::new(1), Instant::now()), Err(Error::Unauthorized));
+    }
+    let retry = hub.watch_models(true).unwrap().unwrap();
+    assert!(driver.running.upgrade().is_none());
+    let mut fresh = Driver::take();
+    assert!(!fresh.poll());
+    drop((retry, first));
+    assert!(second.changed().try_recv().is_ok());
+    assert!(second.current().unwrap().unwrap().fresh);
+    assert!(fresh.running.upgrade().is_some());
+    drop(second);
+    assert!(fresh.running.upgrade().is_none());
 }

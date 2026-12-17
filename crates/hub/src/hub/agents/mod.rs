@@ -2,6 +2,7 @@
 mod tests;
 
 mod catalog;
+mod choices;
 mod discovery;
 mod lookup;
 mod model_lists;

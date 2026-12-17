@@ -1,11 +1,123 @@
+use std::collections::HashSet;
+
+use crate::capability::settings::ModelCatalog;
 use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::AgentDescription;
+use crate::model::{AgentDescription, ModelListKey, Rev};
 
 #[rrpc::service]
 pub trait AgentCatalog {
     /// In the order offered for a new chat. These descriptions stay fixed until the hub restarts.
     #[rpc(timeout = RPC_TIMEOUT, retry = safe)]
     fn agent_list() -> Query<Vec<AgentDescription>>;
+
+    /// Dynamic lists in use, including pending lookups. Reading never starts discovery.
+    #[subscription]
+    fn current() -> State<Catalog, Change>;
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Catalog {
+    #[n(1)]
+    pub through: Rev,
+    #[n(2)]
+    pub entries: Vec<Entry>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    #[n(1)]
+    pub key: ModelListKey,
+    /// First revision held continuously. Reconnecting a login can reuse its key.
+    #[n(2)]
+    pub since: Rev,
+    #[n(3)]
+    pub choices: Choices,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Choices {
+    #[n(1)]
+    Ready(#[n(1)] ModelCatalog),
+    #[n(2)]
+    Refreshing {
+        #[n(1)]
+        previous: Option<ModelCatalog>,
+    },
+    #[n(3)]
+    Failed {
+        #[n(1)]
+        message: String,
+        #[n(2)]
+        previous: Option<ModelCatalog>,
+    },
+}
+
+impl Choices {
+    pub fn catalog(&self) -> Option<&ModelCatalog> {
+        match self {
+            Self::Ready(catalog) => Some(catalog),
+            Self::Refreshing { previous } | Self::Failed { previous, .. } => previous.as_ref(),
+        }
+    }
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    #[n(1)]
+    pub put: Vec<Entry>,
+    #[n(2)]
+    pub remove: Vec<ModelListKey>,
+}
+
+impl Catalog {
+    pub fn entry(&self, key: &ModelListKey) -> Option<&Entry> {
+        self.entries.iter().find(|entry| &entry.key == key)
+    }
+
+    /// Reusing a key after withdrawal starts a new list. An earlier selection cannot name it.
+    pub fn selected(&self, key: &ModelListKey, revision: Rev) -> Option<&Entry> {
+        self.entry(key).filter(|entry| entry.since <= revision)
+    }
+}
+
+fn keys(entries: &[Entry], through: u64) -> rrpc::Result<HashSet<&ModelListKey>> {
+    let mut seen = HashSet::new();
+    for entry in entries {
+        if entry.since == Rev::default() || entry.since.get() > through || !seen.insert(&entry.key) {
+            return Err(rrpc::Error::Malformed);
+        }
+    }
+    Ok(seen)
+}
+
+impl rrpc::Apply<Change> for Catalog {
+    fn validate(&self, through: u64) -> rrpc::Result<()> {
+        if self.through.get() != through {
+            return Err(rrpc::Error::Malformed);
+        }
+        keys(&self.entries, through)?;
+        Ok(())
+    }
+
+    fn apply(&mut self, change: Change, through: u64) -> rrpc::Result<()> {
+        let mut changed = keys(&change.put, through)?;
+        if change.remove.iter().any(|key| !changed.insert(key)) {
+            return Err(rrpc::Error::Malformed);
+        }
+        self.entries.retain(|entry| !changed.contains(&entry.key));
+        self.entries.extend(change.put);
+        self.through = Rev::new(through);
+        Ok(())
+    }
+
+    fn progress(&mut self, through: u64) -> rrpc::Result<()> {
+        self.through = Rev::new(through);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -15,6 +127,35 @@ mod tests {
     use crate::capability::settings::Effort;
     use crate::capability::{Capabilities, asking};
     use crate::model::{AgentDescription, AgentKind, ModelName};
+
+    #[test]
+    fn a_bad_catalog_change_cannot_partially_replace_an_offer() {
+        use rrpc::Apply as _;
+
+        use super::{Catalog, Change, Choices, Entry, ModelListKey, Rev};
+        use crate::model::ModelService;
+
+        let key =
+            ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: "personal".into() };
+        let entry = Entry {
+            key: key.clone(),
+            since: Rev::new(3),
+            choices: Choices::Ready(crate::capability::settings::ModelCatalog::default()),
+        };
+        let initial = Catalog { through: Rev::new(4), entries: vec![entry.clone()] };
+        initial.validate(4).unwrap();
+        assert!(initial.selected(&key, Rev::new(2)).is_none());
+        assert_eq!(initial.selected(&key, Rev::new(3)), Some(&entry));
+        for change in [
+            Change { put: vec![entry.clone(), entry.clone()], remove: vec![] },
+            Change { put: vec![Entry { since: Rev::new(6), ..entry.clone() }], remove: vec![] },
+            Change { put: vec![entry], remove: vec![key] },
+        ] {
+            let mut current = initial.clone();
+            assert_eq!(current.apply(change, 5), Err(rrpc::Error::Malformed));
+            assert_eq!(current, initial);
+        }
+    }
 
     #[test]
     fn a_new_effort_offer_and_cache_kind_leave_the_rest_of_the_catalog_readable() {

@@ -1,6 +1,6 @@
 use protocol::client::listed::SessionRecords;
 use protocol::client::records::Projects;
-use protocol::model::{Records, SessionId};
+use protocol::model::{Account, Records, Rev, SessionId};
 use rusqlite::{Row, Transaction};
 
 use super::accounts::accounts;
@@ -35,6 +35,14 @@ fn project_records(tx: &Transaction<'_>) -> rusqlite::Result<Projects> {
 }
 
 impl Store {
+    pub(crate) fn catalog_accounts(&self) -> Result<(Rev, Vec<Account>), StoreError> {
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let listed = (current_rev(&tx)?, accounts(&tx)?);
+        tx.commit()?;
+        Ok(listed)
+    }
+
     /// A project added between two reads must appear with its repositories or not at all.
     pub(crate) fn list_project_records(&self) -> Result<Projects, StoreError> {
         let mut conn = lock(&self.reader);

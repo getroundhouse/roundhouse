@@ -18,6 +18,8 @@ impl Hub {
             let message = "this agent's description says what it offers";
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
         }
+        // A login or local CLI change retires the old list under this lock.
+        let _observations = self.holding_observations().await;
         let lookup = self.model_lookup(asked.agent, asked.target).await?;
         self.ensure_model_list(lookup, asked.again).await
     }
@@ -69,7 +71,8 @@ impl Hub {
         if !description.discovers_models() {
             return Ok(description);
         }
-        let catalog = self.model_catalog(self.model_lookup(agent, target).await?).await?;
+        let observations = self.holding_observations().await;
+        let catalog = self.model_catalog(self.model_lookup(agent, target).await?, observations).await?;
         if catalog.offered.is_empty() {
             return Err(ApiError::new(ErrorCode::Unavailable, "the agent offered no models for this login"));
         }

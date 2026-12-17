@@ -202,7 +202,8 @@ fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_u
     hub.update_session(&chat, |s| s.agent = AgentKind::Codex);
     hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
     ui.wait("the chat's list asked for", |_| asked.count("models_for") > 0);
     let before = asked.count("models_for");
     held.hold();
@@ -224,7 +225,8 @@ fn the_dialog_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caug
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     hub.offer_models(AgentKind::Codex, &ModelCatalog::default());
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
-    let mut ui = Ui::open_on(cx, &hub);
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
     ui.open_new_workspace();
     ui.pick_item("new-workspace-agent", "Codex");
     ui.wait("the dialog's list asked for", |_| asked.count("models_for") > 0);

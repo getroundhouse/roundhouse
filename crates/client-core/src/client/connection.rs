@@ -103,7 +103,8 @@ pub enum Ended {
 /// Far more than a reader that keeps up ever has waiting. A subscription that fills it has fallen behind, and ends.
 pub(super) const SUBSCRIPTION_CAPACITY: usize = 4096;
 
-type PendingReply = flume::Sender<std::result::Result<ClientResponse, ClientError>>;
+type PendingReply = flume::Sender<Result<ClientResponse>>;
+type Waiting = (u64, flume::Receiver<Result<ClientResponse>>);
 
 pub(super) struct Inner {
     pub(super) application: Option<super::application::Application>,
@@ -266,7 +267,7 @@ impl Connection {
             attempt.failed(error);
         }
         drop(attempt);
-        result.inspect(|response| self.inner.folding.fold(response))
+        result.inspect(|response| self.fold(response))
     }
 
     /// Keep this across a lost reply. A peer without durable retries can still take an ordinary call.
@@ -310,17 +311,17 @@ impl Connection {
     /// can't wait, as a terminal's can't.
     pub(super) fn send_call<R: Request>(&self, request: R) -> Result<SentCall<R>> {
         let attempt = self.inner.lasting.lock().recorder.begin::<R>(false);
-        let reply = self.send_waited(&self.inner.invocation(prepared(request)))?;
-        Ok(SentCall::new(reply, self.clone(), attempt))
+        let (id, reply) = self.send_waited(&self.inner.invocation(prepared(request)))?;
+        Ok(SentCall::new(id, reply, self.clone(), attempt))
     }
 
-    fn send_waited(&self, request: &Invocation<ClientRequest>) -> Result<flume::Receiver<Result<ClientResponse>>> {
+    fn send_waited(&self, request: &Invocation<ClientRequest>) -> Result<Waiting> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply_tx, reply_rx) = flume::bounded(1);
         // Before it's sent, so a reader that finishes after it was sent fails it, rather than leaving it to wait.
         self.inner.pending.lock().insert(id, reply_tx);
         match self.inner.send(id, request) {
-            Ok(()) => Ok(reply_rx),
+            Ok(()) => Ok((id, reply_rx)),
             Err(ClientError::Disconnected) => {
                 self.disconnect();
                 Err(ClientError::Disconnected)
@@ -339,7 +340,7 @@ impl Connection {
         request: &Invocation<ClientRequest>,
         deadline: Option<Instant>,
     ) -> Result<ClientResponse> {
-        let reply_rx = self.send_waited(request)?;
+        let (_, reply_rx) = self.send_waited(request)?;
         match deadline {
             None => reply_rx.recv().map_err(|_| ClientError::Disconnected)?,
             Some(deadline) => match reply_rx.recv_deadline(deadline) {

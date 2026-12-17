@@ -65,8 +65,9 @@ impl Projects for Service {
 impl List for ProjectList {
     type Change = Change;
 
-    async fn read(hub: &Hub, access: &ClientAccess) -> Result<Self> {
-        hub.project_summaries(access).await.map_err(|e| failure(e.code))
+    async fn read(hub: &Hub, access: &ClientAccess) -> Result<(Self, Option<i64>)> {
+        let list = hub.project_summaries(access).await.map_err(|e| failure(e.code))?;
+        Ok((list, None))
     }
 
     fn through(&self) -> u64 {

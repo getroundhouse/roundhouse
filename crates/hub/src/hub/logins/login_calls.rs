@@ -16,16 +16,18 @@ impl Hub {
     pub(crate) async fn account_connect(&self, asked: AccountConnect) -> Result<Account, ApiError> {
         let (login, agent) = (self.login_of(asked.agent)?, asked.agent);
         let connect = Connect::new(asked, &login, self.now_ms())?;
+        let observations = self.holding_observations().await;
         let change = self.on_logins(move |logins| logins.connect(&connect)).await?;
-        self.forget_model_lists(|key| key.agent() == agent).await;
+        observations.forget_model_lists(|key| key.agent() == agent).await;
         Ok(self.announce_account(change))
     }
 
     pub(crate) async fn account_disconnect(&self, id: AccountId) -> Result<Account, ApiError> {
         let _gate = self.plans.serial(&id).await;
         let gone = id.clone();
+        let observations = self.holding_observations().await;
         let (change, revoke) = self.on_logins(move |logins| logins.disconnect(&id)).await?;
-        self.forget_model_lists(|key| key.account() == Some(&gone)).await;
+        observations.forget_model_lists(|key| key.account() == Some(&gone)).await;
         let account = self.announce_account(change);
         if let Some(session) = revoke {
             self.revoke_plan(&session).await?;
@@ -121,19 +123,21 @@ impl Hub {
         self.check_login(asked.agent)?;
         let agent = asked.agent;
         let clock = self.clock().clone();
+        let observations = self.holding_observations().await;
         let settings =
             self.on_logins(move |logins| logins.set_default(asked.agent, &asked.account, clock.now_ms())).await?;
         // A launch that names no account is handed another login now, so its lists of models no longer apply.
-        self.forget_model_lists(|key| key.agent() == agent).await;
+        observations.forget_model_lists(|key| key.agent() == agent).await;
         Ok(self.tell_settings(settings))
     }
 
     pub(crate) async fn account_set_automatic(&self, asked: AccountSetAutomatic) -> Result<HubSettings, ApiError> {
         let agent = asked.agent;
         self.login_of(agent)?;
+        let observations = self.holding_observations().await;
         let settings = self.on_logins(move |logins| logins.set_automatic(agent)).await?;
         // A launch that names no account may be handed another login now, so its lists of models no longer apply.
-        self.forget_model_lists(|key| key.agent() == agent).await;
+        observations.forget_model_lists(|key| key.agent() == agent).await;
         Ok(self.tell_settings(settings))
     }
 

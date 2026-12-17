@@ -12,11 +12,11 @@ use crate::provider_link::ProbeError;
 impl List for Configurations {
     type Change = Self;
 
-    async fn read(hub: &Hub, access: &ClientAccess) -> Result<Self> {
+    async fn read(hub: &Hub, access: &ClientAccess) -> Result<(Self, Option<i64>)> {
         access.authorize().map_err(|_| Error::Unauthorized)?;
         let list = hub.provider_configurations().await.map_err(|e| failure(e.code))?;
         access.authorize().map_err(|_| Error::Unauthorized)?;
-        Ok(list)
+        Ok((list, None))
     }
 
     fn through(&self) -> u64 {

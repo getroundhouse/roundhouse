@@ -214,10 +214,11 @@ impl Hub {
         let now = self.now_ms();
         self.plans.check(&asked.id, &attempt, now)?;
         let agent = start.agent;
+        let observations = self.holding_observations().await;
         let change = self.on_logins(move |logins| logins.connect_plan(agent, returning.as_ref(), session, now)).await?;
         *stage = Stage::Connected(change.account.id.clone());
         let account = self.announce_account(change);
-        self.forget_model_lists(|key| key.agent() == agent).await;
+        observations.forget_model_lists(|key| key.agent() == agent).await;
         Ok(AccountSignInEnded::Connected { account })
     }
 }

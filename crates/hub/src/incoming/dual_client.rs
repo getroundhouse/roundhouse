@@ -47,7 +47,7 @@ impl Listener {
         Self { hub, endpoint, address, key }
     }
 
-    fn window(&self) -> (OnHub, mpsc::UnboundedReceiver<Connection>) {
+    pub(super) fn window(&self) -> (OnHub, mpsc::UnboundedReceiver<Connection>) {
         let (address, key) = (self.address.clone(), self.key.clone());
         let (opened, connections) = mpsc::unbounded_channel();
         let link = OnHub::connect(move || {
@@ -91,7 +91,7 @@ impl Listener {
     }
 }
 
-async fn ready(window: &OnHub, connections: &mut mpsc::UnboundedReceiver<Connection>) -> Connection {
+pub(super) async fn ready(window: &OnHub, connections: &mut mpsc::UnboundedReceiver<Connection>) -> Connection {
     let connection = timeout(WITHIN, connections.recv()).await.unwrap().unwrap();
     waiting::task::until(WITHIN, "never caught up", || window.hub().caught_up()).await;
     let snapshot = window.hub().records().unwrap().snapshot();

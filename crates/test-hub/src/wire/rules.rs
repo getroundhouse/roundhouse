@@ -27,6 +27,7 @@ pub struct WireRules {
     pub(super) omit_updates: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_providers: Arc<std::sync::atomic::AtomicBool>,
     pub(super) older_tool_servers: Arc<std::sync::atomic::AtomicBool>,
+    pub(super) omit_models: Arc<std::sync::atomic::AtomicBool>,
     pub held_list: HeldList,
     pub held_replies: HeldList,
     pub hangs_up_reading: HangsUp,
@@ -50,6 +51,11 @@ impl WireRules {
     /// A hub whose project records include global servers.
     pub fn before_project_server_settings(&self) {
         self.older_tool_servers.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Leave only the source and revision of a discovery reply usable.
+    pub fn omit_model_records(&self) {
+        self.omit_models.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Appends a custom rule evaluated in insertion order before forwarding to the hub.

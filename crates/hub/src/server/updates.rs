@@ -15,8 +15,8 @@ impl HubUpdates for Service {
 impl List for UpdateStatus {
     type Change = Self;
 
-    fn read(hub: &Hub, access: &ClientAccess) -> impl Future<Output = Result<Self>> {
-        std::future::ready(access.authorize().map_err(|_| Error::Unauthorized).map(|()| hub.updates.current()))
+    fn read(hub: &Hub, access: &ClientAccess) -> impl Future<Output = Result<(Self, Option<i64>)>> {
+        std::future::ready(access.authorize().map_err(|_| Error::Unauthorized).map(|()| (hub.updates.current(), None)))
     }
 
     fn through(&self) -> u64 {

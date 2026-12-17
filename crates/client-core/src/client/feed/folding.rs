@@ -1,6 +1,8 @@
 use parking_lot::Mutex;
 use protocol::client::Reply;
+use protocol::model::Record;
 
+use super::super::Connection;
 use super::super::follow::{Following, Reach};
 use crate::records::HubRecords;
 
@@ -16,14 +18,19 @@ impl Folding {
             into.push(records.reach());
         }
     }
+}
 
+impl Connection {
     /// A copy keeps whichever of the reply and what the feed tells of is newer, so it doesn't matter which comes first.
     pub(in super::super) fn fold(&self, response: &impl Reply) {
-        let carried = response.records();
+        let mut carried = response.records();
+        if self.application_client().is_some() {
+            carried.retain(|record| !matches!(record, Record::ModelList(_)));
+        }
         if carried.is_empty() {
             return;
         }
-        self.into.lock().retain(|reach| {
+        self.inner.folding.into.lock().retain(|reach| {
             reach.change(|records| {
                 let mut changed = false;
                 for record in &carried {

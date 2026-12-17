@@ -22,6 +22,7 @@ mod worker_word;
 mod workspace_kinds;
 mod writer;
 
+pub(super) use changes::Changing;
 pub(crate) use file::PART;
 pub(crate) use github_kinds::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,

@@ -26,8 +26,9 @@ impl Hub {
         if request.source == CliSource::Unknown {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "Unknown CLI source."));
         }
+        let observations = self.holding_observations().await;
         self.blocking(move |store| store.choose_local_cli(request)).await?;
-        self.forget_model_lists(|key| {
+        observations.forget_model_lists(|key| {
             matches!(key, ModelListKey::Preflight { agent, provider, .. } if *agent == request.agent && provider.is_local())
         }).await;
         self.machine_info().await

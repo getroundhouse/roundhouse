@@ -173,6 +173,9 @@ fn handle_hub_line(
     {
         settings.project_tool_servers = false;
     }
+    if rules.omit_models.load(Ordering::Relaxed) && omit_models(&mut frame) {
+        return true;
+    }
     let Ok(encoded) = frame::encode(&frame) else { return true };
 
     if matches!(frame, HubFrame::Reply { .. }) && rules.held_replies.holds_back() {
@@ -242,6 +245,29 @@ fn omit_provider(frame: &mut HubFrame) -> bool {
                 | HubNotice::Removed { record: RecordKey::Provider { .. }, .. }
                 | HubNotice::Observation(Observation::ProviderDeclared { .. })
                 | HubNotice::ObservationRemoved { observation: ObservationKey::ProviderDeclared { .. }, .. },
+            ..
+        }
+    )
+}
+
+fn omit_models(frame: &mut HubFrame) -> bool {
+    use protocol::client::{ClientResponse, HubNotice};
+    use protocol::model::{ModelLookup, Observation, ObservationKey, RecordKey};
+
+    if let HubFrame::Listed { listed: Listed::Hub(records), .. } = frame {
+        records.model_lists.clear();
+        records.observations.retain(|o| !matches!(o, Observation::ModelCatalog { .. }));
+    }
+    if let HubFrame::Reply { outcome: ReplyOutcome::Response(ClientResponse::ModelList(list)), .. } = frame {
+        list.lookup = ModelLookup::Failed { message: "used the old discovery reply".into() };
+    }
+    matches!(
+        frame,
+        HubFrame::Notice {
+            notice: HubNotice::ModelList(_)
+                | HubNotice::Removed { record: RecordKey::ModelList(_), .. }
+                | HubNotice::Observation(Observation::ModelCatalog { .. })
+                | HubNotice::ObservationRemoved { observation: ObservationKey::ModelCatalog { .. }, .. },
             ..
         }
     )
