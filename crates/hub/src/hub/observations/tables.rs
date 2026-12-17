@@ -1,7 +1,7 @@
 use protocol::client::ObservationNotice;
 use protocol::model::{Level, Observation, ObservationKey, Rev};
 
-use super::file::{self, Row, Write};
+use super::file::{self, Row};
 use super::github_kinds::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
     RepositoryReach, RepositoryUnlinked,
@@ -96,8 +96,7 @@ impl<K: Kind> AnyTable for Table<K> {
         self.keepers.retain(|of, _| !K::goes_with(of).is_some_and(gone));
         let forgotten: Vec<K::Of> = self.kept.keys().filter(|of| K::goes_with(of).is_some_and(gone)).cloned().collect();
         for of in &forgotten {
-            self.kept.remove(of);
-            writer.write::<K>(of.clone(), Write::Gone);
+            self.forget(of, writer);
         }
         forgotten.iter().filter_map(K::key).collect()
     }

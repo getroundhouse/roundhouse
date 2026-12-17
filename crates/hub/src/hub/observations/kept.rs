@@ -164,6 +164,11 @@ impl<K: Kind> Table<K> {
         }
     }
 
+    pub(super) fn forget(&mut self, of: &K::Of, writer: &Writer) {
+        writer.write::<K>(of.clone(), Write::Gone);
+        self.kept.remove(of);
+    }
+
     pub(super) fn change(
         &mut self,
         of: &K::Of,
@@ -179,8 +184,7 @@ impl<K: Kind> Table<K> {
                 observation.map(ObservationNotice::Copy)
             }
             Changed::Gone => {
-                writer.write::<K>(of.clone(), Write::Gone);
-                self.kept.remove(of);
+                self.forget(of, writer);
                 K::key(of).map(|observation| ObservationNotice::Removed { observation, rev })
             }
         }

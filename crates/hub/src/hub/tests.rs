@@ -29,7 +29,7 @@ use crate::worker_link::WorkerLink;
 
 /// A chat nobody has chosen for runs on Sonnet at High, so a test can tell what the description gave it. Its token
 /// lasts [`A_TOKEN_LASTS_MS`].
-pub(super) fn described() -> AgentDescription {
+pub(crate) fn described() -> AgentDescription {
     AgentDescription {
         sign_in: None,
         capabilities: claimed(),
@@ -73,7 +73,7 @@ pub(crate) fn hub_running_no_browser(dir: &Path) -> Arc<Hub> {
     Arc::new(hub_on(store_with_session(dir), dirs, local(dir), vec![described()], github, &Timers::DEFAULT, &[]))
 }
 
-pub(super) fn hub_describing(dir: &Path, agents: Vec<AgentDescription>) -> Arc<Hub> {
+pub(crate) fn hub_describing(dir: &Path, agents: Vec<AgentDescription>) -> Arc<Hub> {
     hub_of(dir, agents, Github::new(GithubConfig::at(NO_GITHUB.to_string())))
 }
 

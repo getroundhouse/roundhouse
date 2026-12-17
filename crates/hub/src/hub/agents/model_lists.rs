@@ -23,20 +23,27 @@ const FIRST_RETRY: Duration = Duration::from_mins(1);
 pub(crate) struct ModelLists {
     /// Held while a list changes and takes its revision, and while every record is listed, so a list of records has
     /// every model list whose revision it takes in.
-    changing: AsyncMutex<()>,
-    held: Mutex<HashMap<ModelListKey, Held>>,
+    pub(super) changing: AsyncMutex<()>,
+    pub(super) held: Mutex<HashMap<ModelListKey, Held>>,
+    pub(super) changes: watch::Sender<()>,
     lookups: Jobs<ModelListKey>,
 }
 
-struct Held {
-    list: watch::Sender<ModelList>,
+pub(super) struct Held {
+    pub(super) list: watch::Sender<ModelList>,
+    pub(super) since: Rev,
     changed: Instant,
     retry_after: Duration,
 }
 
 impl Default for ModelLists {
     fn default() -> Self {
-        Self { changing: AsyncMutex::new(()), held: Mutex::new(HashMap::new()), lookups: Jobs::new() }
+        Self {
+            changes: watch::Sender::new(()),
+            changing: AsyncMutex::new(()),
+            held: Mutex::new(HashMap::new()),
+            lookups: Jobs::new(),
+        }
     }
 }
 
@@ -91,6 +98,7 @@ impl ModelLists {
         let mut held = self.held.lock();
         let changed = Instant::now();
         let held = held.entry(list.key.clone()).or_insert_with(|| Held {
+            since: list.rev,
             list: watch::Sender::new(list.clone()),
             changed,
             retry_after: Duration::ZERO,
@@ -102,6 +110,7 @@ impl ModelLists {
             ModelLookup::Asking | ModelLookup::Unknown => {}
         }
         held.list.send_replace(list);
+        self.changes.send_replace(());
     }
 }
 
@@ -158,7 +167,11 @@ impl Hub {
     /// One that failed with no catalog is asked for again, since a client with no Retry, such as the command line,
     /// would otherwise be refused until another asked. One the cache file kept serves at once, while the agent is asked
     /// again.
-    pub(super) async fn model_catalog(self: &Arc<Self>, key: ModelListKey) -> Result<ModelCatalog, ApiError> {
+    pub(super) async fn model_catalog(
+        self: &Arc<Self>,
+        key: ModelListKey,
+        observations: observations::Changing<'_>,
+    ) -> Result<ModelCatalog, ApiError> {
         let known = self.observations.value_of::<observations::ModelCatalog>(&key);
         let held = self.model_lists.held.lock().get(&key).map(|held| held.list.borrow().lookup.clone());
         let failed_with_none = matches!(held, Some(ModelLookup::Failed { .. })) && known.is_none();
@@ -169,54 +182,28 @@ impl Hub {
         let Some(mut list) = self.model_lists.held.lock().get(&key).map(|held| held.list.subscribe()) else {
             return Err(ApiError::new(ErrorCode::Unavailable, "the hub let go of the list of models meanwhile"));
         };
+        // Settlement needs the observation lock. The receiver identifies this list even if the key is reused.
+        drop(observations);
         let (_, limits) = lookup::job(&key);
         let wait = limits.work + limits.after + Duration::from_secs(1);
         let answered = tokio::time::timeout(wait, list.wait_for(|list| list.lookup != ModelLookup::Asking));
         let unavailable = |why: String| ApiError::new(ErrorCode::Unavailable, why);
-        let list = match answered.await {
+        let answer = match answered.await {
             Ok(Ok(list)) => list.clone(),
             Ok(Err(_)) => return Err(unavailable("the hub let go of the list of models meanwhile".into())),
             Err(_) => return Err(unavailable("the agent didn't say which models it offers in time".into())),
         };
-        match (self.observations.value_of::<observations::ModelCatalog>(&key), list.lookup) {
+        let _reading = self.holding_observations().await;
+        if list.has_changed().is_err() {
+            return Err(unavailable("the hub let go of the list of models meanwhile".into()));
+        }
+        match (self.observations.value_of::<observations::ModelCatalog>(&key), answer.lookup) {
             (Some(catalog), _) => Ok(catalog),
             (None, ModelLookup::Failed { message }) => Err(unavailable(message)),
             (None, ModelLookup::Asking | ModelLookup::Answered | ModelLookup::Unknown) => {
                 Err(unavailable("the agent didn't say which models it offers".into()))
             }
         }
-    }
-
-    pub(crate) async fn forget_model_lists(&self, is_gone: impl Fn(&ModelListKey) -> bool) {
-        let lists = &self.model_lists;
-        let changing = lists.changing.lock().await;
-        let gone: Vec<ModelListKey> = {
-            let mut held = lists.held.lock();
-            let gone: Vec<_> = held.keys().filter(|key| is_gone(key)).cloned().collect();
-            for key in &gone {
-                held.remove(key);
-                lists.lookups.call_off(key);
-            }
-            gone
-        };
-        for key in gone {
-            match self.blocking(Store::next_rev).await {
-                Ok(rev) => self.notify(HubNotice::Removed { record: RecordKey::ModelList(key), rev }),
-                Err(e) => {
-                    warn!(
-                        name: "models.list_not_let_go",
-                        list = %key,
-                        error = e.message,
-                        "Couldn't let go of a list of models"
-                    );
-                }
-            }
-        }
-        drop(changing);
-        // What each offered goes with it, and so does one the cache file kept that no list held. After the lock a
-        // list's change takes, as `settle_model_list` says, and picked out under the observation's lock, so an answer
-        // that found its list still held is forgotten too, and one that asks from now finds it gone.
-        self.observations_gone_where::<observations::ModelCatalog>(&is_gone).await;
     }
 
     fn start_lookup(self: &Arc<Self>, key: ModelListKey, asked: Rev) -> Result<(), NotStarted> {
@@ -239,32 +226,25 @@ impl Hub {
         self.model_lists.lookups.start(kind, key, limits, work, after)
     }
 
-    /// The answer is kept as an observation first, so a client told the list answered has what it offers. That's before
-    /// the lock a list's change takes, since listing every record takes that lock under the observation's lock. So
-    /// whether the list is still held is asked under the observation's lock. An answer the hub couldn't keep records
-    /// the list as failed, so a client offers Retry.
     async fn settle_model_list(&self, key: &ModelListKey, asked: Rev, answer: Result<ModelCatalog, ApiError>) {
+        // The records feed takes the observation lock first too. Publish the answer and its
+        // status together so a reader can't see a new catalog with the previous lookup.
+        let observations = self.holding_observations().await;
         let lists = &self.model_lists;
-        let answer = match answer {
-            Ok(catalog) => {
-                let still = || lists.asking_for(key, asked);
-                let read = self.observation_read_while::<observations::ModelCatalog>(
-                    key.clone(),
-                    catalog,
-                    self.now_ms(),
-                    still,
-                );
-                read.await.result().map_err(|e| {
-                    let message = format!("the hub couldn't keep which models the agent offers: {}", e.message);
-                    ApiError::new(e.code, message)
-                })
-            }
-            Err(e) => Err(e),
-        };
         let _changing = lists.changing.lock().await;
         if !lists.asking_for(key, asked) {
             return;
         }
+        let answer = match answer {
+            Ok(catalog) => observations
+                .read::<observations::ModelCatalog>(key.clone(), catalog, self.now_ms())
+                .await
+                .map_err(|e| {
+                    let message = format!("the hub couldn't keep which models the agent offers: {}", e.message);
+                    ApiError::new(e.code, message)
+                }),
+            Err(e) => Err(e),
+        };
         let Some(was) = lists.held.lock().get(key).map(|held| held.list.borrow().clone()) else { return };
         // Without a new revision, clients go on showing the copy they have, but a check waiting still hears.
         let rev = match self.blocking(Store::next_rev).await {
@@ -288,6 +268,38 @@ impl Hub {
     }
 }
 
+impl observations::Changing<'_> {
+    // Reusing the key must wait for both the list and any saved observation to go.
+    pub(in crate::hub) async fn forget_model_lists(self, is_gone: impl Fn(&ModelListKey) -> bool) {
+        let lists = &self.hub.model_lists;
+        let _changing = lists.changing.lock().await;
+        let gone: Vec<ModelListKey> = {
+            let mut held = lists.held.lock();
+            let gone: Vec<_> = held.keys().filter(|key| is_gone(key)).cloned().collect();
+            for key in &gone {
+                held.remove(key);
+                lists.lookups.call_off(key);
+            }
+            gone
+        };
+        for key in gone {
+            match self.hub.blocking(Store::next_rev).await {
+                Ok(rev) => self.hub.notify(HubNotice::Removed { record: RecordKey::ModelList(key), rev }),
+                Err(e) => {
+                    warn!(
+                        name: "models.list_not_let_go",
+                        list = %key,
+                        error = e.message,
+                        "Couldn't let go of a list of models"
+                    );
+                }
+            }
+        }
+        self.forget_catalogs(is_gone).await;
+        lists.changes.send_replace(());
+    }
+}
+
 #[cfg(test)]
 impl Hub {
     pub(crate) async fn model_list_answered(&self, key: &ModelListKey, catalog: ModelCatalog) {
@@ -296,6 +308,7 @@ impl Hub {
     }
 
     pub(crate) async fn model_list_asking(&self, key: &ModelListKey) -> Rev {
+        let _changing = self.model_lists.changing.lock().await;
         let rev = self.blocking(Store::next_rev).await.unwrap();
         self.model_lists.set(ModelList { key: key.clone(), lookup: ModelLookup::Asking, rev });
         rev

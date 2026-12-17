@@ -2,6 +2,7 @@ use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use parking_lot::Mutex;
+use protocol::client::agent_catalog::{self, AgentCatalogClient, Catalog};
 use protocol::client::projects::{Change, ProjectList, ProjectsClient};
 use protocol::client::providers::{Configurations, ProvidersClient};
 use protocol::client::updates::{HubUpdatesClient, UpdateStatus};
@@ -20,7 +21,7 @@ pub type ProjectWatch = ListWatch<ProjectList>;
 #[derive(Clone)]
 pub struct ListWatch<S> {
     view: View<S>,
-    _subscription: Arc<Subscription<S>>,
+    subscription: Arc<Subscription<S>>,
 }
 
 struct Subscription<S> {
@@ -52,7 +53,7 @@ impl<S: List> Views<S> {
             }
             subscription
         });
-        ListWatch { view: subscription.view.clone(), _subscription: subscription }
+        ListWatch { view: subscription.view.clone(), subscription }
     }
 
     pub(crate) fn reconnect(&self, connection: Option<&Connection>) {
@@ -95,6 +96,18 @@ impl ListWatch<Configurations> {
     }
 }
 
+impl crate::Hub {
+    // Goes at client protocol 7. Only 6 reads discovery from the records feed.
+    pub fn watch_models(&self, retry: bool) -> crate::Result<Option<ListWatch<Catalog>>> {
+        let connection = self.ready()?;
+        let Some(watch) = connection.watch_models() else { return Ok(None) };
+        if retry && !matches!(watch.current(), Ok(None | Some(Published { fresh: true, .. }))) {
+            watch.subscription.connect(&connection);
+        }
+        Ok(Some(watch))
+    }
+}
+
 impl Connection {
     /// Run a finite read on the link's executor. The caller and the exchange share one deadline.
     pub(super) fn list_snapshot<S: List>(&self, minimum: Option<Rev>) -> Result<S> {
@@ -120,11 +133,26 @@ impl Connection {
             None => Views::default().watch(Some(self)),
         }
     }
+
+    /// A demand revision only identifies a list on this connection. Rebind after reconnect.
+    pub fn watch_models(&self) -> Option<ListWatch<Catalog>> {
+        self.application_client()?;
+        let link = self.inner.projects.get()?;
+        Some(link.watches.models.lock().watch(Some(self)))
+    }
 }
 
 pub(crate) trait List: Message + Sync + Apply<Self::Change> {
     type Change: Message;
     fn read(client: rrpc::Client) -> Read<Self, Self::Change>;
+}
+
+impl List for Catalog {
+    type Change = agent_catalog::Change;
+
+    fn read(client: rrpc::Client) -> Read<Self, Self::Change> {
+        AgentCatalogClient::new(client).current()
+    }
 }
 
 impl List for ProjectList {
@@ -194,6 +222,7 @@ impl<S: List> Subscription<S> {
 #[derive(Default)]
 pub(super) struct Watches {
     direct: Mutex<Views<ProjectList>>,
+    models: Mutex<Views<Catalog>>,
     attached: Mutex<Attached>,
 }
 

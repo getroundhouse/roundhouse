@@ -14,6 +14,8 @@ mod client_seven;
 #[cfg(test)]
 mod dual_client;
 #[cfg(test)]
+mod model_choices;
+#[cfg(test)]
 mod nearby;
 #[cfg(test)]
 mod provider_reads;

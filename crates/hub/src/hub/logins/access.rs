@@ -148,7 +148,7 @@ impl Hub {
                 }
                 Renewed::Expired(change) => {
                     let account = hub.announce_account(*change);
-                    hub.forget_model_lists(|key| key.account() == Some(&account.id)).await;
+                    hub.holding_observations().await.forget_model_lists(|key| key.account() == Some(&account.id)).await;
                     Err(ApiError::new(ErrorCode::Conflict, "sign in again with ChatGPT in Agents"))
                 }
             }

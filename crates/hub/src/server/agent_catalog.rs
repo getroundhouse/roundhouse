@@ -1,11 +1,39 @@
-use protocol::client::agent_catalog::AgentCatalog;
+use protocol::client::agent_catalog::{AgentCatalog, Catalog, Change};
 use protocol::model::AgentDescription;
-use rrpc::{Context, Error, HandlerResult};
+use rrpc::{Context, Error, Feed, HandlerResult, Result};
 
+use super::lists::{List, failure};
 use super::rpc::Service;
-use crate::hub::Counted;
+use crate::hub::{Counted, Hub};
+use crate::incoming::ClientAccess;
+
+impl List for Catalog {
+    type Change = Change;
+
+    async fn read(hub: &Hub, access: &ClientAccess) -> Result<(Self, Option<i64>)> {
+        access.authorize().map_err(|_| Error::Unauthorized)?;
+        let catalog = hub.model_choices().await.map_err(|e| failure(e.code))?;
+        access.authorize().map_err(|_| Error::Unauthorized)?;
+        Ok(catalog)
+    }
+
+    fn through(&self) -> u64 {
+        self.through.get()
+    }
+
+    fn changes(&self, next: &Self) -> Option<Change> {
+        let put: Vec<_> = next.entries.iter().filter(|row| self.entry(&row.key) != Some(row)).cloned().collect();
+        let remove: Vec<_> =
+            self.entries.iter().filter(|row| next.entry(&row.key).is_none()).map(|row| row.key.clone()).collect();
+        (!put.is_empty() || !remove.is_empty()).then_some(Change { put, remove })
+    }
+}
 
 impl AgentCatalog for Service {
+    async fn current(&self, cx: Context) -> Result<Feed<Catalog, Change>> {
+        self.list(cx, self.hub.catalog_changes()).await
+    }
+
     fn agent_list(&self, cx: Context) -> impl Future<Output = HandlerResult<Vec<AgentDescription>>> {
         let _count = Counted::request(&self.hub);
         std::future::ready(if self.access.authorize().is_err() {
@@ -38,5 +66,8 @@ mod tests {
         revoke.send_replace(true);
 
         assert_eq!(service.agent_list(cx).await.err(), Some(Error::Unauthorized));
+        let method = ClientToHub::spec().method("AgentCatalog.current").unwrap();
+        let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, true).unwrap();
+        assert_eq!(service.current(cx).await.err(), Some(Error::Unauthorized));
     }
 }

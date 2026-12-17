@@ -18,7 +18,7 @@ use url::Url;
 
 use super::super::sign_ins::{PlanService, Plans};
 use crate::hub::Hub;
-use crate::hub::tests::{described, hub_describing, store_of};
+use crate::hub::tests::{described, hub_describing};
 use crate::logins::plan_session;
 use crate::store::SessionLogin;
 
@@ -28,8 +28,8 @@ pub(super) struct Service {
     refreshes: AtomicUsize,
     renew_after: Option<waiting::Gate>,
     revoked: Mutex<Vec<Session>>,
-    requests: Mutex<Vec<LoginToken>>,
-    replies: Mutex<VecDeque<Result<ModelCatalog, ModelError>>>,
+    pub(super) requests: Mutex<Vec<LoginToken>>,
+    pub(super) replies: Mutex<VecDeque<Result<ModelCatalog, ModelError>>>,
     decline: bool,
     expired: bool,
 }
@@ -70,24 +70,28 @@ impl PlanService for Service {
     }
 }
 
-fn given(dir: &Path, service: &Arc<Service>) -> Arc<Hub> {
+pub(super) fn discoverable() -> protocol::model::AgentDescription {
     let mut codex = described();
     codex.kind = AgentKind::Codex;
     codex.login = None;
     codex.sign_in = Some(AgentSignIn::ChatGpt);
     codex.capabilities.settings.models = Some(Models::Discoverable { direct: Some(ModelService::OpenAi) });
-    let mut hub = hub_describing(dir, vec![codex]);
+    codex
+}
+
+pub(super) fn given(dir: &Path, service: &Arc<Service>) -> Arc<Hub> {
+    let mut hub = hub_describing(dir, vec![discoverable()]);
     let configured = Arc::get_mut(&mut hub).unwrap();
     configured.plans = Plans::new(service.clone());
     configured.model_preflight = Arc::new(crate::hub::doubles::NoPreflight);
     hub
 }
 
-fn asking() -> AccountSignInStart {
+pub(super) fn asking() -> AccountSignInStart {
     AccountSignInStart { id: "attempt".into(), agent: AgentKind::Codex, account: None, port: 17867 }
 }
 
-async fn opening(hub: &Hub, start: AccountSignInStart) -> (Url, AccountSignInFinish) {
+pub(super) async fn opening(hub: &Hub, start: AccountSignInStart) -> (Url, AccountSignInFinish) {
     let begun = hub.account_sign_in_start(start.clone()).await.unwrap();
     assert_eq!(hub.account_sign_in_start(start.clone()).await.unwrap(), begun);
     let url = Url::parse(begun.page.as_str()).unwrap();
@@ -239,34 +243,6 @@ async fn the_worker_can_renew_only_the_login_on_the_recorded_run_in_its_workspac
 }
 
 #[tokio::test]
-async fn a_plan_has_one_catalog_across_projects_even_without_a_default_provider() {
-    let dir = tempfile::tempdir().unwrap();
-    let service = Arc::new(Service::default());
-    let offer = protocol::fixtures::offer("orchard", "Orchard", &[Effort::Low], Effort::Low);
-    service.replies.lock().push_back(Ok(ModelCatalog { offered: vec![offer], default_model: None }));
-    let hub = given(dir.path(), &service);
-    *hub.providers.write() = Arc::new(crate::provider_set::tests::loaded(dir.path(), Some("{".into())));
-    assert!(hub.providers().for_new_workspace().is_err());
-    store_of(&hub).add_project(&"other".into(), &"repo-other".into(), "example", "/other", hub.now_ms()).unwrap();
-    let (_, finish) = opening(&hub, asking()).await;
-    let AccountSignInEnded::Connected { account } = hub.account_sign_in_finish(finish).await.unwrap() else {
-        panic!("expected a login")
-    };
-
-    let agent = AgentKind::Codex;
-    let target = ModelTarget::Project("r".into());
-    let first = hub.models_for(ModelsFor { agent, target, again: false }).await.unwrap();
-    let target = ModelTarget::Repository { project: "other".into(), repository: "repo-other".into() };
-    let other = hub.models_for(ModelsFor { agent, target: target.clone(), again: false }).await.unwrap();
-    let models = hub.agent_for(agent, target).await.unwrap();
-
-    assert_eq!(first.key, ModelListKey::Direct { agent, service: ModelService::OpenAi, account: account.id });
-    assert_eq!(other.key, first.key);
-    assert_eq!(models.defaults().model, Some(ModelName::named("orchard")));
-    assert_eq!(service.requests.lock().len(), 1);
-}
-
-#[tokio::test]
 async fn a_cache_hit_needs_an_eligible_account_but_never_renews_its_access_token() {
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(Service { expired: true, ..Service::default() });
@@ -361,35 +337,4 @@ async fn signing_in_alone_doesnt_say_the_service_can_answer_the_agents_model_que
     let failure = hub.agent_for(AgentKind::Codex, ModelTarget::Project("r".into())).await.unwrap_err();
     assert!(failure.message.contains("no model preflight"), "{failure:?}");
     assert!(service.requests.lock().is_empty());
-}
-
-#[tokio::test]
-async fn a_chats_plan_and_the_default_plan_get_separate_catalogs_for_the_same_workspace() {
-    use protocol::capability::settings::Settings;
-    use protocol::client::sessions::SessionAssignAccount;
-
-    let dir = tempfile::tempdir().unwrap();
-    let service = Arc::new(Service::default());
-    let catalog = |model| {
-        let offer = protocol::fixtures::offer(model, model, &[Effort::Low], Effort::Low);
-        Ok(ModelCatalog { offered: vec![offer], default_model: None })
-    };
-    service.replies.lock().extend([catalog("apple"), catalog("plum")]);
-    let hub = given(dir.path(), &service);
-    let agent = AgentKind::Codex;
-    let (_, finish) = opening(&hub, asking()).await;
-    hub.account_sign_in_finish(finish).await.unwrap();
-    let mut other = plan_session("other-workspace", "other-access");
-    other.expires_at_ms += hub.now_ms();
-    let account = hub.logins.connect_plan(agent, None, other, hub.now_ms()).unwrap().account.id;
-
-    hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
-    let chat = hub.session_create("w".into(), agent, Settings::default(), None).await.unwrap();
-    assert_eq!(chat.model, ModelName::named("apple"));
-    hub.session_assign_account(SessionAssignAccount { id: chat.id.clone(), account, force: false }).await.unwrap();
-    let selected = hub.agent_for(agent, ModelTarget::Session(chat.id)).await.unwrap();
-    let default = hub.agent_for(agent, ModelTarget::Workspace("w".into())).await.unwrap();
-    assert_eq!(selected.defaults().model, Some(ModelName::named("plum")));
-    assert_eq!(default.defaults().model, Some(ModelName::named("apple")));
-    assert_eq!(*service.requests.lock(), [LoginToken::new("first"), LoginToken::new("other-access")]);
 }

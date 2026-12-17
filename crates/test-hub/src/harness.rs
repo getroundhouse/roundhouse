@@ -127,19 +127,6 @@ impl TestHub {
         }
     }
 
-    /// Exercise migrated services on Client 7 alongside the records the app still reads through Hello.
-    pub fn connector_with_seven(
-        &self,
-    ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
-        let (connect, hub) = (self.connector(), self.hub.clone());
-        move |intro| {
-            let connection = connect(intro)?;
-            let client = hub.seven_for_test(CLIENT_KEY, runtime::handle());
-            connection.use_client_seven(client, |work| Ok(runtime::schedule(work)))?;
-            Ok(connection)
-        }
-    }
-
     pub fn hub(&self) -> &Arc<Hub> {
         &self.hub
     }

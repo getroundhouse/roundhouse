@@ -12,11 +12,41 @@ use super::tables::Gone;
 use crate::hub::Hub;
 use crate::store::{Record, Store};
 
+/// Hold across a related record change so readers see both at the same boundary.
+pub(crate) struct Changing<'a> {
+    pub(in crate::hub) hub: &'a Hub,
+    _guard: tokio::sync::MutexGuard<'a, ()>,
+}
+
+impl Changing<'_> {
+    pub(in crate::hub) async fn read<K: Kind>(
+        &self,
+        of: K::Of,
+        value: K::Value,
+        read_at_ms: i64,
+    ) -> Result<(), ApiError> {
+        self.hub.changed_observation_held::<K>(of, |_| Change::Read { value, read_at_ms }).await
+    }
+
+    /// A retired source can be assigned again. Even if we can't tell old clients,
+    /// a new list must never inherit its saved choices.
+    pub(in crate::hub) async fn forget_catalogs(&self, gone: impl Fn(&protocol::model::ModelListKey) -> bool) {
+        use super::kinds::ModelCatalog;
+
+        let observations = &self.hub.observations;
+        for of in observations.kept_of::<ModelCatalog>().into_iter().filter(gone) {
+            if self.hub.changed_observation_held::<ModelCatalog>(of.clone(), |_| Change::Gone).await.is_err() {
+                observations.tables.lock().model_catalog.forget(&of, &observations.writer);
+            }
+        }
+    }
+}
+
 impl Hub {
     /// A read that finds what's kept tells clients nothing and moves no revision. One that began before the read kept,
     /// and lands after it, is dropped.
     pub(crate) async fn observation_read<K: Kind>(&self, of: K::Of, value: K::Value, read_at_ms: i64) -> Keeping {
-        self.change_observation::<K>(of, |_| Change::Read { value, read_at_ms }).await
+        self.holding_observations().await.read::<K>(of, value, read_at_ms).await.into()
     }
 
     /// `wanted` is asked under the lock every change takes, so whatever stops wanting it and then forgets what's kept
@@ -85,9 +115,8 @@ impl Hub {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) async fn holding_observations(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.observations.changing.lock().await
+    pub(crate) async fn holding_observations(&self) -> Changing<'_> {
+        Changing { hub: self, _guard: self.observations.changing.lock().await }
     }
 
     pub(crate) async fn observation_gone<K: Kind>(&self, of: K::Of) -> Keeping {

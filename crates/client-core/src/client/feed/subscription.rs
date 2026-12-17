@@ -1,7 +1,8 @@
 use parking_lot::Mutex;
+use protocol::client::HubNotice;
 use protocol::client::listed::Listed;
 use protocol::client::subscriptions::Subject;
-use protocol::model::WorkspaceId;
+use protocol::model::{Observation, ObservationKey, RecordKey, WorkspaceId};
 
 use super::super::follow::{FollowError, Following, Reach, Source};
 use super::super::workspace_level::{FollowedWorkspace, Workspaces};
@@ -117,17 +118,38 @@ impl Source for RecordsSource {
         Err(ClientError::Disconnected)
     }
 
-    fn apply(&mut self, _: &Connection, held: &Mutex<HubRecords>, item: SubscriptionItem) -> Result<bool> {
+    fn apply(&mut self, connection: &Connection, held: &Mutex<HubRecords>, item: SubscriptionItem) -> Result<bool> {
         Ok(match item {
             SubscriptionItem::Listed(listed) => match *listed {
-                Listed::Hub(records) => held.lock().apply_list(*records),
+                Listed::Hub(mut records) => {
+                    // Goes at client protocol 7. AgentCatalog.current is the only
+                    // source for these entries, even when the optional read failed.
+                    if connection.application_client().is_some() {
+                        records.model_lists.clear();
+                        records.observations.retain(|o| !matches!(o, Observation::ModelCatalog { .. }));
+                    }
+                    held.lock().apply_list(*records)
+                }
                 Listed::Session(_)
                 | Listed::Workspace(_)
                 | Listed::Reference(_)
                 | Listed::Proposal(_)
                 | Listed::Unknown => false,
             },
-            SubscriptionItem::Notice(notice) => held.lock().apply_notice(*notice),
+            SubscriptionItem::Notice(notice) => {
+                if connection.application_client().is_some()
+                    && matches!(
+                        &*notice,
+                        HubNotice::ModelList(_)
+                            | HubNotice::Removed { record: RecordKey::ModelList(_), .. }
+                            | HubNotice::Observation(Observation::ModelCatalog { .. })
+                            | HubNotice::ObservationRemoved { observation: ObservationKey::ModelCatalog { .. }, .. }
+                    )
+                {
+                    return Ok(false);
+                }
+                held.lock().apply_notice(*notice)
+            }
             SubscriptionItem::Event(_)
             | SubscriptionItem::Tail(_)
             | SubscriptionItem::Delta(_)

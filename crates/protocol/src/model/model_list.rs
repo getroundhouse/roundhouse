@@ -15,22 +15,34 @@ pub enum ModelService {
 }
 
 /// Identifies both the saved catalog and a lookup in progress. Only a CLI can see checkout and provider settings.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "ListFields", into = "ListFields")]
 pub enum ModelListKey {
+    #[n(1)]
     Direct {
+        #[n(1)]
         agent: AgentKind,
+        #[n(2)]
         service: ModelService,
+        #[n(3)]
         account: AccountId,
     },
+    #[n(2)]
     Preflight {
+        #[n(1)]
         agent: AgentKind,
+        #[n(2)]
         project: ProjectId,
         /// Absent on lists from before a project could have several repositories.
+        #[n(3)]
         repository: Option<RepositoryId>,
+        #[n(4)]
         provider: ProviderName,
         /// `None` for the login the machine has itself.
+        #[n(5)]
         account: Option<AccountId>,
+        #[n(6)]
         cli_version: Option<CliVersion>,
     },
 }
@@ -97,6 +109,7 @@ impl From<ModelListKey> for ListFields {
     }
 }
 
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct CliVersion(String);

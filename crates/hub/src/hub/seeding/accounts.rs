@@ -4,10 +4,10 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
     Account, GithubAccount, GithubApp, GithubRepositoryName, GithubSettings, GithubSignIn, GithubToken, HubSettings,
-    IssueNumber, LoginToken, ModelList, Observation, Observed, Reference,
+    IssueNumber, LoginToken, ModelList, Reference,
 };
 
-use super::super::Hub;
+use super::super::{Hub, observations};
 use crate::github_cache::Item;
 use crate::store::{Store, StoreError};
 
@@ -65,17 +65,12 @@ impl Hub {
     }
 
     pub async fn seed_model_list(&self, list: ModelList, catalog: Option<ModelCatalog>) -> Result<(), ApiError> {
-        let rev = self.blocking(Store::next_rev).await?;
-        let key = list.key.clone();
-        let seeded = self.model_lists.seed(ModelList { rev, ..list }).await;
+        let changes = self.holding_observations().await;
         if let Some(catalog) = catalog {
-            let observation = Observation::ModelCatalog {
-                list: key,
-                catalog: Observed::AsOf { value: catalog, as_of_ms: self.now_ms() },
-                rev,
-            };
-            self.seed_observation(observation).await?;
+            changes.read::<observations::ModelCatalog>(list.key.clone(), catalog, self.now_ms()).await?;
         }
+        let rev = self.blocking(Store::next_rev).await?;
+        let seeded = self.model_lists.seed(ModelList { rev, ..list }).await;
         self.notify(HubNotice::ModelList(seeded));
         Ok(())
     }

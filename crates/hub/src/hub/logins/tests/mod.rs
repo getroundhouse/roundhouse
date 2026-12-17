@@ -5,4 +5,5 @@ mod first_launches;
 mod machines;
 mod moving;
 mod plans;
+mod plans_catalogs;
 mod two_accounts;

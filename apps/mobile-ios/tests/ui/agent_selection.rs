@@ -13,8 +13,9 @@ fn every_agent() -> TestHub {
 
 /// In each repository the hub has, so a Codex chat there has a model to start on.
 fn offer_codex_models(hub: &TestHub) {
+    let second = protocol::fixtures::offer("meadow", "Meadow", &[Effort::Low, Effort::High], Effort::Low);
     let offer = protocol::fixtures::offer("gpt-6-luna", "GPT-6 Luna", &[Effort::Xhigh], Effort::Xhigh);
-    hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![offer], default_model: None });
+    hub.offer_models(AgentKind::Codex, &ModelCatalog { offered: vec![offer, second], default_model: None });
 }
 
 #[gpui_kit::test]
@@ -22,7 +23,8 @@ fn a_hub_with_several_agents_offers_a_new_chat_with_each_and_the_first_chat_keep
     let hub = every_agent();
     let workspace = a_workspace(&hub);
     offer_codex_models(&hub);
-    let mut phone = Phone::open_on(cx, &hub);
+    hub.wire().omit_model_records();
+    let mut phone = Phone::open_on_seven(cx, &hub);
     phone.open_chat(&workspace);
     let first = phone.chat_shown().unwrap();
 
@@ -32,6 +34,15 @@ fn a_hub_with_several_agents_offers_a_new_chat_with_each_and_the_first_chat_keep
     phone.wait("the Codex chat", |phone| {
         phone.shown_record().is_some_and(|chat| chat.id != first && chat.agent == AgentKind::Codex)
     });
+    phone.wait("the dynamic picker", |phone| phone.has("model-picker") && !phone.has("load-models"));
+    phone.tap("model-picker");
+    phone.choose("Meadow");
+    phone.wait("Meadow and its default effort", |phone| {
+        phone.shown_record().is_some_and(|chat| chat.model.as_str() == "meadow" && chat.effort == Effort::Low)
+    });
+    phone.tap("model-picker");
+    phone.choose("High");
+    phone.wait("the new effort", |phone| phone.shown_record().is_some_and(|chat| chat.effort == Effort::High));
     assert_eq!(hub.session(&first).unwrap().agent, AgentKind::Claude, "the first chat is still Claude's");
 }
 

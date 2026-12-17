@@ -155,11 +155,23 @@ fn a_failed_connection_can_be_tried_again(cx: &mut TestAppContext) {
     ui.wait("the connection", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
+fn workspace_with_model_discovery() -> (TestHub, protocol::model::WorkspaceId) {
+    use protocol::capability::settings::Models;
+
+    let mut agent = protocol::fixtures::claude();
+    let Some(Models::Static(catalog)) = agent.capabilities.settings.models.take() else { panic!() };
+    agent.capabilities.settings.models = Some(Models::Discoverable { direct: None });
+    let hub = TestHub::builder().scripted_agent().agents(vec![agent]).build();
+    let repo = hub.project("signals");
+    hub.offer_models(AgentKind::Claude, &catalog);
+    hub.on_model_preflight(move |_, _| Ok(catalog.clone()));
+    let workspace = hub.workspace(&repo, "ledger");
+    (hub, workspace)
+}
+
 #[gpui_kit::test]
 fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let repo = hub.project("signals");
-    let workspace = hub.workspace(&repo, "ledger");
+    let (hub, workspace) = workspace_with_model_discovery();
     let ran = Arc::new(AtomicBool::new(false));
     let ran_in_turn = Arc::clone(&ran);
     hub.queue_turn(move |mut turn| {
@@ -188,11 +200,33 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
     });
 
     // The app opens after the question was asked, so it has to learn about it from history.
-    let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.transcript().is_some());
+    let refused = Arc::new(AtomicBool::new(false));
+    let once = refused.clone();
+    let gate = waiting::Gate::closed();
+    let first = gate.clone();
+    let connect = hub.connector_allowing(move |name| {
+        let deny = name == "AgentCatalog.current" && !once.swap(true, Ordering::SeqCst);
+        let first = first.clone();
+        async move {
+            if deny {
+                first.opened().await;
+            }
+            !deny
+        }
+    });
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(connect));
+    ui.wait("the transcript while the catalog is pending", |ui| {
+        refused.load(Ordering::SeqCst) && ui.transcript().is_some()
+    });
     ui.allow_tool_use();
     ui.wait_idle_with("the tool to run", |text| text.contains("answered"));
     assert!(ran.load(Ordering::SeqCst));
+    gate.open();
+    ui.wait("a refused model list", |ui| ui.texts_shown().contains("Retry"));
+    ui.click("load-models");
+    ui.wait("the picker in the same chat", |ui| !ui.has("load-models") && ui.has("model-picker"));
+    assert_eq!(ui.active_chat(), session.id);
 }
 
 #[gpui_kit::test]

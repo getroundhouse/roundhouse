@@ -18,6 +18,16 @@ impl<'a> Phone<'a> {
         Phone::open_on_kept(cx, hub, &[paired()], Preferences::in_memory(), |_| true)
     }
 
+    pub(crate) fn open_on_seven(cx: &'a mut TestAppContext, hub: &TestHub) -> Phone<'a> {
+        let vault = Arc::new(MemoryVault::default());
+        vault.keep(paired());
+        let connector = hub.connector_with_seven();
+        let connect = move |_: &PairedHub| connector(&Introduction::from("roundhouse-ios"));
+        Phone::opening(cx, vault, |vault, opened, options, cx| {
+            mobile::open_window_connecting(vault, Preferences::in_memory(), opened, connect, options, cx)
+        })
+    }
+
     /// Opens the phone paired to two hubs, [`paired`] shown and [`den`] after it. The phone reaches the one shown only
     /// once `first_reachable` is set.
     pub(crate) fn open_on_paired_twice(

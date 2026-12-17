@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
-use client_core::{ClientError, PipeClose, Transport};
+use client_core::{ClientError, Connection, Introduction, PipeClose, Transport};
 use parking_lot::Mutex;
 
 use crate::pipe::{AsyncPipeReader, AsyncPipeWriter, closable_pipe};
+use crate::wire::CLIENT_KEY;
+use crate::{TestHub, runtime};
 
 /// The ends of every connection a client made to the hub, which it hangs up on as it goes, as a hub's process ending
 /// does. Once it has, no client connects.
@@ -33,6 +35,28 @@ impl Connections {
         served.gone = true;
         for end in served.ends.drain(..) {
             end.close();
+        }
+    }
+}
+
+impl TestHub {
+    /// Exercise migrated services on Client 7 alongside the records the app still reads through Hello.
+    pub fn connector_with_seven(
+        &self,
+    ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
+        self.connector_allowing(|_| std::future::ready(true))
+    }
+
+    pub fn connector_allowing<F: Future<Output = bool> + Send + 'static>(
+        &self,
+        allow: impl Fn(&str) -> F + Send + Sync + Clone + 'static,
+    ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
+        let (connect, hub) = (self.connector(), self.hub.clone());
+        move |intro| {
+            let connection = connect(intro)?;
+            let client = hub.seven_allowing(CLIENT_KEY, runtime::handle(), allow.clone());
+            connection.use_client_seven(client, |work| Ok(runtime::schedule(work)))?;
+            Ok(connection)
         }
     }
 }
