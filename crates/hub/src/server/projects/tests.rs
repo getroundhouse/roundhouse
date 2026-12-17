@@ -9,16 +9,16 @@ use rrpc_runtime::{Limits, Pipe, Server, Session, Transport};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, duplex, split};
 use tokio::sync::{Notify, watch};
 
-use super::service::Service;
-use crate::hub::projects::ProjectAccess;
 use crate::hub::tests::hub_in;
 use crate::hub::{Counted, Hub};
+use crate::incoming::ClientAccess;
+use crate::server::rpc::Service;
 use crate::server::tests::WAIT;
 
 fn service(hub: &Arc<Hub>) -> Service {
     Service {
         hub: hub.clone(),
-        access: ProjectAccess { key: "cli".into(), revoked: watch::channel(false).1 },
+        access: ClientAccess { key: "cli".into(), revoked: watch::channel(false).1 },
         limits: Limits { frame_bytes: 256, page_bytes: 32, snapshot_bytes: 1024, ..Limits::default() },
     }
 }

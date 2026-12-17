@@ -9,10 +9,12 @@ mod routing;
 mod workers;
 
 #[cfg(test)]
+mod client_seven;
+#[cfg(test)]
 mod tests;
 
-pub(crate) use clients::AdmittedClient;
 pub use clients::serve_stream;
+pub(crate) use clients::{AdmittedClient, ClientAccess};
 pub use endpoints::EndpointPorts;
 pub(crate) use endpoints::{Endpoint, Endpoints};
 pub(crate) use listening::Incoming;

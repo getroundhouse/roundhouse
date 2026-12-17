@@ -77,7 +77,7 @@ pub enum Offer {
 impl Offer {
     fn alpns(self) -> Vec<&'static [u8]> {
         let protocols = match self {
-            // The hub can support more versions than this client implements during a rolling upgrade.
+            // Goes at client protocol 7. Replace the offer of 6 only after a released hub accepts 7.
             Self::Application => &[ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy][..],
             Self::Admin => ClientProtocol::ADMIN,
         };
@@ -102,7 +102,8 @@ impl Negotiated {
         match ClientProtocol::selected(connection.alpn()) {
             Some(ClientProtocol::V6 | ClientProtocol::Legacy) => open(connection).await.map(Self::Client),
             Some(ClientProtocol::Admin1) => Ok(Self::Admin(connection)),
-            None => Err(TransportError::Dial("unknown client protocol".into()).into()),
+            // Goes at client protocol 7. Rejecting V7 here keeps the incomplete profile out of normal dials.
+            Some(ClientProtocol::V7) | None => Err(TransportError::Dial("unexpected client protocol".into()).into()),
         }
     }
 }
@@ -181,6 +182,12 @@ impl PairedEndpoint {
 
     pub async fn negotiate(&self, hub: &HubAddress, offer: Offer) -> Result<Negotiated, DialError> {
         Negotiated::on(dial_paired(&self.0, hub, &offer.alpns()).await?).await
+    }
+
+    /// Exercise a single protocol without changing the application's offers or opening a stream.
+    #[cfg(feature = "testing")]
+    pub async fn dial_protocol(&self, hub: &HubAddress, protocol: ClientProtocol) -> Result<Connection, DialError> {
+        dial_paired(&self.0, hub, &[protocol.alpn()]).await
     }
 
     /// Pairs with `hub`, with the code from its pairing link, under `device_name`, and returns what the hub listed this

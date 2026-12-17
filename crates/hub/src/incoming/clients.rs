@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use connection_iroh::Connection;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::ClientProtocol;
+use protocol::model::DeviceId;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 
@@ -24,7 +26,26 @@ pub(crate) struct AdmittedClient {
     _counted: Counted,
 }
 
+#[derive(Clone)]
+pub(crate) struct ClientAccess {
+    pub key: DeviceId,
+    pub revoked: watch::Receiver<bool>,
+}
+
+impl ClientAccess {
+    pub(crate) fn authorize(&self) -> Result<(), ApiError> {
+        if *self.revoked.borrow() {
+            return Err(ApiError::new(ErrorCode::Unauthorized, "This device no longer has access."));
+        }
+        Ok(())
+    }
+}
+
 impl AdmittedClient {
+    pub(crate) fn access(&self) -> ClientAccess {
+        ClientAccess { key: self.link.device_id.clone(), revoked: self.revoked() }
+    }
+
     /// Check the list again while registering for revocation. The key can have been removed since the handshake.
     async fn listed(hub: &Arc<Hub>, key: &str, endpoint: Endpoint) -> Option<Self> {
         let (link, revoke) = hub.admit_listed(key).await.ok()?;

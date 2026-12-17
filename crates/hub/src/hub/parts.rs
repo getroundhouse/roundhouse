@@ -143,6 +143,7 @@ impl Hub {
             prompts_closed: tokio::sync::RwLock::new(false),
             restarting: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
+            activity: Mutex::default(),
             clients: AtomicU32::new(0),
             requests: AtomicU32::new(0),
         }

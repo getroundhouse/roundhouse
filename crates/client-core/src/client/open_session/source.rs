@@ -17,7 +17,7 @@ pub(super) struct SessionSource {
     pub(super) view: View,
     /// Whether the hub has said how far the events go, on this connection.
     pub(super) placed: bool,
-    /// The build of the hub its events were read from, as the hub's hello said, once there's been a connection.
+    /// Goes at client protocol 7. Resuming by place needs a build check until `Transcripts.follow` replaces the rows.
     pub(super) read_from: Option<String>,
     pub(super) records: Reach<HubRecords>,
 }

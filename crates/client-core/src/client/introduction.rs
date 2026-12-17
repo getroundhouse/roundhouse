@@ -27,6 +27,7 @@ impl From<&str> for Introduction {
     }
 }
 
+// Goes at client protocol 7. Clients on 6 must start with Hello. Keep the device ID from the admitted key.
 impl Connection {
     /// Says hello on a connection made with [`Connection::over`], before which a hub only answers a little on it, as
     /// [`HubAdmin`](super::HubAdmin) says.
@@ -65,11 +66,9 @@ impl Connection {
             let hub = HubRefusing { version: hub_version, speaks: Versions::only(protocol_version) };
             return Err(ApiError::versions_differ(message, hub).into());
         }
-        // Goes at client protocol 7 if it requires operation IDs. An older hub can ignore the offer.
         if durable_retries_v1 {
             let _ = self.inner.durable.set(());
         }
-        // Goes at client protocol 7 if it requires streams on iroh. A hub on 6 can ignore the offer.
         if streams && let Some(transport) = self.closer.streams() {
             let inner = std::sync::Arc::downgrade(&self.inner);
             transport.follow(Box::new(move |frame| {

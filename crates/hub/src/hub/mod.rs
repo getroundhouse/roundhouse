@@ -9,6 +9,7 @@ pub(crate) use updates::InUse;
 pub use updates::UpdateFeed;
 
 mod accounts;
+mod activity;
 mod agents;
 mod attachments;
 mod awake;

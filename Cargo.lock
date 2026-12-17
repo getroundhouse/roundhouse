@@ -2122,6 +2122,7 @@ dependencies = [
  "connection-rpc",
  "hub-endpoint",
  "protocol",
+ "rrpc",
  "rrpc-iroh",
  "rrpc-runtime",
  "serde",

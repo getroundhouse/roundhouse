@@ -77,7 +77,7 @@ impl<'a> HelloState<'a> {
             Ok(agreed) => agreed,
             Err(error) => return HelloAction::Refuse(ReplyOutcome::Error(error)),
         };
-        // A version 6 client can omit streams and operation IDs. A local byte stream has no other streams.
+        // Goes at client protocol 8. Only JSON clients negotiate streams, retries, Projects and compression here.
         if !offer.streams {
             self.dialed = None;
         }

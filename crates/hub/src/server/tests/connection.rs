@@ -10,7 +10,7 @@ use tokio::time::timeout;
 
 use super::revised;
 use crate::hub::Hub;
-use crate::incoming::AdmittedClient;
+use crate::incoming::{AdmittedClient, ClientAccess};
 
 /// Long enough for anything here on a busy machine.
 pub(in crate::server) const WAIT: Duration = Duration::from_secs(10);
@@ -117,7 +117,7 @@ pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
 
     Arc::new(crate::server::Connection {
         id: 0,
-        access: crate::hub::projects::ProjectAccess { key: "key".into(), revoked: watch::channel(false).1 },
+        access: ClientAccess { key: "key".into(), revoked: watch::channel(false).1 },
         feeds: std::sync::OnceLock::new(),
         frames: mpsc::channel(1).0,
         subscriptions: Mutex::new(HashMap::new()),

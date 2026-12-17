@@ -7,17 +7,14 @@ use rrpc::{Context, Error, Feed, HandlerResult, Reply, Result};
 use rrpc_runtime::{Limits, Server};
 use tokio::sync::{Mutex, watch};
 
-use crate::hub::projects::{ProjectAccess, changes};
+use crate::hub::projects::changes;
 use crate::hub::{Counted, Hub, off_thread};
+use crate::incoming::ClientAccess;
+use crate::server::rpc::Service;
 use crate::store::{Renaming, SavedRename};
 
-pub(super) struct Service {
-    pub(super) hub: Arc<Hub>,
-    pub(super) access: ProjectAccess,
-    pub(super) limits: Limits,
-}
-
-pub(in crate::server) fn server(hub: Arc<Hub>, access: ProjectAccess) -> Server {
+// Goes at client protocol 8. Only 6 needs a separate Projects router. Client 7 uses the same handlers below.
+pub(in crate::server) fn server(hub: Arc<Hub>, access: ClientAccess) -> Server {
     let limits = Limits::default();
     Server::new(ClientToHub::server(Service { hub, access, limits }), limits)
 }
@@ -77,7 +74,7 @@ impl Projects for Service {
 
 struct Following {
     hub: Arc<Hub>,
-    access: ProjectAccess,
+    access: ClientAccess,
     previous: ProjectList,
     waiting: watch::Receiver<()>,
 }
