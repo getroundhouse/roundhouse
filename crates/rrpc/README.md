@@ -82,6 +82,12 @@ A reply with a valid frame and matching number completes its turn even if the ca
 
 ## Subscriptions
 
+Both deadlines start at submission. The open timeout covers registration or refusal. The read timeout includes registration, the baseline and every page. A method can override the read timeout with `#[subscription(read_timeout = SCAN_LIMIT)]`.
+
+Use `Feed::new(value, through)` when the encoded baseline is ready within the open timeout. For a slower scan, check access and install the receiver first, then return `Feed::deferred(scan()).follow(next)`. The future yields `rrpc::Result<(S, u64)>` with the snapshot and its position.
+
+Only use `deferred` on a profile where both peers understand `Registered`. The runtime sends it before polling the future. Both `snapshot()` and `watch()` wait for the complete baseline. A failed scan returns its error. The server drops the pending future when it sees the stream close or the read deadline expires.
+
 Use `rrpc_runtime::register` to start required and optional subscriptions together. The optional result has its own wait. The host owns the handshake, groups readers by role and installs each receiver before publishing data. [The stock example](examples/print-shop/tests/consumer/setup.rs) exposes dependent calls only after required admission. The host serializes replacement with admission, checks `Watch::ready()` and applies the replacement baseline before resuming those calls. A readiness check alone cannot reserve a connection for dispatch.
 
 ## Shared views

@@ -216,6 +216,8 @@ pub(crate) enum Frame {
     ),
     #[n(7)]
     Progress(#[n(1)] u64),
+    #[n(8)]
+    Registered,
 }
 
 pub(crate) fn bounded(value: impl Encode<()>, limit: usize) -> Result<Vec<u8>> {

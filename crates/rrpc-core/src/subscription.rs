@@ -49,14 +49,29 @@ pub type Source = Box<dyn FnMut() -> Task<'static, Delivery> + Send>;
 /// Install the receiver before capturing the initial value. The closure is polled
 /// serially after the entire baseline has been sent. Report overflow as Lagged.
 pub struct Feed<S, U> {
-    initial: S,
-    through: u64,
+    initial: Initial<S>,
     next: Option<Box<dyn FnMut() -> Task<'static, Change<U>> + Send>>,
+}
+
+enum Initial<S> {
+    Ready(S, u64),
+    Deferred(Task<'static, (Vec<u8>, u64)>),
 }
 
 impl<S: Message, U: Message> Feed<S, U> {
     pub fn new(initial: S, through: u64) -> Self {
-        Self { initial, through, next: None }
+        Self { initial: Initial::Ready(initial, through), next: None }
+    }
+
+    /// Finish admission and install the receiver before returning this feed.
+    /// The runtime sends registration before polling the future. Use only on
+    /// profiles whose readers understand separate registration.
+    pub fn deferred(initial: impl Future<Output = Result<(S, u64)>> + Send + 'static) -> Self {
+        let initial = Initial::Deferred(Box::pin(async move {
+            let (value, through) = initial.await?;
+            Ok((encode(value)?, through))
+        }));
+        Self { initial, next: None }
     }
 
     #[must_use]
@@ -82,7 +97,10 @@ impl<S: Message, U: Message> Feed<S, U> {
             });
             next
         });
-        Ok(Response::Feed { initial: encode(self.initial)?, through: self.through, next })
+        Ok(match self.initial {
+            Initial::Ready(value, through) => Response::Feed { initial: encode(value)?, through, next },
+            Initial::Deferred(initial) => Response::Deferred { initial, next },
+        })
     }
 }
 
@@ -91,6 +109,7 @@ pub enum Response {
     Pending(crate::Pending<Vec<u8>>),
     Refused(Vec<u8>),
     Feed { initial: Vec<u8>, through: u64, next: Option<Source> },
+    Deferred { initial: Task<'static, (Vec<u8>, u64)>, next: Option<Source> },
 }
 
 /// A baseline stays obsolete once recovery starts, even if a replacement

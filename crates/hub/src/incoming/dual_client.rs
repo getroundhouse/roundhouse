@@ -32,7 +32,10 @@ struct Listener {
 
 impl Listener {
     async fn new(dir: &Path, protocols: &'static [ClientProtocol]) -> Self {
-        let hub = hub_in(dir);
+        Self::with_hub(dir, protocols, hub_in(dir)).await
+    }
+
+    async fn with_hub(dir: &Path, protocols: &'static [ClientProtocol], hub: Arc<Hub>) -> Self {
         let key = ClientKey::make();
         let clients = Clients { protocols, list: dir.join(AUTHORIZED_CLIENTS_FILE), pairing: false };
         hub_endpoint::client_list::add(&clients.list, &key.public(), "phone").unwrap();
@@ -172,6 +175,7 @@ async fn a_six_only_hub_gets_one_dial_and_its_negotiated_projects_and_records_st
     let client = ready(&window, &mut connections).await;
     assert_eq!(window.hub().status().err(), Some(rrpc::Error::Unsupported));
     assert!(!window.hub().has_mcp_oauth());
+    assert!(window.hub().test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
     assert!(window.hub().oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
     let projects = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await.unwrap();
     assert_eq!(projects.projects[0].id.as_str(), "r");
@@ -265,4 +269,55 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
         timeout(WITHIN, wire.closed()).await.unwrap();
     }
     listener.empty().await;
+}
+
+#[tokio::test]
+async fn a_window_tests_the_provider_from_its_records_on_one_binding() {
+    use std::fs;
+
+    use protocol::client::providers::TestOutcome;
+
+    use crate::provider_set::tests::{assert_one_launch, recording, recording_args};
+
+    let dir = tempfile::tempdir().unwrap();
+    let providers = recording(dir.path());
+    let program = providers.program(&"elsewhere".into()).unwrap().clone();
+    let hub = Arc::new(crate::hub::tests::hub_with_provider(dir.path(), program));
+    hub.publish_providers().await;
+    let listener = Listener::with_hub(dir.path(), ClientProtocol::SUPPORTED, hub).await;
+    let (window, mut connections) = listener.window();
+    let _pair = listener.pair().await;
+    let client = ready(&window, &mut connections).await;
+    let view = window.hub();
+    let round = view.round();
+    let records = view.records().unwrap().snapshot();
+    let saved = records.providers().iter().find(|p| p.name.as_str() == "elsewhere").unwrap();
+    let test = || view.test_provider(saved.name.clone());
+
+    // Listing local instances would fail. Only the remote connection requires a scan.
+    fs::write(dir.path().join("instances"), []).unwrap();
+    assert_eq!(view.test_provider("local".into()).recv().await.unwrap(), TestOutcome::Reachable);
+    assert_eq!(view.test_provider("missing".into()).recv().await.unwrap(), TestOutcome::Missing);
+    let root = dir.path().join("recording-provider");
+    let instances = root.join("instances");
+    fs::create_dir(&instances).unwrap();
+    assert_eq!(test().recv().await.unwrap(), TestOutcome::Reachable);
+
+    // Each child writes this at binding, even if the system reuses a PID.
+    fs::remove_file(root.join("made.binding")).unwrap();
+    fs::remove_dir(&instances).unwrap();
+    fs::write(&instances, []).unwrap();
+    assert_eq!(test().recv().await.unwrap(), TestOutcome::InventoryUnavailable);
+    fs::remove_file(&instances).unwrap();
+    fs::create_dir(&instances).unwrap();
+    assert_eq!(test().recv().await.unwrap(), TestOutcome::Reachable);
+    assert_eq!(view.round(), round);
+    for file in ["made.binding", "made", "made.started", "tickets"] {
+        assert!(!root.join(file).try_exists().unwrap(), "the provider wrote {file}");
+    }
+
+    drop((window, client));
+    listener.empty().await;
+    listener.hub.shut_down_providers().await;
+    assert_one_launch(&root, &recording_args(&root));
 }

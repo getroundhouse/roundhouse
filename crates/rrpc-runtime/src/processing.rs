@@ -42,7 +42,12 @@ async fn apply(r: &mut Request, frame: Frame) -> Result<Cursor> {
     let (bytes, n) = match frame {
         Frame::Value(bytes, n) => (bytes, n),
         Frame::Failed(error) => return Err(error),
-        Frame::Page(_) | Frame::Reply(_) | Frame::Accepted { .. } | Frame::Refused(_) | Frame::Progress(_) => {
+        Frame::Registered
+        | Frame::Page(_)
+        | Frame::Reply(_)
+        | Frame::Accepted { .. }
+        | Frame::Refused(_)
+        | Frame::Progress(_) => {
             return Err(Error::Malformed);
         }
     };

@@ -12,17 +12,23 @@ pub struct Hello {
     pub build: String,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProviderDetail {
+    #[n(1)]
     pub label: String,
+    #[n(2)]
     pub value: String,
 }
 
 /// Public details for distinguishing connections. Neither field is an identifier.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProviderInfo {
+    #[n(1)]
     pub first: ProviderDetail,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub second: Option<ProviderDetail>,
 }
 
@@ -42,13 +48,17 @@ pub struct HelloReply {
     pub environment: WorkerEnvironment,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WorkerEnvironment {
     #[serde(default)]
+    #[n(1)]
     pub filesystem: WorkerFilesystem,
     #[serde(default)]
+    #[n(2)]
     pub clones: ClonePersistence,
     #[serde(default, skip_serializing_if = "WorkerMachines::is_shared")]
+    #[n(3)]
     pub machines: WorkerMachines,
 }
 
@@ -66,42 +76,54 @@ impl WorkerEnvironment {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkerFilesystem {
     /// Separate from the hub's machine: workers clone repositories by address and see `CONDUCTOR_IS_LOCAL=0`.
     #[default]
+    #[n(1)]
     Separate,
     /// Shared with the hub's machine: workers can use a checkout on the hub and see `CONDUCTOR_IS_LOCAL=1`.
+    #[n(2)]
     Hub,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
 /// Whether a repository's clone survives archiving a workspace, which is `destroy` then `create`.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ClonePersistence {
     /// Destroying an instance may lose the clone (ephemeral VMs/sandboxes, or a pool of machines).
     #[default]
+    #[n(1)]
     Ephemeral,
+    #[n(2)]
     Persistent,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
 /// Whether each workspace has a machine to itself. The hub reads it from here rather than from [`ClonePersistence`],
 /// since a clone can go with its instance on a machine that several workspaces share, such as one of a pool.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkerMachines {
     /// Several workspaces may be on one machine, so each workspace's worktree needs a folder of the workspace's name.
     /// The safe default for a provider that doesn't say.
     #[default]
+    #[n(1)]
     Shared,
     /// Each workspace has a machine to itself, such as a VM or a sandbox, so no other workspace's files are there.
+    #[n(2)]
     PerWorkspace,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 

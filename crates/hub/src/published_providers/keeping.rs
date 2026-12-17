@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
 use protocol::client::error_chain;
+use protocol::versions::Versions;
 use tracing::{info, warn};
-use update_feed::{BadChecksum, BadProviders, BadVersion, Providers, names_a_file};
+use update_feed::{BadChecksum, BadProviders, BadVersion, Providers, PublishedProvider, names_a_file};
 
 use crate::published_workers::ReleasedHubs;
-use crate::versions;
 
 /// Less than a read of the update feed has, since a provider's first workspace waits on it where the hub is offline.
 const LIST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -35,8 +35,10 @@ pub(crate) enum NoProvider {
     Refused { url: String, why: BadProviders },
     #[error(transparent)]
     Version(#[from] BadVersion),
-    #[error("{url} lists no {name} provider that speaks the provider protocol this hub does, which is {speaks}")]
-    NotListed { url: String, name: String, speaks: String },
+    #[error("{url} lists no {name} provider for provider protocol {protocol}")]
+    NotListed { url: String, name: String, protocol: u32 },
+    #[error("the cached program has no matching listing for {name} on provider protocol {protocol}: {why}")]
+    Incompatible { name: String, protocol: u32, why: Box<NoProvider> },
     #[error(transparent)]
     Checksum(#[from] BadChecksum),
     #[error("couldn't fetch the {name} provider: {why}")]
@@ -61,28 +63,41 @@ impl PublishedProviders {
         Self { list: channel.map(|channel| (released, channel)), dir }
     }
 
-    /// The program of the provider called `name`: the newest one published that this hub can speak to, fetched unless
-    /// it's the one kept. Where the hub can't look, or can't fetch what it found, it's the one kept, so a hub that has
-    /// run a provider runs it offline.
-    pub(crate) async fn program(&self, name: &str) -> Result<PathBuf, NoProvider> {
+    /// Fetch the newest build for this exact protocol, or use a compatible copy kept offline.
+    pub(crate) async fn program(&self, name: &str, protocol: u32) -> Result<PathBuf, NoProvider> {
         let (list, dir, name) = (self.list.clone(), self.dir.clone(), name.to_owned());
-        tokio::task::spawn_blocking(move || look(list.as_ref(), &dir, &name)).await?
+        tokio::task::spawn_blocking(move || look(list.as_ref(), &dir, &name, protocol)).await?
     }
 }
 
-fn look(list: Option<&(ReleasedHubs, &'static str)>, dir: &Path, name: &str) -> Result<PathBuf, NoProvider> {
+fn look(
+    list: Option<&(ReleasedHubs, &'static str)>,
+    dir: &Path,
+    name: &str,
+    protocol: u32,
+) -> Result<PathBuf, NoProvider> {
     // It's part of a path in the hub's data directory.
     if !names_a_file(name) {
         return Err(NoProvider::Name(name.to_owned()));
     }
     let program = dir.join(name).join(program_name(name));
     let newest = match list {
-        Some((released, channel)) => fetch(released, channel, dir, name),
+        Some((released, channel)) => fetch(released, channel, dir, name, protocol),
         None => Err(NoProvider::NoPlatform),
     };
     match newest {
         Ok(()) => Ok(program),
         Err(why) if program.is_file() => {
+            // Goes at provider protocol 3. Provider 1 has always accepted an offline executable alone.
+            // Provider 2 requires its listing before launch and checks the profile on the pipes.
+            if protocol != 1 {
+                let cached = std::fs::read(dir.join(name).join(LISTED))
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<PublishedProvider>(&bytes).ok());
+                if !cached.is_some_and(|entry| entry.name == name && entry.provider_version == protocol) {
+                    return Err(NoProvider::Incompatible { name: name.to_owned(), protocol, why: Box::new(why) });
+                }
+            }
             warn!(
                 name: "provider.kept",
                 provider = name,
@@ -101,13 +116,24 @@ fn program_name(name: &str) -> String {
 }
 
 /// Leaves the newest provider called `name` that this hub can speak to in `dir`, fetching it unless it's the one kept.
-fn fetch(released: &ReleasedHubs, channel: &str, dir: &Path, name: &str) -> Result<(), NoProvider> {
+fn fetch(released: &ReleasedHubs, channel: &str, dir: &Path, name: &str, protocol: u32) -> Result<(), NoProvider> {
     let base = released.base.trim_end_matches('/');
     let url = format!("{base}/{}", Providers::name(channel));
     let providers = read(released, &url)?;
-    let speaks = versions::PROVIDERS;
-    let Some(provider) = providers.newest(name, speaks)? else {
-        return Err(NoProvider::NotListed { url, name: name.to_owned(), speaks: speaks.to_string() });
+    install(&providers, base, &url, dir, name, protocol)
+}
+
+/// Only entries from the verified list can replace the installed program.
+pub(super) fn install(
+    providers: &Providers,
+    base: &str,
+    url: &str,
+    dir: &Path,
+    name: &str,
+    protocol: u32,
+) -> Result<(), NoProvider> {
+    let Some(provider) = providers.newest(name, Versions::only(protocol))? else {
+        return Err(NoProvider::NotListed { url: url.to_owned(), name: name.to_owned(), protocol });
     };
     let expected = Expected { size_bytes: provider.archive.size, sha256: provider.archive.sha256_bytes()? };
     let unkept = |why: io::Error| NoProvider::Unkept { name: name.to_owned(), dir: dir.to_owned(), why };
@@ -166,6 +192,9 @@ fn place(archive: &Path, dir: &Path, name: &str, said: &[u8]) -> io::Result<()> 
 /// place of one that can. It was just unpacked, so this also waits out whatever still holds it open for writing.
 fn describes_itself(program: &Path) -> io::Result<()> {
     let mut command = Command::new(program);
+    // The installer runs before the test hub can pass its isolated environment to the provider.
+    #[cfg(test)]
+    process::testing::WholeEnvironment::for_a_test(program.parent().unwrap()).given().apply(&mut command);
     command.arg("describe").stdin(Stdio::null()).stderr(Stdio::null());
     process::without_window(&mut command);
     let output = process::run_once_not_busy(|| command.output())?;

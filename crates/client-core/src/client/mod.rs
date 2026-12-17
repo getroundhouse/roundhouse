@@ -30,6 +30,7 @@ mod projects;
 pub(crate) use projects::ProjectViews;
 pub use projects::{PreparedRename, ProjectLink, ProjectWatch, Scheduled, Work};
 mod prompts;
+mod providers;
 mod queueing;
 mod rrpc_error;
 mod sent_call;

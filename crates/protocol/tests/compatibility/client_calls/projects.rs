@@ -145,6 +145,14 @@ fn a_hub_provider_edit_and_a_project_preference_are_separate_requests() {
         r#"{"method":"change_provider","name":"sandbox","expected":7,"change":{"action":"make_default"}}"#,
     );
     asked(
+        ClientRequest::ChangeProvider(ChangeProvider {
+            name: "sandbox".into(),
+            expected: Some(Rev::new(7)),
+            change: ProviderChange::Test,
+        }),
+        r#"{"method":"change_provider","name":"sandbox","expected":7,"change":{"action":"test"}}"#,
+    );
+    asked(
         ClientRequest::ChangeMachine(ChangeMachine {
             project: "p".into(),
             provider: "sandbox".into(),

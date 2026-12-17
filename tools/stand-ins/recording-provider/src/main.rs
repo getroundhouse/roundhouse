@@ -20,6 +20,9 @@ use providers::{
 
 #[derive(Parser)]
 struct Args {
+    /// Only the hub's Provider 2 tests select this transport.
+    #[arg(long)]
+    provider_two: bool,
     /// The binary that runs `worker --ticket`.
     #[arg(long)]
     worker: PathBuf,
@@ -39,6 +42,15 @@ struct Args {
     /// Where it writes the ID of each instance it starts a worker on, and the worker's ticket.
     #[arg(long)]
     tickets: PathBuf,
+    #[command(flatten)]
+    placement: Placement,
+    /// Literal arguments after -- let the hub test how it launches a custom command.
+    #[arg(last = true)]
+    _extra: Vec<String>,
+}
+
+#[derive(clap::Args)]
+struct Placement {
     /// Declare `WorkerFilesystem::Separate` instead of sharing the hub's filesystem.
     #[arg(long)]
     separate: bool,
@@ -158,6 +170,12 @@ fn note(path: &std::path::Path, instance_id: &InstanceId) {
 
 #[tokio::main]
 async fn main() {
+    // Record even an unexpected probe that wouldn't pass argument parsing.
+    if let Some(path) = std::env::var_os("ROUNDHOUSE_TEST_PROVIDER_ARGV") {
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+        let args = std::env::args().skip(1).collect::<Vec<_>>().join("\0");
+        write!(file, "{args}\0").unwrap();
+    }
     let args = Args::parse();
     let (clones_dir, workspaces_root) = (args.clones.clone(), args.workspaces_root.clone());
     // Each worker's log goes beside its instance's directory.
@@ -172,13 +190,29 @@ async fn main() {
         hub_address_file: None,
     });
     let environment = WorkerEnvironment {
-        filesystem: if args.separate { WorkerFilesystem::Separate } else { WorkerFilesystem::Hub },
-        clones: if args.ephemeral { ClonePersistence::Ephemeral } else { ClonePersistence::Persistent },
-        machines: if args.per_workspace { WorkerMachines::PerWorkspace } else { WorkerMachines::Shared },
+        filesystem: if args.placement.separate { WorkerFilesystem::Separate } else { WorkerFilesystem::Hub },
+        clones: if args.placement.ephemeral { ClonePersistence::Ephemeral } else { ClonePersistence::Persistent },
+        machines: if args.placement.per_workspace { WorkerMachines::PerWorkspace } else { WorkerMachines::Shared },
     };
+    let binding_file = args.made.with_extension("binding");
     let provider: Arc<dyn Provider> =
         Arc::new(Recording { local, made: args.made, tickets: args.tickets, clones_dir, workspaces_root, environment });
     let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
     let build = protocol::this_build!().version();
-    providers::serve::serve(Box::new(move |_| Ok(provider)), build, stdin, stdout).await.unwrap();
+    if args.provider_two {
+        providers::serve::serve_v2(
+            move |binding| {
+                let pid = std::process::id();
+                std::fs::write(&binding_file, format!("{pid} {} {}", binding.hub, binding.worker_build)).unwrap();
+                Ok(provider.clone())
+            },
+            build,
+            stdin,
+            stdout,
+        )
+        .await
+        .unwrap();
+    } else {
+        providers::serve::serve(Box::new(move |_| Ok(provider)), build, stdin, stdout).await.unwrap();
+    }
 }

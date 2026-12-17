@@ -7,12 +7,12 @@ use tokio::sync::mpsc;
 use crate::frame::{Frame, Start};
 use crate::{Limits, Pipe, Session, Transport};
 
-const OPEN: Duration = Duration::from_secs(3);
-const READ: Duration = Duration::from_secs(5);
-const LIMIT: usize = 4096;
+pub(super) const OPEN: Duration = Duration::from_secs(3);
+pub(super) const READ: Duration = Duration::from_secs(5);
+pub(super) const LIMIT: usize = 4096;
 
 #[rrpc::service]
-trait Meter {
+pub(super) trait Meter {
     #[subscription]
     fn gauge() -> State<u64, u64>;
 
@@ -49,20 +49,20 @@ pub(crate) fn channel() -> (Peer, mpsc::Receiver<Pipe>) {
     (Peer(tx), rx)
 }
 
-fn meter(limits: Limits) -> (Session, MeterClient, mpsc::Receiver<Pipe>) {
+pub(super) fn meter(limits: Limits) -> (Session, MeterClient, mpsc::Receiver<Pipe>) {
     let (transport, peer) = channel();
     let session = Session::new(transport, limits);
     (session.clone(), MeterClient::new(Panel::client(session)), peer)
 }
 
-async fn begin(peer: &mut mpsc::Receiver<Pipe>, through: u64, size: u64) -> (Start, Pipe) {
+pub(super) async fn begin(peer: &mut mpsc::Receiver<Pipe>, through: u64, size: u64) -> (Start, Pipe) {
     let mut stream = peer.recv().await.unwrap();
     let request = stream.read(LIMIT).await.unwrap();
     stream.write(Frame::Accepted { through, size }, LIMIT).await.unwrap();
     (request, stream)
 }
 
-async fn baseline(peer: &mut mpsc::Receiver<Pipe>, through: u64) -> (Start, Pipe) {
+pub(super) async fn baseline(peer: &mut mpsc::Receiver<Pipe>, through: u64) -> (Start, Pipe) {
     let (request, mut stream) = begin(peer, through, 1).await;
     stream.write(Frame::Page(vec![1]), LIMIT).await.unwrap();
     (request, stream)
@@ -238,6 +238,24 @@ impl Pictures for Camera {
             _ => Admission::Accepted(Feed::new("recovered".to_owned(), 2)),
         }))
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refusal_or_a_ready_feed_still_sends_its_original_first_frame() {
+    let (transport, mut peer) = channel();
+    let mut refused = transport.open().await.unwrap();
+    let mut ready = transport.open().await.unwrap();
+    let limits = Limits::default();
+    let client = Display::client(Session::new(transport, limits));
+    let server = crate::Server::new(Display::server(Camera(std::sync::atomic::AtomicUsize::new(0))), limits);
+    let request = client.request("Pictures.frame", encode(()).unwrap(), None).unwrap();
+    for pipe in [&mut refused, &mut ready] {
+        pipe.write(Start::new(&request, READ), LIMIT).await.unwrap();
+        server.serve(peer.recv().await.unwrap()).await.unwrap();
+    }
+
+    assert!(matches!(refused.read(LIMIT).await, Ok(Frame::Refused(reason)) if reason == [7]));
+    assert!(matches!(ready.read(LIMIT).await, Ok(Frame::Accepted { through: 1, .. })));
 }
 
 #[tokio::test(start_paused = true)]

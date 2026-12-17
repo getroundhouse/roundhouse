@@ -6,34 +6,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Project, ProjectId, ProviderName, ProviderSettings};
 use providers::Provider;
 
-use super::configuration::{Entry, Making, ProviderSet};
-use crate::provider_link::ProgramProvider;
-
-type Factory = dyn Fn(&Entry) -> Option<ProgramProvider> + Send + Sync;
-
-#[derive(Clone)]
-pub(super) struct Source {
-    make: Arc<Factory>,
-}
-
-impl Source {
-    pub(super) fn new(making: &Making<'_>) -> Self {
-        let Making { hub_id, build, provider_hello_within, machine, workers, providers } = *making;
-        let (hub_id, machine) = (hub_id.clone(), machine.clone());
-        let (workers, providers) = (workers.clone(), providers.clone());
-        let make = Arc::new(move |entry: &Entry| {
-            entry.made(&Making {
-                hub_id: &hub_id,
-                build,
-                provider_hello_within,
-                machine: &machine,
-                workers: &workers,
-                providers: &providers,
-            })
-        });
-        Self { make }
-    }
-}
+use super::configuration::{Entry, ProviderSet};
 
 pub(super) fn invalid(message: &str) -> ApiError {
     ApiError::new(ErrorCode::InvalidRequest, message)
@@ -85,7 +58,7 @@ impl ProviderSet {
                 }
                 let entry = Entry::microsandbox(name.clone());
                 if let Some(source) = &self.source {
-                    let program = (source.make)(&entry).ok_or_else(|| invalid("Couldn’t configure Microsandbox."))?;
+                    let program = entry.made(source).ok_or_else(|| invalid("Couldn’t configure Microsandbox."))?;
                     next.add(name.clone(), Arc::new(program));
                 } else if let Some(create) = &self.stand_in {
                     next.by_name.insert(name.clone(), create(name.as_str()));

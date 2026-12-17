@@ -115,22 +115,32 @@ pub struct Size {
     pub memory_mib: u32,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Instance {
+    #[n(1)]
     pub instance_id: InstanceId,
+    #[n(2)]
     pub state: InstanceState,
     #[serde(default)]
+    #[n(3)]
     pub base_image: bool,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum InstanceState {
+    #[n(1)]
     Stopped,
+    #[n(2)]
     Starting,
+    #[n(3)]
     Running,
+    #[n(4)]
     Stopping,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 

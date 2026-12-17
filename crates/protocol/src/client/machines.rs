@@ -20,6 +20,7 @@ pub enum ProviderChange {
         settings: ProviderSettings,
     },
     MakeDefault,
+    // Goes at client protocol 8. Clients on 6 test a provider through the settings request.
     Test,
     Remove,
     #[serde(other)]

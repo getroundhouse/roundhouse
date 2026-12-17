@@ -1,10 +1,12 @@
-//! What a hub says to a provider's program, over the program's stdin and stdout. Requests are safe to repeat, so the
-//! hub can ask again if the program restarts before answering. They can overlap, and each reply names the one it
-//! answers.
+//! A hub talks to a provider on its stdin and stdout. Provider 1 uses JSON. [Provider 2](v2) declares each
+//! operation and its retry policy with its service.
 
 mod hello;
 mod instances;
+pub mod inventory;
+pub mod machines;
 mod preflight;
+pub mod v2;
 pub use hello::{
     Capabilities, ClonePersistence, Feature, Hello, HelloReply, ProviderDetail, ProviderInfo, WorkerEnvironment,
     WorkerFilesystem, WorkerMachines,
