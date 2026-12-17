@@ -82,7 +82,13 @@ fn a_lone_provider_opens_directly_with_add_provider_in_reach(cx: &mut TestAppCon
     ui.click("provider-remote");
     ui.click("remove-provider");
     ui.click("confirm-remove-provider");
-    ui.wait("Local on its own", |ui| ui.on("add-provider") && !ui.has("hub-default") && ui.on("test-provider"));
+    ui.wait("Local on its own", |ui| {
+        matches!(ui.view().records().providers(), [only] if only.name.is_local())
+            && !ui.has("provider-remote")
+            && ui.on("add-provider")
+            && !ui.has("hub-default")
+            && ui.on("test-provider")
+    });
     assert!(!ui.has("provider-local"));
     assert!(!ui.has("all-connections"));
     assert!(!ui.has("Machine sizes"));
