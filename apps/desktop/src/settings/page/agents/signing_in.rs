@@ -153,6 +153,7 @@ impl Kept {
         match result {
             Ok(AccountSignInEnded::Declined) => plan.stage = Stage::Declined,
             Ok(AccountSignInEnded::Connected { account }) => {
+                self.page = super::super::screens::AgentPage::Login(super::super::screens::Login::Hub(account.id));
                 plan.attempt = None;
                 plan.stage = Stage::Confirm(account.name.unwrap_or_else(|| "this account".to_string()));
             }

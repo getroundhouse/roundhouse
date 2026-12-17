@@ -31,9 +31,11 @@ fn app(id: &PageId) -> bool {
 
 fn project(id: &PageId) -> Option<&protocol::model::ProjectId> {
     match id {
-        PageId::ProjectGeneral(id) | PageId::Repositories(id) | PageId::Machines(id) | PageId::ToolServers(id) => {
-            Some(id)
-        }
+        PageId::ProjectGeneral(id)
+        | PageId::Repositories(id)
+        | PageId::Machines(id)
+        | PageId::WorkspaceScripts(id)
+        | PageId::ToolServers(id) => Some(id),
         _ => None,
     }
 }
@@ -171,6 +173,9 @@ pub(super) fn secondary(
             PageId::ProjectGeneral(_) => ("General".into(), Lucide::Settings2, "project-general".into()),
             PageId::Repositories(_) => ("Repositories".into(), Lucide::GitBranch, "project-repositories".into()),
             PageId::ToolServers(_) => ("MCP servers".into(), Lucide::Plug, "settings-page-mcp".into()),
+            PageId::WorkspaceScripts(_) => {
+                ("Workspace scripts".into(), Lucide::SquareTerminal, "project-scripts".into())
+            }
             PageId::Machines(_) => ("Machines".into(), Lucide::Cpu, "project-providers".into()),
             _ => (p.name.clone(), p.icon, p.id.row_id()),
         };

@@ -182,6 +182,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::TerminalBounds(_)
         | C::TerminalText(_)
         | C::TerminalFit(_)
+        | C::MachineInfo(_)
         | C::BuildLog(_)
         | C::Subscribed(_) => Vec::new(),
     }

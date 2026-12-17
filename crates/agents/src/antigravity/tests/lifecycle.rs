@@ -152,6 +152,14 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
     let account = crate::antigravity::account(&options, room.path()).await.unwrap();
     assert!(account.logged_in);
     assert_eq!(account.login.as_deref(), Some("oauth"));
+    let status = room.path().join("native-login.txt");
+    std::fs::write(&status, "Usage: agy login [--status]").unwrap();
+    let fallback = crate::antigravity::account(&options, room.path()).await.unwrap();
+    assert_eq!(fallback, account);
+    std::fs::write(&status, "Signed in as dev@example.com (Google OAuth).").unwrap();
+    let account = crate::antigravity::account(&options, room.path()).await.unwrap();
+    assert_eq!(account.email.as_deref(), Some("dev@example.com"));
+    std::fs::remove_file(status).unwrap();
 
     std::fs::write(
         room.path().join("native-models.json"),

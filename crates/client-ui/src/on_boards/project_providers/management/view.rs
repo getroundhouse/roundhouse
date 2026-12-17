@@ -13,9 +13,6 @@ use super::{hub, lists, project};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ProviderView {
-    Hub,
-    Shared,
-    HubDefault,
     Connection,
     Sizes,
     SaveSize,
@@ -37,8 +34,6 @@ pub enum ProviderView {
     Larger,
     Resized,
     History,
-    Scripts,
-    Local,
 }
 
 type Populate = Box<dyn Fn(Menu, &mut Window, &mut App) -> Menu>;
@@ -66,8 +61,6 @@ pub fn machine_providers(page: ProviderView, menu: ShowMenu, dialog: ShowDialog)
             | P::Larger
             | P::Resized
             | P::History
-            | P::Scripts
-            | P::Local
     );
     let scope = if project { SettingsPage::ProviderList } else { SettingsPage::HubProviders };
     let mut settings = settings_window(scope).on_studio();
@@ -89,16 +82,13 @@ impl View {
     ) -> Div {
         use ProviderView as P;
         let content = match self.page {
-            P::Hub | P::Shared | P::HubDefault => lists::hub(self.page, window, cx),
             P::Saved | P::Connection | P::Sizes | P::SaveSize => hub::linux(self.page, window, cx),
             P::Kind => hub::kind(window, cx),
             P::Add | P::Tested | P::Availability | P::Denied | P::Account | P::Remove => {
                 hub::account(self.page, window, cx)
             }
             P::Resized | P::Setup | P::Default | P::Dedicated | P::Other => lists::project(self, window, cx),
-            P::Image | P::Size | P::Custom | P::Larger | P::Scripts | P::Local | P::History => {
-                project::detail(self.page, window, cx)
-            }
+            P::Image | P::Size | P::Custom | P::Larger | P::History => project::detail(self.page, window, cx),
         };
         let colors = look::colors(cx);
         let main = v_flex().w_full().max_w(px(720.0)).pt(px(56.0)).child(content);

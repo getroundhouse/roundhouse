@@ -83,6 +83,12 @@ pub trait Client {
     #[call(stream = independent, retry = never)]
     fn change_provider(request: super::machines::ChangeProvider) -> ();
     #[call(stream = independent, retry = never)]
+    fn save_workspace_scripts(request: super::machines::SaveWorkspaceScripts) -> Project;
+    #[call(stream = independent, retry = safe)]
+    fn machine_info(request: super::machines::ReadMachineInfo) -> super::machines::MachineInfo;
+    #[call(stream = independent, retry = never)]
+    fn choose_local_cli(request: super::machines::ChooseLocalCli) -> super::machines::MachineInfo;
+    #[call(stream = independent, retry = never)]
     fn change_machine(request: super::machines::ChangeMachine) -> Project;
     #[call(stream = independent, retry = safe)]
     fn read_build_log(request: super::machines::ReadBuildLog) -> super::machines::BuildLog;

@@ -9,6 +9,7 @@ use protocol::model::{Seq, Session};
 mod accounts;
 mod approvals;
 mod archive_after_turn;
+mod machine_info;
 pub(crate) use archive_after_turn::ArchiveAfterTurn;
 mod attachments;
 mod backup;

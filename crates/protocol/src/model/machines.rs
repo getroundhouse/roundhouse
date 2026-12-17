@@ -1,16 +1,51 @@
-//! A project's saved choices on one named provider and the builds that used them.
+//! Project scripts shared across providers and the machine settings and builds on each provider.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{CommitId, InstanceId, ProviderName, RepositoryId};
+use super::{CommitId, HubId, InstanceId, ProjectId, ProviderName, RepositoryId};
 use crate::provider::Size;
+
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceScripts {
+    pub setup: String,
+    pub archive: String,
+}
+
+/// Settings previews the same variables in the same order that the hub sends to the worker.
+impl WorkspaceScripts {
+    pub fn project_variables<'a>(
+        project: &'a ProjectId,
+        name: &'a str,
+        hub: &'a HubId,
+        host: &'a str,
+    ) -> [(&'static str, &'a str); 4] {
+        [
+            ("ROUNDHOUSE_PROJECT_NAME", name),
+            ("ROUNDHOUSE_PROJECT_ID", project.as_str()),
+            ("ROUNDHOUSE_HUB_NAME", host),
+            ("ROUNDHOUSE_HUB_ID", hub.as_str()),
+        ]
+    }
+
+    pub fn provider_variables<'a>(id: &'a ProviderName, label: &'a str, kind: &'a str) -> [(&'static str, &'a str); 3] {
+        [
+            ("ROUNDHOUSE_PROVIDER_NAME", label),
+            ("ROUNDHOUSE_PROVIDER_TYPE", kind),
+            ("ROUNDHOUSE_PROVIDER_ID", id.as_str()),
+        ]
+    }
+}
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MachineSettings {
     pub image: String,
+    // Goes at client protocol 8. Clients on 6 can still send setup and archive in a provider save.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub setup: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub archive: String,
     pub size: Option<Size>,
     #[serde(skip_serializing_if = "Option::is_none")]

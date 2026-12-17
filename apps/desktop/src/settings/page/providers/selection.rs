@@ -1,164 +1,78 @@
-//! The same selection opens beside the list or on its own page, depending on the room left by navigation.
-use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{App, Div, ParentElement as _, Pixels, Styled as _, Window, div, px};
-use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Lined as _, RowSize, Space, Type, Typeset as _};
-use protocol::model::ConfiguredProvider;
+use std::rc::Rc;
 
-use super::super::layout::{self, LIST_WIDTH};
+use gpui_kit::{App, Div, ParentElement as _, Pixels, Window};
+use protocol::client::machines::{ChooseLocalCli, ProviderChange};
+
+use super::super::machine_info::Machine;
+use super::super::screens::{Connections, Installation, ProviderAction};
 use super::management::Editor;
-use super::provider_rows;
 
 impl Editor {
-    pub(super) fn content(&self, width: Pixels, window: &mut Window, cx: &mut App) -> (Pixels, Div) {
-        let providers = provider_rows::ordered(self.records.providers());
-        let selected = self.selection.read(cx).as_ref();
-        let current = providers.iter().copied().find(|p| Some(&p.name) == selected);
-        let beside = LIST_WIDTH + Space::XXLarge.size();
-        let body = v_flex().gap(Space::XXLarge);
-        // A removal can reach the window before or after its reply. Follow the list that is on screen.
-        if selected.is_some() && current.is_none() {
-            self.open(None, cx);
-        }
-        match (providers.as_slice(), current) {
-            ([only], _) => {
-                let header = self.header(window, cx).pb(Space::XLarge).line_under(cx);
-                (layout::FORM, body.child(header).child(self.detail(only, window, cx)))
-            }
-            ([first, ..], _) if layout::fits_beside_list(width) => {
-                // Keep this provider open when the default changes or the window narrows.
-                let active = current.unwrap_or_else(|| {
-                    self.open(Some(first.name.clone()), cx);
-                    first
-                });
-                let list = self.choices(&providers, active, window, cx);
-                let detail = self.detail(active, window, cx).flex_1().min_w_0();
-                let split = h_flex().items_stretch().gap(Space::XXLarge).child(list).child(detail);
-                (beside + layout::FORM, body.child(self.overview(window, cx)).child(split))
-            }
-            (_, Some(p)) => {
-                let editor = self.clone();
-                let back =
-                    look::button("all-connections", ButtonKind::Quiet, ControlSize::Regular, "Machine providers")
-                        .icon(Lucide::ArrowLeft)
-                        .on_click(move |_, _, cx| editor.open(None, cx));
-                let detail = self.detail(p, window, cx);
-                (layout::FORM, v_flex().gap(Space::XLarge).child(h_flex().child(back)).child(detail))
-            }
-            (_, None) => {
-                let rows = self.destinations(&providers, width, window, cx);
-                let list = body
-                    .child(self.overview(window, cx))
-                    .children(self.state.read(cx).feedback.message(cx))
-                    .child(rows);
-                (layout::FORM, list)
-            }
-        }
-    }
-
-    fn overview(&self, window: &Window, cx: &App) -> Div {
-        v_flex().gap(Space::Small).child(self.header(window, cx)).child(self.default_row(window, cx))
-    }
-
-    fn header(&self, window: &Window, cx: &App) -> Div {
-        let editor = self.clone();
-        let unlocked = self.records.providers().iter().any(|p| p.settings.is_some());
-        layout::header(
-            "Machine providers",
-            look::button("add-provider", ButtonKind::Main, ControlSize::Regular, "Add provider")
-                .icon(Lucide::Plus)
-                .off(!unlocked || self.disabled(cx))
-                .on_click(move |_, window, cx| editor.add(window, cx)),
-            window,
-        )
-    }
-
-    fn access(&self, p: &ConfiguredProvider) -> String {
-        match p.settings.as_ref().and_then(|s| s.project.as_ref()) {
-            Some(id) => self
-                .records
-                .project(id)
-                .map_or_else(|| "Missing project".into(), |project| format!("{} only", project.name)),
-            None => "All projects".into(),
-        }
-    }
-
-    fn choices(
-        &self,
-        providers: &[&ConfiguredProvider],
-        active: &ConfiguredProvider,
-        window: &Window,
-        cx: &App,
-    ) -> Div {
-        let mut list = layout::rail(cx).gap(Space::XSmall);
-        for p in providers {
-            let name = p.name.clone();
-            let editor = self.clone();
-            let chosen = name == active.name;
-            let icon = if name.is_local() { Lucide::HardDrive } else { Lucide::Server };
-            let (title, _) = provider_rows::identity(&self.records, p, false);
-            let status = if chosen {
-                self.state.read(cx).feedback.status(p.status)
-            } else {
-                provider_rows::connection(p.status)
-            };
-            let access = self.access(p);
-            let info = provider_rows::details(&self.records, p, false);
-            let label = match &info {
-                Some(detail) => format!("{title}, {detail}, {access}, {status}"),
-                None => format!("{title}, {access}, {status}"),
-            };
-            let colors = look::colors(cx);
-            let text =
-                v_flex().flex_1().min_w_0().gap(Space::XSmall).child(div().truncate().emphasis().child(title)).child(
-                    div()
-                        .truncate()
-                        .typeset(Type::Detail, window)
-                        .text_color(colors.text_muted)
-                        .child(info.unwrap_or(access)),
-                );
-            let cells = h_flex()
-                .gap(Space::Medium)
-                .flex_1()
-                .min_w_0()
-                .child(Icon::new(icon).sized(IconSize::Large, window).text_color(colors.text_muted))
-                .child(text)
-                .children(provider_rows::status_icon(status, window, cx));
-            let row = look::list_row(format!("provider-{name}"), RowSize::Large)
-                .listed(label.clone())
-                .tooltip(label)
-                .chosen(chosen)
-                .wraps()
-                .on_click(move |_, _, cx| {
-                    if !chosen {
-                        editor.open(Some(name.clone()), cx);
-                    }
+    fn installations(&self, info: Option<&protocol::client::machines::MachineInfo>) -> Vec<Installation> {
+        info.into_iter()
+            .flat_map(|i| &i.installations)
+            .filter_map(|item| {
+                let agent = self.records.agents().named().find(|a| a.kind == item.agent)?;
+                Some(Installation {
+                    agent: item.agent,
+                    name: agent.name.clone(),
+                    choice: item.source,
+                    managed_version: agent.managed_version.clone(),
+                    system_path: item.path.clone(),
                 })
-                .child(cells);
-            list = list.child(row);
-        }
-        list
+            })
+            .collect()
     }
 
-    fn destinations(&self, providers: &[&ConfiguredProvider], width: Pixels, window: &Window, cx: &App) -> Div {
-        if providers.is_empty() {
-            return v_flex().child(look::nothing_to_show("No providers available"));
-        }
-        let wide = width >= px(570.0);
-        let mut rows = v_flex().child(provider_rows::headings(false, wide, window, cx));
-        for p in providers {
-            let editor = self.clone();
-            let name = p.name.clone();
-            rows = rows.child(provider_rows::row(
-                &self.records,
-                p,
-                (self.access(p), provider_rows::connection(p.status)),
-                wide,
-                window,
-                cx,
-                move |_, _, cx| editor.open(Some(name.clone()), cx),
-            ));
-        }
-        rows
+    pub(super) fn content(&self, width: Pixels, window: &mut Window, cx: &mut App) -> Div {
+        let hub = self.asking.as_ref().map(|a| &a.hub);
+        let machine = Machine::read(&format!("providers-{}", self.selection.entity_id()), hub, window, cx);
+        let state = machine.read(cx);
+        let info = state.info.as_ref();
+        let installations = self.installations(info);
+        let editor = self.clone();
+        let target = machine.clone();
+        let selected = self.selection.read(cx).clone();
+        let hub_name = info.map_or_else(|| self.hub_name.clone(), |m| m.name.clone());
+        let error = state.error.clone();
+        let view = Connections {
+            records: &self.records,
+            selected: &selected,
+            hub: &hub_name,
+            installations: &installations,
+            disabled: self.disabled(cx) || (state.saving && info.is_some()),
+            handle: Rc::new(move |action, window, cx| {
+                let change = |name, change, cx: &mut App| {
+                    if let Some(p) = editor.records.providers().iter().find(|p| p.name == name) {
+                        editor.change(p, change, cx);
+                    }
+                };
+                match action {
+                    ProviderAction::Add => editor.add(window, cx),
+                    ProviderAction::Open(page) => editor.open(page, cx),
+                    ProviderAction::Test(name) => change(name, ProviderChange::Test, cx),
+                    ProviderAction::MakeDefault(name) => change(name, ProviderChange::MakeDefault, cx),
+                    ProviderAction::ChooseCli(agent, choice) => {
+                        let Some(asking) = &editor.asking else {
+                            return;
+                        };
+                        let request = ChooseLocalCli { agent, source: choice };
+                        target.update(cx, |state, cx| {
+                            state.request(&asking.hub, Some(request), cx);
+                            cx.notify();
+                        });
+                    }
+                    ProviderAction::ProjectDefault(_) | ProviderAction::Configure(_) => {}
+                }
+            }),
+        };
+        let feedback = self.state.read(cx).feedback.clone();
+        let mut external = false;
+        let body = view.draw_with_feedback(width, window, cx, &feedback, |p, window, cx| {
+            external = !p.name.is_local();
+            if p.name.is_local() { self.general(p, window, cx) } else { self.detail(p, window, cx) }
+        });
+        let body = if external { body } else { body.children(feedback.message(cx)) };
+        body.children(error.map(|why| look::banner(look::BannerKind::Error).child(why)))
     }
 }

@@ -42,6 +42,7 @@ pub fn with_reviewer() -> TestHub {
     let codex = AgentDescription {
         kind: AgentKind::Codex,
         name: "Codex".into(),
+        managed_version: None,
         usage_heading: "Codex usage".into(),
         login: None,
         sign_in: None,

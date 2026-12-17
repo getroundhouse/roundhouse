@@ -32,6 +32,46 @@ async fn ignored_files_are_copied_into_a_new_one_and_again_only_where_they_re_mi
 }
 
 #[tokio::test]
+async fn project_scripts_override_the_repository_one_at_a_time_and_receive_the_workspace_environment() {
+    let served = served().await;
+    let worker = &served.worker;
+    let ask = |request| handle::<WorkerResponse>(&worker.state, &worker.forwarders, Ok(request));
+    let worktree = Path::new(&served.own);
+    std::fs::create_dir_all(worktree.join(".conductor")).unwrap();
+    std::fs::write(
+        worktree.join(".conductor/settings.toml"),
+        r#"[scripts]
+setup = "echo repo-setup >> ran"
+archive = "echo repo-archive >> ran"
+"#,
+    )
+    .unwrap();
+    for override_setup in [true, false] {
+        let source = served.source.clone();
+        let path = served.own.clone();
+        let env = vec![("ROUNDHOUSE_PROJECT_NAME".to_owned(), "birch".to_owned())];
+        let setup = SetupWorkspace {
+            source: source.clone(),
+            path: path.clone(),
+            env: env.clone(),
+            script: override_setup.then(|| "echo setup-$ROUNDHOUSE_PROJECT_NAME >> ran".into()),
+        };
+        let archive = ArchiveScript {
+            source,
+            path,
+            env,
+            script: (!override_setup).then(|| "echo archive-$ROUNDHOUSE_PROJECT_NAME >> ran".into()),
+        };
+        assert_eq!(ask(setup.into_request()).await.unwrap(), WorkerResponse::SetupDone(SetupDone { code: Some(0) }));
+        ask(archive.into_request()).await.unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(worktree.join("ran")).unwrap().lines().collect::<Vec<_>>(),
+        ["setup-birch", "repo-archive", "repo-setup", "archive-birch"]
+    );
+}
+
+#[tokio::test]
 async fn an_archive_script_that_fails_refuses_the_archive_and_one_that_passes_lets_it_go_on() {
     for (exits, refused) in [(0, None), (1, Some(ErrorCode::NeedsForce))] {
         let served = served().await;

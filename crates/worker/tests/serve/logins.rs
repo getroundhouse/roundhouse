@@ -47,8 +47,13 @@ async fn an_agent_a_title_and_an_account_read_each_run_under_the_login_they_came
     let env = [("CLAUDE_CODE_OAUTH_TOKEN", "from-the-env"), ("ANTHROPIC_API_KEY", "from-the-env")];
     let env = env.map(|(name, value)| (name.to_string(), value.to_string())).to_vec();
     let start = AgentSpec { env, login: Some(login("for-the-agent")), ..agent_start("s", dir.path(), None) };
-    let account = AccountFor { agent: AgentKind::Claude, login: Some(login("for-the-account")) };
+    let account = AccountFor {
+        cli_source: protocol::model::CliSource::Managed,
+        agent: AgentKind::Claude,
+        login: Some(login("for-the-account")),
+    };
     let title = TitleFor {
+        cli_source: protocol::model::CliSource::Managed,
         agent: AgentKind::Claude,
         prompt: "Fix it".into(),
         images: vec![],
@@ -83,8 +88,12 @@ async fn without_a_login_the_cli_is_given_no_token_even_after_a_call_that_had_on
     let Worker { read: hub_read, write: mut hub_write, running } =
         start_worker(config(dir.path(), Some(cli(dir.path()))));
     let mut frames = BufReader::new(hub_read).lines();
-    let under_a_login = AccountFor { agent: AgentKind::Claude, login: Some(login("for-the-first")) };
-    let without = AccountFor { agent: AgentKind::Claude, login: None };
+    let under_a_login = AccountFor {
+        cli_source: protocol::model::CliSource::Managed,
+        agent: AgentKind::Claude,
+        login: Some(login("for-the-first")),
+    };
+    let without = AccountFor { cli_source: protocol::model::CliSource::Managed, agent: AgentKind::Claude, login: None };
     let calls = [hello(), WorkerRequest::AccountFor(under_a_login), WorkerRequest::AccountFor(without)];
 
     for (id, request) in calls.into_iter().enumerate() {

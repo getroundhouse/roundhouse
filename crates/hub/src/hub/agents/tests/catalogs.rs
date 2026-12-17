@@ -83,6 +83,34 @@ async fn what_the_machine_s_own_cli_offered_serves_at_once_and_is_asked_again() 
 }
 
 #[tokio::test]
+async fn switching_the_local_cli_forgets_only_that_agents_local_models() {
+    use protocol::client::machines::ChooseLocalCli;
+    use protocol::model::{AgentKind, CliSource};
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let local = preflight_key(None);
+    let mut remote = local.clone();
+    let mut other = local.clone();
+    if let ModelListKey::Preflight { provider, .. } = &mut remote {
+        *provider = "remote".into();
+    }
+    if let ModelListKey::Preflight { agent, .. } = &mut other {
+        *agent = AgentKind::Antigravity;
+    }
+    for key in [&local, &remote, &other] {
+        hub.model_list_answered(key, offered()).await;
+    }
+    let change = ChooseLocalCli { agent: local.agent(), source: CliSource::System };
+    hub.choose_local_cli(change).await.unwrap();
+
+    assert_eq!(listed(&hub, &local).await, (None, None));
+    for kept in [&remote, &other] {
+        assert!(listed(&hub, kept).await.0.is_some());
+    }
+}
+
+#[tokio::test]
 async fn letting_go_of_a_list_lets_go_of_what_was_offered_there() {
     let dir = tempfile::tempdir().unwrap();
     let (held, kept) = (preflight_key(Some("0.170.0")), preflight_key(Some("0.171.0")));

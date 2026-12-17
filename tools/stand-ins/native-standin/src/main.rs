@@ -12,6 +12,14 @@ fn main() {
     if args.iter().any(|arg| arg == "--descendant") {
         hold();
     }
+    if args == ["login", "--status"] {
+        if let Ok(status) = std::fs::read_to_string("native-login.txt") {
+            println!("{status}");
+            return;
+        }
+        eprintln!("Unknown option --status");
+        std::process::exit(1);
+    }
     if args.first().map(String::as_str) == Some("models") {
         run_models();
     }

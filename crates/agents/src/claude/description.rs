@@ -27,6 +27,7 @@ pub fn description() -> AgentDescription {
         kind: AgentKind::Claude,
         capabilities: super::claims::claims(),
         name: "Claude Code".to_string(),
+        managed_version: None,
         usage_heading: "Claude usage".to_string(),
         login: Some(LoginDescription { made_with: MAKES_A_TOKEN.to_string(), lasts_ms: Some(A_TOKEN_LASTS_MS) }),
     }

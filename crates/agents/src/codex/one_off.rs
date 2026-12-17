@@ -53,6 +53,7 @@ pub async fn title_for(
 ) -> Result<Title, AgentError> {
     let (room, files) = crate::title::room(prompt, scratch_dir).await?;
     let spec = AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "title".into(),
         run: RunId::new(1),
         agent: AgentKind::Codex,

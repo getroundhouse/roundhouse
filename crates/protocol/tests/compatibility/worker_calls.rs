@@ -213,6 +213,7 @@ fn every_request_about_an_agent_keeps_its_form() {
         ..Settings::default()
     };
     let spec = AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "s".into(),
         run: RunId::new(4),
         agent: AgentKind::Claude,
@@ -264,7 +265,13 @@ fn every_request_about_an_agent_keeps_its_form() {
 fn every_request_of_an_agents_cli_outside_any_session_keeps_its_form() {
     let shot = Attachment { id: "a1".into(), name: "shot.png".into(), media_type: MediaType::Png, size_bytes: 4 };
     let images = vec![NewAttachment { attachment: shot, data: AttachmentBytes::new(b"\x89PNG".to_vec()) }];
-    let title = worker::TitleFor { agent: AgentKind::Claude, prompt: "Fix this".into(), images, login: None };
+    let title = worker::TitleFor {
+        cli_source: protocol::model::CliSource::Managed,
+        agent: AgentKind::Claude,
+        prompt: "Fix this".into(),
+        images,
+        login: None,
+    };
     let under_a_login = worker::TitleFor { images: vec![], login: Some(login()), ..title.clone() };
     // As it was before images and logins.
     let words_alone = worker::TitleFor { images: vec![], ..title.clone() };
@@ -279,11 +286,19 @@ fn every_request_of_an_agents_cli_outside_any_session_keeps_its_form() {
         r#"{"method":"title_for","agent":"claude","prompt":"Fix this","images":[{"attachment":{"id":"a1","name":"shot.png","media_type":"image/png","size_bytes":4},"data":"iVBORw=="}]}"#,
     );
     asked(
-        WorkerRequest::AccountFor(worker::AccountFor { agent: AgentKind::Claude, login: None }),
+        WorkerRequest::AccountFor(worker::AccountFor {
+            cli_source: protocol::model::CliSource::Managed,
+            agent: AgentKind::Claude,
+            login: None,
+        }),
         r#"{"method":"account_for","agent":"claude"}"#,
     );
     asked(
-        WorkerRequest::AccountFor(worker::AccountFor { agent: AgentKind::Claude, login: Some(login()) }),
+        WorkerRequest::AccountFor(worker::AccountFor {
+            cli_source: protocol::model::CliSource::Managed,
+            agent: AgentKind::Claude,
+            login: Some(login()),
+        }),
         r#"{"method":"account_for","agent":"claude","login":{"token":"made-up"}}"#,
     );
 }

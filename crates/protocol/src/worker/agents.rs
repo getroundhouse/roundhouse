@@ -13,6 +13,8 @@ pub const CLI_PREPARATION: std::time::Duration = std::time::Duration::from_mins(
 /// Starts the session's agent, unless it's running already.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentSpec {
+    #[serde(default, skip_serializing_if = "crate::model::CliSource::is_managed")]
+    pub cli_source: crate::model::CliSource,
     pub session_id: SessionId,
     /// Unique to this launch, so a late event or delta from a replaced agent can't be taken for the new one's.
     pub run: RunId,

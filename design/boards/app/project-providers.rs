@@ -111,12 +111,9 @@ fn tabs() -> Part {
         says("You’re watching a rebuild. You want to compare it with a previous build or roll back to an image you kept."),
         option("tab", "Beside Base image").of([
             detail("history-tab", ProviderPage::Image(Build::Rebuilding)),
-            cost("You can switch between the current build and past builds. Workspace scripts sit one tab farther from the image script."),
+            cost("You can switch between the current build and past builds. The tabs take a row above the image."),
         ]),
-        option("action", "A separate action").of([
-            detail("history-action", ProviderPage::HistoryAction),
-            cost("The two kinds of script sit together. Opening history needs a separate view with a way back."),
-        ]),
+        option("action", "A separate action").of([detail("history-action", ProviderPage::HistoryAction), cost("Opening history needs a separate view with a way back.")]),
         recommend(
             "tab",
             "History is where you inspect failures and choose the image for new workspaces. Keep it next to the build you’re watching.",
@@ -148,17 +145,17 @@ fn failures() -> Part {
                 "Read the build log and the saved script",
                 ImageChange::FixFirst,
             )]),
-        ]),
-        across().id("impact").gap(Space::XXLarge).align(Align::Start).of([
-            frame("first-error", client_ui::on_boards::provider_page(ProviderPage::Image(Build::FirstFailed))),
-            frame("later-error", client_ui::on_boards::provider_page(ProviderPage::Image(Build::RebuildFailed))),
+            across().id("impact").gap(Space::XXLarge).align(Align::Start).of([
+                frame("first-error", client_ui::on_boards::provider_page(ProviderPage::Image(Build::FirstFailed))),
+                frame("later-error", client_ui::on_boards::provider_page(ProviderPage::Image(Build::RebuildFailed))),
+            ]),
         ]),
     ])
 }
 
 pub fn project_providers() -> Board {
     board("A project’s providers").status(Status::Exploring).of([
-        says("One project on Mac Studio uses Linux sandbox to prepare roundhouse and signals together. Follow the first build, then a rebuild that fails and the change that fixes it."),
+        says("One project on Mac Studio uses Linux sandbox to prepare roundhouse and signals together. Follow the first build, then a rebuild that fails and the change that fixes it. The Workspace scripts and Local board shows the setup and archive scripts that run on every provider. Each base image script still belongs to one provider in this project."),
         start(),
         setup(),
         first_script(),
@@ -169,13 +166,5 @@ pub fn project_providers() -> Board {
         tabs(),
         preparation_failure(),
         failures(),
-        section("What runs for each workspace").id("workspace").of([
-            says("The size here is the workspace default. A future workspace could start with 4 GiB for a small task or 10 GiB for a heavy build, using the same image where the provider supports it."),
-            says("Workspace scripts run in the chosen repository. On Local, workspaces use the tools installed on Mac Studio. There is no image to build there."),
-            across().gap(Space::XXLarge).align(Align::Start).of([
-                part("Linux sandbox").of([detail("scripts", ProviderPage::Scripts)]),
-                part("Local on Mac Studio").of([detail("local", ProviderPage::Local)]),
-            ]),
-        ]),
     ])
 }

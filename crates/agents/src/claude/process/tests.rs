@@ -52,6 +52,7 @@ fn a_file_that_cant_be_run_is_not_the_binary() {
 
 fn spec(model: Option<&'static str>, mode: ApprovalMode) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "s".into(),
         run: RunId::new(1),
         agent: AgentKind::Claude,

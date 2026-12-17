@@ -36,20 +36,41 @@ fn the_open_provider_and_tab_survive_resizing_without_changing_the_hub_default(c
 }
 
 #[gpui_kit::test]
-fn changing_the_default_leaves_the_open_provider_in_view(cx: &mut TestAppContext) {
+fn changing_the_default_keeps_provider_settings_open(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
+    ui.click("preferences");
     ui.pick_item("hub-default", "remote, Build Studio");
     ui.wait("the new hub default", |ui| {
         ui.view().records().providers().iter().any(|p| p.is_default && p.name.as_str() == "remote")
     });
-    ui.wait("Local remains open after the hub updates", |ui| ui.has("provider-access"));
+    ui.wait("provider settings stay open", |ui| ui.on("hub-default"));
     assert!(!ui.has("Machine sizes"));
     ui.click("provider-remote");
     assert!(ui.has("Machine sizes"));
     assert!(!ui.has("provider-access"));
+}
+
+#[gpui_kit::test]
+fn a_local_connection_test_replaces_the_live_status_on_both_tabs(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build();
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    let hold = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::ChangeProvider(_)));
+    ui.wait("Local tabs", |ui| ui.has("Agent installations"));
+    for tab in ["General", "Agent installations"] {
+        ui.click(tab);
+        hold.hold();
+        ui.click("test-provider");
+        ui.wait("Local testing", |ui| hold.held() == 1 && ui.has("provider-testing"));
+        assert!(!ui.has("provider-status"));
+        hold.let_go();
+        ui.wait("Local passed", |ui| ui.has("provider-test-passed"));
+        assert!(!ui.has("provider-status"));
+    }
 }
 
 #[gpui_kit::test]
@@ -81,7 +102,7 @@ fn a_lone_provider_opens_directly_with_add_provider_in_reach(cx: &mut TestAppCon
             .map(|p| format!("provider-{}", p.name));
         ui.has("provider-local") && row.is_some_and(|id| ui.has(id))
     });
-    assert!(ui.has("hub-default"));
+    assert!(ui.has("preferences"));
 }
 
 #[gpui_kit::test]

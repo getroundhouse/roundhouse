@@ -282,3 +282,5 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         .detach();
     });
 }
+
+pub use settings::screens as settings_pages;

@@ -79,6 +79,19 @@ impl Store {
     /// A session on none is put on the ambient login once the worker says whose it is. One whose login nobody can say
     /// stays on none, so a launch once a login is added puts it on the default. On disk before this returns, since a
     /// power cut that took it back would leave the session on none.
+    pub(crate) fn reported_login(
+        &self,
+        session: &SessionId,
+        under: &AgentAccount,
+        at: i64,
+    ) -> Result<Launched, StoreError> {
+        self.lasting(|tx| {
+            super::super::machine_info::remember_login(tx, session, under, at)?;
+            launched_under(tx, session, under)
+        })
+    }
+
+    #[cfg(test)]
     pub fn launched_under(&self, session: &SessionId, under: &AgentAccount) -> Result<Launched, StoreError> {
         self.lasting(|tx| launched_under(tx, session, under))
     }

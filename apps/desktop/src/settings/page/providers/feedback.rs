@@ -11,8 +11,8 @@ use protocol::model::ProviderStatus;
 use super::provider_rows;
 use crate::waiting_line::waiting_line;
 
-#[derive(Default)]
-pub(super) enum Feedback {
+#[derive(Default, Clone)]
+pub(in super::super) enum Feedback {
     #[default]
     Idle,
     Working,
@@ -44,7 +44,7 @@ impl Feedback {
         }
     }
 
-    pub(super) fn connection(&self, status: ProviderStatus, window: &Window, cx: &App) -> AnyElement {
+    pub(in super::super) fn connection(&self, status: ProviderStatus, window: &Window, cx: &App) -> AnyElement {
         let label = self.status(status);
         let id = match self {
             Self::Testing => "provider-testing",

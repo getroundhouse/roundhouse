@@ -14,7 +14,6 @@ use crate::error::internal;
 use crate::hub::Hub;
 use crate::hub::children::{archive_would_lose, would_lose};
 use crate::hub::ready::ReadyWorkspace;
-use crate::hub::repo_source::workspace_env_for;
 use crate::session::Command;
 use crate::store::{Ended, Move};
 use crate::worker_link::WorkerLink;
@@ -107,8 +106,8 @@ impl Hub {
         // Interrupt setup first, so the script isn't running in a worktree that's about to go.
         let _ = link.call(CancelSetup).await;
         self.call_off_follows_of(id).await?;
-        let env = workspace_env_for(workspace, &placement);
-        let script = self.machine_settings(&workspace.project_id, &workspace.provider).await?.archive;
+        let (scripts, env) = self.workspace_scripts(workspace, &placement).await?;
+        let script = scripts.archive;
         let script = ArchiveScript {
             script: (!script.is_empty()).then_some(script),
             source: placement.source.clone(),

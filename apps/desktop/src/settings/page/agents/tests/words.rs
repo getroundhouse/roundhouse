@@ -1,11 +1,11 @@
-use client_core::{Agents, ClientError};
+use client_core::ClientError;
 use gpui_kit::TestAppContext;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::{account, observed};
-use protocol::model::{Account, AccountIdentity, AgentDescription, AgentKind, HeldLogin, Observation};
+use protocol::model::{Account, AccountIdentity, HeldLogin, Observation};
 
 use super::super::words::{self, Standing};
-use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, claude, holding};
+use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, holding};
 
 fn called(account: &Account, observed: &[Observation]) -> String {
     crate::names::called(&holding([account], observed.iter().cloned()), account)
@@ -141,16 +141,4 @@ fn why_the_hub_couldnt_disconnect_a_login_is_said_for_a_person() {
         words::disconnect_failed(&ClientError::Disconnected),
         "Couldn't disconnect it: the connection to the hub was lost"
     );
-}
-
-#[test]
-fn found_names_the_agent_whose_login_it_means_when_the_hub_runs_one() {
-    let only_claude = Agents::new(vec![claude(None)]);
-
-    assert!(words::none_found(&only_claude).contains("Claude Code's own login shows here"));
-    assert!(words::found_says(&only_claude).starts_with("The logins Claude Code already had"));
-    let unknown = AgentDescription { kind: AgentKind::Unknown, ..claude(None) };
-    let with_unknown = Agents::new(vec![claude(None), unknown]);
-    assert!(words::none_found(&with_unknown).contains("Claude Code's"), "one this build can't name isn't one");
-    assert!(words::none_found(&Agents::default()).contains("An agent's own login shows here"));
 }

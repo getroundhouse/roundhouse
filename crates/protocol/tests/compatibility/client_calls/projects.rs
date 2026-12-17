@@ -234,3 +234,34 @@ fn archiving_and_removing_repositories_name_the_revision_the_person_saw() {
         r#"{"method":"project_add","client_request_id":"edit","project":{"kind":"edit","id":"p","expected":0,"remove":["r"],"force":false},"repositories":[]}"#,
     );
 }
+
+#[test]
+fn scripts_belong_to_a_project_and_installations_belong_to_the_local_machine() {
+    use protocol::client::machines::{ChooseLocalCli, MachineInfo, ReadMachineInfo, SaveWorkspaceScripts};
+    use protocol::model::{AgentKind, Rev, WorkspaceScripts};
+    asked(
+        ClientRequest::SaveWorkspaceScripts(SaveWorkspaceScripts {
+            project: "p".into(),
+            expected: Rev::new(2),
+            scripts: WorkspaceScripts { setup: "make".into(), archive: String::new() },
+        }),
+        r#"{"method":"save_workspace_scripts","project":"p","expected":2,"scripts":{"setup":"make","archive":""}}"#,
+    );
+    asked(ClientRequest::MachineInfo(ReadMachineInfo {}), r#"{"method":"machine_info"}"#);
+    asked(
+        ClientRequest::ChooseLocalCli(ChooseLocalCli {
+            agent: AgentKind::Codex,
+            source: protocol::model::CliSource::System,
+        }),
+        r#"{"method":"choose_local_cli","agent":"codex","source":"system"}"#,
+    );
+    answered(
+        ClientResponse::MachineInfo(MachineInfo {
+            hub: "h".into(),
+            name: "Studio".into(),
+            installations: vec![],
+            logins: vec![],
+        }),
+        r#"{"result":"machine_info","hub":"h","name":"Studio","installations":[],"logins":[]}"#,
+    );
+}

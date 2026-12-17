@@ -4,7 +4,7 @@ Connect ChatGPT once on a hub to use your plan in Codex chats, including in a fr
 
 ## Connect an account
 
-In the desktop app, open **Settings**, then **Agents** on the hub you want. Click **Connect account** and choose **Codex**.
+In the desktop app, open **Settings**, then **Agents** on the hub you want. Choose **Codex**, then **Connect account**.
 
 ![The ChatGPT sign-in form in Agents](../../spec/screens/plan-connect.png)
 
@@ -12,7 +12,7 @@ In the desktop app, open **Settings**, then **Agents** on the hub you want. Clic
 2. In your browser, choose your ChatGPT account and workspace. Allow Roundhouse to use your plan.
 3. Return to Roundhouse, check the account and click **Got it**.
 
-The first Codex account you connect becomes the default for new Codex chats. To use another, choose it in **Codex default**. Each chat keeps its account until you move it. Codex won't switch accounts automatically when one reaches a limit.
+The first Codex account you connect becomes the default for new Codex chats. To use another, choose it in **Codex settings → Default account**. Each chat keeps its account until you move it. Codex won't switch accounts automatically when one reaches a limit.
 
 ## Check usage or sign in again
 
@@ -20,6 +20,6 @@ In a chat, rest the pointer on the context ring beside Send. **Manage usage** op
 
 ![The account and Manage usage on the context card](../../spec/screens/plan-usage.png)
 
-The hub keeps your sign-in and renews access as you work. If ChatGPT asks you to sign in again, open the account’s **…** menu in **Agents**. Choose **Renew**, or **Connect again** if the hub has already disconnected it. Choose the same account and workspace to keep its chats.
+The hub keeps your sign-in and renews access as you work. If ChatGPT asks you to sign in again, select the account in **Agents → Codex**. Choose **Renew**, or **Reconnect** if the hub has already disconnected it. Choose the same account and workspace to keep its chats.
 
 **Disconnect** ends the hub's access to that account. A worker may still have an access token until it expires. Reconnect the account or move its chats to keep working.

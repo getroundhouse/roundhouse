@@ -88,9 +88,7 @@ impl Hub {
         }
         let id = self.workspace(workspace).await?.project_id;
         let mut settings = self.machine_settings(&id, &provider).await?;
-        let hub = tokio::task::spawn_blocking(crate::remote::machine::this_machine_name)
-            .await
-            .map_err(|e| crate::error::internal(e.to_string()))?;
+        let hub = crate::remote::machine::this_machine_name().await;
         let current = self.current_base_image(&id, &provider).await?.is_some();
         let profile = self.providers().settings(&provider);
         let label = profile.label.as_deref().unwrap_or(provider.as_str());

@@ -50,7 +50,7 @@ pub(super) fn id(prefix: &str, account: &AccountId) -> SharedString {
 
 pub(super) fn says(ui: &mut Ui<'_>, account: &AccountId) -> String {
     ui.frame();
-    let said = format!("account-{account}-says");
+    let said = format!("account-{account}");
     ui.cx.update_window(ui.handle, |_, window, _| window.find(said).label().unwrap().to_string()).unwrap()
 }
 
@@ -62,7 +62,40 @@ fn typed_where_the_cursor_is(ui: &mut Ui<'_>) -> Option<String> {
 }
 
 #[gpui_kit::test]
-fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with_it(cx: &mut TestAppContext) {
+fn local_installation_opens_the_hubs_agent_installations_from_agents(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build();
+    let mut ui = in_agents(cx, &hub);
+    ui.wait("local installation", |ui| ui.on("local-installation"));
+    ui.click("local-installation");
+    ui.wait("Claude installation", |ui| ui.on("cli-claude"));
+    assert!(!ui.has("accounts-connect"));
+}
+
+// Goes at client protocol 7. This hub predates machine info and the Claude-only permission.
+#[gpui_kit::test]
+fn an_older_hub_keeps_account_defaults_without_showing_new_controls(cx: &mut TestAppContext) {
+    use protocol::client::{ApiError, ClientRequest, ErrorCode};
+
+    let hub = holding_logins(vec![added("work", "Work", 30 * DAY_MS)]);
+    hub.wire().refuse(
+        |r| matches!(r, ClientRequest::MachineInfo(_)),
+        ApiError::new(ErrorCode::Unsupported, "No machine information"),
+    );
+    let asked = hub.asked();
+    let (_hub, mut ui) = in_agents_of(cx, hub);
+    ui.wait("machine information request", |_| asked.count("machine_info") > 0);
+    ui.click("preferences");
+    assert!(ui.has("account-default-claude"));
+    assert!(!ui.has("skip-checks"));
+    assert!(!ui.has("local-installation"));
+    ui.click("settings-page-providers");
+    ui.click("provider-local");
+    ui.wait("the Local provider", |ui| ui.has("test-provider"));
+    assert!(!ui.has("Agent installations"));
+}
+
+#[gpui_kit::test]
+fn choosing_a_default_updates_the_hub_and_other_clients_and_opening_a_login_preserves_it(cx: &mut TestAppContext) {
     let (work, personal) = (added("acc-1", "Work", 30 * DAY_MS), added("acc-2", "Personal", 30 * DAY_MS));
     let (work_id, personal_id) = (work.id.clone(), personal.id.clone());
     let hub = holding_logins(vec![work, personal]);
@@ -70,11 +103,11 @@ fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with
     let (_hub, mut ui) = in_agents_of(cx, hub);
     let selected =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].account.clone();
-    let badge = |account: &AccountId| format!("{}-default", id("account", account));
     assert_eq!(selected(&ui), work_id);
-    assert!(ui.has(badge(&work_id)), "the first connected is the default, and only it has the badge");
-    assert!(!ui.has(badge(&personal_id)));
-
+    ui.click(id("account", &personal_id));
+    assert!(ui.has(id("details", &personal_id)));
+    assert_eq!(selected(&ui), work_id);
+    ui.click("preferences");
     ui.click("account-default-claude");
     ui.click_menu_item("Personal");
 
@@ -83,11 +116,10 @@ fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with
             == Some(personal_id.to_string())
     });
     ui.wait("the new default", |ui| selected(ui) == personal_id);
-    ui.wait("the badge to move", |ui| ui.has(badge(&personal_id)) && !ui.has(badge(&work_id)));
 }
 
 #[gpui_kit::test]
-fn choosing_automatic_takes_the_badge_away_until_an_account_is_chosen_again(cx: &mut TestAppContext) {
+fn choosing_automatic_then_an_explicit_default_updates_the_hub(cx: &mut TestAppContext) {
     let work = added("acc-1", "Work", 30 * DAY_MS);
     let work_id = work.id.clone();
     let hub = holding_logins(vec![work]);
@@ -95,14 +127,13 @@ fn choosing_automatic_takes_the_badge_away_until_an_account_is_chosen_again(cx: 
     let (_hub, mut ui) = in_agents_of(cx, hub);
     let automatic =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].automatic;
-    let badge = format!("{}-default", id("account", &work_id));
+    ui.click("preferences");
 
     ui.click("account-default-claude");
     ui.click_menu_item("Automatic, Most to spare");
 
     ui.wait("the hub to be told Automatic", |_| asked.count("account_set_automatic") == 1);
     ui.wait("Automatic", |ui| automatic(ui));
-    ui.wait("the badge to go", |ui| !ui.has(badge.clone()));
     // The record can come before the answer to the request, until which the picker stays off.
     ui.wait("the picker to come on", |ui| ui.on("account-default-claude"));
 
@@ -114,7 +145,6 @@ fn choosing_automatic_takes_the_badge_away_until_an_account_is_chosen_again(cx: 
             == Some(work_id.to_string())
     });
     ui.wait("Work again", |ui| !automatic(ui));
-    ui.wait("the badge to come back", |ui| ui.has(badge.clone()));
 }
 
 #[gpui_kit::test]
@@ -123,41 +153,39 @@ fn reserving_part_of_a_week_waits_for_save_then_the_hub_and_the_app_have_it(cx: 
     let work = connected(&hub, "Work", TOKEN);
     let mut ui = in_agents(cx, &hub);
 
-    ui.click(id("account-more", &work));
-    ui.click_menu_item("Reserve usage…");
+    ui.click("reserve");
     ui.wait("the panel", |ui| ui.has("reserve-panel"));
     ui.click("reserve-25");
     ui.wait_for_every_call();
     assert_eq!(the_hubs(&hub)[0].reserve, None, "nothing is saved until Save");
-    ui.click("reserve-save");
+    ui.click("submit");
 
     ui.wait("the reserve", |ui| record(ui, &work).is_some_and(|account| account.reserve == Reserve::new(25)));
     assert_eq!(the_hubs(&hub)[0].reserve, Reserve::new(25));
     ui.wait("the panel to go", |ui| !ui.has("reserve-panel"));
-    ui.click(id("account-more", &work));
-    ui.click_menu_item("Reserve usage…");
+    ui.click("reserve");
     ui.wait("the panel again", |ui| ui.has("reserve-panel"));
     ui.click("reserve-0");
-    ui.click("reserve-save");
+    ui.click("submit");
     ui.wait("none reserved", |ui| record(ui, &work).is_some_and(|account| account.reserve.is_none()));
 }
 
 #[gpui_kit::test]
-fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_refused_one_says_why(
+fn a_login_connected_here_is_listed_under_hub_logins_its_token_the_hubs_alone_and_a_refused_one_says_why(
     cx: &mut TestAppContext,
 ) {
     let hub = TestHub::new();
     let (client_dir, source) = direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source);
     to_agents(&mut ui);
-    assert!(ui.has("accounts-none-added"));
+    assert!(!ui.has("renew"));
 
     ui.click("accounts-connect");
     ui.paste_text("a made-up token");
-    assert!(ui.off("accounts-panel-connect"), "it needs a name too");
+    assert!(ui.off("submit"), "it needs a name too");
     ui.click("accounts-name");
     ui.paste_text("Build machines");
-    ui.click("accounts-panel-connect");
+    ui.click("submit");
     ui.wait("the refusal of what isn't a token", |ui| ui.has("accounts-refused"));
     assert!(ui.has("accounts-panel"), "what isn't a token: it stays open, to paste the token again");
     assert_eq!(
@@ -165,7 +193,7 @@ fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_r
         Some(""),
         "what isn't a token: the token's field has the cursor, empty"
     );
-    assert!(ui.off("accounts-panel-connect"), "what isn't a token: Connect is off with the field empty");
+    assert!(ui.off("submit"), "what isn't a token: Connect is off with the field empty");
     assert!(ui.view().records().accounts().next().is_none(), "what isn't a token: nothing was connected");
 
     // By Enter, since the panel, grown by what the hub said, reaches below the window here, and the page doesn't
@@ -177,8 +205,8 @@ fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_r
     let account = called(&ui, "Build machines").unwrap();
     assert_eq!(account.login_agent, Some(AgentKind::Claude));
     assert!(account.held_login.is_some());
-    assert!(ui.has(id("account-more", &account.id)), "it's listed, with its menu");
-    assert!(!ui.has("accounts-none-added"));
+    assert!(ui.has(id("account", &account.id)), "it's listed");
+    assert!(ui.has("renew"));
     assert_eq!(files_holding(client_dir.path(), TOKEN, ""), Vec::<PathBuf>::new(), "nothing else has it");
     assert_eq!(hub.accounts().secrets_holding(TOKEN), 1, "only the hub's logins do");
 
@@ -186,7 +214,7 @@ fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_r
     ui.paste_text(TOKEN);
     ui.click("accounts-name");
     ui.paste_text("Home");
-    ui.click("accounts-panel-connect");
+    ui.click("submit");
 
     ui.wait("the refusal of a token connected already", |ui| ui.has("accounts-refused"));
     assert_eq!(
@@ -207,8 +235,7 @@ fn renewing_puts_a_new_token_in_place_of_the_accounts_old_one_and_then_the_keys_
     let account = connected(&hub, "Work", TOKEN);
     let mut ui = in_agents(cx, &hub);
 
-    ui.click(id("account-more", &account));
-    ui.click_menu_item("Renew");
+    ui.click("renew");
     assert!(!ui.has("accounts-name"), "the account keeps its name");
     ui.paste_text("another-made-up-token");
     ui.press("enter");
@@ -231,24 +258,21 @@ fn disconnecting_asks_first_and_leaves_the_account_to_connect_again(cx: &mut Tes
     let account = connected(&hub, "Work", TOKEN);
     let mut ui = in_agents(cx, &hub);
 
-    ui.click(id("account-more", &account));
-    ui.click_menu_item("Disconnect");
+    ui.click("disconnect");
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("disconnect-agent-account-keep");
     ui.wait_for_every_call();
     assert!(the_hubs(&hub)[0].held_login.is_some(), "nothing is forgotten without asking");
 
-    ui.click(id("account-more", &account));
-    ui.click_menu_item("Disconnect");
+    ui.click("disconnect");
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("disconnect-agent-account-act");
 
     ui.wait("it disconnected", |ui| record(ui, &account).is_some_and(|account| account.held_login.is_none()));
     assert_eq!(the_hubs(&hub)[0].held_login, None);
-    assert_eq!(says(&mut ui, &account), "Disconnected");
-    ui.click(id("account-more", &account));
+    assert!(says(&mut ui, &account).contains("Disconnected"));
     assert!(ui.labelled("Disconnect").is_empty(), "with nothing to disconnect");
-    ui.click_menu_item("Connect again");
+    ui.click("renew");
     assert!(!ui.has("accounts-name"), "the account keeps its name");
     ui.paste_text("another-made-up-token");
     ui.press("enter");
@@ -277,10 +301,10 @@ fn what_the_hub_answers_a_panel_that_went_lands_on_no_other(cx: &mut TestAppCont
                 window.input(token, cx);
                 click(window, "accounts-name", cx);
                 window.input(name, cx);
-                click(window, "accounts-panel-connect", cx);
+                click(window, "submit", cx);
             };
             connect(window, "a made-up token", "First", cx);
-            click(window, "accounts-cancel", cx);
+            click(window, "cancel", cx);
             connect(window, TOKEN, "Second", cx);
         })
         .unwrap();

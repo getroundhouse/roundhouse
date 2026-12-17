@@ -6,18 +6,17 @@ use super::open_settings;
 use crate::support::Ui;
 
 #[gpui_kit::test]
-fn a_provider_without_images_has_scripts_and_one_with_images_can_rebuild_and_roll_back(cx: &mut TestAppContext) {
+fn project_scripts_are_separate_from_rebuilding_and_rolling_back_a_provider_image(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let project = hub.project("roundhouse");
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
-    ui.click("project-providers");
-    ui.click("provider-local");
-    ui.wait("Local workspace scripts", |ui| ui.has("all-providers"));
+    ui.click("project-scripts");
+    ui.wait("project scripts", |ui| ui.has("Setup script"));
     assert!(!ui.has("rebuild"));
     assert!(!ui.has("size"));
-    ui.click("all-providers");
+    ui.click("project-providers");
     ui.click("provider-remote");
     ui.wait("Base image", |ui| ui.has("rebuild"));
     ui.click("rebuild");
@@ -60,10 +59,6 @@ fn an_image_script_is_edited_discarded_then_saved_and_built_on_the_named_provide
     ui.click("write");
     ui.click("Image script");
     ui.input("echo ready");
-    ui.click("Workspace scripts");
-    ui.click("Setup script");
-    ui.input("echo setup");
-    ui.click("Base image");
     ui.wait("Save and rebuild", |ui| ui.on("save"));
     ui.click("save");
     ui.wait("the image to build", |_| {
@@ -73,11 +68,14 @@ fn an_image_script_is_edited_discarded_then_saved_and_built_on_the_named_provide
     assert_eq!(record.machines.len(), 1);
     assert_eq!(record.machines[&"remote".into()].image, "echo ready");
     ui.wait("the saved script", |ui| !ui.has("save") && ui.has("Image script"));
-    assert!(record.machines[&"remote".into()].setup.is_empty());
-    ui.click("Workspace scripts");
+    assert!(record.workspace_scripts.as_ref().unwrap().setup.is_empty());
+    ui.click("project-scripts");
+    ui.wait("the project fields", |ui| ui.has("Setup script"));
+    ui.click("Setup script");
+    ui.input("echo setup");
     ui.wait("the other draft", |ui| ui.on("save"));
     ui.click("save");
-    ui.wait("the saved setup", |_| hub.projects()[0].machines[&"remote".into()].setup == "echo setup");
+    ui.wait("the saved setup", |_| hub.projects()[0].workspace_scripts.as_ref().unwrap().setup == "echo setup");
     assert_eq!(hub.projects()[0].images.len(), 1);
 }
 
@@ -126,19 +124,18 @@ fn an_ordinary_setup_chat_on_the_chosen_provider_can_only_rebuild_with_a_persons
 }
 
 #[gpui_kit::test]
-fn the_provider_list_has_no_dead_space_between_rows(cx: &mut TestAppContext) {
-    use gpui_kit::{point, px};
+fn local_opens_the_hub_settings_from_the_project(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let project = hub.project("roundhouse");
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
-    let local = ui.bounds("provider-local");
-    let remote = ui.bounds("provider-remote");
-    assert_eq!(local.bottom(), remote.top());
-    ui.click_at(point(local.center().x, local.bottom() - px(1.0)));
-    ui.wait("Local", |ui| ui.has("Setup script"));
+    assert!(ui.has("provider-remote"));
+    ui.click("configure-local");
+    ui.wait("Local", |ui| ui.has("Agent installations"));
+    ui.click("Agent installations");
+    ui.wait("Claude installation", |ui| ui.has("cli-claude"));
 }
 
 #[gpui_kit::test]

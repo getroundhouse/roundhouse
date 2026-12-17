@@ -53,10 +53,9 @@ async fn removing_an_offline_project_default_restores_the_hub_default() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, second) = two(dir.path()).await;
     let project = || hub.store.get_project(&"r".into()).unwrap();
-    for change in [
-        MachineChange::Save { settings: MachineSettings { setup: "make setup".into(), ..Default::default() } },
-        MachineChange::Prefer { enabled: true },
-    ] {
+    for change in
+        [MachineChange::Save { settings: MachineSettings::default() }, MachineChange::Prefer { enabled: true }]
+    {
         hub.change_machine(ChangeMachine {
             project: "r".into(),
             provider: "second".into(),

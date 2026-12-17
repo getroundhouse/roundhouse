@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{InstanceId, MachineSettings, ProjectId, ProviderName, ProviderSettings, Rev};
+use crate::model::{
+    AgentAccount, AgentKind, HubId, InstanceId, MachineSettings, ProjectId, ProviderName, ProviderSettings, Rev,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ChangeProvider {
@@ -24,6 +26,13 @@ pub enum ProviderChange {
     Remove,
     #[serde(other)]
     Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SaveWorkspaceScripts {
+    pub project: ProjectId,
+    pub expected: Rev,
+    pub scripts: crate::model::WorkspaceScripts,
 }
 
 /// A revision can be acted on once. A retry after a lost reply must first read the resulting project.
@@ -72,4 +81,39 @@ pub struct StartImageSetup {
     pub project: ProjectId,
     pub provider: ProviderName,
     pub client_request_id: crate::model::ClientRequestId,
+}
+
+// Goes at client protocol 8 if 7 streams machine info. Clients on 6 still request a snapshot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReadMachineInfo {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChooseLocalCli {
+    pub agent: AgentKind,
+    pub source: crate::model::CliSource,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MachineInfo {
+    pub hub: HubId,
+    pub name: String,
+    pub installations: Vec<LocalInstallation>,
+    pub logins: Vec<MachineLogin>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LocalInstallation {
+    pub agent: AgentKind,
+    pub source: crate::model::CliSource,
+    pub path: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MachineLogin {
+    pub agent: AgentKind,
+    pub provider: ProviderName,
+    pub instance: InstanceId,
+    pub machine: String,
+    pub identity: AgentAccount,
+    pub read_at_ms: i64,
 }

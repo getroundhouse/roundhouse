@@ -8,7 +8,7 @@ You need:
 
 - **A Mac with Apple silicon.** For the Windows and Linux previews, see [Install](install.md).
 - **Git.** You can create a repository when you add a project.
-- **A login for your agent.** Sign in through its CLI on the machine running the workspace or connect [Claude Code](../reference/settings.md#agents) or [Codex](../guides/connect-codex.md) to the hub. Antigravity uses the machine’s login. Roundhouse [downloads the CLI it runs](../concepts/the-hub.md#agent-downloads).
+- **A login for your agent.** Sign in through its CLI on the machine running the workspace or connect [Claude Code](../reference/settings.md#agents) or [Codex](../guides/connect-codex.md) to the hub. Antigravity uses the machine’s login. By default, Roundhouse [downloads the CLI it runs](../concepts/the-hub.md#agent-downloads).
 - **GitHub's CLI, `gh`,** for the pull request, with a GitHub account added in [Settings](../reference/settings.md#git), or logged in. Everything before that works without it.
 
 > [!WARNING]

@@ -17,7 +17,7 @@ mod workspace_popover;
 
 pub use active_goal::{TrayContents, active_goal};
 pub use approval::Approval;
-pub use chatgpt::{PlanView, chatgpt};
+pub use chatgpt::chatgpt_usage;
 pub use connection::RouteSample;
 pub use goal_questions::{Reminders, goal_and_questions};
 pub use goals::{
@@ -35,7 +35,7 @@ pub use project_providers::{
 };
 pub use protocol::model::ImageState as HistoryImage;
 pub use request_icons::request_icons;
-pub use settings_rows::{AccountLayout, account_rows, build_rows, image_actions};
+pub use settings_rows::{build_rows, image_actions};
 pub use stations::{StationView, station_view};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};
 

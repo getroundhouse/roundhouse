@@ -24,3 +24,4 @@ mod app_settings;
 #[cfg(test)]
 use app_settings::SettingsFile;
 pub(crate) use app_settings::{Settings, change, get, load, observe, observe_in_app};
+pub use page::screens;
