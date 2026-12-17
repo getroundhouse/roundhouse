@@ -8,7 +8,7 @@ mod pump;
 mod status;
 // Goes at client protocol 8. Only 6 mixes JSON and binary calls on independent streams.
 mod streams;
-// Goes at client protocol 8. JSON subscription IDs tie `subscribe`, `subscribing` and `terminals` together.
+// Goes at client protocol 8. JSON subscription IDs tie `subscribe` and `subscribing` together.
 mod subscribe;
 mod subscribing;
 mod terminals;

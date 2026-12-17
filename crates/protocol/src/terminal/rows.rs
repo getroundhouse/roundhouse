@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A row's place in one [`Numbering`], history and screen together, from 0 for the first row when the numbering began.
 /// A number never moves to another row.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(transparent)]
 pub struct RowNumber(u64);
@@ -27,6 +28,7 @@ impl RowNumber {
 
 /// A new one starts when the terminal is resized, since every line is wrapped again, when its history is cleared or
 /// it's reset, and whenever the worker loses count of its rows. Each is newer than the one before.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(transparent)]
 pub struct Numbering(u64);
@@ -48,63 +50,91 @@ impl Numbering {
 
 /// Cells after the last run are blank, in the terminal's own colours. The same cells always make the same row, so two
 /// rows can be compared as they're sent.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TerminalRow {
     #[serde(rename = "s", default, skip_serializing_if = "Vec::is_empty")]
+    #[n(1)]
     pub spans: Vec<Span>,
     /// Whether its line goes on in the next row, so the two are one line to select or copy.
     #[serde(rename = "w", default, skip_serializing_if = "is_false")]
+    #[n(2)]
     pub wraps: bool,
     #[serde(rename = "y", default, skip_serializing_if = "Vec::is_empty")]
+    #[n(3)]
     pub styles: Vec<CellStyle>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Span {
     /// The column it starts at, when that isn't where the run before it ended, or 0 for the first.
     #[serde(rename = "c", default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
     pub col: Option<u16>,
     #[serde(rename = "d", default, skip_serializing_if = "is_false")]
+    #[n(2)]
     pub wide: bool,
     /// Whether its text is all one cell's, such as a letter with its accents, or emoji joined into one.
     #[serde(rename = "g", default, skip_serializing_if = "is_false")]
+    #[n(3)]
     pub cluster: bool,
     /// How many cells with no text it covers, which only a background or a line under them shows.
     #[serde(rename = "n", default, skip_serializing_if = "crate::skipped::is_zero")]
+    #[n(4)]
     pub blank: u16,
     /// Its text, a character to each cell, or two cells to each if it's `wide`, or one cell's if it's a `cluster`.
     /// Empty for `blank` cells.
     #[serde(rename = "t", default, skip_serializing_if = "String::is_empty")]
+    #[n(5)]
     pub text: String,
     /// Its style, as a place in the row's `styles`, or `None` for the terminal's default style.
     #[serde(rename = "y", default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub style: Option<u16>,
 }
 
 /// Colours are as the program gave them, so each client draws them from its own theme.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CellStyle {
     #[serde(rename = "a", default, skip_serializing_if = "CellAttributes::is_empty")]
+    #[n(1)]
     pub attributes: CellAttributes,
     #[serde(rename = "b", default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub background: Option<CellColor>,
     /// The text's colour, or `None` for the terminal's default colour.
     #[serde(rename = "f", default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub foreground: Option<CellColor>,
     /// The underline's colour, or `None` for the text's.
     #[serde(rename = "k", default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub underline_color: Option<CellColor>,
     #[serde(rename = "u", default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub underline: Option<Underline>,
 }
 
+#[rrpc::message(open)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CellColor {
     /// One of the terminal's 256, which a client draws from its theme for the first 16. Written as its number.
-    Palette(u8),
+    #[n(1)]
+    Palette(#[n(1)] u8),
     /// Written as `rrggbb`.
-    Rgb { r: u8, g: u8, b: u8 },
+    #[n(2)]
+    Rgb {
+        #[n(1)]
+        r: u8,
+        #[n(2)]
+        g: u8,
+        #[n(3)]
+        b: u8,
+    },
     /// One a newer peer writes in a form this build doesn't know, drawn as the terminal's default colour.
+    #[n(3)]
     Unknown,
 }
 
@@ -135,6 +165,7 @@ fn color_from(value: &serde_json::Value) -> Option<CellColor> {
 }
 
 /// What a cell's text is drawn with, as bits, which only grow, and a reader ignores a bit it doesn't know.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[serde(transparent)]
 pub struct CellAttributes(u16);
@@ -163,16 +194,23 @@ impl CellAttributes {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Underline {
+    #[n(1)]
     Single,
+    #[n(2)]
     Double,
+    #[n(3)]
     Curly,
+    #[n(4)]
     Dotted,
+    #[n(5)]
     Dashed,
     /// One a newer peer knows, drawn as a single line.
     #[serde(other)]
+    #[n(6)]
     Unknown,
 }
 

@@ -60,12 +60,14 @@ impl Window {
         self.waiting() || self.selecting.coming()
     }
 
-    /// `None` while the view waits for a fit's reply, since its ends are in the numbering before.
+    /// Wait for the fit reply to move the selection's ends, and for the first picture on a new connection
+    /// to confirm the retained frame's numbering.
     pub(in crate::client::open_terminal) fn selected(&self) -> Option<(Numbering, TerminalRange)> {
-        if self.waiting() {
+        if self.connecting || self.waiting() {
             return None;
         }
-        Some((self.rows.screen.as_ref()?.numbering, self.selecting.range()?))
+        let screen = self.rows.screen.as_ref()?;
+        Some((screen.numbering, self.selecting.for_copy(screen.first)?))
     }
 }
 

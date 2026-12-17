@@ -137,7 +137,7 @@ impl Rows {
             self.forget();
             return Err(Incomplete);
         };
-        let screen = Screen {
+        let mut screen = Screen {
             numbering: gathering.numbering,
             size: gathering.size,
             top: gathering.top,
@@ -148,6 +148,10 @@ impl Rows {
         };
         let numbered_alike =
             before.as_ref().is_some_and(|before| (before.numbering, before.size) == (screen.numbering, screen.size));
+        // A scrollback read can report eviction before this picture arrives.
+        if let Some(previous) = before.as_ref().filter(|_| numbered_alike) {
+            screen.first = screen.first.max(previous.first.min(screen.top));
+        }
         let taken = match (same.is_some(), numbered_alike) {
             (true, _) => Taken::Same,
             (false, true) => Taken::Fresh,
@@ -175,11 +179,17 @@ impl Rows {
     }
 
     pub(super) fn came(&mut self, reply: TerminalRowsReply, colors: &Colors) {
-        let Some(screen) = &self.screen else { return };
+        let Some(screen) = &mut self.screen else { return };
         if reply.numbering != screen.numbering {
             return;
         }
-        let (first, top) = (screen.first, screen.top);
+        // Only advance within the current screen's history. The picture still owns the rows on screen.
+        let top = screen.top;
+        let first = reply.first.min(top).max(screen.first);
+        if first > screen.first {
+            screen.first = first;
+            self.let_go_before(first);
+        }
         for (number, row) in (reply.from.get()..).map(RowNumber::new).zip(reply.rows) {
             if number >= first && number < top {
                 let bytes = serde_json::to_vec(&row).map_or(0, |json| json.len());

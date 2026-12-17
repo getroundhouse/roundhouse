@@ -113,6 +113,7 @@ ids!(
     GithubRepositoryId,
     /// A UUID chosen by the client that opens the terminal, so opening it again can't open two. It names files, so the
     /// worker refuses one that can't name a file.
+    #[rrpc::message(transparent)]
     TerminalId,
 );
 

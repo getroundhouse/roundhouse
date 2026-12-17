@@ -19,7 +19,7 @@ fn fetched(window: &mut Window, worker: &mut Mirror, asks: Vec<Ask>) -> Vec<Ask>
                 asks.extend(window.replied(Replied::Rows {
                     numbering,
                     from,
-                    reply: worker.history_rows(numbering, from, count).unwrap(),
+                    reply: Some(worker.history_rows(numbering, from, count).unwrap()),
                 }));
             }
             ask @ (Ask::Typed(_) | Ask::Fit { .. } | Ask::Bounds { .. }) => others.push(ask),
@@ -85,6 +85,9 @@ fn a_new_size_this_window_asked_for_keeps_its_place_and_selection_whichever_come
 
         assert_eq!(text(&mut window)[0], "line 30", "with the reply first: {reply_first}");
         assert_eq!(selected_text(&window, &mut worker), "line 31");
+        // A fit ended the drag. Even if the first row goes, the drag still asks for its exact range.
+        let (_, range) = window.selected().unwrap();
+        assert_eq!(window.selecting.for_copy(range.from.row.plus(1)), Some(range));
     }
 }
 
@@ -190,6 +193,7 @@ fn a_picture_from_nothing_in_the_same_numbering_keeps_the_place_and_what_was_sel
     let (mut worker, _sending, mut window) = scrolled_and_selected();
 
     window.disconnected();
+    assert!(window.selected().is_none());
     let picture = pictured(&mut worker, &mut PictureSending::default());
     take(&mut window, &mut worker, picture);
 
@@ -227,4 +231,47 @@ fn typing_while_a_fit_is_on_its_way_isnt_undone_by_its_reply() {
 
     assert_eq!(window.selected(), None);
     assert_eq!(text(&mut window).last().map(String::as_str), Some("$"));
+}
+
+#[test]
+fn select_all_copies_only_the_retained_part_of_the_original_selection() {
+    let size = TerminalSize { cols: 10, rows: 5 };
+    let mut worker = worker(size, ("a\r\n".repeat(12_000) + "end").as_bytes());
+    let mut window = watched(&mut worker, &mut PictureSending::default());
+    window.select_all();
+    let (numbering, original) = window.selected().unwrap();
+
+    let mut drag = watched(&mut worker, &mut PictureSending::default());
+    drag.wheel(-20_000);
+    drag.press(Pointer { col: 0.1, row: 0.5 }, SelectBy::Cells);
+    drag.wheel(20_000);
+    drag.drag(Pointer { col: 9.9, row: 4.5 });
+    drag.release();
+    assert_eq!(drag.selected(), Some((numbering, original)));
+
+    // Ghostty evicts a page at a time. Keep the original end and let some of the start go.
+    worker.write("\r\nb".repeat(4_000).as_bytes());
+    let fresh = pictured(&mut worker, &mut PictureSending::default());
+    let first = fresh[0].first;
+    assert!(first > original.from.row && first < original.to.row);
+    take(&mut drag, &mut worker, fresh.clone());
+    take(&mut window, &mut worker, fresh);
+    assert_eq!(drag.selected(), Some((numbering, original)), "a drag still asks for its exact start");
+
+    let (current, kept) = window.selected().unwrap();
+    assert_eq!((current, kept.from.row, kept.to), (numbering, first, original.to));
+    let previous = worker.text(numbering, original, false).unwrap();
+    let copy = worker.text(current, kept, false).unwrap();
+    assert_eq!(copy, previous);
+    assert!(copy.rest.is_none());
+    assert!(copy.text.ends_with("end"));
+    assert!(!copy.text.contains('b'));
+
+    for _ in 0..3 {
+        worker.write("\r\nb".repeat(4_000).as_bytes());
+        let fresh = pictured(&mut worker, &mut PictureSending::default());
+        assert_eq!(fresh[0].numbering, numbering);
+        take(&mut window, &mut worker, fresh);
+    }
+    assert!(window.selected().is_none(), "the original end has gone too");
 }

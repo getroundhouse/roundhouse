@@ -128,6 +128,12 @@ fn row_text(frame: &client_core::drawn::Frame, index: usize) -> String {
 
 #[test]
 fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
+    for seven in [false, true] {
+        scroll_and_copy(seven);
+    }
+}
+
+fn scroll_and_copy(seven: bool) {
     let hub = TestHub::new();
     let project = hub.project("aspen");
     let ws = hub.workspace(&project, "elm");
@@ -137,7 +143,9 @@ fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
     });
     let term_id = hub.terminal(&ws, TerminalSize { cols: 80, rows: 24 }, lines.as_bytes());
 
-    let link = Link::start(DirectConnect(hub.connector()));
+    let (control, application) = (hub.connector(), hub.connector_with_seven());
+    let link =
+        Link::start(DirectConnect(move |intro: &Introduction| if seven { application(intro) } else { control(intro) }));
     waiting::thread::until(WAIT, "link caught up", || link.hub().caught_up());
     let open = link.hub().open_terminal(&term_id);
     let mut latest = None;
@@ -163,6 +171,10 @@ fn stand_in_worker_streams_ghostty_terminals_and_branches_through_real_hub() {
     open.press(Pointer { col: 1.5, row: 3.5 }, SelectBy::Words);
     open.release();
     assert_eq!(open.selected_text().recv_timeout(WAIT).as_deref(), Ok("line"));
+
+    for method in ["terminal_rows", "terminal_bounds", "terminal_text"] {
+        assert_eq!(hub.asked().count(method) == 0, seven, "{method} on the control pipe");
+    }
 
     let worker = hub.connected_worker(&ws);
     let records = link.hub().records().expect("link has records feed");

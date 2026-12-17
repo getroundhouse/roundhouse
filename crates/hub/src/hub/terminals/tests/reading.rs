@@ -3,13 +3,15 @@ use std::time::Duration;
 use protocol::client::ErrorCode;
 use protocol::client::terminals::{TerminalBounds, TerminalFit, TerminalRows, TerminalText};
 use protocol::terminal::{
-    Bounds, Numbering, RowNumber, TerminalBoundsReply, TerminalPoint, TerminalRange, TerminalSize, TerminalTextReply,
+    Bounds, MOST_ROWS, MOST_TEXT_BYTES, Numbering, RowNumber, TerminalBoundsReply, TerminalPoint, TerminalRange,
+    TerminalRowsReply, TerminalSize, TerminalTextReply,
 };
 use protocol::worker::{WorkerRequest, WorkerResponse};
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, timeout};
 
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
-use crate::worker_link::WorkerLink;
+use crate::worker_link::{Answer, WorkerLink};
 
 const AT: TerminalPoint = TerminalPoint { row: RowNumber::new(40), col: 3 };
 
@@ -82,4 +84,63 @@ async fn a_fit_the_worker_doesnt_answer_fails_after_a_while() {
     let waited = began.elapsed();
     assert_eq!(failed.code, ErrorCode::Worker);
     assert!(waited >= Duration::from_secs(10) && waited < Duration::from_secs(11), "{waited:?}");
+}
+
+#[tokio::test]
+async fn a_history_page_is_bounded_and_cannot_follow_a_reused_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_worktree(dir.path());
+    let (sent, mut asked) = mpsc::unbounded_channel();
+    let link = WorkerLink::answering_in_time(move |request| {
+        if let WorkerRequest::TerminalRows(rows) = request {
+            let (reply, later) = oneshot::channel();
+            sent.send((rows, reply)).unwrap();
+            return Some(Answer::Later(later));
+        }
+        Some(Answer::Now(Ok(crate::hub::tests::taken(&request))))
+    });
+    serving(&hub, &link);
+    let shell = hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    let numbering = Numbering::new(2);
+    let mut request = TerminalRows { id: shell.id.clone(), numbering, from: RowNumber::new(u64::MAX), count: u32::MAX };
+    assert_eq!(hub.terminal_rows(request.clone()).await.unwrap_err().code, ErrorCode::InvalidRequest);
+    request.from = AT.row;
+    let (result, ()) = tokio::join!(hub.terminal_rows(request), async {
+        let (rows, reply) = timeout(Duration::from_secs(5), asked.recv()).await.unwrap().unwrap();
+        assert_eq!(rows.count, MOST_ROWS);
+        hub.terminal_ended(&shell.id, link.id).await;
+        let replacement = hub.terminal_open(terminal_in_w("t")).await.unwrap();
+        assert_ne!(replacement.rev, shell.rev);
+        let page = TerminalRowsReply { numbering, first: AT.row, top: AT.row, from: AT.row, rows: Vec::new() };
+        reply.send(Ok(WorkerResponse::TerminalRows(page))).unwrap();
+    });
+    assert_eq!(result.unwrap_err().code, ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn the_hub_refuses_an_oversize_selection_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_with_worktree(dir.path());
+    let link = WorkerLink::answering(|request| {
+        if let WorkerRequest::TerminalText(asked) = request {
+            return Some(Ok(WorkerResponse::TerminalText(TerminalTextReply {
+                numbering: asked.numbering,
+                text: "a".repeat(MOST_TEXT_BYTES + 1),
+                rest: None,
+                joins: false,
+            })));
+        }
+        if let WorkerRequest::TerminalRows(check) = request {
+            let first = check.from;
+            let page =
+                TerminalRowsReply { numbering: check.numbering, first, top: first, from: first, rows: Vec::new() };
+            return Some(Ok(WorkerResponse::TerminalRows(page)));
+        }
+        Some(Ok(crate::hub::tests::taken(&request)))
+    });
+    serving(&hub, &link);
+    let shell = hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    let range = TerminalRange { from: AT, to: AT };
+    let request = TerminalText { id: shell.id, numbering: Numbering::new(2), range, rectangle: false };
+    assert_eq!(hub.terminal_selection(request, None).await.unwrap_err().code, ErrorCode::Worker);
 }

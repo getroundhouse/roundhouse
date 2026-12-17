@@ -5,12 +5,13 @@ use std::sync::Arc;
 use connection_iroh::{Connection, RecvStream, SendStream};
 use protocol::client::admin_v1::{AdminV1, RecoveryV1};
 use protocol::client::v7::{ClientToHub, ClientV7};
-use rrpc::Profile;
+use rrpc::{Error, Profile};
 use rrpc_iroh::Iroh;
 use rrpc_runtime::{Compression, ConnectionBuilder, Limits};
+use tokio::time::{Instant, timeout_at};
 use tracing::warn;
 
-use crate::hub::{ActivityReports, Hub, InUse};
+use crate::hub::{ActivityReports, Counted, Hub, InUse};
 use crate::incoming::{AdmittedClient, ClientAccess, Endpoint};
 
 pub(super) struct Service {
@@ -20,6 +21,33 @@ pub(super) struct Service {
     /// Only a paired Client 7 connection can derive discovery keys.
     pub(super) paired: Option<Connection>,
     pub(super) activity: Arc<ActivityReports>,
+}
+
+impl Service {
+    pub(super) async fn read_until<T>(
+        &self,
+        until: std::time::Instant,
+        read: impl Future<Output = T>,
+    ) -> rrpc::Result<T> {
+        let _count = Counted::request(&self.hub);
+        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        let deadline = Instant::from_std(until);
+        if Instant::now() >= deadline {
+            return Err(Error::Timeout);
+        }
+        let mut revoked = self.access.revoked.clone();
+        let answer = tokio::select! {
+            biased;
+            Ok(_) = revoked.wait_for(|value| *value) => return Err(Error::Unauthorized),
+            answer = timeout_at(deadline, read) => answer.map_err(|_| Error::Timeout)?,
+        };
+        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        // A ready result can win the last poll of a timeout.
+        if Instant::now() >= deadline {
+            return Err(Error::Timeout);
+        }
+        Ok(answer)
+    }
 }
 
 pub(super) async fn admin(

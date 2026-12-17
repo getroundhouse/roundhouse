@@ -35,7 +35,7 @@ fn fetched_as(
         assert!(count <= MOST_ROWS);
         let mut reply = worker.history_rows(numbering, from, count).unwrap();
         change(&mut reply);
-        asks.extend(window.replied(Replied::Rows { numbering, from, reply }));
+        asks.extend(window.replied(Replied::Rows { numbering, from, reply: Some(reply) }));
     }
     asked
 }
@@ -100,7 +100,7 @@ fn rows_in_another_numbering_are_dropped() {
     let mut reply = worker.history_rows(numbering, from, count).unwrap();
     reply.numbering = numbering.next();
 
-    window.replied(Replied::Rows { numbering, from, reply });
+    assert!(window.replied(Replied::Rows { numbering, from, reply: Some(reply) }).is_empty());
 
     assert_eq!(text(&mut window), ["", "", "", "", ""]);
 }
@@ -244,4 +244,21 @@ fn a_window_that_wants_more_rows_than_it_has_room_for_stops_asking() {
 
 fn asked_twice(times_asked: HashMap<u64, usize>) -> usize {
     times_asked.into_values().filter(|times| *times > 1).count()
+}
+
+#[test]
+fn a_clipped_page_skips_evicted_rows_and_fetches_the_rest_without_waiting_for_a_picture() {
+    let mut worker = worker(SIZE, lines(100).as_bytes());
+    let mut window = watched(&mut worker, &mut PictureSending::default());
+    let asks = window.wheel(-100);
+    let Ask::Rows { numbering, from, .. } = asks[0] else { panic!("asked for {asks:?}") };
+    assert_eq!(from, RowNumber::new(0));
+    let first = RowNumber::new(4);
+    let mut reply = worker.history_rows(numbering, first, 1).unwrap();
+    reply.first = first;
+    let more = window.replied(Replied::Rows { numbering, from, reply: Some(reply) });
+    let fetched = fetched(&mut window, &mut worker, more);
+    assert!(!fetched.is_empty());
+    assert!(fetched.iter().all(|range| range.start > first.get()));
+    assert_eq!(text(&mut window), ["line 4", "line 5", "line 6", "line 7", "line 8"]);
 }

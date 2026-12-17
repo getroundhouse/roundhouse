@@ -43,6 +43,8 @@ struct Press {
 pub(super) struct Selecting {
     /// The end the press began from first, which may come after the other.
     selected: Option<(TerminalPoint, TerminalPoint)>,
+    /// A fit ends a drag, but keeps how the person made the selection.
+    all: bool,
     press: Option<Press>,
     steps: u64,
 }
@@ -52,6 +54,19 @@ impl Selecting {
         let (start, end) = self.selected?;
         let (from, to) = if end < start { (end, start) } else { (start, end) };
         Some(TerminalRange { from, to })
+    }
+
+    /// Select All covers what is still highlighted at Copy, ending where the selection originally ended.
+    /// A drag or a word keeps its exact coordinates so the hub can refuse a partial copy.
+    pub(super) fn for_copy(&self, first: RowNumber) -> Option<TerminalRange> {
+        let mut range = self.range()?;
+        if self.all && range.from.row < first {
+            range.from = TerminalPoint { row: first, col: 0 };
+            if range.from > range.to {
+                return None;
+            }
+        }
+        Some(range)
     }
 
     pub(super) fn cells(&self, number: RowNumber, cols: u16) -> Option<(u16, u16)> {
@@ -66,12 +81,14 @@ impl Selecting {
 
     pub(super) fn clear(&mut self) {
         self.selected = None;
+        self.all = false;
         self.press = None;
     }
 
     pub(super) fn all(&mut self, range: TerminalRange) {
         self.press = None;
         self.selected = Some((range.from, range.to));
+        self.all = true;
     }
 
     /// Where a new size put its ends. A drag under way stops, keeping what it had.
@@ -88,6 +105,7 @@ impl Selecting {
     pub(super) fn press(&mut self, at: TerminalPoint, across: u32, by: SelectBy) -> Option<(Bounds, Step)> {
         let step = self.step();
         self.selected = None;
+        self.all = false;
         let (asks, coming) = match by {
             SelectBy::Cells => (None, None),
             SelectBy::Words => (Some((Bounds::Word, step)), Some(step)),
