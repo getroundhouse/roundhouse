@@ -9,6 +9,7 @@ use protocol::worker::{AskAnswer, AskReply, WorkerAsk, WorkerFrame};
 use tokio::sync::mpsc;
 
 use super::*;
+use crate::tools::hub::ToolHub;
 use crate::tools::{Caller, Tools};
 
 pub(super) fn asks() -> (Arc<Asks>, mpsc::Receiver<crate::asks::QueuedAsk>) {
@@ -56,7 +57,7 @@ pub(super) async fn answered_with(
     headers: &Headers,
     body: &[u8],
 ) -> Answer {
-    match wire::local(served, tools, caller, headers, body).await {
+    match wire::local(served, tools, tools.asks.for_request(), caller, headers, body).await {
         Reply::Answer(answer) => answer,
         Reply::Accepted => panic!("a request is answered"),
     }

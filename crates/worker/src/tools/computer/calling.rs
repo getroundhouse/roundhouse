@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use base64::Engine as _;
 use computer::{Answer, Png};
 use protocol::attachment::MediaType;
+use protocol::worker::computer::Permission;
 use protocol::worker::{ComputerAllowed, PageImage, PageImageBytes, UseComputer};
 use serde_json::{Map, Value};
 
@@ -8,20 +11,16 @@ use super::Computers;
 use super::chats::Unanswered;
 use super::definitions::Tool;
 use super::input::action_of;
-use crate::asks::Asks;
 use crate::tools::Caller;
+use crate::tools::hub::Link;
 use crate::tools::input::Unread;
 use crate::tools::mcp::{Called, Code, RpcError};
 
-/// A tool that isn't one of these is refused as MCP refuses a call it can't take, and one that is, but was given what
-/// it can't take or couldn't do what it's for, says why as its result. Each is asked of the hub first, which refuses
-/// one while computer use is off. A refusal ends the chat's helper, so the apps it opened come back to the person's
-/// screen. A call the hub doesn't answer does nothing and leaves the helper, since a hub restarting, as for an update,
-/// would otherwise end every chat's. The answer's sentence for the chat's step isn't passed on, since nothing takes it
-/// from the result until #3633.
+/// An explicit refusal returns the helper's windows to the person's screen. A missing reply or a
+/// run the hub has yet to bind on a new link denies the call but leaves the helper alone.
 pub(crate) async fn call(
-    computers: &Computers,
-    asks: &Asks,
+    computers: &Arc<Computers>,
+    link: Link<'_>,
     caller: &Caller,
     params: &Map<String, Value>,
 ) -> Result<Called, RpcError> {
@@ -33,18 +32,44 @@ pub(crate) async fn call(
             return Err(RpcError::new(Code::InvalidParams, format!("this server offers only {names}")));
         }
     };
-    if computers.run(caller).is_none() {
+    let Some(run) = computers.run(caller) else {
         return Ok(Called::failed(Unanswered::NotRunning.to_string()));
-    }
-    match asks.heard(caller.session_id.clone(), UseComputer {}).await {
-        Ok(Ok(ComputerAllowed {})) => {}
-        Ok(Err(refused)) => {
-            computers.end(caller).await;
-            return Ok(Called::failed(format!("Roundhouse's hub didn't allow it: {}", refused.message)));
+    };
+    let chat = caller.session_id.clone();
+    let answer = match link {
+        Link::Six(asks) => match asks.heard(chat, UseComputer {}).await {
+            Ok(Ok(ComputerAllowed {})) => computers.act(caller, action).await,
+            Ok(Err(refused)) => {
+                computers.end(caller, || true).await;
+                return Ok(Called::failed(format!("Roundhouse's hub didn't allow it: {}", refused.message)));
+            }
+            Err(unheard) => return Ok(Called::failed(format!("Nothing was done, since {unheard}."))),
+        },
+        Link::Seven(None) => return Ok(Called::failed(Unanswered::Disconnected.to_string())),
+        Link::Seven(Some(hub)) => {
+            let permission = hub.computer_permission(chat, run).await;
+            #[cfg(any(test, feature = "testing"))]
+            computers.before_acting().await;
+            let refusal = match permission {
+                Ok(Permission::Allowed) => None,
+                Ok(Permission::Disabled) => Some("Computer use is off."),
+                Ok(Permission::ChatUnavailable) => {
+                    return Ok(Called::failed(
+                        "The hub couldn't confirm this chat's run. Nothing was done.".to_owned(),
+                    ));
+                }
+                Ok(Permission::Unsupported) => Some("This worker has no workspace."),
+                Err(rrpc::Error::Unauthorized) => Some("This worker no longer has access."),
+                Err(why) => return Ok(Called::failed(format!("Nothing was done, since {why}."))),
+            };
+            if let Some(why) = refusal {
+                computers.end(caller, || hub.is_current()).await;
+                return Ok(Called::failed(format!("Roundhouse's hub didn't allow it. {why}")));
+            }
+            computers.act_on(caller, action, move || hub.is_current()).await
         }
-        Err(unheard) => return Ok(Called::failed(format!("Nothing was done, since {unheard}."))),
-    }
-    Ok(match computers.act(caller, action).await {
+    };
+    Ok(match answer {
         Ok(answer) => called(answer),
         Err(why) => Called::failed(why.to_string()),
     })

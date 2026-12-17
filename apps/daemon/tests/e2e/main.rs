@@ -92,6 +92,7 @@ mod tool_servers;
 #[cfg(unix)]
 mod tools;
 mod using_apps;
+mod worker_computer;
 mod worker_reconnect;
 mod worker_seven;
 mod worker_state;

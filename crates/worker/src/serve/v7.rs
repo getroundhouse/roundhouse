@@ -29,10 +29,14 @@ pub struct HubLinkV7 {
 impl HubLinkV7 {
     /// Pass the run that originated the action. A session token alone can outlive that run.
     pub async fn computer_permission(&self, chat: SessionId, run: RunId) -> rrpc::Result<Permission> {
-        if self.stop.requested.load(Ordering::SeqCst) {
+        if !self.is_current() {
             return Err(Error::Disconnected);
         }
         self.computer.allowed(chat, run).await
+    }
+
+    pub(crate) fn is_current(&self) -> bool {
+        !self.stop.requested.load(Ordering::SeqCst) && self.stop.wire.close_reason().is_none()
     }
 
     /// A caller dropping its future could race the request itself. Cut this wire at the latch instead.
@@ -46,7 +50,6 @@ struct Shutdown {
     requested: AtomicBool,
     #[cfg(any(test, feature = "testing"))]
     lose_reply: AtomicBool,
-    #[cfg(any(test, feature = "testing"))]
     wire: connection_iroh::Connection,
 }
 
@@ -118,7 +121,6 @@ async fn serve(
         requested: AtomicBool::new(false),
         #[cfg(any(test, feature = "testing"))]
         lose_reply: AtomicBool::new(false),
-        #[cfg(any(test, feature = "testing"))]
         wire: wire.clone(),
     });
     let service = Service { build, github, stop: stop.clone() };

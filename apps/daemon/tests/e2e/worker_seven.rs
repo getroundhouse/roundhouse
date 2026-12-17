@@ -23,7 +23,7 @@ use worker_endpoint::{DialError, WorkerEndpoint};
 pub(super) const WITHIN: Duration = Duration::from_secs(5);
 pub(super) const BUILD: Build = Build::from_stamp(Some("test-worker"), Some("123"));
 
-fn within(test: impl Future<Output = ()>) {
+pub(super) fn within(test: impl Future<Output = ()>) {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     runtime.block_on(async { timeout(WITHIN, test).await.unwrap() });
 }
@@ -32,11 +32,11 @@ pub(super) async fn listen(dir: &Path) -> HubEndpoint {
     HubEndpoint::bind_worker_v7(&dir.join("hub.key")).await.unwrap()
 }
 
-async fn ticket(hub: &Hub, listener: &HubEndpoint, instance: &InstanceId) -> Ticket {
+pub(super) async fn ticket(hub: &Hub, listener: &HubEndpoint, instance: &InstanceId) -> Ticket {
     hub.worker_ticket_v7(instance, listener.address().await).await.unwrap().read().unwrap()
 }
 
-async fn accept(hub: &Arc<Hub>, listener: &HubEndpoint) -> Option<WorkerLinkV7> {
+pub(super) async fn accept(hub: &Arc<Hub>, listener: &HubEndpoint) -> Option<WorkerLinkV7> {
     let wire = listener.accept().await.unwrap().await.unwrap();
     hub.admit_worker_v7(wire).await.unwrap()
 }
@@ -45,23 +45,25 @@ async fn endpoint(ticket: &Ticket) -> WorkerEndpoint {
     WorkerEndpoint::bind(&ticket.hub, None, None, Timers::FOR_TESTS.hub_silent_within).await.unwrap()
 }
 
-struct Running {
-    connected: watch::Receiver<Option<HubLinkV7>>,
-    task: JoinHandle<std::io::Result<()>>,
+pub(super) struct Running {
+    pub(super) connected: watch::Receiver<Option<HubLinkV7>>,
+    pub(super) task: JoinHandle<std::io::Result<()>>,
+    pub(super) endpoint: Arc<WorkerEndpoint>,
 }
 
-fn start(given: Ticket, dir: &Path, build: Build) -> Running {
+pub(super) async fn start(given: Ticket, dir: &Path, build: Build) -> Running {
+    let endpoint = Arc::new(endpoint(&given).await);
+    let worker = endpoint.clone();
     let (tx, connected) = watch::channel(None);
     let claim = worker::claim_instance(&dir.join("state")).unwrap();
     let task = tokio::spawn(async move {
-        let endpoint = endpoint(&given).await;
-        let dial = || async { endpoint.dial_admitted_v7(&given.secret).await.map_err(Into::into) };
+        let dial = || async { worker.dial_admitted_v7(&given.secret).await.map_err(Into::into) };
         worker::serve_dialing_v7(dial, &claim, build, WITHIN, std::future::pending(), tx).await
     });
-    Running { connected, task }
+    Running { connected, task, endpoint }
 }
 
-async fn next(connected: &mut watch::Receiver<Option<HubLinkV7>>) -> HubLinkV7 {
+pub(super) async fn next(connected: &mut watch::Receiver<Option<HubLinkV7>>) -> HubLinkV7 {
     loop {
         connected.changed().await.unwrap();
         if let Some(client) = connected.borrow_and_update().clone() {
@@ -85,7 +87,7 @@ fn a_live_run_needs_fresh_permission_and_only_an_explicit_stop_ends_the_worker()
     let (mut worker, listener, first, caller) = runtime.block_on(async {
         let listener = listen(dir.path()).await;
         let given = ticket(hub, &listener, &instance).await;
-        let mut worker = start(given, dir.path(), BUILD);
+        let mut worker = start(given, dir.path(), BUILD).await;
         let first = timeout(WITHIN, accept(hub, &listener)).await.unwrap().unwrap();
         let caller = timeout(WITHIN, next(&mut worker.connected)).await.unwrap();
         assert_eq!(first.instance(), &instance);
@@ -141,7 +143,7 @@ fn losing_the_shutdown_reply_stops_only_the_worker_that_latched_it() {
     let hub = test.hub();
     within(async {
         let listener = listen(dir.path()).await;
-        let mut first = start(ticket(hub, &listener, &instance).await, dir.path(), BUILD);
+        let mut first = start(ticket(hub, &listener, &instance).await, dir.path(), BUILD).await;
         let original = accept(hub, &listener).await.unwrap();
         next(&mut first.connected).await.lose_shutdown_reply();
 
@@ -149,7 +151,7 @@ fn losing_the_shutdown_reply_stops_only_the_worker_that_latched_it() {
         first.task.await.unwrap().unwrap();
 
         let build = Build::from_stamp(Some("replacement"), Some("124"));
-        let second = start(ticket(hub, &listener, &instance).await, dir.path(), build);
+        let second = start(ticket(hub, &listener, &instance).await, dir.path(), build).await;
         let replacement = accept(hub, &listener).await.unwrap();
         assert_eq!(replacement.build().await.unwrap(), build.version());
         drop(replacement);
@@ -172,7 +174,7 @@ fn an_instance_without_a_workspace_cannot_grant_access_and_losing_its_key_revoke
     test.update_hub_settings(|settings| settings.computer_on = Some(true));
     within(async {
         let listener = listen(dir.path()).await;
-        let mut worker = start(ticket(hub, &listener, &instance).await, dir.path(), BUILD);
+        let mut worker = start(ticket(hub, &listener, &instance).await, dir.path(), BUILD).await;
         let link = accept(hub, &listener).await.unwrap();
         let caller = next(&mut worker.connected).await;
         let check = || caller.computer_permission("chat".into(), RunId::new(1));

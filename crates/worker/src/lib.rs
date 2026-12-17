@@ -38,3 +38,5 @@ pub use git_environment::{CredentialHelper, answer_credential_request};
 pub use serve::{Config, DialFailed, HubLinkV7, serve, serve_dialing, serve_dialing_v7};
 pub use timers::Timers;
 pub use tools::ComputerHelper;
+#[cfg(any(test, feature = "testing"))]
+pub use tools::TestToolsV7;

@@ -131,7 +131,7 @@ async fn a_restarted_agents_chat_keeps_its_new_helper_as_the_last_agents_lease_g
     assert!(computers.caller_for(&last.token()).is_none());
     assert!(matches!(computers.act(&chat, open()).await, Err(Unanswered::NotRunning)));
     assert_eq!(computers.act(&new, open()).await.unwrap().summary, OPENED);
-    computers.end(&chat).await;
+    computers.end(&chat, || true).await;
     drop(last);
     let after = computers.act(&new, Action::Windows { app: None }).await.unwrap();
 
@@ -194,7 +194,7 @@ async fn ending_a_chats_helper_leaves_its_next_action_to_start_another() {
     let action = open_app(&format!("held {}", held.path().display()));
     let refusal = async {
         waiting::task::until(ENDING, "the helper was asked", || held.path().join("asked").exists()).await;
-        tokio::time::timeout(ENDING, computers.end(&chat)).await.expect("the refusal waited for the action");
+        tokio::time::timeout(ENDING, computers.end(&chat, || true)).await.expect("the refusal waited for the action");
         std::fs::write(held.path().join("answer"), "").unwrap();
     };
     let (answer, ()) = tokio::join!(computers.act(&chat, action), refusal);
@@ -224,4 +224,79 @@ async fn a_helper_that_cant_use_apps_says_why_and_the_chats_next_action_starts_a
 
     assert!(matches!(&refused, Err(Unanswered::Failed(Failed::Refused(why))) if why == "No display"), "{refused:?}");
     assert_eq!(next.unwrap().summary, OPENED);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_busy_slot_does_not_retire_queued_actions_but_a_refusal_or_a_new_launch_does() {
+    enum Change {
+        Busy,
+        Refused,
+        Replaced,
+    }
+    for change in [Change::Busy, Change::Refused, Change::Replaced] {
+        let dir = tempfile::tempdir().unwrap();
+        let computers = computers(dir.path());
+        let (chat, lease) = agent(&computers, "s", 1);
+        let held = tempfile::tempdir().unwrap();
+        let action = open_app(&format!("held {}", held.path().display()));
+        let first = computers.act_on(&chat, action, || true);
+        let behind = async {
+            waiting::task::until(ENDING, "the first action to reach the helper", || held.path().join("asked").exists())
+                .await;
+            let mut second = std::pin::pin!(computers.act_on(&chat, open(), || true));
+            tokio::select! {
+                answer = &mut second => panic!("{answer:?}"),
+                () = computers.queued.notified() => {}
+            }
+            let (_busy, _new) = match change {
+                Change::Busy => (Some(lease.hold_slot().await), None),
+                Change::Refused => {
+                    computers.end(&chat, || true).await;
+                    (None, None)
+                }
+                Change::Replaced => (None, Some(agent(&computers, "s", 2))),
+            };
+            std::fs::write(held.path().join("answer"), "").unwrap();
+            tokio::time::timeout(ENDING, second).await.unwrap()
+        };
+        let (first, second) = tokio::join!(first, behind);
+        first.unwrap();
+        match change {
+            Change::Busy => assert_eq!(second.unwrap().summary, OPENED),
+            Change::Refused | Change::Replaced => {
+                assert!(matches!(second, Err(Unanswered::Failed(Failed::Withdrawn))), "{second:?}");
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_requests_share_a_start_and_a_stale_link_cannot_use_or_retire_that_helper() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let dir = tempfile::tempdir().unwrap();
+    let computers = computers(dir.path());
+    let (chat, lease) = agent(&computers, "s", 1);
+    let call = || computers.act_on(&chat, open(), || true);
+    let (a, b) = tokio::join!(call(), call());
+    assert_eq!((a.unwrap().summary, b.unwrap().summary), (OPENED.to_owned(), OPENED.to_owned()));
+    assert_eq!(records(dir.path()), ["0.pid"]);
+
+    let slot = lease.hold_slot().await;
+    let current = Arc::new(AtomicBool::new(true));
+    let original = current.clone();
+    let mut stale = std::pin::pin!(computers.act_on(&chat, open(), move || original.load(Ordering::SeqCst)));
+    let mut end = std::pin::pin!(computers.end(&chat, || current.load(Ordering::SeqCst)));
+    tokio::select! {
+        biased;
+        answer = &mut stale => panic!("{answer:?}"),
+        () = &mut end => panic!("the refusal skipped the lock"),
+        () = std::future::ready(()) => {}
+    }
+    current.store(false, Ordering::SeqCst);
+    drop(slot);
+    assert!(matches!(stale.await, Err(Unanswered::Disconnected)));
+    end.await;
+    assert_eq!(call().await.unwrap().summary, OPENED);
+    assert_eq!(records(dir.path()), ["0.pid"]);
 }
