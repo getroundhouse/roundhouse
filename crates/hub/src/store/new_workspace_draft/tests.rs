@@ -1,6 +1,6 @@
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, ModelName, ProjectId};
+use protocol::model::{AgentKind, ModelName, ProjectId, ProviderName};
 
 const OPUS: ModelName = ModelName::named("opus");
 
@@ -22,6 +22,7 @@ fn typed(text: &str, files: &[&str]) -> NewWorkspaceDraftToKeep {
         model: Some(OPUS),
         effort: Some(Effort::High),
         mode: Some(protocol::fixtures::plan_mode()),
+        provider: Some("sandbox".into()),
     }
 }
 
@@ -50,6 +51,7 @@ fn whats_kept_is_there_until_something_else_is() {
     assert_eq!((kept.project_id.as_ref(), kept.text.as_str()), (Some(&ProjectId::from("r")), "fix the login"));
     let planning = Some(protocol::fixtures::plan_mode());
     assert_eq!((kept.model.clone(), kept.effort.clone(), kept.mode), (Some(OPUS), Some(Effort::High), planning));
+    assert_eq!(kept.provider.as_ref().map(ProviderName::as_str), Some("sandbox"));
     assert!(replaced.rev > kept.rev);
     assert_eq!(store.new_workspace_draft().unwrap(), replaced);
 }

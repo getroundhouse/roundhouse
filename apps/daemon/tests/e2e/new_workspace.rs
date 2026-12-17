@@ -25,6 +25,7 @@ fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceD
         model: Some(ModelName::named("sonnet")),
         effort: Some(Effort::Low),
         mode: Some(protocol::fixtures::plan_mode()),
+        provider: None,
     };
     client.new_workspace_draft_keep(&draft).unwrap();
     draft

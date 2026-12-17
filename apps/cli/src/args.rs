@@ -219,6 +219,9 @@ pub(crate) enum WorkspaceCmd {
         /// Branch from this ref. Defaults to the repository's default branch, fetched first.
         #[arg(long)]
         base: Option<String>,
+        /// Where it runs, such as local, by the provider's name. Defaults to the project's provider.
+        #[arg(long)]
+        provider: Option<String>,
     },
     List {
         /// Include archived workspaces.

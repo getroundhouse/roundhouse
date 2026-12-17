@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::attachment::NewAttachment;
 use crate::capability::approvals::ModeChoice;
 use crate::capability::settings::Effort;
-use crate::model::{AgentKind, AskKey, Follow, ModelName, ProjectId, ToolUseId, Workspace};
+use crate::model::{AgentKind, AskKey, Follow, ModelName, ProjectId, ProviderName, ToolUseId, Workspace};
 
 /// Records a workspace in the chosen project, with the asking chat's follow of its start, and answers with both
 /// before the workspace is made. The hub then makes it, records its chat once it's ready, and queues the prompt there
@@ -44,6 +44,9 @@ pub struct StartWorkspace {
     /// What to start from, as git names it. `None` for the repository's default branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_ref: Option<String>,
+    /// Where it runs, which the project must be able to use. `None` for the project's provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderName>,
     /// When the agent's CLI names its call, as Claude's does, which the workspace's `started_by` keeps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,

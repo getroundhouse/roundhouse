@@ -37,7 +37,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
     let inputs: Vec<&str> = input["properties"].as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(
         inputs,
-        ["prompt", "files", "follow", "repository", "agent", "model", "effort", "mode", "project", "base"]
+        ["prompt", "files", "follow", "repository", "agent", "model", "effort", "mode", "project", "base", "provider"]
     );
     assert_eq!(
         (&input["properties"]["files"]["items"], &input["properties"]["files"]["maxItems"]),
@@ -60,6 +60,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
             "The new chat's mode.",
             "Use a project link from list_projects. Defaults to this workspace’s project.",
             "The branch or commit to start from, if not the repository's default branch.",
+            "Where the workspace runs, such as local for the hub's own computer, if not the project's provider. An unknown name is refused with the ones the project can use.",
         ]
     );
     let hints =
@@ -73,7 +74,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
     let arguments = |params: &Map<String, Value>| super::calls::arguments(params, &key);
     let named = json!({
         "arguments": { "prompt": "Fix it", "files": ["notes.md", "logs/parser.log"], "project": "roundhouse://project/p-1", "repository": "api",
-            "agent": "codex", "model": "gpt-5.5", "effort": "high", "mode": "plan", "base": "origin/main" },
+            "agent": "codex", "model": "gpt-5.5", "effort": "high", "mode": "plan", "base": "origin/main", "provider": "local" },
         "_meta": { "claudecode/toolUseId": "toolu_1" },
     });
 
@@ -90,12 +91,13 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
         effort: Some(Effort::High),
         mode: Some(ModeChoice::Plan),
         base_ref: Some("origin/main".into()),
+        provider: Some("local".into()),
         call: Some("toolu_1".into()),
         key: "toolu_1".into(),
     };
     assert_eq!((asked, paths), (expected, vec!["notes.md".to_string(), "logs/parser.log".to_string()]));
     let (unnamed, _) = arguments(&params(&json!({ "prompt": "Fix it" }))).unwrap();
-    assert_eq!((unnamed.call, unnamed.agent, unnamed.base_ref), (None, None, None));
+    assert_eq!((unnamed.call, unnamed.agent, unnamed.base_ref, unnamed.provider), (None, None, None, None));
     assert_eq!(unnamed.key, key);
     for wrong in [
         json!({}),
@@ -106,6 +108,7 @@ fn a_start_uses_the_agents_call_id_or_the_post_key_when_the_cli_omits_it() {
         json!({ "prompt": "Fix it", "project": null }),
         json!({ "prompt": "Fix it", "project": 1 }),
         json!({ "prompt": "Fix it", "agent": 2 }),
+        json!({ "prompt": "Fix it", "provider": 3 }),
         json!({ "prompt": "Fix it", "brief": "x" }),
     ] {
         assert!(arguments(&params(&wrong)).is_err(), "{wrong}");

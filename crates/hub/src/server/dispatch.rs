@@ -136,10 +136,7 @@ async fn perform<T: protocol::client::Respond>(
         R::RepoList(reply) => reply(hub.project_list().await?),
         R::ModelsFor(asked, reply) => reply(hub.models_for(asked).await?),
         R::AgentList(reply) => reply(admin::Agents { agents: hub.agent_list() }),
-        R::WorkspaceCreate(
-            workspaces::WorkspaceCreate { project_id, repository_id, name, base_ref, client_request_id },
-            reply,
-        ) => reply(hub.make_workspace(project_id, repository_id, name, base_ref, client_request_id, None).await?),
+        R::WorkspaceCreate(asked, reply) => reply(hub.make_workspace_on(asked, None).await?),
         R::WorkspaceList(workspaces::WorkspaceList { include_archived }, reply) => {
             reply(workspaces::Workspaces { workspaces: hub.workspace_list(include_archived).await? })
         }

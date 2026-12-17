@@ -3,9 +3,8 @@ use std::sync::Arc;
 use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, Project, ProjectId, ProviderName,
-    RecordKey, Repository, RepositoryId, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId,
-    WorkspaceStatus,
+    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, Project, ProviderName, RecordKey,
+    Repository, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
@@ -21,7 +20,7 @@ impl Hub {
     #[cfg(test)]
     pub(crate) async fn workspace_create(
         self: &Arc<Self>,
-        project_id: ProjectId,
+        project_id: protocol::model::ProjectId,
         name: Option<String>,
         base_ref: Option<String>,
         client_request_id: Option<ClientRequestId>,
@@ -29,11 +28,12 @@ impl Hub {
         self.make_workspace(project_id, None, name, base_ref, client_request_id, None).await
     }
 
-    /// The first chat runs `first_chat`, if it names one, whoever asks for that chat.
+    /// On the project's provider.
+    #[cfg(test)]
     pub(crate) async fn make_workspace(
         self: &Arc<Self>,
-        project_id: ProjectId,
-        repository_id: Option<RepositoryId>,
+        project_id: protocol::model::ProjectId,
+        repository_id: Option<protocol::model::RepositoryId>,
         name: Option<String>,
         base_ref: Option<String>,
         client_request_id: Option<ClientRequestId>,
@@ -45,15 +45,16 @@ impl Hub {
             name,
             base_ref,
             client_request_id,
+            provider: None,
         };
-        self.make_workspace_on(request, first_chat, None).await
+        self.make_workspace_on(request, first_chat).await
     }
 
+    /// The first chat runs `first_chat`, if it names one, whoever asks for that chat.
     pub(crate) async fn make_workspace_on(
         self: &Arc<Self>,
         request: protocol::client::workspaces::WorkspaceCreate,
         first_chat: Option<AgentKind>,
-        chosen: Option<&ProviderName>,
     ) -> Result<Workspace, ApiError> {
         let protocol::client::workspaces::WorkspaceCreate {
             project_id,
@@ -61,6 +62,7 @@ impl Hub {
             name,
             base_ref,
             client_request_id,
+            provider: chosen,
         } = request;
         if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
             return Ok(made);
@@ -72,7 +74,7 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{name} isn't a valid workspace name")));
         }
         let providers = self.providers();
-        let (provider_name, provider) = providers.for_project(&project, chosen)?;
+        let (provider_name, provider) = providers.for_project(&project, chosen.as_ref())?;
         // Resolve the placement (and refuse an unknown environment or missing remote address) before recording a
         // workspace or asking the provider for an instance.
         let (repository, placement) = self.workspace_on(&project.id, repository_id.as_ref(), provider.as_ref()).await?;

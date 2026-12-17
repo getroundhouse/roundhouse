@@ -162,8 +162,9 @@ fn tapping_the_paired_hubs_rtt_pauses_performance_stats_and_dragging_keeps_the_p
     assert!(phone.has_control("Pause"));
 }
 
+/// The test hub has a provider besides `local`, so the phone offers where it runs.
 #[gpui_kit::test]
-fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
+fn starts_a_workspace_on_the_provider_chosen_and_opens_its_chat(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let project = hub.project("signals");
     let mut phone = Phone::open_on(cx, &hub);
@@ -171,11 +172,14 @@ fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
 
     phone.tap("new-workspace");
     let row = ElementId::Name(format!("repo-{project}").into());
-    phone.wait("the repository", |phone| phone.has(row.clone()));
+    phone.wait("the repository", |phone| phone.has(row.clone()) && phone.has("runs-on"));
+    phone.tap("runs-on");
+    phone.tap("provider-remote");
     phone.tap(row);
 
     phone.wait("the new workspace's chat", |phone| phone.has("composer") && phone.transcript_shown());
-    assert_eq!(hub.workspaces().len(), 1);
+    let made = hub.workspaces();
+    assert_eq!(made.iter().map(|w| w.provider.as_str()).collect::<Vec<_>>(), ["remote"]);
     phone.send("started from the phone");
     phone.wait("the agent's answer", |phone| phone.assistant_text().contains("echo: started from the phone"));
 }

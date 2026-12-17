@@ -27,6 +27,7 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
     fields["project"]["description"] =
         json!("Use a project link from list_projects. Defaults to this workspace’s project.");
     fields["base"] = json!({"type":"string", "description":"The branch or commit to start from, if not the repository's default branch."});
+    fields["provider"] = json!({"type":"string", "description":"Where the workspace runs, such as local for the hub's own computer, if not the project's provider. An unknown name is refused with the ones the project can use."});
     let input = schema::object(&["prompt"], fields);
     json!({
         "name": START,
@@ -70,7 +71,7 @@ pub(super) fn arguments(
     params: &Map<String, Value>,
     fallback: &AskKey,
 ) -> Result<(StartWorkspace, Vec<String>), String> {
-    let (args, brief) = brief::read(params, &["project", "repository", "base"])?;
+    let (args, brief) = brief::read(params, &["project", "repository", "base", "provider"])?;
     let call = call_of(params);
     let asked = StartWorkspace {
         follow_chat: brief.follow,
@@ -89,6 +90,7 @@ pub(super) fn arguments(
         effort: brief.effort,
         mode: brief.mode,
         base_ref: text(args, "base")?,
+        provider: text(args, "provider")?,
         key: key_of(call.as_ref(), fallback),
         call,
     };

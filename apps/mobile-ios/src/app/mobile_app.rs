@@ -75,6 +75,8 @@ pub(super) struct Followed {
     pub(super) creating: Option<Creating>,
     pub(super) asking: Option<Asking>,
     pub(super) renaming: Option<Renaming>,
+    /// Where the next workspace runs, which `None` leaves to its project.
+    pub(super) runs_on: Option<protocol::model::ProviderName>,
     /// Its workspaces whose new title is on its way, which aren't asked for another meanwhile.
     pub(super) retitling: HashSet<WorkspaceId>,
     pub(super) archiving: HashSet<WorkspaceId>,
@@ -187,6 +189,7 @@ impl MobileApp {
             creating: None,
             asking: None,
             renaming: None,
+            runs_on: None,
             retitling: HashSet::new(),
             archiving: HashSet::new(),
             _events: events,

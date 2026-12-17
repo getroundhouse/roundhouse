@@ -69,6 +69,7 @@ impl NewWorkspaceDialog {
             model: self.model.clone(),
             effort: self.effort.clone(),
             mode: self.mode,
+            provider: self.provider.clone(),
         }
     }
 
@@ -86,6 +87,7 @@ impl NewWorkspaceDialog {
             && kept.model.as_ref().is_none_or(|model| Some(model) == self.model.as_ref())
             && kept.effort.clone().is_none_or(|effort| Some(effort) == self.effort)
             && here.mode == kept.mode
+            && here.provider == kept.provider
     }
 
     fn offers(&self, project: &protocol::model::ProjectId) -> bool {
@@ -109,6 +111,7 @@ impl NewWorkspaceDialog {
         if let Some(project) = kept.project_id.filter(|project| self.offers(project)) {
             self.project = project;
             self.repository = kept.repository_id;
+            self.provider = kept.provider;
         }
         if kept.agent != self.chosen_agent {
             self.chosen_agent = kept.agent.filter(|agent| self.offer.agents.of(*agent).is_some());

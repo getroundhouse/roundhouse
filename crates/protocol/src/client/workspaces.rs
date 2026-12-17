@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ClientRequestId, OwnPullRequest, ProjectId, RepositoryId, Workspace, WorkspaceId};
+use crate::model::{ClientRequestId, OwnPullRequest, ProjectId, ProviderName, RepositoryId, Workspace, WorkspaceId};
 
 /// Generates a name if none is given, and uses the repository's default branch if no base is. Sending the same
 /// `client_request_id` again returns the workspace it made, in whatever state it has reached.
@@ -15,6 +15,10 @@ pub struct WorkspaceCreate {
     #[serde(default)]
     /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: Option<ClientRequestId>,
+    /// Where it runs, which the project must be able to use. `None` for the project's provider, which a hub from
+    /// before this field uses whatever this names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderName>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

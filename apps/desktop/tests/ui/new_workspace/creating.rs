@@ -33,9 +33,12 @@ fn create_workspace(hub: &TestHub, ui: &mut Ui<'_>) -> WorkspaceId {
     ui.wait_for_a_new_workspace(before)
 }
 
-/// What the hub gives the first chat is the hub's rule, which its tests in `new_workspace` pin.
+/// What the hub gives the first chat is the hub's rule, which its tests in `new_workspace` pin. The test hub has a
+/// provider besides `local`, so the dialog offers both.
 #[gpui_kit::test]
-fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_picked(cx: &mut TestAppContext) {
+fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_and_on_the_provider_picked(
+    cx: &mut TestAppContext,
+) {
     let hub = TestHub::scripted();
     hub.on_prompt(|mut turn| async move {
         turn.say(turn.text().strip_prefix("say:").unwrap_or(turn.text()).to_string());
@@ -45,8 +48,9 @@ fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_pick
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("both repositories", |ui| ui.view().records().projects().len() == 2);
     let second = ui.view().records().projects()[1].id.clone();
-    let repo_of = |ui: &Ui<'_>, workspace| {
-        ui.view().records().workspaces().iter().find(|w| w.id == workspace).map(|w| w.project_id.clone())
+    let made = |ui: &Ui<'_>, workspace| {
+        let place = |w: &protocol::model::Workspace| (w.project_id.clone(), w.provider.to_string());
+        ui.view().records().workspaces().iter().find(|w| w.id == workspace).map(place)
     };
     let before = ui.view().records().workspaces().len();
 
@@ -58,17 +62,23 @@ fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_pick
     assert!(!ui.has_dialog(), "Create closes the dialog");
     ui.wait_idle_with("the agent to answer the first prompt", |text| text == "on it");
     assert_eq!(prompts(&ui), ["say:on it"]);
-    assert_eq!(repo_of(&ui, workspace), Some(ui.first_project_id()), "made where the dialog opened for");
+    let first = ui.first_project_id();
+    assert_eq!(made(&ui, workspace), Some((first, "local".into())), "made where the dialog opened for");
 
     hub.advance_clock(1_000);
     ui.open_new_workspace();
     assert_eq!(ui.dialog_text(), "", "the next workspace starts with an empty dialog");
     ui.pick("new-workspace-repo", 1);
+    ui.pick("new-workspace-provider", 1);
     let before = ui.view().records().workspaces().len();
     ui.click("new-workspace-create");
     let workspace = ui.wait_for_a_new_workspace(before);
 
-    assert_eq!(repo_of(&ui, workspace), Some(second), "made in the repository picked");
+    assert_eq!(
+        made(&ui, workspace),
+        Some((second, "remote".into())),
+        "made in the repository and on the provider picked"
+    );
     assert!(prompts(&ui).is_empty(), "nothing typed, nothing sent");
     assert!(!ui.events().iter().any(|e| matches!(e.body, EventBody::AgentStarted { .. })), "no agent was started");
 }

@@ -7,7 +7,10 @@ use gpui_kit::{
 };
 use look::{IconSize, IconSizing as _, RowSize, Type, Typeset as _};
 use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
-use protocol::model::{AgentKind, HubKey, NewWorkspaceDraftToKeep, Project, ProjectId, Repository, RepositoryId};
+use protocol::model::{
+    AgentKind, ConfiguredProvider, HubKey, NewWorkspaceDraftToKeep, Project, ProjectId, ProviderName, Repository,
+    RepositoryId,
+};
 
 use super::asking::Asking;
 use super::{Creating, Followed, MobileApp};
@@ -27,6 +30,7 @@ impl MobileApp {
         let body = if let Some(records) = records.filter(|r| !r.projects().is_empty()) {
             let bottom = safe_area::insets(window, cx).safe_area.bottom;
             let mut rows = Vec::new();
+            rows.extend(Self::runs_on_row(records.providers(), followed.runs_on.as_ref(), window, cx));
             for project in records.projects() {
                 let choices = records.repositories(&project.id).collect::<Vec<_>>();
                 if choices.len() > 1 {
@@ -65,6 +69,43 @@ impl MobileApp {
             .children(error)
             .child(body)
             .into_any_element()
+    }
+
+    /// Only on a hub with more than one provider.
+    fn runs_on_row(
+        providers: &[ConfiguredProvider],
+        chosen: Option<&ProviderName>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if providers.len() < 2 {
+            return None;
+        }
+        let label = chosen.map_or("Where each project runs", |name| {
+            providers.iter().find(|p| p.name == *name).map_or(name.as_str(), ConfiguredProvider::label)
+        });
+        let choices: Vec<(ProviderName, SharedString)> =
+            providers.iter().map(|p| (p.name.clone(), p.label().to_owned().into())).collect();
+        let names =
+            v_flex().flex_1().min_w_0().child(div().typeset(Type::Body, window).truncate().child("Runs on")).child(
+                div()
+                    .typeset(Type::Detail, window)
+                    .text_color(look::colors(cx).text_muted)
+                    .truncate()
+                    .child(label.to_owned()),
+            );
+        let row = look::list_row("runs-on", RowSize::Large).child(names).on_click(cx.listener(move |app, _, _, cx| {
+            app.ask(Some(Asking::Provider { providers: choices.clone() }), cx);
+        }));
+        Some(row.into_any_element())
+    }
+
+    pub(super) fn run_on(&mut self, provider: Option<ProviderName>, cx: &mut Context<Self>) {
+        if let Some(followed) = self.followed_mut() {
+            followed.runs_on = provider;
+            followed.asking = None;
+        }
+        cx.notify();
     }
 
     fn project_row(
@@ -143,6 +184,7 @@ impl MobileApp {
             agent,
             repository_id: repository_id.clone(),
             project_id: Some(project.clone()),
+            provider: followed.runs_on.clone(),
             ..NewWorkspaceDraftToKeep::default()
         };
         let made = hub.ask(NewWorkspaceCreate { made_of, client_request_id: client_core::new_request_id() });

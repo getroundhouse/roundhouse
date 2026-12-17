@@ -84,6 +84,7 @@ impl TestHub {
             model: draft.model.clone(),
             effort: draft.effort.clone(),
             mode: draft.mode,
+            provider: draft.provider.clone(),
         };
         self.ask(NewWorkspaceDraftKeep { draft }).unwrap()
     }

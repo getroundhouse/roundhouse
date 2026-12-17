@@ -100,8 +100,9 @@ fn choosing_a_repository_for_models_and_a_workspace_keeps_both_ids() {
             name: Some("ash".into()),
             base_ref: None,
             client_request_id: Some("q".into()),
+            provider: Some("local".into()),
         }),
-        r#"{"method":"workspace_create","repo_id":"p","repository_id":"r","name":"ash","base_ref":null,"client_request_id":"q"}"#,
+        r#"{"method":"workspace_create","repo_id":"p","repository_id":"r","name":"ash","base_ref":null,"client_request_id":"q","provider":"local"}"#,
     );
 }
 
