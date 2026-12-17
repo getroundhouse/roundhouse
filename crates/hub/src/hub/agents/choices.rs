@@ -4,19 +4,19 @@ use protocol::model::ModelLookup;
 use tokio::sync::watch;
 
 use super::super::{Hub, observations};
-use crate::store::Store;
+use crate::store::Scan;
 
 impl Hub {
     pub(crate) fn catalog_changes(&self) -> watch::Receiver<()> {
         self.model_lists.changes.subscribe()
     }
 
-    pub(crate) async fn model_choices(&self) -> Result<(Catalog, Option<i64>), ApiError> {
+    pub(crate) async fn model_choices(&self, scan: Scan) -> Result<(Catalog, Option<i64>), ApiError> {
         // As in records_list, both locks precede the read of the revision and account eligibility.
         let _observations = self.holding_observations().await;
         let lists = &self.model_lists;
         let _changing = lists.changing.lock().await;
-        let (through, accounts) = self.blocking(Store::catalog_accounts).await?;
+        let (through, accounts) = self.blocking(move |store| store.catalog_accounts(&scan)).await?;
         let now = self.now_ms();
         let mut expires = None;
         let entries = lists

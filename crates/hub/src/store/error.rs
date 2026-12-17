@@ -14,6 +14,8 @@ pub enum StoreError {
     OutlineLimit,
     #[error("The repository list exceeded its time or memory limit.")]
     SelectionLimit,
+    #[error("The list read expired or was cancelled.")]
+    ListExpired,
     #[error("The chosen provider is no longer available to this project.")]
     ProviderUnavailable,
     #[error("no {kind} {id}")]
@@ -73,9 +75,10 @@ impl From<StoreError> for ApiError {
     fn from(failure: StoreError) -> Self {
         let message = error_chain(&failure);
         match failure {
-            StoreError::SearchLimit | StoreError::OutlineLimit | StoreError::SelectionLimit => {
-                ApiError::new(ErrorCode::Unavailable, message)
-            }
+            StoreError::SearchLimit
+            | StoreError::OutlineLimit
+            | StoreError::SelectionLimit
+            | StoreError::ListExpired => ApiError::new(ErrorCode::Unavailable, message),
             StoreError::NotFound { .. } => ApiError::new(ErrorCode::NotFound, message),
             StoreError::Question(_) => ApiError::new(ErrorCode::InvalidRequest, message),
             StoreError::QuestionAnswered

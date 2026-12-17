@@ -3,7 +3,9 @@ use protocol::model::{
 };
 use rusqlite::{Connection, params};
 
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
+use super::super::{
+    ByColumn, Columns, OneValue, Scan, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
+};
 
 columns! {
     struct SettingsColumns {
@@ -125,5 +127,10 @@ impl Store {
 
     pub fn hub_settings(&self) -> Result<HubSettings, StoreError> {
         Ok(hub_settings(&lock(&self.reader))?)
+    }
+
+    pub(crate) fn hub_settings_for(&self, scan: &Scan) -> Result<HubSettings, StoreError> {
+        let reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
+        Ok(hub_settings(&reader)?)
     }
 }

@@ -5,16 +5,13 @@ use rrpc::{Context, Error, Feed, HandlerResult, Result};
 use super::lists::{List, failure};
 use super::rpc::Service;
 use crate::hub::{Counted, Hub};
-use crate::incoming::ClientAccess;
+use crate::store::Scan;
 
 impl List for Catalog {
     type Change = Change;
 
-    async fn read(hub: &Hub, access: &ClientAccess) -> Result<(Self, Option<i64>)> {
-        access.authorize().map_err(|_| Error::Unauthorized)?;
-        let catalog = hub.model_choices().await.map_err(|e| failure(e.code))?;
-        access.authorize().map_err(|_| Error::Unauthorized)?;
-        Ok(catalog)
+    async fn read(hub: &Hub, scan: Scan) -> Result<(Self, Option<i64>)> {
+        hub.model_choices(scan).await.map_err(|e| failure(e.code))
     }
 
     fn through(&self) -> u64 {

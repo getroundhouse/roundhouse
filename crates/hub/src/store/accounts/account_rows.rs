@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::super::logins::{IdFrom, LoginColumns, login_at};
 use super::super::sessions::on_the_hubs;
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, rev_of};
+use super::super::{ByColumn, Columns, OneValue, Scan, Store, StoreError, columns, lock, rev_of};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Launched {
@@ -16,13 +16,19 @@ pub struct Launched {
 }
 
 /// Oldest first.
-pub(in super::super) fn accounts(conn: &Connection) -> rusqlite::Result<Vec<Account>> {
-    let ids: Vec<AccountId> = conn
-        .prepare_cached("SELECT id FROM accounts ORDER BY rowid")?
-        .query_map([], OneValue::read::<String>)?
-        .map(|id| id.map(AccountId::from))
-        .collect::<rusqlite::Result<_>>()?;
-    ids.iter().filter_map(|id| account(conn, id).transpose()).collect()
+pub(in super::super) fn accounts(conn: &Connection, scan: Option<&Scan>) -> Result<Vec<Account>, StoreError> {
+    let mut statement = conn.prepare_cached("SELECT id FROM accounts ORDER BY rowid")?;
+    let mut found = Vec::new();
+    // Each account costs another query on the shared reader, even after the caller leaves.
+    for id in statement.query_map([], OneValue::read::<String>)? {
+        if scan.is_some_and(|scan| !scan.active()) {
+            return Err(StoreError::ListExpired);
+        }
+        if let Some(row) = account(conn, &AccountId::from(id?))? {
+            found.push(row);
+        }
+    }
+    Ok(found)
 }
 
 columns! {

@@ -12,6 +12,11 @@ pub(crate) fn hold_reader(store: &Store) -> parking_lot::MutexGuard<'_, rusqlite
     store.reader.lock()
 }
 
+pub(crate) fn project_summaries(store: &Store) -> protocol::client::projects::ProjectList {
+    let until = std::sync::Arc::new(std::time::Instant::now() + protocol::client_to_hub::INITIAL_READ);
+    store.project_summaries(&Scan::new(&until)).unwrap()
+}
+
 /// Opens a store in `dir`, with its backups beside it. One that isn't there yet starts as a copy of one already
 /// migrated.
 pub(crate) fn open_in(dir: &Path) -> Store {

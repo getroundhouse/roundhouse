@@ -274,3 +274,36 @@ async fn registration_is_invalid_in_a_unary_reply_a_page_or_an_update() {
     assert!(matches!(watch.next().await, Err(Error::Malformed)));
     assert_eq!(watch.through(), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn delayed_dispatch_uses_the_original_registration_and_scan_deadlines() {
+    for remaining in [OPEN / 2, READ, SCAN * 2] {
+        let (transport, mut incoming) = channel();
+        let mut pipe = transport.open().await.unwrap();
+        let client = Store::client(Session::new(transport, Limits::default()));
+        let request = client.request("Stock.count", encode(()).unwrap(), None).unwrap();
+        let peer = incoming.recv().await.unwrap();
+        let start = Instant::now();
+        let mut router = rrpc::Router::new(Store::spec());
+        router.register("Stock.count", move |cx, _| {
+            assert!(start.elapsed() >= OPEN / 4);
+            assert_eq!(cx.open_deadline(), (start + remaining.min(OPEN)).into_std());
+            Box::pin(async move {
+                Feed::<u64, u64>::deferred(async move {
+                    assert_eq!(cx.deadline(), (start + remaining.min(SCAN)).into_std());
+                    Ok((42, 7))
+                })
+                .response()
+            })
+        });
+        let server = Server::new(router, Limits::default());
+        let (result, ()) = tokio::join!(biased; server.serve(peer), async {
+            advance(OPEN / 4).await;
+            pipe.write(Start::new(&request, remaining), LIMIT).await.unwrap();
+            assert!(matches!(pipe.read(LIMIT).await, Ok(Frame::Registered)));
+            assert!(matches!(pipe.read(LIMIT).await, Ok(Frame::Accepted { through: 7, .. })));
+            assert!(matches!(pipe.read(LIMIT).await, Ok(Frame::Page(_))));
+        });
+        result.unwrap();
+    }
+}

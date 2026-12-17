@@ -190,6 +190,11 @@ impl Store {
         Ok(current_rev(&lock(&self.reader))?)
     }
 
+    pub(crate) fn current_rev_for(&self, scan: &Scan) -> Result<Rev, StoreError> {
+        let reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
+        Ok(current_rev(&reader)?)
+    }
+
     /// Takes the next revision, for a record the hub keeps only in memory, such as a terminal's, from the counter every
     /// record's comes from, so clients order it among the rest.
     pub fn next_rev(&self) -> Result<Rev, StoreError> {

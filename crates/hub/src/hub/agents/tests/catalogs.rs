@@ -4,7 +4,7 @@ use std::time::Duration;
 use protocol::capability::settings::{Effort, ModelCatalog, Models};
 use protocol::client::ErrorCode;
 use protocol::client::admin::{ModelTarget, ModelsFor};
-use protocol::client::agent_catalog::Choices;
+use protocol::client::agent_catalog::{AgentCatalogClient, Choices};
 use protocol::model::{ModelList, ModelListKey, ModelLookup, Observation, Observed};
 
 use super::preflight_key;
@@ -140,20 +140,18 @@ async fn an_answer_that_lands_as_its_list_is_let_go_of_is_dropped() {
         let (hub, key) = (Arc::clone(&hub), installed.clone());
         async move { hub.model_list_settled(&key, asked, Ok(offered())).await }
     });
-    let reader = tokio::spawn({
-        let hub = Arc::clone(&hub);
-        async move { hub.model_choices().await.unwrap().0 }
-    });
-    tokio::task::yield_now().await;
+    let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let reader = tokio::spawn(client.current().snapshot());
+    waiting::task::until(Duration::from_secs(5), "catalog read did not start", || hub.status().requests == 1).await;
     assert!(!answer.is_finished() && !reader.is_finished());
 
     withdrawal.forget_model_lists(|_| true).await;
     answer.await.unwrap();
-    assert!(reader.await.unwrap().entry(&installed).is_none());
+    assert!(reader.await.unwrap().unwrap().entry(&installed).is_none());
     let again = hub.model_list_asking(&installed).await;
     // The old answer would also be too late if the same key had already been admitted again.
     hub.model_list_settled(&installed, asked, Ok(offered())).await;
-    assert_eq!(hub.model_choices().await.unwrap().0.entry(&installed).unwrap().choices.catalog(), None);
+    assert_eq!(client.current().snapshot().await.unwrap().entry(&installed).unwrap().choices.catalog(), None);
     assert_eq!(listed(&hub, &installed).await.0, None, "nothing kept of what it offered");
     let list = hub.model_list_held(&installed).expect("the list made since");
     assert_eq!((list.rev, list.lookup), (again, ModelLookup::Asking), "still asking");
@@ -161,8 +159,6 @@ async fn an_answer_that_lands_as_its_list_is_let_go_of_is_dropped() {
 
 #[tokio::test]
 async fn even_an_unrecorded_withdrawal_clears_the_saved_choices() {
-    use protocol::client::agent_catalog::AgentCatalogClient;
-
     let dir = tempfile::tempdir().unwrap();
     let key = preflight_key(None);
     let hub = hub_in(dir.path());
@@ -180,7 +176,7 @@ async fn even_an_unrecorded_withdrawal_clears_the_saved_choices() {
         matches!(update, rrpc::Update::Replace(list) if list.through == watch.initial.through && list.entry(&key).is_none())
     );
     hub.model_list_asking(&key).await;
-    assert_eq!(hub.model_choices().await.unwrap().0.entry(&key).unwrap().choices.catalog(), None);
+    assert_eq!(client.current().snapshot().await.unwrap().entry(&key).unwrap().choices.catalog(), None);
 }
 
 #[tokio::test]
@@ -223,7 +219,6 @@ async fn a_list_asked_again_as_its_failed_lookup_ends_is_asked_for_once_it_has()
 #[tokio::test(start_paused = true)]
 async fn a_quiet_catalog_withdraws_an_expired_login_and_drops_its_late_answer_on_reconnect() {
     use protocol::client::accounts::AccountConnect;
-    use protocol::client::agent_catalog::AgentCatalogClient;
     use protocol::model::LoginToken;
 
     let clock = crate::clock::Clock::fixed(1_700_000_000_000);

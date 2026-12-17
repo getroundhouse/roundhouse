@@ -17,7 +17,7 @@ use super::sessions::{SessionColumns, session_from_row};
 use super::subagents::subagents_of;
 use super::tool_servers::tool_servers;
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
-use super::{Columns, Store, StoreError, current_rev, lock};
+use super::{Columns, Scan, Store, StoreError, current_rev, lock};
 
 fn project_records(tx: &Transaction<'_>) -> rusqlite::Result<Projects> {
     Ok(Projects {
@@ -35,10 +35,10 @@ fn project_records(tx: &Transaction<'_>) -> rusqlite::Result<Projects> {
 }
 
 impl Store {
-    pub(crate) fn catalog_accounts(&self) -> Result<(Rev, Vec<Account>), StoreError> {
-        let mut conn = lock(&self.reader);
+    pub(crate) fn catalog_accounts(&self, scan: &Scan) -> Result<(Rev, Vec<Account>), StoreError> {
+        let mut conn = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
         let tx = conn.transaction()?;
-        let listed = (current_rev(&tx)?, accounts(&tx)?);
+        let listed = (current_rev(&tx)?, accounts(&tx, Some(scan))?);
         tx.commit()?;
         Ok(listed)
     }
@@ -80,7 +80,7 @@ impl Store {
                 comment_from_row,
             )?,
             hub_settings: Some(hub_settings(&tx)?),
-            accounts: accounts(&tx)?,
+            accounts: accounts(&tx, None)?,
             new_workspace_draft: Some(new_workspace_draft(&tx)?),
             github_accounts: github_accounts(&tx)?,
             github_sign_ins: github_sign_ins(&tx)?,

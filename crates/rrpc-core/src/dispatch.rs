@@ -52,6 +52,7 @@ impl Spec {
 #[derive(Clone)]
 pub struct Context {
     method: Method,
+    open_deadline: Instant,
     deadline: Instant,
     operation: Option<Operation>,
     minimum: Option<u64>,
@@ -79,7 +80,14 @@ impl Context {
             id.validate()?;
         }
         let operation = id.map(|id| Operation { id, method: method.name, input: input.to_vec() });
-        Ok(Self { method, deadline, operation, minimum, watching, incremental: false })
+        Ok(Self { method, open_deadline: deadline, deadline, operation, minimum, watching, incremental: false })
+    }
+
+    /// Shorten the admission deadline without extending it beyond the original read budget.
+    #[must_use]
+    pub fn with_open_deadline(mut self, deadline: Instant) -> Self {
+        self.open_deadline = self.open_deadline.min(deadline);
+        self
     }
 
     #[must_use]
@@ -94,6 +102,12 @@ impl Context {
 
     pub fn incremental(&self) -> bool {
         self.incremental
+    }
+
+    /// Finish admission, including any typed refusal, by this time. A deferred scan
+    /// can use the remaining time up to [`Self::deadline`].
+    pub fn open_deadline(&self) -> Instant {
+        self.open_deadline
     }
 
     pub fn deadline(&self) -> Instant {

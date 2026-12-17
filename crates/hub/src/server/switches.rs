@@ -4,8 +4,7 @@ use rrpc::{Context, Error, Feed, HandlerResult, Result};
 use super::lists::{List, failure};
 use super::rpc::Service;
 use crate::hub::Hub;
-use crate::incoming::ClientAccess;
-use crate::store::SavedSwitch;
+use crate::store::{SavedSwitch, Scan};
 
 impl HubSwitches for Service {
     async fn current(&self, cx: Context) -> Result<Feed<Switches, Switches>> {
@@ -30,8 +29,8 @@ impl HubSwitches for Service {
 impl List for Switches {
     type Change = Self;
 
-    async fn read(hub: &Hub, access: &ClientAccess) -> Result<(Self, Option<i64>)> {
-        hub.switches(access).await.map(|value| (value, None)).map_err(|e| failure(e.code))
+    async fn read(hub: &Hub, scan: Scan) -> Result<(Self, Option<i64>)> {
+        hub.switches(scan).await.map(|value| (value, None)).map_err(|e| failure(e.code))
     }
 
     fn through(&self) -> u64 {
@@ -216,7 +215,9 @@ mod tests {
         assert_eq!(set(&active, edit.clone()).await.unwrap().value, SetOutcome::Saved);
         revoked.send_replace(true);
         assert_eq!(set(&caller, edit).await, Err(Error::Unauthorized));
-        assert_eq!(Switches::read(&hub, &caller.access).await, Err(Error::Unauthorized));
+        let method = ClientToHub::spec().method("HubSwitches.current").unwrap();
+        let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, false).unwrap();
+        assert_eq!(caller.current(cx).await.err(), Some(Error::Unauthorized));
     }
 
     #[tokio::test]

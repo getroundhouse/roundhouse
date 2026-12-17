@@ -31,18 +31,28 @@ impl Service {
         read: impl Future<Output = T>,
     ) -> rrpc::Result<T> {
         let _count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.access.read_until(until, read).await
+    }
+}
+
+impl ClientAccess {
+    pub(super) async fn read_until<T>(
+        &self,
+        until: std::time::Instant,
+        read: impl Future<Output = T>,
+    ) -> rrpc::Result<T> {
+        self.authorize().map_err(|_| Error::Unauthorized)?;
         let deadline = Instant::from_std(until);
         if Instant::now() >= deadline {
             return Err(Error::Timeout);
         }
-        let mut revoked = self.access.revoked().clone();
+        let mut revoked = self.revoked().clone();
         let answer = tokio::select! {
             biased;
             Ok(_) = revoked.wait_for(|value| *value) => return Err(Error::Unauthorized),
             answer = timeout_at(deadline, read) => answer.map_err(|_| Error::Timeout)?,
         };
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        self.authorize().map_err(|_| Error::Unauthorized)?;
         // A ready result can win the last poll of a timeout.
         if Instant::now() >= deadline {
             return Err(Error::Timeout);
