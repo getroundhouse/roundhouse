@@ -9,7 +9,7 @@ fn a_line_on_a_washed_card_is_in_its_colour() {
 
     assert_eq!(CardKind::Stopped.line(&colors), Strength::Medium.of(colors.stopped));
     assert_eq!(CardKind::NeedsYou.line(&colors), Strength::Medium.of(colors.needs_you));
-    for kind in [CardKind::Over, CardKind::InPlace, CardKind::Inset, CardKind::Chat] {
+    for kind in [CardKind::Over, CardKind::InPlace, CardKind::SidebarStatus, CardKind::Inset, CardKind::Chat] {
         assert_eq!(kind.line(&colors), colors.edge, "{kind:?}");
     }
 }

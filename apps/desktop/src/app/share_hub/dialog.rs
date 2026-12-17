@@ -281,7 +281,7 @@ fn paired_body(device_name: &str, window: &Window, cx: &App) -> AnyElement {
                 .items_center()
                 .bg(colors.inset)
                 .border(EDGE)
-                .border_color(colors.edge)
+                .border_color(look::surfaces(cx).status_edge)
                 .corners(Corner::Control)
                 .child(Icon::new(Lucide::CircleCheck).sized(IconSize::Large, window).text_color(colors.done))
                 .child(

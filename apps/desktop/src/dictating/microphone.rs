@@ -135,7 +135,7 @@ fn popover(window: &mut Window, cx: &mut App) -> AnyElement {
         .region(Region::DictationCard)
         .heading(look::card_heading(TITLE));
     if get(cx).dictation != Choice::AskFirst {
-        return card.children(dictating::status_box(cx).map(|status| status.draw(window, cx))).into_any_element();
+        return card.children(dictating::status_box(cx).map(|status| status.in_popup(window, cx))).into_any_element();
     }
     let turn_on = look::button(TURN_ON, look::ButtonKind::Main, look::ControlSize::Regular, "Turn on")
         .on_click(|_, _, cx| change(cx, |settings| settings.dictation = Choice::On));

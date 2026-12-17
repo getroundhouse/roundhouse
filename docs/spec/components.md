@@ -297,7 +297,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## Cards
 
-- **A card's surface shows where it sits.** A hover card, workspace card or turn card opens over the page with a menu's fill, edge and shadow. A panel that stays in place, such as Update ready or a Settings panel, has a warm grey fill, a thin edge and no shadow. A form set into the page, such as Codex sign-in, uses the inset colour.
+- **A card's surface shows where it sits.** A hover card, workspace card or turn card opens over the page with a menu's fill, edge and shadow. A stationary panel has a softer edge than a pane divider and no shadow. A status sits two grey steps above the page or sidebar that holds it. A form can share the page when space and alignment already group its controls.
 - **A transcript request uses a full-width inset with a thin edge.** Its copper icon keeps 30% of the satin shading. A failure uses a red icon. A goal keeps its status colour. A summary can sit on the inset without an edge. A card asking for an account can still use an amber wash, and a stopped request can use a red wash.
 - **A prompt you send has a trace of copper and a card's corners.** The wash helps you find what you asked while scrolling through replies. The text stays at body size.
 - **An ordinary card leaves 12px around and between its parts.** Related lines within a part sit 4px apart. A transcript card leaves 16px at the sides and 12px above, below and between its parts. A roomy form in Settings follows a dialog's spacing, with 24px around its contents and 16px between parts.
@@ -309,7 +309,8 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 | Name | For |
 |---|---|
 | `Over` | What opens over what's there, filled as a menu is, with the one edge and the shadow, such as a hover card, the workspace's card, the context's or a turn's |
-| `InPlace` | A panel on warm grey with one edge and no shadow, such as the update card, the checkout's card or a panel in Settings |
+| `InPlace` | A panel on warm grey with a soft edge and no shadow, such as the checkout's build note or a proposal choice |
+| `SidebarStatus` | A status such as Update ready, two grey steps above the sidebar with a soft edge and no shadow |
 | `Inset` | A form set into the page or a transcript card, with the inset fill, one edge and no shadow |
 | `Chat` | What's set in the chat's column, in a call's block's fill, with no edge, such as the compaction's summary or a plan once it's answered |
 | `NeedsYou` | An amber wash and heading when the chat needs an account |

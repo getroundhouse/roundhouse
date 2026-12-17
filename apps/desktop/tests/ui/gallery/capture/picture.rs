@@ -9,7 +9,7 @@ use image::RgbaImage;
 
 use super::{Driver, Picture, TIMEOUT, open};
 use crate::gallery::frame;
-use crate::gallery::steps::{Screen, Step};
+use crate::gallery::steps::Screen;
 
 const SAME_IN_A_ROW: usize = 3;
 /// How long to give work on real threads a chance to change the screen between pictures.
@@ -25,15 +25,7 @@ pub(crate) fn take_with_its_window(
     screen: &Screen,
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (Picture, RgbaImage, Vec<String>) {
-    let saved_hubs = screen
-        .steps
-        .iter()
-        .find_map(|step| match step {
-            Step::SavedHubs(names) => Some(*names),
-            _ => None,
-        })
-        .unwrap_or(&[]);
-    let (_dir, mut app) = open(screen.hub, saved_hubs, screen.frame.in_the_column(), text_system);
+    let (_dir, mut app) = open(screen.hub, screen.steps, screen.frame.in_the_column(), text_system);
     for step in screen.steps {
         app.step(step);
     }

@@ -1,5 +1,5 @@
 use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::h_flex;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
@@ -16,7 +16,7 @@ pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, window: &Window, cx: &
     let cancel = drawing.kept.clone();
     let closes = Closes::new(move |window, cx| cancel.update(cx, |kept, cx| kept.cancel(window, cx)));
     drawing.open_panel.drawn(&closes);
-    let card = match &panel.form {
+    let form = match &panel.form {
         Form::Paste { .. } => paste(drawing, panel, &closes, window, cx),
         Form::ChatGpt(sign_in) => {
             let (close, proceed) = (drawing.kept.clone(), drawing.kept.clone());
@@ -34,7 +34,7 @@ pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, window: &Window, cx: &
         .id("accounts-panel")
         .track_focus(&panel.focus)
         .relative()
-        .child(card)
+        .child(form)
         .on_prepaint(move |bounds, window, cx| kept.update(cx, |kept, _| kept.laid_out(bounds, &scroll, window)))
         .test_support()
         .into_any_element()
@@ -64,10 +64,17 @@ fn paste(drawing: &Drawing<'_>, panel: &Panel, closes: &Closes, window: &Window,
         let said = div().id("accounts-refused").role(Role::Alert).aria_label(refused.clone());
         said.typeset(look::Type::Body, window).text_color(colors.error).child(refused).test_support()
     });
-    look::card(look::CardKind::Inset, look::CardWidth::Fills)
-        .roomy()
-        .heading(look::card_heading(said.title))
-        .under_heading(div().text_color(colors.text_muted).child(said.lead))
+    let heading = v_flex()
+        .gap(look::Space::XSmall)
+        .child(div().emphasis().child(said.title))
+        .child(div().text_color(colors.text_muted).child(said.lead));
+    v_flex()
+        .w_full()
+        .max_w(FIELDS_WIDTH)
+        .gap(look::Space::Large)
+        .typeset(look::Type::Body, window)
+        .text_color(colors.text)
+        .child(heading)
         .children(login.map(|login| command(&login.made_with, window, cx)))
         .child(token)
         .children(name)
@@ -117,7 +124,6 @@ fn command(made_with: &str, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     h_flex()
         .w_full()
-        .max_w(FIELDS_WIDTH)
         .pl(look::Space::Medium)
         .pr(look::Space::XSmall)
         .py(look::Space::XSmall)

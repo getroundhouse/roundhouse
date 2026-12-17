@@ -196,6 +196,18 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::UpToDate],
     },
     Screen {
+        name: "checkout-note",
+        hub: Some(conversation),
+        frame: SIDEBAR,
+        steps: &[Step::Checkout("Check the split diff with both sidebars open."), Step::Select(FOCUS)],
+    },
+    Screen {
+        name: "help-over-update",
+        hub: Some(conversation),
+        frame: SIDEBAR_MENU,
+        steps: &[Step::Select(FOCUS), Step::UpdateReady("1.0.1"), Step::Click("help")],
+    },
+    Screen {
         name: "help-menu",
         hub: Some(conversation),
         frame: SIDEBAR_MENU,

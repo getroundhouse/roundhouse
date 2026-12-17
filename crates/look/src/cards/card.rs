@@ -100,8 +100,8 @@ impl ParentElement for Card {
 
 impl RenderOnce for Card {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fill = self.kind.surface(colors(cx), crate::surfaces(cx));
         let colors = colors(cx);
+        let surfaces = crate::surfaces(cx);
         let kind = self.kind;
         let (sides, ends, between) = match self.spacing {
             Spacing::Regular => (Space::Medium, Space::Medium, Space::Medium),
@@ -119,8 +119,8 @@ impl RenderOnce for Card {
             .py(ends)
             .gap(between)
             .corners(Corner::Card)
-            .bg(fill)
-            .when(kind.edged(), |card| card.border(EDGE).border_color(colors.edge))
+            .bg(kind.surface(colors, surfaces))
+            .when_some(kind.edge(colors, surfaces), |card, edge| card.border(EDGE).border_color(edge))
             .when(kind.casts_a_shadow(), |card| card.shadow(shadow(colors)))
             .typeset(Type::Body, window)
             .text_color(colors.text)
