@@ -22,7 +22,7 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// An address the stand-in for Chrome shows `file:///etc/hosts` for, as a tab that went back to it would.
 const GOES_TO_A_FILE: &str = "https://goes-to-a-file.invalid/";
 
-async fn turn_browser(hub: &Hub, on: bool) {
+async fn turn_browser(hub: &Arc<Hub>, on: bool) {
     hub.hub_configure(HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }).await.unwrap();
 }
 

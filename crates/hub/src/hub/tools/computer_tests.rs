@@ -10,7 +10,7 @@ use super::super::Hub;
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 use crate::worker_link::WorkerLink;
 
-async fn turn(hub: &Hub, on: bool) -> Result<HubSettings, ApiError> {
+async fn turn(hub: &Arc<Hub>, on: bool) -> Result<HubSettings, ApiError> {
     hub.hub_configure(HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }).await
 }
 

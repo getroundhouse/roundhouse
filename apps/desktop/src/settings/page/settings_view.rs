@@ -107,7 +107,8 @@ impl RenderOnce for SettingsView {
         });
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
-        let sections = found(sections(&self.hub, chosen.as_ref()), &search.read(cx).value());
+        let switches = crate::hub_list::switches(&self.linked, self.chosen.entity_id(), &self.hub.records, window, cx);
+        let sections = found(sections(&self.hub, chosen.as_ref(), switches), &search.read(cx).value());
         let shown = shown(&sections, chosen);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
@@ -321,11 +322,15 @@ pub(super) struct Section {
     pub(super) pages: Vec<Page>,
 }
 
-pub(super) fn sections(hub: &OfHub, chosen: Option<&PageId>) -> Vec<Section> {
+pub(super) fn sections(
+    hub: &OfHub,
+    chosen: Option<&PageId>,
+    switches: Option<(Option<client_core::Round>, protocol::client::switches::Switches)>,
+) -> Vec<Section> {
     let mut pages = vec![general::app(), voice::page(), notifications::page()];
     pages.extend(permissions::page());
     let mut sections = vec![Section { heading: "This device", pages }];
-    let pages = vec![general::hub(hub), agents::page(hub), git::page(hub), providers::page(hub)];
+    let pages = vec![general::hub(hub, switches), agents::page(hub, switches), git::page(hub), providers::page(hub)];
     sections.push(Section { heading: "Hub settings", pages });
     let mut pages = super::project::pages(hub);
     pages.extend(super::archive::page(hub, chosen));

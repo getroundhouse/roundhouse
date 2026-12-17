@@ -17,6 +17,11 @@ impl Hub {
         &self.store
     }
 
+    /// Keep an edit from replying after the store commits it.
+    pub fn hold_switch_publication(&self) -> tokio::sync::watch::Ref<'_, ()> {
+        self.switch_changes.borrow()
+    }
+
     /// Closing a dialog leaves the invitation usable, so only its subscriber count shows the wait ended.
     pub fn pairing_watchers(&self) -> usize {
         self.remote.codes.lock().watchers()

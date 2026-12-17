@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use parking_lot::Mutex;
 use protocol::client::projects::ProjectList;
 use protocol::client::providers::Configurations;
+use protocol::client::switches::Switches;
 use protocol::client::updates::UpdateStatus;
 use protocol::model::DeviceId;
 
@@ -35,6 +36,7 @@ struct Opened {
     projects: Views<ProjectList>,
     providers: Views<Configurations>,
     updates: Views<UpdateStatus>,
+    switches: Views<Switches>,
     each: Vec<Box<dyn Carried>>,
 }
 
@@ -44,6 +46,7 @@ impl Opened {
         self.projects.reconnect(connection);
         self.providers.reconnect(connection);
         self.updates.reconnect(connection);
+        self.switches.reconnect(connection);
     }
 }
 
@@ -169,6 +172,17 @@ impl Kept {
         let mut opened = self.opened.lock();
         let Opened { connection, updates, .. } = &mut *opened;
         updates.watch(connection.as_ref())
+    }
+
+    /// The last negotiated protocol still determines which value to display during a redial.
+    pub(super) fn last_connection(&self) -> Option<Connection> {
+        self.opened.lock().connection.clone()
+    }
+
+    pub(crate) fn watch_switches(&self) -> crate::ListWatch<Switches> {
+        let mut opened = self.opened.lock();
+        let Opened { connection, switches, .. } = &mut *opened;
+        switches.watch(connection.as_ref())
     }
 
     pub(crate) fn forget_lists(&self) {

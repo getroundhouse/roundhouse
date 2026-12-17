@@ -12,6 +12,6 @@ impl Within {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Published<Configurations>, String> {
-        crate::provider_list::read(&self.linked, self.chosen.entity_id(), records, window, cx)
+        crate::hub_list::providers(&self.linked, self.chosen.entity_id(), records, window, cx)
     }
 }

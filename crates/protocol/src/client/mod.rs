@@ -37,6 +37,7 @@ pub mod references;
 mod request;
 pub mod sessions;
 pub mod subscriptions;
+pub mod switches;
 pub mod terminals;
 pub mod tool_server_checks;
 pub mod tool_server_saves;

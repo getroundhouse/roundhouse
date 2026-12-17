@@ -1,6 +1,5 @@
 use protocol::model::{
-    AccountDefault, AccountId, AgentKind, GithubAccountId, GithubSettings, HubId, HubSettings, HubSettingsChange,
-    SentCredential,
+    AccountDefault, AccountId, AgentKind, GithubAccountId, GithubSettings, HubId, HubSettings, SentCredential,
 };
 use rusqlite::{Connection, params};
 
@@ -126,27 +125,5 @@ impl Store {
 
     pub fn hub_settings(&self) -> Result<HubSettings, StoreError> {
         Ok(hub_settings(&lock(&self.reader))?)
-    }
-
-    /// Only a setting that ends up different moves the revision.
-    pub fn change_hub_settings(&self, change: &HubSettingsChange) -> Result<HubSettings, StoreError> {
-        let conn = lock(&self.writer);
-        if let Some(keep_awake) = change.keep_awake {
-            conn.execute("UPDATE hub_settings SET keep_awake = ?1 WHERE keep_awake != ?1", params![keep_awake])?;
-        }
-        if let Some(allow) = change.allow_asked_in_full_access {
-            let sql = "UPDATE hub_settings SET allow_asked_in_full_access = ?1 WHERE allow_asked_in_full_access != ?1";
-            conn.execute(sql, params![allow])?;
-        }
-        if let Some(on) = change.browser_on {
-            conn.execute("UPDATE hub_settings SET browser_on = ?1 WHERE browser_on != ?1", params![on])?;
-        }
-        if let Some(on) = change.computer_on {
-            conn.execute("UPDATE hub_settings SET computer_on = ?1 WHERE computer_on != ?1", params![on])?;
-        }
-        if let Some(on) = change.auto_update {
-            conn.execute("UPDATE hub_settings SET auto_update = ?1 WHERE auto_update != ?1", params![on])?;
-        }
-        Ok(hub_settings(&conn)?)
     }
 }

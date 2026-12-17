@@ -3,6 +3,7 @@
 //! `roundhouse` as it's run, for what it takes from the environment it's run in.
 
 mod application;
+mod auto_update;
 
 use std::path::Path;
 

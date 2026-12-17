@@ -12,6 +12,7 @@ mod streams;
 // Goes at client protocol 8. JSON subscription IDs tie `subscribe` and `subscribing` together.
 mod subscribe;
 mod subscribing;
+mod switches;
 mod terminals;
 mod transcripts;
 mod updates;

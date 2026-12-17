@@ -7,7 +7,7 @@ use rusqlite::{Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use super::super::operations::{Operation, Previous};
-use super::super::{Saved, Store, StoreError, lock};
+use super::super::{Saved, Store, StoreError};
 use super::add::project;
 
 /// Keep the accepted spelling and the receipt together. A later settings change can advance the
@@ -52,15 +52,7 @@ impl Store {
         deadline: Option<Instant>,
         authorize: impl Fn() -> Result<(), ApiError>,
     ) -> Result<Renaming, ApiError> {
-        // A free mutex can still be acquired after the blocking pool used up the budget.
-        // Once admitted, finish the whole transaction even if the reply times out.
-        let mut writer = match deadline {
-            None => lock(&self.writer),
-            Some(until) => match self.writer.try_lock_until(until) {
-                Some(writer) if Instant::now() < until => writer,
-                _ => return Ok(Renaming::TimedOut),
-            },
-        };
+        let Some(mut writer) = self.writer_until(deadline) else { return Ok(Renaming::TimedOut) };
         let tx = writer.transaction().map_err(StoreError::from)?;
         authorize()?;
         let exists = tx
@@ -87,10 +79,8 @@ impl Store {
                 }
             }
         }
-        // The operation can expire in the writer queue. Never treat a newly expired receipt as
-        // permission to perform its mutation again.
-        if key.and_then(|key| key.operation.issued_ms()).is_some_and(|issued| issued <= self.cutoff()) {
-            return Err(ApiError::new(ErrorCode::Unavailable, "The retry window expired."));
+        if let Some(key) = key {
+            self.check_expiry(key.operation)?;
         }
         let name = checked_name(&request.name)
             .and_then(|name| if exists { Ok(name) } else { Err(SavedRename::ProjectMissing) });

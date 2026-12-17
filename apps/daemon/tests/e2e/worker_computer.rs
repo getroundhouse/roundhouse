@@ -9,7 +9,8 @@ use agents::testing::Process;
 use hub::{Hub, WorkerLinkV7};
 use hub_endpoint::HubEndpoint;
 use process::Program;
-use protocol::model::{HubSettingsChange, InstanceId, RunId, SessionId, SessionStatus};
+use protocol::client::switches::Switch;
+use protocol::model::{InstanceId, RunId, SessionId, SessionStatus};
 use protocol::worker::ToolsToken;
 use protocol::worker::connection::StopOutcome;
 use serde_json::{Value, json};
@@ -119,8 +120,11 @@ fn each_computer_call_needs_the_launch_token_its_run_and_the_current_setting() {
         assert!(error && answer.contains("couldn't confirm this chat's run"), "{answer}");
         e.hub().seed_worker_v7_run(&e.chat, &link, RUN).await.unwrap();
         assert_eq!(windows(&tools, &token).await, 1);
-        let change = HubSettingsChange { computer_on: Some(false), ..HubSettingsChange::default() };
-        tokio::task::spawn_blocking(move || client.hub_configure(change)).await.unwrap().unwrap();
+        tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, false))
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
         let (error, answer) = open(&tools, &token).await;
         assert!(error && answer.contains("Computer use is off"), "{answer}");
         e.helpers_gone().await;
@@ -160,8 +164,7 @@ fn replacing_the_launch_during_a_body_or_a_permission_wait_protects_the_next_hel
             ok = allow => ok.unwrap(),
         }
         let client = tokio::task::spawn_blocking(move || {
-            let change = HubSettingsChange { computer_on: Some(false), ..HubSettingsChange::default() };
-            client.hub_configure(change).unwrap();
+            client.set_switch(Switch::Computer, false).unwrap().unwrap();
             client
         })
         .await
@@ -173,8 +176,7 @@ fn replacing_the_launch_during_a_body_or_a_permission_wait_protects_the_next_hel
             ok = refuse => ok.unwrap(),
         }
 
-        let change = HubSettingsChange { computer_on: Some(true), ..HubSettingsChange::default() };
-        tokio::task::spawn_blocking(move || client.hub_configure(change)).await.unwrap().unwrap();
+        tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, true)).await.unwrap().unwrap().unwrap();
         let run = RunId::new(42);
         e.hub().seed_worker_v7_run(&e.chat, &link, run).await.unwrap();
         let mut replacement = None;

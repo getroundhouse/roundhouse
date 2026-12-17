@@ -18,10 +18,10 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 // Includes starting the command and releasing the last connection on a busy runner.
-const WITHIN: Duration = Duration::from_secs(5);
+pub(super) const WITHIN: Duration = Duration::from_secs(5);
 
-struct Local {
-    hub: TestHub,
+pub(super) struct Local {
+    pub(super) hub: TestHub,
     paths: Paths,
     env: WholeEnvironment,
     cli: PathBuf,
@@ -30,7 +30,7 @@ struct Local {
 }
 
 impl Local {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut env = WholeEnvironment::for_a_test(dir.path());
         env.set(ENV_HOME, dir.path().join("data")).set(ENV_CLIENT_KEYS, dir.path().join("keys"));
@@ -53,7 +53,7 @@ impl Local {
         local
     }
 
-    async fn bind(&self, protocols: &'static [ClientProtocol]) -> HubEndpoint {
+    pub(super) async fn bind(&self, protocols: &'static [ClientProtocol]) -> HubEndpoint {
         let clients = Clients { protocols, list: self.paths.authorized_clients.clone(), pairing: false };
         let key = self.paths.data_dir.join("hub.key");
         let endpoint = HubEndpoint::bind(&key, Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
@@ -62,20 +62,20 @@ impl Local {
         endpoint
     }
 
-    fn command(&self, args: &[&str]) -> Command {
+    pub(super) fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::from(self.env.command(&self.cli));
         command.args(args).kill_on_drop(true);
         command
     }
 
-    fn list_client(&self) {
+    pub(super) fn list_client(&self) {
         let clients = client_list::read(&self.paths.authorized_clients).unwrap();
         let [cli] = clients.as_slice() else { panic!("expected one local key") };
         assert_eq!(cli.name, "cli");
         self.hub.list_client(&cli.key, &cli.name);
     }
 
-    async fn run(&self, endpoint: &HubEndpoint, args: &[&str], expected: &[ClientProtocol]) -> String {
+    pub(super) async fn run(&self, endpoint: &HubEndpoint, args: &[&str], expected: &[ClientProtocol]) -> String {
         let output = timeout(WITHIN, self.command(args).output());
         tokio::pin!(output);
         let mut serving = JoinSet::new();

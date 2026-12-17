@@ -7,9 +7,9 @@ use protocol::event::SessionEvent;
 use protocol::find::Found;
 use protocol::model::{
     AgentKind, ApprovalId, AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId,
-    DiffComment, DiffSide, Ending, FileDiff, FollowId, GitDiff, GitStatus, HubSettings, HubSettingsChange, MessageId,
-    OwnPullRequest, Project, ProjectId, Proposal, ReferenceAsk, ReferenceRead, RunId, Seq, Session, SessionId,
-    SpokenThrough, SubagentId, TerminalId, Workspace, WorkspaceId,
+    DiffComment, DiffSide, Ending, FileDiff, FollowId, GitDiff, GitStatus, MessageId, OwnPullRequest, Project,
+    ProjectId, Proposal, ReferenceAsk, ReferenceRead, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId,
+    TerminalId, Workspace, WorkspaceId,
 };
 
 use super::{Connection, Result, hub_is_missing};
@@ -33,10 +33,6 @@ impl Connection {
             Err(e) if hub_is_missing(&e) => Ok(()),
             other => other,
         }
-    }
-
-    pub fn hub_configure(&self, change: HubSettingsChange) -> Result<HubSettings> {
-        self.call(admin::HubConfigure { settings: change })
     }
 
     pub fn repo_add(&self, path: &str) -> Result<Project> {

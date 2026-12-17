@@ -4,9 +4,9 @@
 
 use std::process::Command;
 
+use protocol::client::switches::Switch;
 use protocol::model::SessionStatus;
 
-use crate::hub_settings::keep_awake;
 use crate::support::{TestDaemon, wait_for_setup, wait_for_status, wait_until};
 
 fn held_for(hub_pid: u32) -> String {
@@ -40,10 +40,10 @@ fn the_mac_is_kept_awake_while_theres_work_and_never_past_its_hub() {
     wait_until("the hub to say it's keeping the Mac awake", || client.hub_status().unwrap().keeping_awake);
 
     // Someone who'd rather it slept has it let go at once, with the agent still at work.
-    client.hub_configure(keep_awake(false)).unwrap();
+    client.set_switch(Switch::KeepAwake, false).unwrap().unwrap();
     wait_until("the Mac to be let go once that's not wanted", || !kept_awake_for(hub_pid));
     wait_until("the hub to say it has let go", || !client.hub_status().unwrap().keeping_awake);
-    client.hub_configure(keep_awake(true)).unwrap();
+    client.set_switch(Switch::KeepAwake, true).unwrap().unwrap();
     wait_until("the Mac to be kept awake again once it's wanted", || kept_awake_for(hub_pid));
 
     // A hub that's killed can't let go itself.

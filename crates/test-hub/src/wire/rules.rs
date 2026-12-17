@@ -24,6 +24,7 @@ pub type WireRule = Arc<dyn Fn(&ClientRequest) -> Option<WireAction> + Send + Sy
 #[derive(Clone, Default)]
 pub struct WireRules {
     pub asked: Asked,
+    pub(super) mask_switches: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_updates: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_providers: Arc<std::sync::atomic::AtomicBool>,
     pub(super) older_tool_servers: Arc<std::sync::atomic::AtomicBool>,
@@ -41,6 +42,15 @@ impl WireRules {
     /// Leave only Client 7 able to supply providers to a picker or editor.
     pub fn omit_provider_records(&self) {
         self.omit_providers.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Leave the other settings intact, so Agents can still read account defaults.
+    pub fn mask_switches(&self) {
+        self.mask_switches.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.refuse(
+            |request| matches!(request, ClientRequest::HubConfigure(_)),
+            ApiError::new(protocol::client::ErrorCode::Unsupported, "use HubSwitches.set"),
+        );
     }
 
     /// Exercise the update card without either half of the Client 6 feed.

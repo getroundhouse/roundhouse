@@ -27,6 +27,7 @@ mod github_accounts;
 mod github_apps;
 mod github_sign_ins;
 mod hub_settings;
+pub(crate) use hub_settings::{SavedSwitch, SwitchEdit};
 mod instances;
 mod lines;
 mod logins;

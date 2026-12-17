@@ -161,6 +161,9 @@ fn handle_hub_line(
     let Ok(mut frame) = frame::decode::<HubFrame>(line.as_bytes()) else {
         return out_tx.send(format!("{line}\n").into_bytes()).is_ok();
     };
+    if rules.mask_switches.load(Ordering::Relaxed) {
+        mask_switches(&mut frame);
+    }
     if rules.omit_updates.load(Ordering::Relaxed) && omit_update(&mut frame) {
         return true;
     }
@@ -208,6 +211,26 @@ fn handle_hub_line(
     }
 
     out_tx.send(encoded).is_ok()
+}
+
+fn mask_switches(frame: &mut HubFrame) {
+    use protocol::client::{ClientResponse, HubNotice};
+
+    let settings = match frame {
+        HubFrame::Listed { listed: Listed::Hub(records), .. } => records.hub_settings.as_mut(),
+        HubFrame::Notice { notice: HubNotice::HubSettings(settings), .. }
+        | HubFrame::Reply { outcome: ReplyOutcome::Response(ClientResponse::HubSettings(settings)), .. } => {
+            Some(settings)
+        }
+        _ => None,
+    };
+    if let Some(s) = settings {
+        s.keep_awake = !s.keep_awake;
+        s.browser_on = None;
+        s.auto_update = None;
+        s.computer_on = None;
+        s.allow_asked_in_full_access = None;
+    }
 }
 
 fn omit_update(frame: &mut HubFrame) -> bool {

@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use protocol::attachment::MediaType;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::McpContent;
+use protocol::client::switches::Switch;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{AttachmentId, HubSettingsChange, Seq, SessionId};
+use protocol::model::{AttachmentId, Seq, SessionId};
 
 use crate::support::{TestDaemon, calls, is_alive, wait_until};
 
@@ -30,10 +31,6 @@ fn browsers(record: &PathBuf) -> Vec<u32> {
     let lines = read.lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok());
     let pids: Vec<_> = lines.filter_map(|line| line["pid"].as_u64()).collect();
     pids.into_iter().skip(1).map(|pid| u32::try_from(pid).unwrap()).collect()
-}
-
-fn browser(on: bool) -> HubSettingsChange {
-    HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
 }
 
 /// The images a result holds.
@@ -77,13 +74,13 @@ fn an_agent_launched_while_the_browser_is_on_gets_a_screenshot_as_an_image_and_o
     let daemon = TestDaemon::start();
     let record = with_a_stand_in(&daemon);
     let client = daemon.client();
-    client.hub_configure(browser(true)).unwrap();
+    client.set_switch(Switch::Browser, true).unwrap().unwrap();
     let (_, chat) = daemon.workspace(&client);
 
     let shot = calls::run(&client, &chat.id, SCREENSHOT, 1);
     let given_while_on = daemon.last_given_servers();
     let started = browsers(&record);
-    client.hub_configure(browser(false)).unwrap();
+    client.set_switch(Switch::Browser, false).unwrap().unwrap();
     let refused = calls::run(&client, &chat.id, SCREENSHOT, 2);
 
     assert_eq!(given_while_on, ["browser", "roundhouse"]);

@@ -3,7 +3,8 @@
 
 use std::path::PathBuf;
 
-use protocol::model::{HubSettingsChange, Workspace};
+use protocol::client::switches::Switch;
+use protocol::model::Workspace;
 use protocol::paths::AGENTS_DIR;
 
 use crate::support::{TestDaemon, calls, wait_until};
@@ -13,10 +14,6 @@ const OPEN: &str = r#"mcp:computer/open_app {"app":"TextEdit"}"#;
 fn with_a_stand_in() -> TestDaemon {
     let stand_in = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
     TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_COMPUTER_HELPER, stand_in.to_owned())])
-}
-
-fn computer(on: bool) -> HubSettingsChange {
-    HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }
 }
 
 /// The records of the workspace's helpers that are running, which the worker keeps beside its agents'.
@@ -32,7 +29,7 @@ fn helpers(daemon: &TestDaemon, workspace: &Workspace) -> Vec<PathBuf> {
 fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_it_on_the_next_call() {
     let daemon = with_a_stand_in();
     let client = daemon.client();
-    client.hub_configure(computer(true)).unwrap();
+    client.set_switch(Switch::Computer, true).unwrap().unwrap();
     let (workspace, chat) = daemon.workspace(&client);
 
     let opened = calls::run(&client, &chat.id, OPEN, 1);
@@ -47,7 +44,7 @@ fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_
     let current = helpers(&daemon, &workspace);
     assert_eq!(current.len(), 1);
     assert_ne!(current, helpers_while_on);
-    client.hub_configure(computer(false)).unwrap();
+    client.set_switch(Switch::Computer, false).unwrap().unwrap();
     let refused = calls::run(&client, &chat.id, OPEN, 3);
 
     assert_eq!(given_while_on, ["computer", "roundhouse"]);
@@ -65,7 +62,7 @@ fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_
 fn a_chat_in_a_test_that_names_no_stand_in_starts_no_helper() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    client.hub_configure(computer(true)).unwrap();
+    client.set_switch(Switch::Computer, true).unwrap().unwrap();
     let (_, chat) = daemon.workspace(&client);
 
     let called = calls::run(&client, &chat.id, OPEN, 1);
