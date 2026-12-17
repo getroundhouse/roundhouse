@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Parser, Subcommand};
+use client_core::ControlConnection;
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, ApprovalId, ClientMessageId, ModelName, Seq};
 
@@ -109,6 +110,25 @@ pub(crate) enum Acts {
 }
 
 impl Cmd {
+    /// The application connection for a client command. Hub administration connects separately.
+    pub(crate) fn control(&self) -> ControlConnection {
+        match self {
+            Self::Agents | Self::Device(DeviceCmd::Pair) => ControlConnection::OnlyOnSix,
+            Self::Device(DeviceCmd::List | DeviceCmd::Revoke { .. })
+            | Self::Repo(_)
+            | Self::Workspace(_)
+            | Self::Session(_)
+            | Self::Send { .. }
+            | Self::Attach { .. }
+            | Self::Log { .. }
+            | Self::Approve { .. }
+            | Self::Answer { .. }
+            | Self::Cancel { .. }
+            | Self::Compact { .. } => ControlConnection::Required,
+            Self::Hub(_) => unreachable!("hub commands open their own connections"),
+        }
+    }
+
     /// Names every command, so that one added here is given a kind.
     pub(crate) fn acts(&self) -> Acts {
         match self {

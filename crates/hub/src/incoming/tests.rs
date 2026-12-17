@@ -125,3 +125,46 @@ async fn a_worker_connected_before_shutdown_keeps_its_unused_ticket_for_the_next
         .unwrap();
     assert!(matches!(next, crate::store::WorkerAdmission::Admitted(id) if id == InstanceId::from("w")));
 }
+
+#[tokio::test]
+async fn one_local_application_counts_until_the_dialer_drops_it() {
+    use client_core::{ControlConnection, Introduction};
+    use client_endpoint::Offer;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let Incoming::Network(endpoints) = &hub.incoming else { panic!("expected network endpoints") };
+    endpoints.listen(Endpoint::Loopback).await.unwrap();
+    let serving = endpoints.serve_clients(hub.clone()).unwrap();
+    let address = dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE);
+    let device = listed(dir.path()).await;
+    let id = device.key().into();
+    let wire = device.negotiate(&address, Offer::Application).await.unwrap();
+    let connection = tokio::task::spawn_blocking(move || {
+        let local = client_dial::Channel::new(wire, Some(Box::new(|| true)));
+        let cli = Introduction { control: ControlConnection::OnlyOnSix, .."cli".into() };
+        local.connect(cli, Instant::now() + WITHIN)
+    })
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert!(connection.hub_on_this_machine());
+    assert_eq!(connection.device(), Some(&id));
+    assert_eq!(connection.hub_version(), hub.build().version());
+    assert_eq!(connection.status().unwrap().snapshot().await.unwrap().clients, 1);
+    assert_eq!(hub.remote.connection_count(&id), 1);
+    assert!(!hub.updates.clients.none());
+    assert!(connection.start(client_core::Connection::device_list).recv().await.unwrap_err().is_unsupported());
+
+    // An end callback can drop the last owner on the dialer's only worker.
+    let dialer = client_dial::block_on(async { tokio::runtime::Handle::current() }).unwrap();
+    timeout(WITHIN, dialer.spawn(async move { drop(connection) })).await.unwrap().unwrap();
+    waiting::task::until(WITHIN, "the CLI still held the hub in use", || {
+        hub.updates.clients.none() && hub.status().clients == 0 && hub.remote.connection_count(&id) == 0
+    })
+    .await;
+
+    serving.abort();
+    endpoints.close().await;
+}

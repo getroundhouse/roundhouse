@@ -1,6 +1,8 @@
 use std::time::Instant;
 
-use client_core::{AdminConnection, ClientError, Connection, Ends, HubAdmin, Introduction, Result, Transport};
+use client_core::{
+    AdminConnection, ClientError, Connection, ControlConnection, Ends, HubAdmin, Introduction, Result, Transport,
+};
 use client_endpoint::{Closer, Negotiated, Selected, not_listed};
 use protocol::client::admin_v1::{AdminClient, AdminV1, RecoveryV1};
 use protocol::client::{ApiError, HubRefusing, HubStatus};
@@ -25,7 +27,7 @@ impl Channel {
         Self { negotiated, endpoint, hub_runs }
     }
 
-    /// Admit 7 with a useful read before opening the control stream. Never retry a failed call on 6.
+    /// Admit 7 with a status read before opening any required control stream.
     pub fn connect(self, introduction: Introduction, deadline: Instant) -> Result<Connection> {
         // Admission can fail before a Link owns the endpoint. Give the last endpoint time to
         // deliver the close, even when nothing else holds it after this dial.
@@ -43,11 +45,19 @@ impl Channel {
             return Ok(connection);
         };
         let send = if self.hub_runs.is_some() { Compression::Plain } else { Compression::Zstd };
-        let app = v7::Application::start(wire.clone(), &self.endpoint, send)?;
+        let app = v7::Application::start(wire.clone(), send)?;
         let client = app.client()?;
         let version = block_on(v7::admit(&client, deadline))?.map_err(|error| {
             if error == rrpc::Error::Disconnected && refused_by_key(&wire) { not_paired() } else { error.into() }
         })?;
+
+        if introduction.control == ControlConnection::OnlyOnSix {
+            let connection = app.standalone(client, self.endpoint, self.hub_runs, Some(version))?;
+            if let Some(reason) = wire.close_reason() {
+                return Err(if not_listed(&reason) { not_paired() } else { ClientError::Disconnected });
+            }
+            return Ok(connection);
+        }
 
         // Goes at client protocol 7. A client still needs the 6 records feed before it can be ready.
         self.negotiated = block_on(async {
@@ -93,7 +103,7 @@ impl Channel {
             // Goes at client protocol 7. Applications on 6 open a control stream. Keep the legacy admin path below.
             Selected::Client(dialed) => Ok(wire::with_application(dialed, self.endpoint, self.hub_runs, application)),
             Selected::Admin(connection) => {
-                let link = Link::new(connection, self.endpoint, self.hub_runs);
+                let link = Link::new(connection, self.endpoint, self.hub_runs, None);
                 let status = Recovery::new(link, deadline)?.inspect()?;
                 let speaks = Versions::from_hello(status.protocol_version, status.oldest_protocol_version);
                 let message = format!("Hub {} speaks {speaks}, which this client doesn't support.", status.hub_version);
@@ -110,7 +120,7 @@ impl Channel {
                 Connection::over(transport).map(HubAdmin::over)
             }
             Selected::Admin(connection) => {
-                let link = Link::new(connection, self.endpoint, self.hub_runs);
+                let link = Link::new(connection, self.endpoint, self.hub_runs, None);
                 Ok(HubAdmin::over(Recovery::new(link, None)?))
             }
         }

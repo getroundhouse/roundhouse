@@ -102,6 +102,11 @@ impl TestHub {
         self.connector_as(CLIENT_KEY)
     }
 
+    /// A client that dials over loopback lists its key in a file. Give the in-memory hub the same entry.
+    pub fn list_client(&self, key: &str, name: &str) {
+        self.files.client_list.list(key, name);
+    }
+
     /// As [`TestHub::connector`], whose clients dial as `key`, which the hub lists, so they're on the device `key`
     /// names, such as this Mac in a chat whose conversation is on it.
     pub fn connector_as(
@@ -112,7 +117,7 @@ impl TestHub {
         let wire = self.wire.clone();
         let connections = self.connections.clone();
         let key = key.to_string();
-        self.files.client_list.list(&key, CLIENT_NAME);
+        self.list_client(&key, CLIENT_NAME);
         move |introduction: &Introduction| {
             let (transport, server_read, server_write) = connections.open(&key)?;
             let hub = Arc::clone(&hub);

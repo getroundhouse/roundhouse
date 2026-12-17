@@ -30,10 +30,13 @@ windows-resources.workspace = true
 
 [dev-dependencies]
 environment-printer = { workspace = true, features = ["testing"] }
+hub-endpoint.workspace = true
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 test-hub.workspace = true
+tokio.workspace = true
+waiting.workspace = true
 
 [lints]
 workspace = true

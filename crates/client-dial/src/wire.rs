@@ -54,8 +54,8 @@ where
 const WRITE_WITHIN: Duration = Duration::from_secs(10);
 
 pub(crate) struct Link {
-    // Goes at client protocol 7. Only application calls on 6 need this pool. Admin still uses the link.
-    calls: connection_rpc::Calls,
+    // Goes at client protocol 7. Only a JSON control connection can open these streams.
+    calls: Option<connection_rpc::Calls>,
     application: Option<crate::v7::Application>,
     pub(crate) connection: Dialed,
     /// Closes the endpoint the connection was dialed from as the link is dropped, if nothing else holds it.
@@ -69,9 +69,9 @@ impl Link {
         connection: Dialed,
         endpoint: Closer,
         hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+        application: Option<crate::v7::Application>,
     ) -> Self {
-        let calls = connection_rpc::Calls::new(connection.clone());
-        Self { calls, connection, endpoint: Some(endpoint), hub_runs, application: None }
+        Self { calls: None, connection, endpoint: Some(endpoint), hub_runs, application }
     }
 }
 
@@ -105,8 +105,8 @@ pub(super) fn with_application(
     let connection = dialed.connection;
     let reader = Reader { recv: dialed.recv, connection: connection.clone() };
     let writer = Writer { send: dialed.send, connection: connection.clone() };
-    let mut link = Link::new(connection, endpoint, hub_runs);
-    link.application = application;
+    let mut link = Link::new(connection, endpoint, hub_runs, application);
+    link.calls = Some(connection_rpc::Calls::new(link.connection.clone()));
     Transport::new(reader, writer, link)
 }
 
@@ -149,8 +149,9 @@ impl client_core::Streams for Link {
         route: protocol::rpc::Route,
         progress: Option<&mut Progress>,
     ) -> Result<Vec<u8>, client_core::ClientError> {
+        let calls = self.calls.as_ref().ok_or(rrpc::Error::Unsupported)?;
         let answer = if let Some(progress) = progress {
-            let result = block_on(self.calls.call_observed(
+            let result = block_on(calls.call_observed(
                 request,
                 route,
                 || progress.sending = Some(Instant::now()),
@@ -161,7 +162,7 @@ impl client_core::Streams for Link {
             }
             result
         } else {
-            block_on(self.calls.call(request, route))?
+            block_on(calls.call(request, route))?
         };
         match answer {
             Err(_) if self.connection.close_reason().is_some() => Err(client_core::ClientError::Disconnected),
@@ -222,7 +223,8 @@ pub(super) fn network(connection: &Dialed) -> Network {
 impl Ends for Link {
     fn network(&self) -> Option<Network> {
         let control = network(&self.connection);
-        let Some(mut app) = self.application.as_ref().and_then(Ends::network) else { return Some(control) };
+        let (Some(_), Some(app)) = (&self.calls, &self.application) else { return Some(control) };
+        let mut app = app.network();
         // Both connections belong to this generation. Keep the route and RTT from the primary path.
         app.received += control.received;
         app.sent += control.sent;
@@ -240,7 +242,7 @@ impl Ends for Link {
     }
 
     fn streams(&self) -> Option<&dyn client_core::Streams> {
-        Some(self)
+        self.calls.as_ref().map(|_| self as _)
     }
 
     fn end(&self) {
@@ -258,9 +260,7 @@ impl Ends for Link {
         self.hub_runs.is_some()
     }
 
-    /// The hub closes this connection as it closes its endpoint, before it has finished, where a socket stays open
-    /// until its process is gone, so a client that has asked a hub to stop waits for the hub's lock to be let go of as
-    /// well, to know it has stopped, and that the next hub can start.
+    /// The hub closes its endpoint before it exits. Wait for its lock before starting the next hub.
     #[expect(
         clippy::disallowed_methods,
         reason = "the pace a client looks again whether the hub it asked to stop has let go of its lock"

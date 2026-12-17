@@ -6,24 +6,34 @@ use protocol::versions::Versions;
 
 use super::{Connection, Result};
 
-/// What a client says of itself in its hello: its name, and the name of the device it's on, such as the computer's.
-/// The device is the key the client dialed as, which the hub admitted it by, so the hello names it by that key and
-/// only says what it's called. The command line gives only its own name, which says no device.
+/// The caller's connection requirements and what to say if the connection needs Hello.
+/// The device ID comes from the authenticated key. The CLI supplies no device name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Introduction {
     pub client: String,
     pub device_name: Option<String>,
+    /// Used locally by the dialer. Never sent in Hello.
+    pub control: ControlConnection,
+}
+
+/// Goes at client protocol 7 when every caller can use the application connection alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControlConnection {
+    /// Keep a control connection for JSON operations even after negotiating 7.
+    Required,
+    /// Use control only when negotiation selects the earlier protocol.
+    OnlyOnSix,
 }
 
 impl Introduction {
     pub fn on(client: impl Into<String>, device_name: impl Into<String>) -> Self {
-        Self { client: client.into(), device_name: Some(device_name.into()) }
+        Self { client: client.into(), device_name: Some(device_name.into()), control: ControlConnection::Required }
     }
 }
 
 impl From<&str> for Introduction {
     fn from(client: &str) -> Self {
-        Self { client: client.to_string(), device_name: None }
+        Self { client: client.to_string(), device_name: None, control: ControlConnection::Required }
     }
 }
 
@@ -38,7 +48,7 @@ impl Connection {
     /// Says hello as [`Connection::hello`] does, giving up on the connection if the hub's reply hasn't come by
     /// `deadline`.
     pub fn hello_until(&self, introduction: Introduction, deadline: Option<Instant>) -> Result<()> {
-        let Introduction { client, device_name } = introduction;
+        let Introduction { client, device_name, .. } = introduction;
         let device = self.closer.client_key().zip(device_name).map(|(key, name)| ClientDevice { id: key.into(), name });
         // Remembered as the device this connection is on, which the hub's records of a conversation name, so what
         // follows them knows which records are this device's.

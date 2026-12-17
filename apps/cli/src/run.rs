@@ -1,6 +1,6 @@
 use anyhow::Context;
 use client_core::records::{HubRecords, Snapshot};
-use client_core::{Approval, Connection, FileToSend, Written};
+use client_core::{Approval, Connection, ControlConnection, FileToSend, Introduction, Written};
 use local_hub::service::{self, Definition, Manager};
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::capability::approvals::Decision;
@@ -19,18 +19,18 @@ use crate::session::{find_session, follow, print_log, session_command};
 use crate::whose_hub::{self, Typed};
 use crate::workspace::workspace_command;
 
-/// Starts a hub where none runs, but not for someone other than the user this machine's hub is installed for, who is
-/// told whose it is.
-fn connect(paths: &Paths) -> anyhow::Result<Connection> {
+/// Before starting a missing hub, check whether this machine's service belongs to someone else.
+fn connect(paths: &Paths, control: ControlConnection, starting: Starting) -> anyhow::Result<Connection> {
+    let cli = Introduction { control, .."cli".into() };
     let daemon = Daemon::find(crate::BUILD).context("finding the daemon next to this binary")?;
-    match local_hub::connect(paths, &daemon, "cli", Starting::Never) {
-        Err(ConnectError::NoneStarted) => {}
+    match local_hub::connect(paths, &daemon, cli.clone(), Starting::Never) {
+        Err(ConnectError::NoneStarted) if starting == Starting::IfNoneRuns => {}
         connected => return connected.context("connecting to the hub"),
     }
     if let Some(served) = whose_hub::anothers_service(paths)? {
         anyhow::bail!(whose_hub::anothers_hub(&served, &Typed::here(), whose_hub::by_sudo().as_deref()));
     }
-    local_hub::connect_or_start(paths, &daemon, "cli").context("connecting to the hub")
+    local_hub::connect_or_start(paths, &daemon, cli).context("connecting to the hub")
 }
 
 /// `typed` is what was typed as this build takes it. What it can't take, the build its caller's hub is on may, as a
@@ -62,7 +62,7 @@ pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
     if let Cmd::Hub(command) = &args.command {
         return hub_command(own, command);
     }
-    client_command(&connect(&own?)?, args.command)
+    client_command(&connect(&own?, args.command.control(), Starting::IfNoneRuns)?, args.command)
 }
 
 fn owned(paths: Paths) -> anyhow::Result<Paths> {
@@ -246,8 +246,9 @@ fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
                     protocol::client::CLIENT_PROTOCOL_VERSION
                 );
             } else if status.start() == HubStart::AsService {
-                // The hub is running, so this connects to it rather than starting one.
-                println!("{}", crate::updates::status(&connect(paths)?)?);
+                // The service can exit between inspection and reading its offer.
+                let client = connect(paths, ControlConnection::OnlyOnSix, Starting::Never)?;
+                println!("{}", crate::updates::status(&client)?);
             }
         }
         Admin::Update => update_hub(paths, &hub.status()?)?,
@@ -295,7 +296,7 @@ fn update_hub(paths: &Paths, status: &HubStatus) -> anyhow::Result<()> {
         println!("only a hub installed as a service updates from here, and this one was {}", started(status.start()));
         return Ok(());
     }
-    println!("{}", crate::updates::update(&connect(paths)?)?);
+    println!("{}", crate::updates::update(&connect(paths, ControlConnection::Required, Starting::IfNoneRuns)?)?);
     Ok(())
 }
 

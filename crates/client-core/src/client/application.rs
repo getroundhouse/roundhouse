@@ -19,14 +19,20 @@ pub(super) struct Application {
 }
 
 impl Connection {
+    /// Pass the version from the opening status read, or `None` when no stream has opened.
     /// The two keys come from the transport. The callback belongs to this connection alone,
     /// so a late close can't invalidate readers that have moved to a new connection.
     pub fn application(
         client: Client,
+        hub_version: Option<String>,
         ends: impl Ends + 'static,
         schedule: fn(Work) -> std::io::Result<Scheduled>,
     ) -> Result<(Self, impl FnOnce(Error) + Send)> {
-        Self::on_application(client, Closer(Box::new(ends)), schedule, Inner::new())
+        let inner = Inner::new();
+        if let Some(version) = hub_version {
+            let _ = inner.hub_version.set(version);
+        }
+        Self::on_application(client, Closer(Box::new(ends)), schedule, inner)
     }
 
     // Goes at client protocol 7. Both transports have one owner, one set of readers and one lifetime.

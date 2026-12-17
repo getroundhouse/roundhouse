@@ -2079,6 +2079,7 @@ dependencies = [
  "client-core",
  "client-dial",
  "environment-printer",
+ "hub-endpoint",
  "libc",
  "local-hub",
  "private-files",
@@ -2088,6 +2089,8 @@ dependencies = [
  "serde_json",
  "tempfile",
  "test-hub",
+ "tokio",
+ "waiting",
  "windows-resources",
 ]
 

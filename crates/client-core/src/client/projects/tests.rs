@@ -42,7 +42,7 @@ fn a_lost_rename_can_follow_the_device_to_another_connection_only_on_the_origina
     let (calls, admitted) = flume::unbounded();
     let application = || {
         let client = ClientToHub::client(TimedOut(calls.clone()));
-        crate::Connection::application(client, stand_in_hub::Device, |_| panic!("unexpected read")).unwrap().0
+        crate::Connection::application(client, None, stand_in_hub::Device, |_| panic!("unexpected read")).unwrap().0
     };
     let first = application();
     let rename = first.prepare_project_rename(Rename { project: "a".into(), name: "Alpha".into() }).unwrap();
