@@ -8,18 +8,18 @@ use tracing::warn;
 use super::Hub;
 use super::observations::{Keeper, ProviderDeclared};
 use crate::provider_link::ProgramState;
-use crate::store::Store;
+use crate::store::{Scan, Store};
 
 impl Hub {
     pub(crate) fn provider_changes(&self) -> tokio::sync::watch::Receiver<()> {
         self.provider_changes.subscribe()
     }
 
-    pub(crate) async fn provider_configurations(&self) -> Result<Configurations, ApiError> {
+    pub(crate) async fn provider_configurations(&self, scan: Scan) -> Result<Configurations, ApiError> {
         // Writers hold this lock from allocating the revision through both sides of a default switch.
         // A removal or a declaration can be newer than every remaining configuration.
         let records = self.provider_records.lock().await;
-        let through = self.blocking(Store::current_rev).await?;
+        let through = self.blocking(move |store| store.current_rev_for(&scan)).await?;
         let display = records
             .iter()
             .filter_map(|row| {

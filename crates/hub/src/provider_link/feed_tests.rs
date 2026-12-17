@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::client::HubNotice;
+use protocol::client::providers::{Configurations, ProvidersClient};
 use protocol::model::{ConfiguredProvider, Observation, Observed, ProviderStatus};
 use protocol::provider::Feature;
 use protocol::provider::machines::GithubCredentials;
@@ -84,6 +85,11 @@ async fn reconnect(provider: &ProgramProvider, answer: &Notify, feed: &mut Notic
     assert!(listed.rev >= connected.rev && listed.rev >= observation.rev());
 }
 
+async fn configurations(hub: &Arc<Hub>) -> Configurations {
+    let client = ProvidersClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    client.configurations().snapshot().await.unwrap()
+}
+
 #[tokio::test]
 async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provider_declares() {
     use protocol::provider::{ProviderDetail, ProviderInfo, ProviderOutcome, ProviderResponse};
@@ -138,14 +144,14 @@ async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provi
         declaration: Observed::AsOf {value, ..}, ..
     }) if value.info.as_ref().unwrap().first.value=="one" && value.capabilities.targets == [protocol::model::WorkerTarget::from("one")]));
     let offline = status(&mut feed, ProviderStatus::Disconnected).await;
-    let list = hub.provider_configurations().await.unwrap();
+    let list = configurations(&hub).await;
     assert!(list.items.contains(&offline));
     assert!(list.has_separate_filesystem());
     assert_eq!(list.display[&offline.name].project_github, Some(true));
     assert_eq!(provider.github_credentials(), None);
 
     reconnect(&provider, &answer, &mut feed, &hub, "two").await;
-    let list = hub.provider_configurations().await.unwrap();
+    let list = configurations(&hub).await;
     assert_eq!(list.display[&offline.name].project_github, Some(false));
     assert_eq!(list.info(&offline.name).unwrap().first.value, "two");
     assert_eq!(provider.github_credentials(), None);

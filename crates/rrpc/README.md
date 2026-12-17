@@ -88,7 +88,7 @@ Use `#[subscription] fn inventory() -> Snapshot<Stock>;` for a paged state read 
 
 Both deadlines start at submission. The open timeout covers registration or refusal. The read timeout includes registration, the baseline and every page. A method can override the read timeout with `#[subscription(read_timeout = SCAN_LIMIT)]`.
 
-Use `Feed::new(value, through)` when the encoded baseline is ready within the open timeout. For a slower scan, check access and install the receiver first, then return `Feed::deferred(scan()).follow(next)`. The future yields `rrpc::Result<(S, u64)>` with the snapshot and its position.
+Use `Feed::new(value, through)` when the encoded baseline is ready by `cx.open_deadline()`. This cutoff includes time spent receiving and dispatching the request. For a slower scan, check access and install the receiver first, then return `Feed::deferred(scan()).follow(next)`. The future has until `cx.deadline()` to yield `rrpc::Result<(S, u64)>` with the snapshot and its position.
 
 Only use `deferred` on a profile where both peers understand `Registered`. The runtime sends it before polling the future. Both `snapshot()` and `watch()` wait for the complete baseline. A failed scan returns its error. The server drops the pending future when it sees the stream close or the read deadline expires.
 

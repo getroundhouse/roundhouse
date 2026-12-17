@@ -56,6 +56,7 @@ impl Server {
         let (cx, deadline) = self.context(&request, start)?;
         let is_call = matches!(cx.method().kind, Kind::Command(_) | Kind::Query(_));
         let open = if is_call { deadline } else { deadline.min(start + self.router.spec.open_timeout) };
+        let cx = cx.with_open_deadline(open.into_std());
         let incremental = cx.incremental();
         let watch = if request.watching {
             Some(self.watches.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?)

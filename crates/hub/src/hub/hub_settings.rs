@@ -9,7 +9,7 @@ use protocol::model::{HubSettings, HubSettingsChange};
 use super::{Counted, Hub, off_thread};
 use crate::browser_sessions::HubBrowser;
 use crate::incoming::ClientAccess;
-use crate::store::{SavedSwitch, Store};
+use crate::store::{SavedSwitch, Scan};
 
 impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
@@ -49,10 +49,8 @@ impl Hub {
         self.computer_on.load(Ordering::Relaxed)
     }
 
-    pub(crate) async fn switches(&self, access: &ClientAccess) -> Result<Switches, ApiError> {
-        access.authorize()?;
-        let settings = self.blocking(Store::hub_settings).await?;
-        access.authorize()?;
+    pub(crate) async fn switches(&self, scan: Scan) -> Result<Switches, ApiError> {
+        let settings = self.blocking(move |store| store.hub_settings_for(&scan)).await?;
         Ok(Switches::from(&self.as_clients_see(settings)))
     }
 

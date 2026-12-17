@@ -1,6 +1,8 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use protocol::client::ErrorCode;
+use protocol::client_to_hub::INITIAL_READ;
 use rrpc::{Change, Context, Error, Feed, Message, Result};
 use tokio::sync::{Mutex, watch};
 
@@ -13,12 +15,35 @@ pub(super) trait List: Message + Clone + Sync {
     type Change: Message;
 
     /// The value and the earliest time its membership can change without a write.
-    fn read(hub: &Hub, access: &ClientAccess) -> impl Future<Output = Result<(Self, Option<i64>)>> + Send;
+    fn read(hub: &Hub, scan: Scan) -> impl Future<Output = Result<(Self, Option<i64>)>> + Send;
     fn through(&self) -> u64;
     fn changes(&self, next: &Self) -> Option<Self::Change>;
 }
 
+impl ClientAccess {
+    pub(super) async fn scan_until<T, F: Future<Output = Result<T>>>(
+        &self,
+        until: Instant,
+        read: impl FnOnce(Scan) -> F,
+    ) -> Result<T> {
+        self.authorize_registered().map_err(|e| failure(e.code))?;
+        let deadline = Arc::new(until);
+        let answer = self.read_until(until, read(Scan::new(&deadline))).await?;
+        self.authorize_registered().map_err(|e| failure(e.code))?;
+        answer
+    }
+}
+
 impl Service {
+    pub(super) async fn scan_until<T, F: Future<Output = Result<T>>>(
+        &self,
+        until: Instant,
+        read: impl FnOnce(Scan) -> F,
+    ) -> Result<T> {
+        let _count = Counted::request(&self.hub);
+        self.access.scan_until(until, read).await
+    }
+
     /// Register before waiting for SQLite. Losing the caller ends the scan even if time remains.
     pub(super) fn finite<T: Message>(
         &self,
@@ -26,17 +51,16 @@ impl Service {
         scan: impl FnOnce(&Store, Scan, usize) -> std::result::Result<T, StoreError> + Send + 'static,
         through: fn(&T) -> u64,
     ) -> Result<Feed<T, ()>> {
-        let registered = |service: &Service| service.access.authorize_registered().map_err(|e| failure(e.code));
-        registered(self)?;
+        self.access.authorize_registered().map_err(|e| failure(e.code))?;
         let service = self.clone();
         Ok(Feed::deferred(async move {
-            registered(&service)?;
-            let deadline = Arc::new(cx.deadline());
-            let waiting = Scan::new(&deadline);
             let bytes = service.limits.snapshot_bytes;
-            let read = service.hub.blocking(move |store| scan(store, waiting, bytes));
-            let list = service.read_until(*deadline, read).await?.map_err(|e| failure(e.code))?;
-            registered(&service)?;
+            let hub = &service.hub;
+            let list = service
+                .scan_until(cx.deadline(), |waiting| async move {
+                    hub.blocking(move |store| scan(store, waiting, bytes)).await.map_err(|e| failure(e.code))
+                })
+                .await?;
             let position = through(&list);
             Ok((list, position))
         }))
@@ -44,8 +68,7 @@ impl Service {
 
     /// Register before reading. Changes during the baseline or its delivery wake the next read.
     pub(super) async fn list<L: List>(&self, cx: Context, waiting: watch::Receiver<()>) -> Result<Feed<L, L::Change>> {
-        let _count = Counted::request(&self.hub);
-        let (list, expires) = L::read(&self.hub, &self.access).await?;
+        let (list, expires) = self.scan_until(cx.open_deadline(), |scan| L::read(&self.hub, scan)).await?;
         let through = list.through();
         if !cx.watching() {
             return Ok(Feed::new(list, through));
@@ -87,7 +110,13 @@ impl<L: List> Following<L> {
                 changed.await
             }
             .map_err(|_| Error::Disconnected)?;
-            let (list, expires) = L::read(&self.hub, &self.access).await?;
+            // A refresh reads the same full list as the baseline. Give it the same budget after
+            // the wake. If it stalls, ask the client to relist once with a fresh admission deadline.
+            let until = tokio::time::Instant::now().into_std() + INITIAL_READ;
+            let (list, expires) = match self.access.scan_until(until, |scan| L::read(&self.hub, scan)).await {
+                Err(Error::Timeout) => return Err(Error::Lagged),
+                result => result?,
+            };
             self.expires = expires;
             let through = list.through();
             let change = self.previous.changes(&list);

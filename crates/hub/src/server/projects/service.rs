@@ -7,11 +7,10 @@ use rrpc_runtime::{Limits, Server};
 
 use crate::hub::projects::changes;
 use crate::hub::{Counted, Hub, off_thread};
-use crate::incoming::ClientAccess;
 use crate::server::Connection;
 use crate::server::lists::{List, failure};
 use crate::server::rpc::Service;
-use crate::store::{Renaming, SavedRename};
+use crate::store::{Renaming, SavedRename, Scan};
 
 // Goes at client protocol 8. Only 6 needs a separate Projects router. Client 7 uses the same handlers below.
 pub(in crate::server) fn server(hub: Arc<Hub>, connection: &Connection) -> Server {
@@ -65,8 +64,8 @@ impl Projects for Service {
 impl List for ProjectList {
     type Change = Change;
 
-    async fn read(hub: &Hub, access: &ClientAccess) -> Result<(Self, Option<i64>)> {
-        let list = hub.project_summaries(access).await.map_err(|e| failure(e.code))?;
+    async fn read(hub: &Hub, scan: Scan) -> Result<(Self, Option<i64>)> {
+        let list = hub.blocking(move |store| store.project_summaries(&scan)).await.map_err(|e| failure(e.code))?;
         Ok((list, None))
     }
 

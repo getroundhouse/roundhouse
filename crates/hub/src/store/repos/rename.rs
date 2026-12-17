@@ -126,7 +126,7 @@ mod tests {
     use super::*;
     use crate::clock::Clock;
     use crate::hub::projects::changes;
-    use crate::store::tests::open_in;
+    use crate::store::tests::{open_in, project_summaries};
 
     #[test]
     fn a_removed_project_is_absent_from_the_list_and_its_old_name_is_no_longer_available() {
@@ -138,10 +138,10 @@ mod tests {
         let key = RenameKey { operation: Operation::new([1; 32], [2; 32]).issued(100), historical: vec![] };
         let request = Rename { project: id.clone(), name: "Alpha".into() };
         let _ = store.rename_project(&request, Some(&key), None, || Ok(())).unwrap();
-        let before = store.project_summaries().unwrap();
+        let before = project_summaries(&store);
         // The product has no project removal command. Exercise the authoritative reread after deletion.
         store.delete("projects", id.as_str()).unwrap();
-        let after = store.project_summaries().unwrap();
+        let after = project_summaries(&store);
         let edit = changes(&before, &after).unwrap();
         assert_eq!(edit.first, Edit::Removed(id));
         assert!(edit.rest.is_empty());

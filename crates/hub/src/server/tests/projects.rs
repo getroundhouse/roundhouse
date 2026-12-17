@@ -1,13 +1,22 @@
-use protocol::client::projects::{Edit, Rename};
+use std::time::Instant;
+
+use protocol::client::projects::{Edit, ProjectList, Rename};
 use protocol::client::records::ProjectRename;
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode};
 
-use super::{unread_connection, unread_greeting};
+use super::{WAIT, unread_connection, unread_greeting};
+use crate::hub::Hub;
 use crate::hub::projects::changes;
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::incoming::ClientAccess;
 use crate::server::dispatch;
+use crate::server::lists::List;
 use crate::store::{Renaming, SavedRename};
+
+pub(in crate::server) async fn summaries(hub: &Hub, access: &ClientAccess) -> rrpc::Result<ProjectList> {
+    let (list, _) = access.scan_until(Instant::now() + WAIT, |scan| ProjectList::read(hub, scan)).await?;
+    Ok(list)
+}
 
 fn rename(name: &str) -> Rename {
     Rename { project: "r".into(), name: name.to_owned() }
@@ -51,7 +60,7 @@ async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and
     let after = hub.project_list().await.unwrap();
     assert_eq!(after.repositories, before.repositories);
     assert_eq!(after.projects, [*latest]);
-    assert_eq!(hub.project_summaries(&access).await.unwrap().projects[0].name, "Beta");
+    assert_eq!(summaries(&hub, &access).await.unwrap().projects[0].name, "Beta");
     assert_eq!(hub.store().current_rev().unwrap(), before_retry);
     assert!(!waiting.has_changed().unwrap());
     assert!(feed.try_recv().is_err());
@@ -66,7 +75,7 @@ async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and
     assert!(!waiting.has_changed().unwrap());
     let refused = hub.apply_rename(access.clone(), first(), queued).await.err().unwrap();
     assert_eq!(refused.code, ErrorCode::Unauthorized);
-    assert_eq!(hub.project_summaries(&access).await.unwrap_err().code, ErrorCode::Unauthorized);
+    assert_eq!(summaries(&hub, &access).await.unwrap_err(), rrpc::Error::Unauthorized);
 }
 
 #[tokio::test]
@@ -89,7 +98,7 @@ async fn an_id_only_receipt_can_answer_the_record_request_but_cannot_prove_the_o
     let key = link.access.rename_key(b"old", Some(1), &request).unwrap();
     let replay = hub.apply_rename(link.access.clone(), request, Some(key)).await.unwrap();
     assert!(matches!(replay, Renaming::Historical));
-    assert_eq!(hub.project_summaries(&link.access).await.unwrap().projects[0].name, "Beta");
+    assert_eq!(summaries(&hub, &link.access).await.unwrap().projects[0].name, "Beta");
 }
 
 #[tokio::test]
@@ -104,7 +113,7 @@ async fn a_rename_during_listing_only_replaces_the_changed_name() {
     store.register_providers(&["remote"]).unwrap();
     let added = store.add_project(&"a".into(), &"a-repo".into(), "repo", "/a", 0).unwrap();
     let mut waiting = hub.project_changes();
-    let list = hub.project_summaries(&access).await.unwrap();
+    let list = summaries(&hub, &access).await.unwrap();
     assert_eq!(list.projects[0].id, added.id);
     assert!(
         store
@@ -122,7 +131,7 @@ async fn a_rename_during_listing_only_replaces_the_changed_name() {
     let _ = hub.apply_rename(access.clone(), rename("Alpha"), None).await.unwrap();
     assert!(waiting.has_changed().unwrap());
     waiting.borrow_and_update();
-    let after = hub.project_summaries(&access).await.unwrap();
+    let after = summaries(&hub, &access).await.unwrap();
     assert!(after.through > unused);
     let edited = changes(&list, &after).unwrap();
     assert_eq!(edited.first, Edit::Replace(after.projects[0].clone()));
@@ -130,13 +139,13 @@ async fn a_rename_during_listing_only_replaces_the_changed_name() {
 
     let _ = hub.apply_rename(access.clone(), rename("Beta"), None).await.unwrap();
     let _ = hub.apply_rename(access.clone(), rename("Alpha"), None).await.unwrap();
-    let quietly = hub.project_summaries(&access).await.unwrap();
+    let quietly = summaries(&hub, &access).await.unwrap();
     assert!(quietly.through > after.through);
     assert!(changes(&after, &quietly).is_none());
     waiting.borrow_and_update();
     let _ = hub.apply_rename(access.clone(), rename(" Alpha "), None).await.unwrap();
     assert!(waiting.has_changed().unwrap());
-    assert_eq!(hub.project_summaries(&access).await.unwrap(), quietly);
+    assert_eq!(summaries(&hub, &access).await.unwrap(), quietly);
 }
 
 /// A hub rolled back finds the receipt of a rename this one did by the caller it takes from the client's hello, which

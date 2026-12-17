@@ -13,7 +13,8 @@ use crate::hub::tests::hub_in;
 use crate::hub::{Counted, Hub};
 use crate::incoming::AdmittedClient;
 use crate::server::rpc::Service;
-use crate::server::tests::{WAIT, hold_writer, pause_edit};
+use crate::server::tests::{WAIT, hold_writer, pause_edit, summaries};
+use crate::store::tests::project_summaries;
 
 fn service(hub: &Arc<Hub>) -> (Service, AdmittedClient) {
     let client = AdmittedClient::for_test(hub);
@@ -70,7 +71,7 @@ async fn a_queued_rename_loses_its_connection_even_if_the_same_device_keeps_read
     let cx = context(b"queued", &request);
     let id = cx.operation().unwrap().id();
     let key = editing.access.rename_key(id.key(), Some(id.issued_ms()), &request).unwrap();
-    let before = hub.store().project_summaries().unwrap();
+    let before = project_summaries(hub.store());
     let changes = hub.project_changes();
     let mut feed = hub.subscribe_feed();
     let (release, writer) = hold_writer(&hub).await;
@@ -81,13 +82,13 @@ async fn a_queued_rename_loses_its_connection_even_if_the_same_device_keeps_read
     }
     assert_eq!(hub.status().requests, 1);
     let leaving = disconnect(&hub, client).await;
-    assert_eq!(hub.project_summaries(&sibling.access).await.unwrap(), before);
+    assert_eq!(summaries(&hub, &sibling.access).await.unwrap(), before);
     release.send(()).unwrap();
     writer.await.unwrap();
     tokio::time::timeout(WAIT, leaving).await.unwrap().unwrap();
     waiting::task::until(WAIT, "rename did not finish", || hub.status().requests == 0).await;
 
-    assert_eq!(hub.store().project_summaries().unwrap(), before);
+    assert_eq!(project_summaries(hub.store()), before);
     assert!(hub.recorded(key.operation).await.unwrap().is_none());
     assert!(!changes.has_changed().unwrap());
     assert!(feed.try_recv().is_err());
@@ -103,7 +104,7 @@ async fn a_rename_waiting_for_the_writer_expires_without_a_change() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (service, _client) = service(&hub);
-    let before = hub.store().project_summaries().unwrap();
+    let before = project_summaries(hub.store());
     let waiting = hub.project_changes();
     let (release, writer) = hold_writer(&hub).await;
     let request = rename("Too late");
@@ -115,7 +116,7 @@ async fn a_rename_waiting_for_the_writer_expires_without_a_change() {
     assert_eq!(result.expect("the deadline releases the waiting task"), Err(Error::Timeout));
     // The blocking pool itself may have consumed the budget before the lock was even attempted.
     assert_eq!(local_rename(&service, cx, request).await, Err(Error::Timeout));
-    assert_eq!(hub.store().project_summaries().unwrap(), before);
+    assert_eq!(project_summaries(hub.store()), before);
     assert!(!waiting.has_changed().unwrap());
 }
 
@@ -163,7 +164,7 @@ async fn the_reply_envelope_must_fit_before_the_writer_can_commit() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (mut service, _client) = service(&hub);
-    let old = hub.project_summaries(&service.access).await.unwrap();
+    let old = summaries(&hub, &service.access).await.unwrap();
     let waiting = hub.project_changes();
     let request = rename(&"a".repeat(240));
     let outcome = RenameOutcome::Renamed { name: request.name.clone() };
@@ -171,7 +172,7 @@ async fn the_reply_envelope_must_fit_before_the_writer_can_commit() {
     let cx = context(b"oversized", &request);
     assert_eq!(local_rename(&service, cx.clone(), request.clone()).await, Err(Error::TooLarge));
     assert!(!waiting.has_changed().unwrap());
-    assert_eq!(hub.project_summaries(&service.access).await.unwrap(), old);
+    assert_eq!(summaries(&hub, &service.access).await.unwrap(), old);
     service.limits = Limits::default();
     assert!(local_rename(&service, cx, request).await.unwrap().revision.is_some());
 }

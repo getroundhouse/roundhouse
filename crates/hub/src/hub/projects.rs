@@ -12,7 +12,7 @@ use super::{Hub, off_thread};
 use crate::incoming::ClientAccess;
 use crate::retries::digest;
 use crate::store::operations::Operation;
-use crate::store::{RenameKey, Renaming, SavedRename, Store};
+use crate::store::{RenameKey, Renaming, SavedRename};
 
 impl ClientAccess {
     /// The operation key has one owner: the key the client was admitted by, which is the device it's on.
@@ -108,13 +108,6 @@ impl Hub {
 
     pub(crate) fn project_changes(&self) -> watch::Receiver<()> {
         self.store.project_changes()
-    }
-
-    pub(crate) async fn project_summaries(&self, access: &ClientAccess) -> Result<ProjectList, ApiError> {
-        access.authorize()?;
-        let list = self.blocking(Store::project_summaries).await?;
-        access.authorize()?;
-        Ok(list)
     }
 }
 

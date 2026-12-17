@@ -2,6 +2,7 @@ mod connection;
 mod greeting;
 mod in_use;
 mod logged;
+mod registration;
 mod retries;
 mod revised;
 mod tool_servers;
@@ -10,4 +11,5 @@ pub(super) use connection::{Connection, WAIT, revocable_service, unread_connecti
 mod projects;
 mod titles;
 mod writer;
+pub(super) use projects::summaries;
 pub(super) use writer::{hold_writer, pause_edit};

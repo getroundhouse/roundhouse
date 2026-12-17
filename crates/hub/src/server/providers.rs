@@ -6,16 +6,14 @@ use rrpc::{Context, Error, Feed, HandlerResult, Result};
 use super::lists::{List, failure};
 use super::rpc::Service;
 use crate::hub::Hub;
-use crate::incoming::ClientAccess;
 use crate::provider_link::ProbeError;
+use crate::store::Scan;
 
 impl List for Configurations {
     type Change = Self;
 
-    async fn read(hub: &Hub, access: &ClientAccess) -> Result<(Self, Option<i64>)> {
-        access.authorize().map_err(|_| Error::Unauthorized)?;
-        let list = hub.provider_configurations().await.map_err(|e| failure(e.code))?;
-        access.authorize().map_err(|_| Error::Unauthorized)?;
+    async fn read(hub: &Hub, scan: Scan) -> Result<(Self, Option<i64>)> {
+        let list = hub.provider_configurations(scan).await.map_err(|e| failure(e.code))?;
         Ok((list, None))
     }
 
