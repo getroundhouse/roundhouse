@@ -3,18 +3,36 @@
 
 use std::sync::Arc;
 
+use protocol::client::pairing::{Invitation, PairedDevice, PairingId, Status};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::DeviceId;
-use protocol::pairing::{Device, Pairing, PairingCode, device_name_from};
+use protocol::pairing::{Device, PairingCode, device_name_from};
 use tokio::sync::{MutexGuard, watch};
 use tokio::time::Instant;
 use tracing::{info, warn};
 
 use super::{Counted, Hub};
-use crate::incoming::Endpoint;
+use crate::incoming::{ClientAccess, Endpoint};
 use crate::remote::codes::Waiting;
 use crate::remote::{DeviceLink, Revoke};
 use crate::store::Store;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum PairingStartError {
+    #[error(transparent)]
+    Unauthorized(ApiError),
+    #[error(transparent)]
+    Prepare(ApiError),
+}
+
+// Goes at client protocol 8. The JSON caller gets the original error.
+impl From<PairingStartError> for ApiError {
+    fn from(error: PairingStartError) -> Self {
+        match error {
+            PairingStartError::Unauthorized(error) | PairingStartError::Prepare(error) => error,
+        }
+    }
+}
 
 fn unauthorized(message: &str) -> ApiError {
     ApiError::new(ErrorCode::Unauthorized, message)
@@ -47,32 +65,42 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn pairing_start(self: &Arc<Self>) -> Result<Pairing, ApiError> {
+    pub(crate) async fn pairing_start(&self, access: &ClientAccess) -> Result<Invitation, PairingStartError> {
+        access.authorize().map_err(PairingStartError::Unauthorized)?;
         // Bound now if it isn't, so a device that pairs finds it, and before `changing` is taken, since reaching the
         // relay can take seconds, and every client that's admitted waits for that lock.
-        let link = self.pairing_host.prepare().await?;
+        let prepared = self.pairing_host.prepare().await;
         let _changing = self.remote.changing.lock().await;
+        // Revocation can win while the endpoint is being prepared.
+        access.authorize().map_err(PairingStartError::Unauthorized)?;
+        let link = prepared.map_err(PairingStartError::Prepare)?;
+        let id = PairingId::from(super::new_id());
         let life = self.remote.pairing_life;
-        self.remote.codes.lock().add(link.code.clone(), Instant::now(), life);
         let expires_at_ms = self.now_ms().saturating_add(i64::try_from(life.as_millis()).unwrap_or(i64::MAX));
-        Ok(Pairing { code: link.code.clone(), link, expires_at_ms })
+        self.remote.codes.lock().add(link.code.clone(), id.clone(), expires_at_ms, Instant::now(), life);
+        Ok(Invitation { id, link, expires_at_ms })
     }
 
+    pub(crate) fn pairing_status(&self, id: &PairingId) -> Option<(Status, Waiting)> {
+        let mut waiting = self.remote.codes.lock().status(id)?;
+        Some((waiting.current(Instant::now()), waiting))
+    }
+
+    // Goes at client protocol 8. Clients on 6 send the code and wait for one reply.
     pub(crate) async fn pairing_wait(&self, code: PairingCode) -> Result<Device, ApiError> {
-        loop {
-            // Listening before looking, so a device that pairs in between still wakes this.
-            let paired = self.remote.paired.notified();
-            tokio::pin!(paired);
-            paired.as_mut().enable();
-            let waiting = self.remote.codes.lock().waiting(&code, Instant::now());
-            match waiting {
-                Waiting::Paired(device) => return Ok(device),
-                Waiting::Gone => return Err(ApiError::new(ErrorCode::NotFound, "that pairing code has expired")),
-                Waiting::Until(expires_at) => {
-                    let _ = tokio::time::timeout_at(expires_at, paired).await;
-                }
-            }
+        let waiting = self.remote.codes.lock().waiting(&code);
+        if let Some(waiting) = waiting
+            && let Status::Paired(device) = waiting.finish().await
+        {
+            return Ok(Device {
+                id: device.id,
+                name: device.name,
+                paired_at_ms: device.paired_at_ms,
+                last_seen_ms: device.paired_at_ms,
+                connections: 0,
+            });
         }
+        Err(ApiError::new(ErrorCode::NotFound, "that pairing code has expired"))
     }
 
     /// The clients that paired and are still listed, which is what the owner chooses to keep or revoke. A client on the
@@ -152,7 +180,7 @@ impl Hub {
         device_name: &str,
         key: &str,
         connection: Option<&connection_iroh::Connection>,
-    ) -> Result<(Device, bool), ApiError> {
+    ) -> Result<(PairedDevice, bool), ApiError> {
         let name = device_name_from(device_name)?.to_string();
         let _changing = self.claim(code).await?;
         let now = match self.list_paired(key, &name).await {
@@ -167,10 +195,9 @@ impl Hub {
             Some(connection) => self.incoming.enroll(connection, None).await,
             None => false,
         };
-        let device = Device { id: key.into(), name, paired_at_ms: now, last_seen_ms: now, connections: 0 };
+        let device = PairedDevice { id: key.into(), name, paired_at_ms: now };
         info!(name: "device.paired", device = %device.id, "Paired a device by its key");
         self.remote.codes.lock().paired(code, device.clone());
-        self.remote.paired.notify_waiters();
         Ok((device, discovery))
     }
 
@@ -233,6 +260,23 @@ impl Hub {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn revocation_during_preparation_leaves_no_invitation() {
+        let hub = Hub::in_memory(crate::hub::doubles::in_memory_hub(crate::clock::Clock::fixed(10_000))).await.unwrap();
+        let (revoke, revoked) = watch::channel(false);
+        let access = ClientAccess { key: "desktop".into(), revoked };
+        let changing = hub.remote.changing.lock().await;
+        let mut opening = std::pin::pin!(hub.pairing_start(&access));
+        assert!(opening.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+
+        revoke.send_replace(true);
+        drop(changing);
+
+        let result = opening.await;
+        assert!(hub.remote.codes.lock().is_empty());
+        assert!(matches!(result, Err(PairingStartError::Unauthorized(_))));
+    }
 
     #[test]
     fn a_device_name_is_trimmed_and_has_no_control_or_format_characters() {

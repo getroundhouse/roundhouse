@@ -28,6 +28,8 @@ proptest! {
 
     #[test]
     fn a_link_reads_back_as_it_was_written(link in link()) {
+        let encoded = rrpc::encode(&link).unwrap();
+        prop_assert_eq!(rrpc::decode::<PairingLink>(&encoded), Ok(link.clone()));
         prop_assert_eq!(PairingLink::parse(&link.to_string()), Ok(link));
     }
 

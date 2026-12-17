@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::client::ApiError;
+use protocol::client::pairing::PairedDevice;
 use protocol::model::{Level, Observation, Records, SessionId, WorkspaceId};
-use protocol::pairing::{Device, PairingCode};
+use protocol::pairing::PairingCode;
 
 use super::super::Hub;
 use crate::attachment_files::FileFor;
@@ -16,9 +17,19 @@ impl Hub {
         &self.store
     }
 
+    /// Closing a dialog leaves the invitation usable, so only its subscriber count shows the wait ended.
+    pub fn pairing_watchers(&self) -> usize {
+        self.remote.codes.lock().watchers()
+    }
+
     /// What a device that dials to pair with `code` reaches, for a hub with no iroh endpoint to dial: lists `key`
     /// under `device_name`, and wakes whoever waits on the code.
-    pub async fn pair_device(&self, code: &PairingCode, device_name: &str, key: &str) -> Result<Device, ApiError> {
+    pub async fn pair_device(
+        &self,
+        code: &PairingCode,
+        device_name: &str,
+        key: &str,
+    ) -> Result<PairedDevice, ApiError> {
         self.pair_by_key(code, device_name, key, None).await.map(|(device, _)| device)
     }
 

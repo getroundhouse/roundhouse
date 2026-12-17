@@ -35,7 +35,7 @@ async fn the_hub_only_accepts_compression_when_the_client_offers_it_alongside_bi
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    device.pair(pairing.code.as_str(), "phone").await.unwrap();
+    device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
 
     // Even an explicit companion marker on the legacy ALPN cannot retire its client count.
     for (projects_v1, zstd_v1, companion) in
@@ -71,7 +71,7 @@ async fn a_paired_client_compresses_a_large_rename_its_reply_and_the_snapshot_pa
     // which can deliver a separate JSON copy of this same name during the measurement.
     let pairing = running.local.pairing_start().unwrap();
     let peer = crate::Device::via(&pairing.link, Route::RelaysOnly).await;
-    peer.pair(pairing.code.as_str(), "phone").await.unwrap();
+    peer.pair(pairing.link.code.as_str(), "phone").await.unwrap();
     let dialed = peer.endpoint.negotiate(&peer.hub, client_endpoint::Offer::Application).await.unwrap();
     let traffic = dialed.connection().clone();
     let channel = client_dial::Channel::new(dialed, None);
@@ -223,4 +223,81 @@ async fn revocation_cannot_be_mistaken_for_a_successful_admin_shutdown() {
     let refused = admin.stop().unwrap_err();
     assert!(refused.is_unauthorized(), "{refused}");
     assert_eq!(running.local.hub_status().unwrap().pid, pid);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_client_recovers_the_only_winner_even_without_either_join_reply() {
+    let running = Running::start().await;
+    let key = ClientKey::make();
+    let desktop = connected(&paired(&running, &key).await, &key).await;
+    assert!(desktop.application_client().is_some());
+    let invitation = desktop.pairing_start().unwrap();
+    let first = crate::Device::of(&invitation.link).await;
+    let second = crate::Device::of(&invitation.link).await;
+    let code = invitation.link.code.as_str();
+    // Discard both outcomes. Only the later watch knows which key the hub granted access to.
+    let _ = tokio::join!(first.pair(code, "Phone"), second.pair(code, "Tablet"));
+
+    let received = tokio::time::timeout(ANSWERS_WITHIN, desktop.pairing_wait(&invitation)).await.unwrap().unwrap();
+    let (winner, other) = if received.id.as_str() == first.key.public() { (first, second) } else { (second, first) };
+    assert_eq!(received.id.as_str(), winner.key.public());
+    let _admitted = crate::dialed(&winner).await;
+    assert!(crate::refused(other.dial().await).await);
+    assert!(matches!(other.pair(code, "Again").await, Err(client_endpoint::DialError::Refused(_))));
+
+    // The CLI runs on a plain thread. It can still recover a result completed before it started waiting.
+    let reread = std::thread::spawn(move || {
+        assert!(tokio::runtime::Handle::try_current().is_err());
+        client_dial::block_on(desktop.pairing_wait(&invitation)).unwrap().unwrap()
+    });
+    waiting::task::until(WITHIN, "the late watch never finished", || reread.is_finished()).await;
+    assert_eq!(reread.join().unwrap(), received);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dialog_cannot_take_an_invitation_or_a_late_reply_to_another_hub() {
+    use client_core::ClientError::Disconnected;
+
+    let first = Running::start().await;
+    let second = first.beside();
+    let app = client_core::Hub::caught_up_on(&first.local);
+    let invitation = app.pairing_start().await.unwrap();
+    let late = app.pairing_start();
+
+    app.carry_on_to(&second.local);
+
+    assert!(matches!(late.await, Err(Disconnected)));
+    let wait = app.pairing_wait(&invitation, || panic!("unexpected dial"));
+    assert!(matches!(wait.await, Err(Disconnected)));
+    assert!(matches!(second.local.pairing_wait(&invitation).await, Err(Disconnected)));
+}
+
+// Goes at client protocol 7, along with the separate waiting connection.
+#[tokio::test(flavor = "multi_thread")]
+async fn six_still_waits_by_code_on_the_cli_and_on_a_separate_desktop_connection() {
+    let running = Running::start().await;
+    let open = |paths: &protocol::paths::Paths| {
+        let client = local_hub::open_local(paths)?;
+        client.hello("test".into())?;
+        Ok::<_, client_core::ClientError>(client)
+    };
+    let client = open(&running.paths).unwrap();
+    assert!(client.application_client().is_none());
+    let app = client_core::Hub::caught_up_on(&client);
+    let invitation = app.pairing_start().await.unwrap();
+    let device = crate::Device::of(&invitation.link).await;
+    let paths = running.paths.clone();
+    let wait = app.pairing_wait(&invitation, move || open(&paths));
+    let pair = device.pair(invitation.link.code.as_str(), "Phone");
+
+    let (seen, joined) = tokio::time::timeout(WITHIN, async { tokio::join!(wait, pair) }).await.unwrap();
+    let id = joined.unwrap();
+    assert_eq!(seen.unwrap().id, id);
+    assert_eq!(client.pairing_wait(&invitation).await.unwrap().id, id);
+
+    // A fresh dial can negotiate 7. Don't pass a code from 6 to its companion.
+    let paths = running.paths.clone();
+    let upgraded = app.pairing_wait(&invitation, move || local_hub::connect_local(&paths, "test"));
+    assert!(matches!(upgraded.await, Err(client_core::ClientError::Disconnected)));
+    assert!(answers(&client));
 }

@@ -21,6 +21,7 @@ pub trait ClientToHub:
     + crate::client::updates::HubUpdates
     + crate::client::connection::Connection
     + crate::client::mcp_oauth::McpOAuth
+    + crate::client::pairing::Pairing
     + crate::client::providers::Providers
 {
 }

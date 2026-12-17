@@ -4,7 +4,7 @@ use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::AgentKind;
 use protocol::pairing::{PairingCode, PairingLink};
 
-use crate::support::{TestDaemon, Ui, hub_environment, sidebar_row};
+use crate::support::{TestDaemon, Ui, hub_environment, sidebar_row, wait_until};
 
 const PAIR: &str =
     if cfg!(target_os = "macos") { "Pair a device with this Mac…" } else { "Pair a device with this computer…" };
@@ -18,7 +18,7 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
 
     ui.click("hub-switcher");
     ui.click_menu_item(PAIR);
-    ui.wait("the pairing link", |ui| ui.has("copy-pairing-link"));
+    wait_until("the pairing link", || ui.has("copy-pairing-link"));
 
     ui.click("copy-pairing-link");
     let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
@@ -28,8 +28,9 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
         let key = client_endpoint::ClientKey::make();
         client_dial::pair(&link, &key, client_endpoint::Route::Any, "Ada’s iPhone").unwrap()
     });
-    ui.wait("the dialog to confirm the paired device", |ui| ui.has("paired-device-card") && ui.has("done-share-hub"));
+    wait_until("the dialog to confirm the paired device", || ui.has("paired-device-card") && ui.has("done-share-hub"));
     assert!(ui.shows_label("share-hub-dialog", "Ada’s iPhone, Connected"));
+    wait_until("the joining client to finish", || claimed.is_finished());
     claimed.join().unwrap();
 
     ui.click("done-share-hub");
@@ -104,7 +105,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
 
     ui.click("hub-switcher");
     ui.click_menu_item(PAIR);
-    ui.wait("the local hub's pairing link", |ui| ui.has("copy-pairing-link"));
+    wait_until("the local hub's pairing link", || ui.has("copy-pairing-link"));
     ui.click("cancel-share-hub");
     assert!(!ui.has_dialog());
 
@@ -153,4 +154,53 @@ fn only_github_on_another_machine(ui: &mut Ui<'_>) {
     assert!(!ui.has("add-project-address"));
     ui.click("cancel-add-project");
     ui.wait("the dialog to close", |ui| !ui.has_dialog());
+}
+
+#[gpui_kit::test]
+fn closing_share_hub_on_client_seven_drops_only_its_watch(cx: &mut TestAppContext) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use protocol::client::devices::{PairingStart, PairingWait};
+    use protocol::client::{ApiError, ClientRequest, ErrorCode};
+
+    let hub = test_hub::TestHub::new();
+    hub.pairing().allow();
+    hub.wire().refuse(
+        |request| matches!(request, ClientRequest::PairingStart | ClientRequest::PairingWait(_)),
+        ApiError::new(ErrorCode::Unsupported, "legacy pairing disabled"),
+    );
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let connect = hub.connector_with_seven();
+    let dials = Arc::new(AtomicUsize::new(0));
+    let count = dials.clone();
+    let mut ui = Ui::open_on_source(
+        cx,
+        source.with_direct(move |intro| {
+            count.fetch_add(1, Ordering::SeqCst);
+            connect(intro)
+        }),
+    );
+    let app = ui.view().hub().clone();
+    let before = (app.round(), dials.load(Ordering::SeqCst));
+
+    ui.click("hub-switcher");
+    ui.click_menu_item(PAIR);
+    wait_until("watching the invitation", || ui.has("copy-pairing-link") && hub.hub().pairing_watchers() == 1);
+    ui.click("copy-pairing-link");
+    let copied = ui.cx.read(|cx| cx.read_from_clipboard().and_then(|item| item.text())).unwrap();
+    let link = PairingLink::parse(&copied).unwrap();
+    assert!(client_dial::block_on(app.status().unwrap().snapshot()).unwrap().is_ok());
+    ui.click("cancel-share-hub");
+    ui.wait("the pairing watch to close", |ui| !ui.has_dialog() && hub.hub().pairing_watchers() == 0);
+
+    client_dial::block_on(hub.hub().pair_device(&link.code, "Phone", "phone")).unwrap().unwrap();
+    assert!(client_dial::block_on(app.status().unwrap().snapshot()).unwrap().is_ok());
+    assert_eq!((app.round(), dials.load(Ordering::SeqCst)), before);
+    assert_eq!(hub.asked().count("pairing_start"), 0);
+    assert_eq!(hub.asked().count("pairing_wait"), 0);
+
+    // Exercise the guard on the very same ready connection, with no invitation secret.
+    assert!(app.ask(PairingStart).wait().unwrap_err().is_unsupported());
+    assert!(app.ask(PairingWait { code: PairingCode::from("") }).wait().unwrap_err().is_unsupported());
 }

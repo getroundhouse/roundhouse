@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use protocol::pairing::{Device, PairingCode};
+use protocol::client::pairing::{PairedDevice, PairingId, Status};
+use protocol::pairing::PairingCode;
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 #[derive(Default)]
@@ -12,74 +14,108 @@ pub(crate) struct Codes {
 }
 
 struct Code {
+    id: PairingId,
+    expires_at_ms: i64,
     expires_at: Instant,
-    state: State,
+    state: watch::Sender<State>,
 }
 
 enum State {
     Live,
-    /// A device is pairing with it. It can't be used again, whether or not that works.
+    /// An interrupted claim stays taken. Only a known failure before listing can release it.
     Claimed,
     /// Kept until it would have expired, so whoever is waiting on it hears which device it paired, however late
     /// they ask.
-    Paired(Device),
+    Paired(PairedDevice),
 }
 
-#[derive(Debug, PartialEq)]
-pub(crate) enum Waiting {
-    Paired(Device),
-    Until(Instant),
-    /// It expired, or there never was one.
-    Gone,
+/// A receiver retains neither the code nor the link.
+pub(crate) struct Waiting {
+    expires_at_ms: i64,
+    expires_at: Instant,
+    state: watch::Receiver<State>,
+}
+
+impl Code {
+    fn subscribe(&self) -> Waiting {
+        Waiting { expires_at_ms: self.expires_at_ms, expires_at: self.expires_at, state: self.state.subscribe() }
+    }
+}
+
+impl Waiting {
+    pub(crate) fn current(&mut self, now: Instant) -> Status {
+        if now >= self.expires_at {
+            return Status::Expired;
+        }
+        match &*self.state.borrow_and_update() {
+            State::Live | State::Claimed => Status::Waiting { expires_at_ms: self.expires_at_ms },
+            State::Paired(device) => Status::Paired(device.clone()),
+        }
+    }
+
+    pub(crate) async fn finish(mut self) -> Status {
+        loop {
+            let current = self.current(Instant::now());
+            if !matches!(current, Status::Waiting { .. }) {
+                return current;
+            }
+            if !matches!(tokio::time::timeout_at(self.expires_at, self.state.changed()).await, Ok(Ok(()))) {
+                return Status::Expired;
+            }
+        }
+    }
 }
 
 impl Codes {
-    /// Makes a code that works until `life` has passed, and lets go of those that have expired, which every question of
-    /// a code already answers as if they had.
-    pub(crate) fn add(&mut self, code: PairingCode, now: Instant, life: Duration) -> Instant {
+    /// Readers already treat expired codes as absent, so the next invitation can free them.
+    pub(crate) fn add(&mut self, code: PairingCode, id: PairingId, expires_at_ms: i64, now: Instant, life: Duration) {
         self.codes.retain(|_, code| now < code.expires_at);
         let expires_at = now + life;
-        self.codes.insert(code, Code { expires_at, state: State::Live });
-        expires_at
+        self.codes.insert(code, Code { id, expires_at_ms, expires_at, state: watch::Sender::new(State::Live) });
     }
 
     pub(crate) fn is_live(&self, code: &PairingCode, now: Instant) -> bool {
-        matches!(self.codes.get(code), Some(Code { expires_at, state: State::Live }) if now < *expires_at)
+        self.codes.get(code).is_some_and(|c| now < c.expires_at && matches!(*c.state.borrow(), State::Live))
     }
 
-    /// Claims `code`, which works only once, and only before it expires, and says whether it did.
     pub(crate) fn claim(&mut self, code: &PairingCode, now: Instant) -> bool {
-        let live = self.is_live(code, now);
-        if let Some(claimed) = self.codes.get_mut(code).filter(|_| live) {
-            claimed.state = State::Claimed;
+        if !self.is_live(code, now) {
+            return false;
         }
-        live
+        self.codes[code].state.send_replace(State::Claimed);
+        true
     }
 
-    /// Gives back a code that was claimed, when pairing with it failed before the device was listed, so it can be used
-    /// again until it expires.
+    /// Only a failure before listing the key can release a claim.
     pub(crate) fn release(&mut self, code: &PairingCode) {
-        if let Some(code @ Code { state: State::Claimed, .. }) = self.codes.get_mut(code) {
-            code.state = State::Live;
+        if let Some(code) = self.codes.get(code).filter(|c| matches!(*c.state.borrow(), State::Claimed)) {
+            code.state.send_replace(State::Live);
         }
     }
 
-    pub(crate) fn paired(&mut self, code: &PairingCode, device: Device) {
-        if let Some(code) = self.codes.get_mut(code) {
-            code.state = State::Paired(device);
+    pub(crate) fn paired(&mut self, code: &PairingCode, device: PairedDevice) {
+        if let Some(code) = self.codes.get(code) {
+            code.state.send_replace(State::Paired(device));
         }
     }
 
-    pub(crate) fn waiting(&self, code: &PairingCode, now: Instant) -> Waiting {
-        match self.codes.get(code) {
-            Some(Code { expires_at, state: State::Paired(device) }) if now < *expires_at => {
-                Waiting::Paired(device.clone())
-            }
-            Some(Code { expires_at, state: State::Live | State::Claimed }) if now < *expires_at => {
-                Waiting::Until(*expires_at)
-            }
-            Some(_) | None => Waiting::Gone,
-        }
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.codes.is_empty()
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn watchers(&self) -> usize {
+        self.codes.values().map(|code| code.state.receiver_count()).sum()
+    }
+
+    // Goes at client protocol 8. Clients on 6 wait with the code.
+    pub(crate) fn waiting(&self, code: &PairingCode) -> Option<Waiting> {
+        self.codes.get(code).map(Code::subscribe)
+    }
+
+    pub(crate) fn status(&self, id: &PairingId) -> Option<Waiting> {
+        self.codes.values().find(|c| c.id == *id).map(Code::subscribe)
     }
 }
 
@@ -89,14 +125,14 @@ mod tests {
 
     const LIFE: Duration = Duration::from_secs(600);
 
-    fn phone() -> Device {
-        Device { id: "d".into(), name: "phone".into(), paired_at_ms: 1, last_seen_ms: 1, connections: 0 }
+    fn phone() -> PairedDevice {
+        PairedDevice { id: "d".into(), name: "phone".into(), paired_at_ms: 1 }
     }
 
     #[test]
     fn a_code_pairs_once() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
-        codes.add(code.clone(), now, LIFE);
+        codes.add(code.clone(), "id".into(), 123, now, LIFE);
 
         assert!(codes.claim(&code, now));
 
@@ -109,7 +145,7 @@ mod tests {
     #[test]
     fn a_code_whose_pairing_failed_works_again() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
-        codes.add(code.clone(), now, LIFE);
+        codes.add(code.clone(), "id".into(), 123, now, LIFE);
         assert!(codes.claim(&code, now));
 
         codes.release(&code);
@@ -123,26 +159,28 @@ mod tests {
     #[test]
     fn a_code_stops_working_when_it_expires() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
-        let expires_at = codes.add(code.clone(), now, LIFE);
+        let expires_at = now + LIFE;
+        codes.add(code.clone(), "id".into(), 123, now, LIFE);
 
         assert!(!codes.claim(&code, expires_at));
-        assert_eq!(codes.waiting(&code, expires_at), Waiting::Gone);
+        assert_eq!(codes.waiting(&code).unwrap().current(expires_at), Status::Expired);
     }
 
     #[test]
     fn whoever_waits_on_a_code_hears_which_device_paired_until_it_would_have_expired() {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
-        let expires_at = codes.add(code.clone(), now, LIFE);
-        assert_eq!(codes.waiting(&code, now), Waiting::Until(expires_at));
+        let expires_at = now + LIFE;
+        codes.add(code.clone(), "id".into(), 123, now, LIFE);
+        assert_eq!(codes.waiting(&code).unwrap().current(now), Status::Waiting { expires_at_ms: 123 });
         assert!(codes.claim(&code, now));
-        assert_eq!(codes.waiting(&code, now), Waiting::Until(expires_at));
+        assert_eq!(codes.waiting(&code).unwrap().current(now), Status::Waiting { expires_at_ms: 123 });
 
         codes.paired(&code, phone());
 
-        assert_eq!(codes.waiting(&code, now), Waiting::Paired(phone()));
-        assert_eq!(codes.waiting(&code, expires_at), Waiting::Gone);
+        assert_eq!(codes.waiting(&code).unwrap().current(now), Status::Paired(phone()));
+        assert_eq!(codes.waiting(&code).unwrap().current(expires_at), Status::Expired);
         assert_eq!(codes.codes.len(), 1);
-        codes.add(PairingCode::from("next"), expires_at, LIFE);
+        codes.add(PairingCode::from("next"), "new".into(), 456, expires_at, LIFE);
         assert_eq!(codes.codes.len(), 1, "the expired code was let go of as the next was made");
     }
 }

@@ -1,23 +1,13 @@
-//! Requests that only a client on the hub's machine may make.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::devices;
 use protocol::model::DeviceId;
-use protocol::pairing::{Device, Pairing, PairingCode};
+use protocol::pairing::{Device, PairingCode};
 
 use super::{Connection, Result};
 
 impl Connection {
-    pub fn pairing_start(&self) -> Result<Pairing> {
-        self.call(devices::PairingStart)
-    }
-
-    pub fn pairing_wait(&self, code: &PairingCode) -> Result<Device> {
-        self.call(devices::PairingWait { code: code.clone() })
-    }
-
     pub fn device_list(&self) -> Result<Vec<Device>> {
         Ok(self.call(devices::DeviceList)?.devices)
     }
@@ -27,6 +17,7 @@ impl Connection {
     }
 }
 
+// Goes at client protocol 7. A wait on 6 can be cancelled only by closing its connection.
 enum Slot {
     Connecting,
     Waiting(Connection),
@@ -35,13 +26,13 @@ enum Slot {
 
 /// Waits on a separate local connection for a device to claim a pairing code. Dropping it closes that connection,
 /// which ends both the waiting thread and the hub's wait without touching any other client.
-pub struct PairingWait {
+pub(super) struct PairingWait {
     paired: flume::Receiver<Result<Device>>,
     slot: Arc<Mutex<Slot>>,
 }
 
 impl PairingWait {
-    pub fn start(connect: impl FnOnce() -> Result<Connection> + Send + 'static, code: PairingCode) -> Self {
+    pub(super) fn start(connect: impl FnOnce() -> Result<Connection> + Send + 'static, code: PairingCode) -> Self {
         let (tx, paired) = flume::bounded(1);
         let slot = Arc::new(Mutex::new(Slot::Connecting));
         let shared = slot.clone();
@@ -62,7 +53,7 @@ impl PairingWait {
                 }
                 *guard = Slot::Waiting(connection.clone());
             }
-            let _ = tx.send(connection.pairing_wait(&code));
+            let _ = tx.send(connection.call(devices::PairingWait { code }));
         });
         if let Err(err) = spawned {
             let _ = on_spawn_error.send(Err(err.into()));
@@ -70,7 +61,7 @@ impl PairingWait {
         Self { paired, slot }
     }
 
-    pub fn recv(&self) -> &flume::Receiver<Result<Device>> {
+    pub(super) fn recv(&self) -> &flume::Receiver<Result<Device>> {
         &self.paired
     }
 }

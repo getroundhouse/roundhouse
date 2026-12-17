@@ -12,7 +12,7 @@ use protocol::client::ApiError;
 use protocol::model::DeviceId;
 use protocol::pairing::Device;
 use ring::rand::SecureRandom;
-use tokio::sync::{Mutex as AsyncMutex, Notify, Semaphore, watch};
+use tokio::sync::{Mutex as AsyncMutex, Semaphore, watch};
 
 use super::codes::Codes;
 use crate::error::internal;
@@ -29,7 +29,6 @@ pub(crate) struct Remote {
     /// whole: a revoke can't miss a connection that's being noted.
     pub(crate) changing: Arc<AsyncMutex<()>>,
     pub(crate) codes: Mutex<Codes>,
-    pub(crate) paired: Notify,
     /// Each client's open connections, by its key, and how to close each one.
     connections: Mutex<HashMap<DeviceId, HashMap<u64, Revoke>>>,
     next_connection: AtomicU64,
@@ -61,7 +60,6 @@ impl Remote {
             pairing_life: pairing_life(),
             changing: Arc::default(),
             codes: Mutex::new(Codes::default()),
-            paired: Notify::new(),
             connections: Mutex::new(HashMap::new()),
             next_connection: AtomicU64::new(1),
             pairing: Arc::new(Semaphore::new(MAX_PAIRING)),

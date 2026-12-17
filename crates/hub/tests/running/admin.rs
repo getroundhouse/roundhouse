@@ -13,7 +13,7 @@ async fn admin_streams_are_independent_limited_to_recovery_and_revoked_together(
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    let id = device.pair(pairing.code.as_str(), "phone").await.unwrap();
+    let id = device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
     let (Selected::Admin(connection), _) =
         device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap().into_parts()
     else {
@@ -55,7 +55,7 @@ async fn a_versioned_client_cannot_select_another_version_in_hello() {
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    device.pair(pairing.code.as_str(), "phone").await.unwrap();
+    device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
     let (Selected::Client(dialed), _) =
         device.endpoint.negotiate(&device.hub, Offer::Control).await.unwrap().into_parts()
     else {
@@ -83,7 +83,7 @@ async fn admin_one_refuses_conditional_shutdown_and_out_of_profile_frames_on_the
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    device.pair(pairing.code.as_str(), "phone").await.unwrap();
+    device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
     let (Selected::Admin(connection), _) =
         device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap().into_parts()
     else {
@@ -116,7 +116,7 @@ async fn revocation_between_handshake_and_first_request_blocks_every_listed_prot
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
-    let id = device.pair(pairing.code.as_str(), "phone").await.unwrap();
+    let id = device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
     let (Selected::Admin(admin), _) = device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap().into_parts()
     else {
         panic!("expected admin v1");

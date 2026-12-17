@@ -22,6 +22,7 @@ mod activity;
 mod admin;
 mod agent_catalog;
 mod oauth;
+mod pairing;
 // Goes at client protocol 8 for application requests. Keep the three calls allowed before Hello.
 mod dispatch;
 mod hello;

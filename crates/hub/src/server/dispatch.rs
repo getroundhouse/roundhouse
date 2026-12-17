@@ -64,7 +64,15 @@ async fn perform<T: protocol::client::Respond>(
         R::TerminalClose(close, reply) => reply(hub.terminal_close(close).await?),
         R::Subscribe(asked, reply) => reply(super::subscribe::subscribe(hub, connection, asked).await),
 
-        R::PairingStart(reply) => reply(hub.pairing_start().await?),
+        // Goes at client protocol 8. Clients on 6 need the code separately to wait.
+        R::PairingStart(reply) => {
+            let invitation = hub.pairing_start(&connection.access).await?;
+            reply(protocol::pairing::Pairing {
+                code: invitation.link.code.clone(),
+                link: invitation.link,
+                expires_at_ms: invitation.expires_at_ms,
+            })
+        }
         R::PairingWait(protocol::client::devices::PairingWait { code }, reply) => {
             let mut closed = connection.closed.subscribe();
             tokio::select! {

@@ -172,7 +172,8 @@ impl HubSource {
         }
     }
 
-    /// Opens an auxiliary local connection (such as for `PairingWait`) without starting a hub.
+    // Goes at client protocol 7. Only a wait on 6 needs a separate connection.
+    /// Connect to this computer without starting a hub.
     pub(crate) fn connect_local(&self, client: &str) -> Result<Connection, ClientError> {
         match &self.local {
             LocalTransport::Daemon(_) => local_hub::connect_local(&self.paths, client),
