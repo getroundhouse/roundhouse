@@ -283,7 +283,9 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
     assert_eq!(label_of(&mut ui, "mcp-url-says"), warning);
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
-    ui.wait("it to be added", |ui| named(ui, "Search").is_some() && !ui.has("mcp-panel"));
+    ui.wait("the Search row", |ui| {
+        !ui.has("mcp-panel") && named(ui, "Search").is_some_and(|server| ui.has(more(&server.id)))
+    });
     assert_eq!(asked.count("tool_server_save"), 1);
     let search = named(&ui, "Search").unwrap();
     edit(&mut ui, &search.id);
