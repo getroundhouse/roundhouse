@@ -72,6 +72,12 @@ impl<P: Profile> Connection<P> {
         self.session.end(reason);
     }
 
+    /// Whether the current transport has stopped locally. A false result says nothing about the peer's
+    /// liveness. Await [`Self::closed`] for incoming exchanges to finish.
+    pub fn is_stopped(&self) -> bool {
+        self.active.stopped.borrow().is_some()
+    }
+
     /// Wait for the accept loop and its incoming exchanges to finish. The first close reason wins.
     pub async fn closed(&self) -> Error {
         let mut ended = self.ended.clone();

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use protocol::frame;
+use protocol::provider::machines::GithubCredentials;
 use protocol::provider::{HelloReply, PROVIDER_PROTOCOL_VERSION, ProviderFrame, ProviderOutcome, ProviderResponse};
 use providers::local::{LocalConfig, LocalProvider};
 use providers::{Capabilities, ProviderError, WorkerBinary};
@@ -124,13 +125,18 @@ async fn the_host_opens_the_custom_child_on_provider_two_and_keeps_local_in_proc
     assert!(set.program(&"local".into()).is_none());
     assert!(set.get(&"local".into()).is_some());
     assert!(set.leaves_github_to_machine(&"elsewhere".into()));
+    assert_eq!(set.github_credentials(&"local".into()), Some(GithubCredentials::Machine));
+    assert_eq!(set.github_credentials(&"elsewhere".into()), None);
+    assert_eq!(set.github_credentials(&"gone".into()), None);
 
     child.environment().await.unwrap();
 
     let binding = std::fs::read_to_string(dir.path().join("recording-provider/made.binding")).unwrap();
     assert_eq!(binding.split_once(' ').unwrap().1, format!("h {}", Build::UNSTAMPED.version()));
     assert!(!set.leaves_github_to_machine(&"elsewhere".into()));
+    assert_eq!(set.github_credentials(&"elsewhere".into()), Some(GithubCredentials::Supplied));
     set.shut_down().await;
+    assert_eq!(set.github_credentials(&"elsewhere".into()), None);
 }
 
 fn default_name(set: &ProviderSet) -> Result<String, ApiError> {
@@ -211,9 +217,11 @@ async fn an_entry_that_names_a_published_provider_runs_the_one_the_hub_fetches()
 
     assert_eq!(targets, [ARM.into()], "as the provider the hub fetched said in its hello");
     assert!(!set.leaves_github_to_machine(&"vms".into()));
+    assert_eq!(set.github_credentials(&"vms".into()), Some(GithubCredentials::Supplied));
     assert!(set.leaves_github_to_machine(&"local".into()));
     assert!(server.asked().iter().any(|asked| asked.ends_with("-provider-vm.tar.gz")), "{:?}", server.asked());
     set.shut_down().await;
+    assert_eq!(set.github_credentials(&"vms".into()), None);
 }
 
 #[tokio::test]

@@ -15,6 +15,14 @@ use crate::published_workers::PublishedWorkers;
 
 const HELLO_WITHIN: Duration = Timers::DEFAULT.provider_hello_within;
 
+pub(super) fn open_once(protocol: Protocol, opened: Opened) -> Open {
+    let child = Mutex::new(Some(opened));
+    Open::new(protocol, move |_| {
+        let child = child.lock().take().unwrap();
+        Box::pin(async move { Ok(child) })
+    })
+}
+
 pub(super) fn opening<F, Fut>(opens: Arc<AtomicUsize>, serves: F) -> Open
 where
     F: Fn(usize, DuplexStream) -> Fut + Send + Sync + 'static,

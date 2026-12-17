@@ -7,7 +7,7 @@ use protocol::Build;
 use protocol::client::ErrorCode;
 use protocol::model::{ProviderDeclaration, ProviderStatus};
 use protocol::provider::inventory::{Instances, Inventory};
-use protocol::provider::machines::{Binding, Declaration, Machines, OPEN_TIMEOUT, OpenOutcome};
+use protocol::provider::machines::{Binding, Declaration, GithubCredentials, Machines, OPEN_TIMEOUT, OpenOutcome};
 use protocol::provider::v2::{HubToProvider, ProviderV2};
 use providers::{
     ClonePersistence, Feature, Provider, ProviderError, WorkerEnvironment, WorkerFilesystem, WorkerMachines,
@@ -18,7 +18,7 @@ use tokio::io::{AsyncReadExt, DuplexStream, split};
 use tokio::time::{Instant, timeout};
 
 use super::opening::{Opened, Protocol, in_memory};
-use super::tests::linked;
+use super::tests::{linked, open_once};
 use super::{Open, PROGRAM_GRACE};
 use crate::child_process::{ChildProcess, Stderr, spawn_in};
 use crate::provider_set::tests::{RECORDING, recording_args};
@@ -126,6 +126,7 @@ async fn a_wrong_profile_or_invalid_placement_never_publishes_a_declaration_or_t
         assert_eq!(state.borrow().status, ProviderStatus::Failed);
         assert!(state.borrow().declared.is_none());
         assert!(!provider.capabilities().has(Feature::ProjectGithub));
+        assert_eq!(provider.github_credentials(), None);
     }
     assert_eq!(opens.load(Ordering::SeqCst), 2);
 }
@@ -177,7 +178,7 @@ impl Instances for BadDeclaration {
 
 #[tokio::test(start_paused = true)]
 async fn losing_the_transport_ends_a_stubborn_child_and_shutdown_joins_that_cleanup() {
-    for shutdown in [false, true] {
+    for (close_rpc, shutdown) in [(false, false), (false, true), (true, false)] {
         let dir = tempfile::tempdir().unwrap();
         let local = super::tests::local(dir.path());
         let (hub, server) = tokio::io::duplex(4096);
@@ -186,18 +187,17 @@ async fn losing_the_transport_ends_a_stubborn_child_and_shutdown_joins_that_clea
         let (reader, writer) = split(hub);
         let process = ChildProcess::until_killed();
         let exited = process.exited();
-        let child = parking_lot::Mutex::new(Some(Opened {
-            reader: Box::new(reader),
-            writer: Box::new(writer),
-            process: Some(process),
-        }));
-        let open = Open::new(Protocol::Two, move |_| {
-            let child = child.lock().take().unwrap();
-            Box::pin(async move { Ok(child) })
-        });
+        let pipes = Opened { reader: Box::new(reader), writer: Box::new(writer), process: Some(process) };
+        let open = open_once(Protocol::Two, pipes);
         let provider = linked("stubborn", WITHIN, open);
         let mut state = provider.state();
         let connection = provider.connection().await.unwrap();
+        assert_eq!(provider.github_credentials(), Some(GithubCredentials::Machine));
+        if close_rpc {
+            connection.rpc().unwrap().close(Error::Disconnected);
+            assert_eq!(state.borrow().status, ProviderStatus::Connected);
+            assert_eq!(provider.github_credentials(), None);
+        }
         serving.abort();
 
         timeout(WITHIN, state.wait_for(|s| s.status == ProviderStatus::Disconnected)).await.unwrap().unwrap();

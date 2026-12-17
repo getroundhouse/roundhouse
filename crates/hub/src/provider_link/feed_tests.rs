@@ -4,13 +4,47 @@ use std::time::Duration;
 use protocol::client::HubNotice;
 use protocol::model::{ConfiguredProvider, Observation, Observed, ProviderStatus};
 use protocol::provider::Feature;
+use protocol::provider::machines::GithubCredentials;
 use tokio::sync::Notify;
 
 use super::ProgramProvider;
-use super::tests::{hello_of_machines, linked, opening, scripted};
+use super::tests::{hello_of_machines, linked, open_once, opening, scripted};
 use crate::Timers;
 use crate::hub::tests::hub_with_provider;
 use crate::hub::{Hub, Notices};
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_write_revokes_the_source_even_while_the_provider_keeps_stdout_open() {
+    use protocol::provider::{ProviderCall, ProviderFrame, ProviderOutcome, ProviderResponse, Request, WorkerState};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, duplex};
+
+    use super::opening::{Opened, Protocol};
+
+    let (stdin, writer) = duplex(4096);
+    let (reader, mut stdout) = duplex(4096);
+    let pipes = Opened { reader: Box::new(reader), writer: Box::new(writer), process: None };
+    let open = open_once(Protocol::One, pipes);
+    let provider = linked("elsewhere", Timers::DEFAULT.provider_hello_within, open);
+    let (connection, ()) = tokio::join!(provider.connection(), async {
+        let mut input = BufReader::new(stdin).lines();
+        let call: ProviderCall = serde_json::from_str(&input.next_line().await.unwrap().unwrap()).unwrap();
+        drop(input);
+        let mut outcome = hello_of_machines(vec![]);
+        let ProviderOutcome::Response(ProviderResponse::Hello(reply)) = &mut outcome else { unreachable!() };
+        reply.capabilities.features.push(Feature::ProjectGithub);
+        let answer = ProviderFrame::Reply { id: call.id, outcome };
+        stdout.write_all(&protocol::frame::encode(&answer).unwrap()).await.unwrap();
+    });
+    let connection = connection.unwrap();
+    assert_eq!(provider.github_credentials(), Some(GithubCredentials::Supplied));
+
+    let request = WorkerState { instance_id: "test".into() }.into_request();
+    let send = || tokio::time::timeout(Duration::from_secs(1), connection.call(&request));
+    assert!(send().await.is_err());
+    assert!(send().await.unwrap().unwrap().is_none());
+    assert_eq!(provider.state().borrow().status, ProviderStatus::Connected);
+    assert_eq!(provider.github_credentials(), None);
+}
 
 async fn next(feed: &mut Notices) -> Arc<HubNotice> {
     waiting::task::until_ok(Duration::from_secs(5), || feed.try_recv()).await
@@ -68,6 +102,7 @@ async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provi
             let target = if attempt == 1 { "one" } else { "two" };
             let mut hello = hello_of_machines(vec![target.into()]);
             let ProviderOutcome::Response(ProviderResponse::Hello(reply)) = &mut hello else { unreachable!() };
+            reply.capabilities.features.push(if attempt == 1 { Feature::ProjectGithub } else { Feature::Unknown });
             reply.info = Some(Box::new(ProviderInfo {
                 first: ProviderDetail { label: "Host".into(), value: target.into() },
                 second: Some(ProviderDetail { label: "Region".into(), value: "west".into() }),
@@ -96,12 +131,15 @@ async fn the_feed_reports_a_failed_hello_then_each_connection_and_what_its_provi
     );
 
     reconnect(&provider, &answer, &mut feed, &hub, "one").await;
+    assert_eq!(provider.github_credentials(), Some(GithubCredentials::Supplied));
     disconnect.notify_one();
     let stale = next(&mut feed).await;
     assert!(matches!(stale.as_ref(), HubNotice::Observation(Observation::ProviderDeclared {
         declaration: Observed::AsOf {value, ..}, ..
     }) if value.info.as_ref().unwrap().first.value=="one" && value.capabilities.targets == [protocol::model::WorkerTarget::from("one")]));
     status(&mut feed, ProviderStatus::Disconnected).await;
+    assert_eq!(provider.github_credentials(), None);
 
     reconnect(&provider, &answer, &mut feed, &hub, "two").await;
+    assert_eq!(provider.github_credentials(), None);
 }

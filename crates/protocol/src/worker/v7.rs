@@ -37,6 +37,7 @@ mod tests {
         assert_eq!(worker.caller, Some(Side::Responder));
         assert_eq!(hub.caller, Some(Side::Initiator));
         assert_eq!(worker.method("Worker.build").unwrap().kind, Kind::Query(Retry::Safe));
+        assert_eq!(worker.method("Worker.bind_github").unwrap().kind, Kind::Command(Retry::Never));
         assert_eq!(worker.method("Worker.shutdown").unwrap().kind, Kind::Command(Retry::Never));
         assert_eq!(hub.method("Computer.allowed").unwrap().kind, Kind::Query(Retry::Safe));
         assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 6);

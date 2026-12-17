@@ -2,12 +2,13 @@
 
 use std::io;
 use std::ops::ControlFlow;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use protocol::Build;
 use protocol::model::{InstanceId, RunId, SessionId};
+use protocol::provider::machines::GithubCredentials;
 use protocol::worker::computer::{ComputerClient, Permission};
 use protocol::worker::connection::{StopOutcome, Worker as Control};
 use protocol::worker::v7::{HubToWorker, WorkerToHub, WorkerV7};
@@ -51,12 +52,21 @@ struct Shutdown {
 
 struct Service {
     build: Build,
+    github: Arc<OnceLock<GithubCredentials>>,
     stop: Arc<Shutdown>,
 }
 
 impl Control for Service {
     fn build(&self, cx: Context) -> impl Future<Output = HandlerResult<String>> {
         std::future::ready(cx.reply(self.build.version().to_owned()))
+    }
+
+    fn bind_github(&self, cx: Context, source: GithubCredentials) -> impl Future<Output = HandlerResult<()>> {
+        std::future::ready(if *self.github.get_or_init(|| source) == source {
+            cx.reply(())
+        } else {
+            Err(Error::Unauthorized)
+        })
     }
 
     fn shutdown(&self, cx: Context) -> impl Future<Output = HandlerResult<StopOutcome>> {
@@ -82,14 +92,16 @@ where
     F: Future<Output = Result<(InstanceId, connection_iroh::Connection), DialFailed>>,
 {
     let mut instance = None;
+    let github = Arc::new(OnceLock::new());
     dialing::run(dial, idle_limit, stops_with, |(id, wire)| {
         let same = *instance.get_or_insert_with(|| id.clone()) == id;
+        let github = github.clone();
         let connected = &connected;
         async move {
             if !same {
                 return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the worker's instance changed"));
             }
-            serve(build, wire, connected).await
+            serve(build, github, wire, connected).await
         }
     })
     .await
@@ -98,6 +110,7 @@ where
 
 async fn serve(
     build: Build,
+    github: Arc<OnceLock<GithubCredentials>>,
     wire: connection_iroh::Connection,
     connected: &watch::Sender<Option<HubLinkV7>>,
 ) -> io::Result<ControlFlow<()>> {
@@ -108,7 +121,7 @@ async fn serve(
         #[cfg(any(test, feature = "testing"))]
         wire: wire.clone(),
     });
-    let service = Service { build, stop: stop.clone() };
+    let service = Service { build, github, stop: stop.clone() };
     let rpc = rrpc_runtime::Connection::<WorkerV7>::builder(Iroh::new(wire))
         .serve(HubToWorker::server(service))
         .start()

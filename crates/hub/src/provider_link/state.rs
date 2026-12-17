@@ -1,7 +1,23 @@
 use protocol::model::{ProviderDeclaration, ProviderStatus};
+use protocol::provider::Feature;
+use protocol::provider::machines::GithubCredentials;
 use tokio::sync::watch;
 
-use super::Protocol;
+use super::{ProgramProvider, Protocol};
+
+impl ProgramProvider {
+    pub(crate) fn state(&self) -> watch::Receiver<ProgramState> {
+        self.state.subscribe()
+    }
+
+    pub(crate) fn github_credentials(&self) -> Option<GithubCredentials> {
+        let current = self.connection.try_lock().ok()?;
+        if *self.shut.borrow() {
+            return None;
+        }
+        current.as_ref()?.github_credentials()
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct ProgramState {
@@ -29,6 +45,16 @@ impl Reporting {
 
     pub(super) fn connected(&self, declared: ProviderDeclaration) {
         self.state.send_replace(ProgramState { status: ProviderStatus::Connected, declared: Some(declared) });
+    }
+
+    pub(super) fn github_credentials(&self) -> Option<GithubCredentials> {
+        let state = self.state.borrow();
+        let declared = state.declared.as_ref()?;
+        if declared.capabilities.has(Feature::ProjectGithub) {
+            return Some(GithubCredentials::Supplied);
+        }
+        // Goes at provider protocol 3. Provider 1 omitting ProjectGithub proves neither source.
+        (self.protocol == Protocol::Two).then_some(GithubCredentials::Machine)
     }
 }
 

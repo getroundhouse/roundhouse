@@ -10,7 +10,8 @@ use connection_iroh::{Connection, remote_key};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, WorkerTicket};
-use protocol::model::{InstanceId, RunId, SessionId};
+use protocol::model::{InstanceId, ProviderName, RunId, SessionId};
+use protocol::provider::machines::GithubCredentials;
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::connection::{StopOutcome, WorkerClient};
 use protocol::worker::v7::{HubToWorker, RPC_TIMEOUT, WorkerToHub, WorkerV7};
@@ -110,7 +111,7 @@ impl Hub {
 }
 
 impl Peer {
-    async fn current(&self, deadline: Instant, chat: Option<SessionId>) -> rrpc::Result<WorkerScope> {
+    async fn current(&self, deadline: Instant, chat: Option<SessionId>) -> rrpc::Result<(ProviderName, WorkerScope)> {
         let (instance, key) = (self.instance.clone(), self.key.clone());
         let scope = self.hub.blocking(move |store| store.worker_scope(&instance, &key, chat.as_ref()));
         let scope = tokio::time::timeout_at(deadline.into(), scope)
@@ -133,7 +134,7 @@ struct Service(Arc<Peer>);
 
 impl Computer for Service {
     async fn allowed(&self, cx: Context, chat: SessionId, run: RunId) -> HandlerResult<Permission> {
-        let scope = self.0.current(cx.deadline(), Some(chat.clone())).await?;
+        let (_, scope) = self.0.current(cx.deadline(), Some(chat.clone())).await?;
         cx.reply(self.0.hub.computer_permission(scope, self.0.id, &chat, run))
     }
 }
@@ -148,19 +149,29 @@ impl WorkerLinkV7 {
         &self.peer.instance
     }
 
-    async fn client(&self) -> rrpc::Result<WorkerClient> {
+    async fn client(&self) -> rrpc::Result<(WorkerClient, ProviderName)> {
         let deadline = Instant::now() + RPC_TIMEOUT;
-        self.peer.current(deadline, None).await?;
-        Ok(WorkerClient::new(self.rpc.client::<HubToWorker>()?.until(deadline)))
+        let (provider, _) = self.peer.current(deadline, None).await?;
+        Ok((WorkerClient::new(self.rpc.client::<HubToWorker>()?.until(deadline)), provider))
     }
 
     pub async fn build(&self) -> rrpc::Result<String> {
-        self.client().await?.build().await
+        let (client, _) = self.client().await?;
+        client.build().await
+    }
+
+    /// Required on each link before supplying credentials. Refusal leaves shutdown available.
+    pub async fn bind_github(&self) -> rrpc::Result<GithubCredentials> {
+        let (client, provider) = self.client().await?;
+        let source = self.peer.hub.providers().github_credentials(&provider).ok_or(Error::Unavailable)?;
+        client.bind_github(source).await?;
+        Ok(source)
     }
 
     /// Consume this link even if the answer is lost. A replacement must never inherit a stop.
     pub async fn shutdown(self) -> rrpc::Result<StopOutcome> {
-        self.client().await?.shutdown().await
+        let (client, _) = self.client().await?;
+        client.shutdown().await
     }
 
     pub async fn closed(&self) -> Error {
