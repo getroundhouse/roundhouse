@@ -149,6 +149,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Press("secondary-k"),
             Step::Type("sidebar"),
@@ -161,6 +162,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::WindowWidth(px(480.0)),
             Step::Press("secondary-shift-k"),
@@ -173,6 +175,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::WindowWidth(px(480.0)),
             Step::Press("secondary-shift-k"),
@@ -187,6 +190,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::WindowWidth(px(640.0)),
             Step::Press("secondary-shift-k"),
@@ -207,6 +211,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(searchable),
         frame: Frame::Dialog,
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Press("secondary-k"),
             Step::Type("keep the row"),

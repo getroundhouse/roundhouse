@@ -1,103 +1,17 @@
-use std::cmp::Reverse;
-use std::collections::BTreeMap;
-
-use protocol::client::log::{Exchange, Preview, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptScope};
+use protocol::client::log::Exchange;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::find::transcript::{Rank, TranscriptMode, TranscriptQuery};
-use protocol::model::{ArchiveFilter, Place, Seq, WorkspaceId, WorkspaceStatus};
+use protocol::find::transcript::{Rank, TranscriptQuery};
+use protocol::model::{Place, Seq};
 use protocol::worker::reads::{MessageKind, SearchPosition, Speaker};
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::index::candidates;
 use super::messages::{Message, MessageColumns};
-use super::query::{dropped, messages, snippet, surrounding};
-use crate::store::{
-    ByColumn, Columns, OneValue, Store, StoreError, columns, json_from, lock, place_of, seq_column, seq_of,
-};
-
-impl Store {
-    pub(crate) fn transcript_groups(
-        &self,
-        query: &TranscriptQuery,
-        scope: &TranscriptScope,
-    ) -> Result<TranscriptGroups, StoreError> {
-        let mut conn = lock(&self.finder);
-        let tx = conn.transaction()?;
-        // One or two incidental matches shouldn't hide the intended spelling.
-        let typed = groups(&tx, &query.clone().without_typos(), scope)?;
-        if typed.len() < 3 && query.can_correct() {
-            let groups = groups(&tx, query, scope)?;
-            return Ok(TranscriptGroups { groups, mode: TranscriptMode::AllowTypos });
-        }
-        Ok(TranscriptGroups { groups: typed, mode: TranscriptMode::AsTyped })
-    }
-
-    pub(crate) fn transcript_preview(
-        &self,
-        ask: &TranscriptPreview,
-        query: &TranscriptQuery,
-    ) -> Result<Preview, StoreError> {
-        let mut conn = lock(&self.finder);
-        let tx = conn.transaction()?;
-        let mut positions = Vec::new();
-        matching(&tx, query, None, Some(&ask.workspace), |_, _, hit, rank| {
-            if hit.at_ms <= ask.newest_ms {
-                positions.push((rank, Reverse(hit)));
-            }
-        })?;
-        positions.sort_unstable();
-        let hit = usize::try_from(ask.offset).ok().and_then(|at| positions.get(at));
-        Ok(Preview { exchange: hit.map(|(_, Reverse(p))| exchange(&tx, query, p)).transpose()? })
-    }
-}
-
-fn groups(
-    conn: &Connection,
-    query: &TranscriptQuery,
-    scope: &TranscriptScope,
-) -> rusqlite::Result<Vec<TranscriptGroup>> {
-    let mut groups = BTreeMap::new();
-    matching(conn, query, Some(scope), None, |workspace, status, hit, rank| {
-        let archived = ArchiveFilter::Only.lists(status);
-        let (_, best, group) = groups.entry(workspace.clone()).or_insert((
-            archived,
-            rank,
-            TranscriptGroup { workspace, count: 0, newest_ms: hit.at_ms },
-        ));
-        *best = (*best).min(rank);
-        group.count += 1;
-        group.newest_ms = group.newest_ms.max(hit.at_ms);
-    })?;
-    let mut ranked: Vec<_> = groups.into_values().collect();
-    ranked.sort_by_key(|(archived, rank, group)| (*archived, *rank, Reverse(group.newest_ms)));
-    Ok(ranked.into_iter().map(|(_, _, group)| group).collect())
-}
-
-fn matching(
-    conn: &Connection,
-    query: &TranscriptQuery,
-    scope: Option<&TranscriptScope>,
-    workspace: Option<&WorkspaceId>,
-    mut visit: impl FnMut(WorkspaceId, WorkspaceStatus, SearchPosition, Rank),
-) -> rusqlite::Result<()> {
-    // Reading one workspace directly avoids walking the entire hub's posting list on each arrow press.
-    let indexed = if workspace.is_none() { candidates(query) } else { None };
-    let project = scope.and_then(|s| s.project_id.as_ref());
-    let archive = scope.map(|s| s.archive);
-    messages(conn, project, workspace, None, indexed.as_deref(), archive, |id, status, chat, message| {
-        let hit = SearchPosition { chat, at_ms: message.at_ms, seq: message.seq };
-        if let Some(found) = query.in_message(&message.text)
-            && (message.kind == MessageKind::Reply || !dropped(conn, &hit, &message)?)
-        {
-            visit(id, status, hit, found.rank);
-        }
-        Ok(())
-    })
-}
+use super::query::{dropped, snippet, surrounding};
+use crate::store::{ByColumn, Columns, OneValue, columns, json_from, place_of, seq_column, seq_of};
 
 columns! { struct Location { place = "e.place" } }
 
-fn exchange(conn: &Connection, query: &TranscriptQuery, hit: &SearchPosition) -> rusqlite::Result<Exchange> {
+pub(super) fn exchange(conn: &Connection, query: &TranscriptQuery, hit: &SearchPosition) -> rusqlite::Result<Exchange> {
     let sql =
         format!("SELECT {}, {} FROM events e WHERE session_id=?1 AND seq=?2", MessageColumns::LIST, Location::LIST);
     let (message, place) =

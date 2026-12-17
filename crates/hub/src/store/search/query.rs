@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use protocol::find::Needle;
-use protocol::model::{ArchiveFilter, ProjectId, Seq, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ProjectId, Seq, SessionId, WorkspaceId, WorkspaceStatus};
 use protocol::worker::reads::{
     MOST_HITS, MessageKind, ProjectSummary, SearchPosition, SearchTranscript, TranscriptHit, TranscriptMatches,
 };
@@ -66,7 +66,7 @@ impl Search<'_> {
             self.ask.workspace.as_ref(),
             self.ask.chat.as_ref(),
             terms,
-            None,
+            |_| Ok(true),
             |workspace, _, chat, message| self.consider(&tx, &workspace, &chat, &message, &mut hits),
         )?;
         let earlier = hits.len() > MOST_HITS;
@@ -124,15 +124,15 @@ impl Search<'_> {
     }
 }
 
-pub(super) fn messages(
+pub(super) fn messages<E: From<rusqlite::Error>>(
     conn: &Connection,
     project: Option<&ProjectId>,
     workspace: Option<&WorkspaceId>,
     chat: Option<&SessionId>,
     terms: Option<&str>,
-    archive: Option<ArchiveFilter>,
-    mut visit: impl FnMut(WorkspaceId, WorkspaceStatus, SessionId, Message) -> rusqlite::Result<()>,
-) -> rusqlite::Result<()> {
+    accepts: impl Fn(WorkspaceStatus) -> Result<bool, E>,
+    mut visit: impl FnMut(WorkspaceId, WorkspaceStatus, SessionId, Message) -> Result<(), E>,
+) -> Result<(), E> {
     let scope = Scope::at(MessageColumns::COUNT);
     let sql = if terms.is_some() { candidates_sql() } else { scan_sql() };
     let mut stmt = conn.prepare_cached(&sql)?;
@@ -143,7 +143,7 @@ pub(super) fn messages(
     ])?;
     while let Some(row) = rows.next()? {
         let status = text_at(row, scope.status)?;
-        if archive.is_some_and(|filter| !filter.lists(status)) {
+        if !accepts(status)? {
             continue;
         }
         if let Some(message) = Message::read(row)? {

@@ -1,9 +1,11 @@
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
 use protocol::model::SessionId;
 
+use super::connection::Inner;
 use super::{ClientError, Connection, Lasting, Place, Result};
+use crate::Hub;
 
 #[derive(Default)]
 pub(super) struct Running {
@@ -83,12 +85,31 @@ impl Drop for Ending {
     }
 }
 
-pub struct Reply<T>(flume::Receiver<Result<T>>);
+pub struct Reply<T> {
+    answer: flume::Receiver<Result<T>>,
+    source: Option<(Hub, Weak<Inner>)>,
+}
+
+impl Hub {
+    /// Only a read can discard an answer when a new connection takes over. A command may have committed.
+    pub(crate) fn start_read<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
+    ) -> Reply<T> {
+        let connection = match self.ready() {
+            Ok(connection) => connection,
+            Err(error) => return Reply::now(Err(error)),
+        };
+        let mut reply = connection.start(read);
+        reply.source = Some((self.clone(), Arc::downgrade(&connection.inner)));
+        reply
+    }
+}
 
 impl<T> Reply<T> {
     pub(crate) fn channel() -> (flume::Sender<Result<T>>, Self) {
         let (reply, replied) = flume::bounded(1);
-        (reply, Self(replied))
+        (reply, Self { answer: replied, source: None })
     }
 
     pub(crate) fn now(result: Result<T>) -> Self {
@@ -97,14 +118,25 @@ impl<T> Reply<T> {
         replied
     }
 
+    // Check on delivery, including when the answer waited in the channel across a reconnect.
+    fn received(&self, result: std::result::Result<Result<T>, flume::RecvError>) -> Result<T> {
+        if let Some((hub, source)) = &self.source {
+            let current = hub.ready()?;
+            if current.is_disconnected() || !source.ptr_eq(&Arc::downgrade(&current.inner)) {
+                return Err(ClientError::Disconnected);
+            }
+        }
+        result.unwrap_or(Err(ClientError::Disconnected))
+    }
+
     /// A call that ended without a reply, which only a panic does, counts as the connection lost.
     pub async fn recv(self) -> Result<T> {
-        self.0.recv_async().await.unwrap_or(Err(ClientError::Disconnected))
+        self.received(self.answer.recv_async().await)
     }
 
     #[cfg(any(test, feature = "testing"))]
     pub fn wait(self) -> Result<T> {
-        self.0.recv().unwrap_or(Err(ClientError::Disconnected))
+        self.received(self.answer.recv())
     }
 }
 
@@ -183,7 +215,7 @@ mod tests {
         assert!(finished.try_recv().is_err(), "the call is still under way");
         go.send(()).unwrap();
         finished.recv_timeout(TIMEOUT).unwrap();
-        assert_eq!(reply.0.recv_timeout(TIMEOUT).unwrap().unwrap(), 5);
+        assert_eq!(reply.answer.recv_timeout(TIMEOUT).unwrap().unwrap(), 5);
     }
 
     #[test]
@@ -194,6 +226,6 @@ mod tests {
         let reply = client.start(|_| -> Result<()> { panic!("a bug in the call") });
 
         client.commands().finished().recv_timeout(TIMEOUT).unwrap();
-        assert!(reply.0.recv_timeout(TIMEOUT).is_err(), "no reply, which `recv` reports as the connection lost");
+        assert!(reply.answer.recv_timeout(TIMEOUT).is_err(), "no reply, which `recv` reports as the connection lost");
     }
 }

@@ -24,6 +24,7 @@ pub trait ClientToHub:
     + crate::client::mcp_oauth::McpOAuth
     + crate::client::pairing::Pairing
     + crate::client::providers::Providers
+    + crate::client::transcripts::Transcripts
 {
 }
 
@@ -65,5 +66,15 @@ mod tests {
         assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
         assert_eq!(method.timeout, Some(Duration::from_secs(15)));
         assert!(!method.ordered);
+    }
+
+    #[test]
+    fn searches_and_previews_are_independent_reads() {
+        for (name, seconds) in [("Transcripts.search", 5), ("Transcripts.preview", 3)] {
+            let method = ClientToHub::spec().method(name).unwrap();
+            assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+            assert_eq!(method.timeout, Some(Duration::from_secs(seconds)));
+            assert!(!method.ordered);
+        }
     }
 }

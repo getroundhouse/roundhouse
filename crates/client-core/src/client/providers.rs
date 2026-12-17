@@ -1,25 +1,18 @@
-use std::sync::Arc;
 use std::time::Instant;
 
 use protocol::client::providers::{EXTERNAL_TIMEOUT, ProvidersClient, TestOutcome};
 use protocol::model::ProviderName;
 
-use crate::{ClientError, Hub, Reply};
+use crate::{Hub, Reply};
 
 impl Hub {
     /// Tests the saved connection selected in Settings. A failed wait gives no verdict about the provider.
     pub fn test_provider(&self, provider: ProviderName) -> Reply<TestOutcome> {
         let deadline = Instant::now() + EXTERNAL_TIMEOUT;
-        let hub = self.clone();
-        self.start(move |connection| {
+        self.start_read(move |connection| {
             let client = connection.application_client().ok_or(rrpc::Error::Unsupported)?;
             let test = ProvidersClient::new(client.clone()).test(provider).until(deadline);
-            let answer = test.enqueue()?.wait()?;
-            // Settings may have moved to a replacement connection while this check was in flight.
-            if connection.is_disconnected() || !Arc::ptr_eq(&connection.inner, &hub.ready()?.inner) {
-                return Err(ClientError::Disconnected);
-            }
-            Ok(answer)
+            Ok(test.enqueue()?.wait()?)
         })
     }
 }
@@ -33,9 +26,8 @@ mod tests {
     use rrpc::Error;
 
     use super::*;
-    use crate::Connection;
-    use crate::client::queries::{Peer, Query};
-    use crate::stand_in_hub::{self, Does};
+    use crate::client::queries::{Peer, Query, control_pipe};
+    use crate::{ClientError, Connection, stand_in_hub};
 
     #[test]
     fn a_timeout_is_unknown_and_a_late_success_cannot_follow_a_reconnect() {
@@ -68,7 +60,7 @@ mod tests {
 
     #[test]
     fn a_client_seven_check_never_sends_a_settings_request_on_six() {
-        let (connection, heard) = stand_in_hub::pipe(|_| Does::HangsUp);
+        let (connection, heard) = control_pipe("phone");
         let hub = Hub::caught_up_on(&connection);
         assert!(hub.test_provider("local".into()).wait().unwrap_err().is_unsupported());
         assert!(!heard.try_iter().any(|r| matches!(r, ClientRequest::ChangeProvider(_))));

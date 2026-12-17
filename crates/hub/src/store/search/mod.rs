@@ -3,6 +3,7 @@ mod desktop;
 mod index;
 mod messages;
 mod query;
+mod ranked;
 #[cfg(test)]
 mod tests;
 

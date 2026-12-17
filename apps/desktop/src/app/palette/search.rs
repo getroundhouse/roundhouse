@@ -1,12 +1,11 @@
 use std::cmp::Reverse;
 
 use client_core::ClientError;
+use client_core::transcripts::Matches;
 use gpui_kit::{Context, Window};
-use protocol::client::log::{
-    Exchange, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptScope, TranscriptSearch,
-};
+use protocol::client::log::{Exchange, TranscriptGroup, TranscriptScope};
+use protocol::client::transcripts::Search as Lookup;
 use protocol::find::Needle;
-use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
 
 use super::{Choice, Palette, choices};
 
@@ -28,33 +27,29 @@ pub(super) struct Search {
     pub open_when_ready: bool,
 }
 
-#[derive(PartialEq, Eq)]
-enum Ask {
-    Groups(TranscriptSearch),
-    Preview(TranscriptPreview),
+const UNAVAILABLE: &str = "This match is no longer available.";
+
+pub(super) enum Pending {
+    Idle,
+    Waiting,
+    Superseded,
 }
 
 enum Answer {
-    Groups(TranscriptGroups),
+    Groups(Matches),
     Preview(Option<Exchange>),
-}
-
-pub(super) struct Matches {
-    pub query: TranscriptQuery,
-    mode: TranscriptMode,
-    groups: Vec<TranscriptGroup>,
 }
 
 impl Search {
     pub(super) fn rows(&self) -> Vec<Choice> {
         let Some(found) = &self.matches else { return Vec::new() };
-        found.groups.iter().map(|g| Choice::Workspace(g.workspace.clone())).collect()
+        found.groups().map(|g| Choice::Workspace(g.workspace.clone())).collect()
     }
 }
 
 impl Palette {
     pub(super) fn group(&self, index: usize) -> Option<&TranscriptGroup> {
-        self.search.as_ref()?.matches.as_ref()?.groups.get(index)
+        self.search.as_ref()?.matches.as_ref()?.group(index)
     }
 
     pub(super) fn showing_preview(&self, window: &Window) -> bool {
@@ -107,50 +102,44 @@ impl Palette {
         self.preview(offset, cx);
     }
 
-    fn wanted(&self) -> Option<Ask> {
-        let search = self.search.as_ref()?;
+    pub(super) fn request(&mut self, cx: &mut Context<Self>) {
+        // Even returning to the same text or offset can mean a new selection.
+        if !matches!(self.pending, Pending::Idle) {
+            self.pending = Pending::Superseded;
+            return;
+        }
+        let Some(search) = &self.search else { return };
         let query = self.text.trim();
         if search.error.is_some() || query.is_empty() || search.exchange.is_some() {
-            return None;
+            return;
         }
-        let Some(found) = &search.matches else {
+        if let Some(found) = &search.matches {
+            if self.group(self.at).is_none() {
+                return;
+            }
+            let reply = found.preview(&self.hub, self.at, search.offset);
+            self.wait(async move { reply.recv().await.map(Answer::Preview) }, cx);
+        } else {
+            if let Err(e) = Needle::new(query) {
+                self.received(Err(e.to_string()), cx);
+                return;
+            }
             let scope = TranscriptScope { project_id: self.project.clone(), archive: self.archive };
-            return Some(Ask::Groups(TranscriptSearch { query: query.to_owned(), scope: Some(scope) }));
-        };
-        let group = self.group(self.at)?;
-        Some(Ask::Preview(TranscriptPreview {
-            mode: found.mode,
-            query: query.to_owned(),
-            workspace: group.workspace.clone(),
-            newest_ms: group.newest_ms,
-            offset: search.offset,
-        }))
+            let reply = self.hub.search_transcripts(Lookup { query: query.to_owned(), scope });
+            self.wait(async move { reply.recv().await.map(Answer::Groups) }, cx);
+        }
     }
 
-    pub(super) fn request(&mut self, cx: &mut Context<Self>) {
-        if self.busy {
-            return;
-        }
-        let Some(ask) = self.wanted() else { return };
-        if let Ask::Groups(request) = &ask
-            && let Err(e) = Needle::new(&request.query)
-        {
-            self.received(Err(e.to_string()), cx);
-            return;
-        }
-        self.busy = true;
-        let hub = self.hub.clone();
+    fn wait(&mut self, reply: impl Future<Output = client_core::Result<Answer>> + 'static, cx: &mut Context<Self>) {
+        self.pending = Pending::Waiting;
         cx.spawn(async move |this, cx| {
-            let answer = match &ask {
-                Ask::Groups(ask) => hub.ask(ask.clone()).recv().await.map(Answer::Groups),
-                Ask::Preview(ask) => hub.ask(ask.clone()).recv().await.map(|p| Answer::Preview(p.exchange)),
-            };
+            let answer = reply.await;
             let _ = this.update(cx, |p, cx| {
-                p.busy = false;
-                if p.wanted().as_ref() == Some(&ask) {
-                    p.received(answer.map_err(|e| failure(&e)), cx);
-                } else {
+                let before = std::mem::replace(&mut p.pending, Pending::Idle);
+                if matches!(before, Pending::Superseded) {
                     p.request(cx);
+                } else {
+                    p.received(answer.map_err(|e| failure(&e)), cx);
                 }
             });
         })
@@ -158,8 +147,10 @@ impl Palette {
     }
 
     fn received(&mut self, mut answer: Result<Answer, String>, cx: &mut Context<Self>) {
-        // Goes at client protocol 7. Older hubs return unfiltered groups in workspace ID order.
-        if let Ok(Answer::Groups(TranscriptGroups { mode: TranscriptMode::Literal, groups })) = &mut answer {
+        // Goes at client protocol 7. Older hubs return unfiltered literal matches in workspace ID order.
+        if let Ok(Answer::Groups(found)) = &mut answer
+            && let Some(groups) = found.literal_groups()
+        {
             groups.retain(|g| self.records.workspace(&g.workspace).is_some_and(|w| self.accepts(w)));
             groups.sort_by_key(|g| {
                 (self.records.workspace(&g.workspace).is_some_and(choices::archived), Reverse(g.newest_ms))
@@ -167,17 +158,12 @@ impl Palette {
         }
         let Some(search) = &mut self.search else { return };
         match answer {
-            Ok(Answer::Groups(TranscriptGroups { mode, mut groups })) => {
+            Ok(Answer::Groups(mut found)) => {
                 // A workspace created after the palette opened has no row in its snapshot.
-                groups.retain(|g| self.records.workspace(&g.workspace).is_some());
-                match mode.parse(self.text.trim()) {
-                    Ok(query) => {
-                        search.matches = Some(Matches { query, mode, groups });
-                        let keep = search.keep.take();
-                        self.rebuild(keep.as_ref(), cx);
-                    }
-                    Err(e) => search.error = Some(e.to_string()),
-                }
+                found.retain(|g| self.records.workspace(&g.workspace).is_some());
+                search.matches = Some(found);
+                let keep = search.keep.take();
+                self.rebuild(keep.as_ref(), cx);
             }
             Ok(Answer::Preview(Some(exchange))) => {
                 search.exchange = Some(exchange);
@@ -185,7 +171,7 @@ impl Palette {
                     self.open_match(cx);
                 }
             }
-            Ok(Answer::Preview(None)) => search.error = Some("This match is no longer available.".into()),
+            Ok(Answer::Preview(None)) => search.error = Some(UNAVAILABLE.into()),
             Err(error) => search.error = Some(error),
         }
         cx.notify();
