@@ -145,6 +145,13 @@ impl Hub {
         self.announce_workspace(&workspace_id).await;
     }
 
+    pub(crate) fn fresh_conversation_id(
+        &self,
+        agent: AgentKind,
+    ) -> Result<Option<protocol::model::AgentSessionId>, ApiError> {
+        self.new_conversation_id(agent, &new_id())
+    }
+
     fn new_conversation_id(
         &self,
         agent: AgentKind,

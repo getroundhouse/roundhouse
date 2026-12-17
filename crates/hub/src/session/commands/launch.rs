@@ -48,7 +48,7 @@ impl LiveSession {
             return Err(ApiError::new(ErrorCode::Conflict, "this chat is closed"));
         }
         let on = self.state.lock().login.clone();
-        let login = match hub.launching(self.agent, on).await? {
+        let login = match hub.launching(self.agent(), on).await? {
             Launching::Handed(handed) => Some(handed),
             Launching::Ambient => None,
             Launching::NoAccountToSpare => {
@@ -132,14 +132,12 @@ impl LiveSession {
     /// for a replaced agent's and dropped.
     async fn start_agent(&self, hub: &Hub, link: &WorkerLink, launch: Launch) -> Result<(), ApiError> {
         let Launch { cwd, env, login, repository } = launch;
-        let (resume, start, kept, interaction) = {
+        let (resume, conversation, kept, interaction) = {
             let state = self.state.lock();
-            let start = match (&state.agent_session_id, state.agent_opened) {
-                (Some(id), true) => Start::Resume { conversation: id.clone() },
-                (id, _) => Start::New { conversation: id.clone() },
-            };
-            (state.agent_opened, start, state.settings.clone(), state.interaction.mode())
+            (state.agent_opened, state.agent_session_id.clone(), state.settings.clone(), state.interaction.mode())
         };
+        let start = self.conversation_start(hub, resume, conversation).await?;
+        let resumed = matches!(start, Start::Resume { .. });
         let settings = self.launched_with(hub, kept)?;
         let asked = hub.blocking(Store::next_run).await?;
         self.record_login(hub, asked, login.as_ref()).await?;
@@ -150,7 +148,7 @@ impl LiveSession {
         let spec = AgentSpec {
             session_id: self.id.clone(),
             run: asked,
-            agent: self.agent,
+            agent: self.agent(),
             cwd,
             start,
             settings,
@@ -186,7 +184,7 @@ impl LiveSession {
             // Whatever is still open was asked by a process that no longer exists.
             self.cancel_approvals(None).await;
             let capabilities = Some(claims.claims);
-            let started = EventBody::AgentStarted { pid, resumed: resume, build, previous_build, capabilities };
+            let started = EventBody::AgentStarted { pid, resumed, build, previous_build, capabilities };
             self.record_or_log(Origin::Run { run, current, numbered: None }, started).await;
         }
         // The mode may have changed while it launched, and a tool server been signed in to or edited.
@@ -200,7 +198,7 @@ impl LiveSession {
     /// The chat's settings to launch with, in the mode its kind starts in if it doesn't offer the chat's, which the
     /// agent went into by itself, since that can't be asked for.
     fn launched_with(&self, hub: &Hub, mut kept: ChatSettings) -> Result<Settings, ApiError> {
-        let kind = hub.agent(self.agent)?;
+        let kind = hub.agent(self.agent())?;
         if !kind.modes().contains(&kept.mode)
             && let Some(starts_in) = kind.default_mode()
         {
@@ -275,6 +273,9 @@ impl LiveSession {
         spec: AgentSpec,
         plan: Option<(AccountId, i64)>,
     ) -> Result<AgentStarted, ApiError> {
+        if matches!(spec.start, Start::Handoff { .. }) {
+            link.check_handoff(spec.agent)?;
+        }
         let started: AgentStarted = link.call(spec).await?;
         // A worker that found the agent still running left it on the access it had before.
         if !started.already_running

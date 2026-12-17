@@ -230,3 +230,46 @@ async fn restarting_an_agent_at_work_without_force_is_refused_and_stops_nothing(
     assert_eq!((chat.stops(), chat.starts().len()), (0, 1));
     assert_eq!((chat.record().status, chat.run()), (SessionStatus::Running, run));
 }
+
+#[tokio::test]
+async fn recovering_history_only_for_the_current_run_and_retrying_until_it_takes_a_prompt() {
+    use protocol::capability::conversation::HistoryItem;
+    use protocol::worker::{Ask as _, AskReply, RecentHistory, RecoverHistory};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = super::switching::agents(dir.path());
+    let (workspace, chat) = a_chat(&hub).await;
+    let chat = Chat { hub, asked, workspace, id: chat.id, _dir: dir };
+    a_turn(&chat.hub, &chat.asked, &chat.id, Prompt::new("look around"), None).await;
+    let (hub, id, workspace) = (&chat.hub, &chat.id, &chat.workspace.id);
+    let link = hub.ensure_worker(workspace).await.unwrap();
+    let previous = chat.run();
+    chat.says([exited()]).await;
+    let (prompt, _) = hub.session_prompt(id.clone(), None, Prompt::new("still waiting"), None).await.unwrap();
+    let live = hub.live_session(id).await.unwrap();
+    live.delivered().await;
+    let run = chat.run();
+    assert_ne!(previous, run);
+    assert_eq!(chat.starts().last().unwrap().1, Start::Resume { conversation: chat.opened() });
+    let recover = |run| hub.answer_ask(workspace, &link, id.clone(), RecoverHistory { run }.into_ask());
+    assert_eq!(recover(previous).await.unwrap_err().code, ErrorCode::Conflict);
+    let items = vec![HistoryItem::User { text: "look around".into() }];
+    assert_eq!(recover(run).await.unwrap(), AskReply::RecentHistory(RecentHistory { items: items.clone() }));
+
+    let mut opened = conversation_opened("replacement".into());
+    let EventBody::AgentInit { recovered, .. } = &mut opened else { unreachable!() };
+    *recovered = true;
+    chat.says([opened.clone(), EventBody::PromptDropped { prompt }, exited()]).await;
+    let retry = a_turn(hub, &chat.asked, id, Prompt::new("try again"), None).await;
+    let Start::Handoff { history, conversation: Some(next) } = retry.start else {
+        panic!("missing recovery: {:?}", retry.start)
+    };
+    assert_eq!(history, items);
+    assert_ne!(next.as_str(), "replacement");
+
+    let late = Item::Event { run, body: Box::new(opened), raw: None, attachments: Vec::new(), seq: None };
+    hub.route(id, late).await;
+    flushed(&live).await;
+    live.restart_agent(retry.run, false).await.unwrap();
+    assert_eq!(chat.starts().last().unwrap().1, Start::Resume { conversation: next });
+}

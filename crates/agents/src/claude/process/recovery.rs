@@ -1,30 +1,43 @@
 //! One correction of a conversation flag, whether the CLI refuses before verification or after a prompt.
 
-use protocol::event::{EventBody, NoticeLevel};
+use protocol::capability::conversation::Start;
+use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 
-use crate::AgentOutput;
+use crate::{AgentError, AgentOptions, AgentOutput};
 
 #[derive(Default)]
 pub(super) struct Recovery {
     corrected: bool,
+    pub(super) seed: Option<tempfile::NamedTempFile>,
 }
 
 impl Recovery {
-    pub(super) async fn correct(&mut self, stderr: &[String], output: &mpsc::Sender<AgentOutput>) -> Option<bool> {
+    pub(super) async fn correct(
+        &mut self,
+        spec: &AgentSpec,
+        options: &AgentOptions,
+        stderr: &[String],
+        output: &mpsc::Sender<AgentOutput>,
+    ) -> Result<Option<bool>, AgentError> {
         if self.corrected {
-            return None;
+            return Ok(None);
         }
-        let failure = classify_launch_failure(stderr)?;
+        let Some(failure) = classify_launch_failure(stderr) else { return Ok(None) };
         self.corrected = true;
-        let resume = matches!(failure, LaunchFailure::AlreadyExists);
-        if !resume {
-            let notice = EventBody::Notice { level: NoticeLevel::Warning,
-                message: "Claude's saved conversation for this session was not found, so it started a new one. The history here is intact, but the agent can't see it.".into(),
-                subagent: None };
-            let _ = output.send(AgentOutput::event(notice, None)).await;
+        match failure {
+            LaunchFailure::AlreadyExists => Ok(Some(true)),
+            LaunchFailure::NoConversation if matches!(spec.start, Start::Resume { .. }) => {
+                let (history, notice) = options.recover("Claude Code").await?;
+                if !history.is_empty() {
+                    self.seed = Some(super::history::seed(&history, &spec.cwd)?);
+                }
+                let _ = output.send(AgentOutput::event(notice, None)).await;
+                Ok(Some(false))
+            }
+            // A missing seed file on a handoff can't be fixed by repeating the same launch.
+            LaunchFailure::NoConversation => Ok(None),
         }
-        Some(resume)
     }
 }
 

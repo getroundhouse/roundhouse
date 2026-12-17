@@ -121,6 +121,18 @@ A [custom agent](https://antigravity.google/docs/subagents.md) omitted the nativ
   - **A server named again with another URL or header is a second server in the same process,** with its tools' names given a hash, as `mcp_A_b8af5a6f_ping_A`. In a new process it takes the old one's place.
   - **`initialize` claims no MCP capability, and nothing says how a server stands.** A server that can't be reached is left out of the tools without a word.
 
+## Supplying earlier messages
+
+Antigravity 1.5.32 advertised `promptCapabilities.embeddedContext`. In a scripted trial, `session/prompt` accepted both a leading text block and an embedded `resource` with a `roundhouse://` URI, `mimeType: "text/plain"` and inline `text`. In separate trials both reached Gemini inside the same `<USER_REQUEST>` as the new prompt. The resource added a heading naming its URI. In both cases the next request after `session/resume` still included the earlier text.
+
+In a live trial of each form, Gemini 4 Hydrogen at Low effort used a value from a supplied file read to implement a function. After a restart it recalled two other values from the same read without receiving the transcript again.
+
+None of these interfaces supplied earlier assistant turns in the model role in the scripted trials.
+
+- ACP 1.0 defines no history field on `session/new`. The CLI accepted an extra `history` array of user and assistant messages but sent neither to Gemini. [Resuming and forking](https://antigravity.google/docs/ide/extensions/acp/#sessions) take an existing Antigravity conversation ID.
+- The [`SessionStart` hook](https://antigravity.google/docs/hooks/#sessionstart) took `injectSteps` containing `userMessage` and `systemMessage`. Both followed the first prompt in the user role. The latter carried a system message label. The hook schema offers no assistant message.
+- [Headless input](https://antigravity.google/docs/cli/headless/) with `--input-format stream-json` warned that it ignored an `assistant` event. Only the following `user` event reached the model.
+
 ## Resume, accounts, titles and local state
 
 - **Resume:** `agy` stores conversation state under `~/.gemini/antigravity-cli/` (`conversations/<sessionId>.db`, `annotations/<sessionId>.pbtxt` and `brain/<sessionId>/`) and keeps all saved conversations without startup pruning. `session/resume` of a conversation whose `.db` file is gone, unreadable or corrupt, or that never existed, fails with `-32603` and `Failed to read session <id>; retry, or load it with session/load` (while `session/load` returns `-32002`, `Session not found: <id>`, and both reject sessions saved by other apps with `-32002`). The adapter falls back to `session/new`, with a warning, only when the `.db` file is absent from the home it was given, and otherwise lets the launch fail rather than lose a conversation that may still exist. On the first Gemini request after a resume, `agy` appends a trailing `role: "user"` `<SYSTEM_MESSAGE>` notice reporting that subagents and background tasks stopped across server restart.

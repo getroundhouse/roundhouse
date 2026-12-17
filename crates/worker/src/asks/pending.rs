@@ -25,8 +25,8 @@ const ANSWER_TIMEOUT: Duration = Duration::from_mins(1);
 /// and start it is ended by the CLI's own limit.
 const SLOW: u32 = 10;
 
-/// For the ask before each use of an app, which the hub answers from what it holds, at once. The call it comes before
-/// has its helper's limits to end inside the 60 seconds Claude gives a tool call, so the ask has only 5 of them.
+/// History and permission to use an app come from the hub's own records. Allow 5 seconds so a lost hub
+/// can't hold up other launches or use up the time the CLI gives a tool call.
 const AT_ONCE: u32 = 12;
 
 pub(crate) struct Asks {
@@ -220,7 +220,7 @@ impl Asks {
             | WorkerAsk::AskForToolAccess(_)
             | WorkerAsk::StartWorkspace(_)
             | WorkerAsk::Unknown => self.patience,
-            WorkerAsk::Computer(_) => self.patience / AT_ONCE,
+            WorkerAsk::Computer(_) | WorkerAsk::RecoverHistory(_) => self.patience / AT_ONCE,
         }
     }
 

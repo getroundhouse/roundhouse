@@ -193,6 +193,11 @@ fn main() {
 
 fn conversation_for(args: &[String], state: &Path, out: &Out) -> String {
     if let Some(id) = flag(args, "--resume") {
+        if args.iter().any(|arg| arg == "--fork-session") {
+            let target = flag(args, "--session-id").expect("a new ID for the fork");
+            fork_prompts(Path::new(&id), &state.join(&target));
+            return target;
+        }
         if !state.join(&id).exists() {
             eprintln!("No conversation found with session ID: {id}");
             emit(
@@ -210,6 +215,20 @@ fn conversation_for(args: &[String], state: &Path, out: &Out) -> String {
             std::process::exit(1);
         }
         id
+    }
+}
+
+/// The stand-in keeps just the prompts it can recall. A seed is history,
+/// so its prompts never run as scripts.
+fn fork_prompts(source: &Path, target: &Path) {
+    let mut saved = std::fs::File::create_new(target).unwrap();
+    for line in std::fs::read_to_string(source).unwrap().lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        if row["message"]["role"] == "user"
+            && let Some(text) = row["message"]["content"][0]["text"].as_str()
+        {
+            writeln!(saved, "{text}").unwrap();
+        }
     }
 }
 

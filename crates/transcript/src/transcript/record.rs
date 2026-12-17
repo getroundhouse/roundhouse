@@ -195,6 +195,7 @@ impl Transcript {
     }
 
     pub fn set_session(&mut self, records: &Snapshot, session: &Session, cx: &mut Context<Self>) {
+        self.set_agent(records.agents().of(session.agent), cx);
         // What the run claims, which rows are drawn by, changes as a run starts.
         if self.model.borrow().claims != session.agent_capabilities {
             self.model.borrow_mut().claims.clone_from(&session.agent_capabilities);

@@ -116,6 +116,7 @@ fn sync_dispatch(
                 protocol_version: version,
                 build: worker.build.clone(),
                 reports_what_it_holds: true,
+                takes_history: protocol::model::AgentKind::ALL.to_vec(),
             }))
         }
         R::RunningAgents => Ok(W::RunningAgents(RunningAgentsReply {

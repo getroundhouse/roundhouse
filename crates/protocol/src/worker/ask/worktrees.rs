@@ -84,6 +84,7 @@ impl Answer for WorktreeRemoval {
             | AskReply::TranscriptRead(_)
             | AskReply::WorkspaceDiffRead(_)
             | AskReply::AgentLogin(_)
+            | AskReply::RecentHistory(_)
             | AskReply::ToolServer(_)
             | AskReply::ToolAccess(_)
             | AskReply::Browser(_)

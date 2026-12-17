@@ -226,6 +226,15 @@ pub struct Session {
     pub title_source: TitleSource,
 }
 
+/// What keeps a chat from switching agents, as far as the hub's session record says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwitchBlock {
+    Turn,
+    Background,
+    Queue,
+    Unavailable,
+}
+
 /// What asking the agent to compact would do, as [`Session::asking_to_compact`] reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AskingToCompact {
@@ -245,6 +254,20 @@ pub struct OpenApproval {
 }
 
 impl Session {
+    pub fn switch_block(&self) -> Option<SwitchBlock> {
+        if !self.is_open() || self.status == SessionStatus::Unknown {
+            Some(SwitchBlock::Unavailable)
+        } else if !self.open_approvals.is_empty() || self.status.in_turn() {
+            Some(SwitchBlock::Turn)
+        } else if !self.status.is_done() || !self.background_tasks.is_empty() || !self.follows.is_empty() {
+            Some(SwitchBlock::Background)
+        } else if !self.queued.is_empty() || self.untaken.as_ref().is_some_and(|prompts| !prompts.is_empty()) {
+            Some(SwitchBlock::Queue)
+        } else {
+            None
+        }
+    }
+
     /// What asking the agent to compact would do, as far as the record says. The hub has the last word.
     pub fn asking_to_compact(&self) -> AskingToCompact {
         let untaken = self.untaken.as_ref().is_some_and(|untaken| !untaken.is_empty());

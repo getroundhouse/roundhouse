@@ -4,7 +4,7 @@ Which model a chat runs, how hard it thinks, and whether it asks before changing
 
 ## Choose the agent
 
-The new-workspace dialog offers Claude, Codex and Antigravity. In an existing workspace, the `+` beside the chat tabs offers a new chat for each agent. A chat keeps its agent; choose another by opening another chat.
+The new-workspace dialog offers Claude, Codex and Antigravity. In an existing workspace, the `+` beside the chat tabs offers a new chat for each agent. On desktop, click the model name below your draft to [switch agents in the same chat](../../guides/switch-agents.md) between turns.
 
 On an iPhone or iPad, tapping a repository in **New workspace** asks which agent to start with. In a chat, tap the workspace's name at the top for a new chat with each agent.
 
@@ -18,9 +18,9 @@ Antigravity uses the catalog in this Roundhouse build and starts with Gemini 4 N
 
 ## The model and its effort
 
-One picker, in the composer's bottom row, chooses both, since how hard the agent thinks is part of choosing what thinks. It shows the model's name and then the effort, such as `Opus Extra high`.
+The picker in the composer's bottom row has three columns for the agent, model and effort. Choose an agent to see its models, then a model to see its effort levels. It shows the model's name and then the effort, such as `Opus Extra high`.
 
-![The model picker's menu, open](../../../spec/screens/model-picker.png)
+![The agent, model and effort columns in the open picker](../../../spec/screens/model-picker.png)
 
 | | Choices |
 |---|---|

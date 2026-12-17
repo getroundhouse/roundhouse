@@ -1,4 +1,4 @@
-use protocol::capability::conversation::Start;
+use protocol::capability::conversation::{HistoryItem, Start};
 use protocol::event::EventBody;
 use protocol::model::SessionId;
 use protocol::worker::AgentSpec;
@@ -87,9 +87,48 @@ pub(super) async fn conversation(
 ) -> Result<(), AgentError> {
     let settings = shared.state.lock().settings.clone();
     let opened = opening(spec, options, purpose);
-    let mut params = configuration(&opened, &settings);
+    let (response, recovered) = open_thread(shared, spec, &opened, &settings, purpose, options).await?;
+    check_provider(&opened, &response)?;
+    let id =
+        response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
+    let history = if let Start::Handoff { history, .. } = &spec.start { history } else { &recovered };
+    if !history.is_empty() {
+        let params = json!({"threadId": id, "items": super::history::items(history)});
+        shared.rpc.ask("thread/inject_items", params).await?;
+    }
+    shared.questions.opened_thread(id);
+    shared.state.lock().thread = Some(ThreadId(id.into()));
+    *shared.opened.lock() = Some(opened);
+    shared
+        .run
+        .event(
+            EventBody::AgentInit {
+                launch_only: true,
+                recovered: !recovered.is_empty(),
+                agent_session_id: Some(id.into()),
+                model: response["model"].as_str().map(str::to_owned),
+                cwd: Some(spec.cwd.clone()),
+                mode: Some(settings.mode),
+                agent_version: None,
+            },
+            None,
+        )
+        .await;
+    Ok(())
+}
+
+async fn open_thread(
+    shared: &Shared,
+    spec: &AgentSpec,
+    opened: &Opened,
+    settings: &Launch,
+    purpose: Purpose,
+    options: &AgentOptions,
+) -> Result<(Value, Vec<HistoryItem>), AgentError> {
+    let mut recovered = Vec::new();
+    let mut params = configuration(opened, settings);
     let response = match &spec.start {
-        Start::New { conversation: None } => {
+        Start::New { conversation: None } | Start::Handoff { conversation: None, .. } => {
             params["ephemeral"] = json!(matches!(purpose, Purpose::Title(_)));
             if let Purpose::Title(instructions) = purpose {
                 title_configuration(shared, &mut params, instructions).await?;
@@ -108,39 +147,23 @@ pub(super) async fn conversation(
                 Err(AgentError::Refused(message))
                     if message.contains("no rollout found") || message.contains("thread not found") =>
                 {
-                    shared.run.event(EventBody::Notice { level: protocol::event::NoticeLevel::Warning,
-                        message: "Codex could not find this conversation. Starting a new one without its previous context.".into(), subagent: None }, None).await;
+                    let (items, notice) = options.recover("Codex").await?;
+                    shared.run.event(notice, None).await;
+                    recovered = items;
                     super::goals::forget_missing_thread(shared).await;
-                    shared.rpc.ask("thread/start", configuration(&opened, &settings)).await?
+                    shared.rpc.ask("thread/start", configuration(opened, settings)).await?
                 }
                 Err(error) => return Err(error),
             }
         }
-        Start::New { conversation: Some(_) } | Start::Fork { .. } | Start::Import { .. } => {
+        Start::New { conversation: Some(_) }
+        | Start::Handoff { conversation: Some(_), .. }
+        | Start::Fork { .. }
+        | Start::Import { .. } => {
             return Err(AgentError::Refused("Codex cannot start that conversation".into()));
         }
     };
-    check_provider(&opened, &response)?;
-    let id =
-        response["thread"]["id"].as_str().ok_or_else(|| AgentError::Refused("Codex returned no thread ID".into()))?;
-    shared.questions.opened_thread(id);
-    shared.state.lock().thread = Some(ThreadId(id.into()));
-    *shared.opened.lock() = Some(opened);
-    shared
-        .run
-        .event(
-            EventBody::AgentInit {
-                launch_only: true,
-                agent_session_id: Some(id.into()),
-                model: response["model"].as_str().map(str::to_owned),
-                cwd: Some(spec.cwd.clone()),
-                mode: Some(settings.mode),
-                agent_version: None,
-            },
-            None,
-        )
-        .await;
-    Ok(())
+    Ok((response, recovered))
 }
 
 pub(super) fn check_provider(opened: &Opened, response: &Value) -> Result<(), AgentError> {

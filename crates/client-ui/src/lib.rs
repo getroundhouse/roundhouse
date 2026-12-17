@@ -5,6 +5,7 @@
 // GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
 extern crate gpui_kit as gpui;
 
+mod agent_picker;
 pub mod attached;
 pub mod build_history;
 pub mod chatgpt;
@@ -36,6 +37,7 @@ mod transcript_card;
 mod workspace_menu;
 mod workspace_popover;
 
+pub use agent_picker::{AgentPicker, ChatChoice};
 pub use composer_tray::{
     StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_prompt_row, queued_prompts, steps_tray,
 };

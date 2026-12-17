@@ -122,6 +122,17 @@ impl Hub {
         }
     }
 
+    async fn history_for(
+        &self,
+        id: &SessionId,
+        link: &WorkerLink,
+        ask: protocol::worker::RecoverHistory,
+    ) -> Result<protocol::worker::RecentHistory, ApiError> {
+        let live = self.sessions.lock().live.get(id).cloned();
+        let live = live.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "this chat has no running agent"))?;
+        live.recover_history(self, link.id, ask.run).await
+    }
+
     async fn perform_ask(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
@@ -139,6 +150,7 @@ impl Hub {
             }
             R::ListWorktrees(reply) => self.list_worktrees(workspace_id, link).await.map(reply),
             R::RenewAgentLogin(asked, reply) => self.renew_agent_login(session, asked).await.map(reply),
+            R::RecoverHistory(ask, reply) => self.history_for(&session_id, link, ask).await.map(reply),
             R::ForwardMcp(request, reply) => {
                 // A tool can start a workspace. Keep its future off the stack of every other worker ask.
                 Ok(reply(Box::pin(super::mcp::answer(self, link, &session, request)).await))

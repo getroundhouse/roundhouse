@@ -70,6 +70,7 @@ pub(super) struct Chat {
     pub(super) restoring: Option<Vec<Attachment>>,
     /// The plan mode last asked for, on or off, while the hub hasn't answered.
     pub(super) plan_asked: Option<bool>,
+    pub(super) switching_agent: bool,
     /// The reply the chat is being marked read up to, while it is. It shows as read meanwhile, so a reply that comes
     /// while it's showing doesn't flash as unread first.
     pub(super) marking: Option<Seq>,

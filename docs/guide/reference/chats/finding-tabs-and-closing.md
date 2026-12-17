@@ -75,4 +75,10 @@ While the chat's agent is running, the same menu has **Restart agent**. It stops
 
 ![Two closed chats, in the history button's menu](../../../spec/screens/closed-chats.png)
 
-The next prompt in a reopened chat resumes the agent's conversation.
+The next prompt in a reopened chat resumes the agent's saved conversation.
+
+## If the saved conversation is missing
+
+When you reopen a chat or restart an agent, Roundhouse tries to resume the saved conversation. If the agent reports that it's gone, Roundhouse warns you and starts a new conversation with [recent chat history](../../guides/switch-agents.md#what-the-new-agent-sees). The full transcript stays in the chat. Repeat any important details from early in a long chat.
+
+A temporary error leaves the saved conversation in place. Try again once the problem clears.

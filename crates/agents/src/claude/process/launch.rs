@@ -66,10 +66,13 @@ pub(in crate::claude) fn resolve_binary(lookup: &BinaryLookup) -> Option<PathBuf
 pub(super) fn conversation(spec: &AgentSpec) -> Result<&protocol::model::AgentSessionId, AgentError> {
     use protocol::capability::conversation::Start;
     match &spec.start {
-        Start::New { conversation: Some(id) } | Start::Resume { conversation: id } => Ok(id),
-        Start::New { conversation: None } | Start::Fork { .. } | Start::Import { .. } => {
-            Err(AgentError::Refused("Claude cannot start that conversation".into()))
-        }
+        Start::New { conversation: Some(id) }
+        | Start::Handoff { conversation: Some(id), .. }
+        | Start::Resume { conversation: id } => Ok(id),
+        Start::New { conversation: None }
+        | Start::Handoff { conversation: None, .. }
+        | Start::Fork { .. }
+        | Start::Import { .. } => Err(AgentError::Refused("Claude cannot start that conversation".into())),
     }
 }
 
@@ -79,10 +82,14 @@ pub(super) fn launch(
     resume: bool,
     options: &AgentOptions,
     tap: Option<&Tap>,
+    seed: Option<&Path>,
 ) -> Result<Launched, AgentError> {
     let cwd = Path::new(&spec.cwd);
     let mut command = crate::starting::piped(bin, cwd);
-    let args = build_args(spec, resume)?;
+    let mut args = build_args(spec, resume)?;
+    if !resume && let Some(path) = seed {
+        args.extend(["--resume".into(), path.to_string_lossy().into_owned(), "--fork-session".into()]);
+    }
     if let Some(tap) = tap {
         tap.launched(resume, Some(conversation(spec)?), &args);
     }

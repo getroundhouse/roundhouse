@@ -77,7 +77,7 @@ impl Hub {
         }
     }
 
-    pub(in crate::hub) async fn selected_login(
+    pub(crate) async fn selected_login(
         &self,
         agent: AgentKind,
         on: SessionLogin,

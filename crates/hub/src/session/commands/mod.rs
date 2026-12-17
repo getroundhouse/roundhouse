@@ -2,6 +2,7 @@ mod after_the_turn;
 mod compact;
 mod delivery;
 mod goals;
+mod history;
 mod launch;
 mod restarting;
 mod taking_up;

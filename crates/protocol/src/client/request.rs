@@ -277,6 +277,8 @@ pub trait Client {
     fn session_reload_tool_server(request: agent::SessionReloadToolServer) -> ();
 
     #[call(stream = independent, retry = durable)]
+    fn session_switch_agent(request: sessions::SessionSwitchAgent) -> Session;
+    #[call(stream = independent, retry = durable)]
     fn session_configure(request: sessions::SessionConfigure) -> Session;
     #[call(stream = independent, retry = durable)]
     fn session_close(request: sessions::SessionClose) -> Session;

@@ -88,6 +88,7 @@ async fn answer_dropping_once(
                     protocol_version: hello.protocol_version,
                     build: None,
                     reports_what_it_holds: false,
+                    takes_history: Vec::new(),
                 }),
                 WorkerRequest::RunningAgents if !dropped => {
                     dropped = true;
@@ -134,6 +135,7 @@ async fn answer_until_quiet(mut admitted: worker_endpoint::Admitted, state_dir: 
                 protocol_version: hello.protocol_version,
                 build: None,
                 reports_what_it_holds: false,
+                takes_history: Vec::new(),
             }),
             WorkerRequest::RunningAgents => WorkerResponse::RunningAgents(RunningAgentsReply { agents: Vec::new() }),
             _ => WorkerResponse::Ok,

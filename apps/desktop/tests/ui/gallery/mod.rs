@@ -5,6 +5,7 @@
 #![cfg(test)]
 
 mod add_project_screens;
+mod agent_picker;
 mod approval_chats;
 mod archive_screens;
 mod background_chats;

@@ -97,7 +97,7 @@ impl LiveSession {
         let Filing::AskTheWorker = self.file_given_login(&hub, run).await else { return };
         let mut retries = RETRIES.iter();
         let account = loop {
-            let e = match hub.account_of(&self.workspace_id, self.agent).await {
+            let e = match hub.account_of(&self.workspace_id, self.agent()).await {
                 Ok(account) => break (account, hub.now_ms()),
                 Err(e) => e,
             };

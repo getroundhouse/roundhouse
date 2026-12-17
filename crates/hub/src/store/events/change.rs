@@ -40,6 +40,7 @@ pub struct SessionChange {
     /// The number is the last recorded from that worker.
     pub recorded: Option<(RunId, u64)>,
     pub initialized: Option<Initialized>,
+    pub switched: Option<(protocol::model::AgentKind, Option<protocol::model::AgentSessionId>)>,
     /// What the current run claims, which the record holds until it exits.
     pub claims: Option<protocol::model::RunCapabilities>,
     /// Conversation mode turned on, with the conversation on its device, or typing again, as a prompt they type says.
@@ -62,6 +63,7 @@ impl SessionChange {
         self.status.is_none()
             && self.queue_held.is_none()
             && self.initialized.is_none()
+            && self.switched.is_none()
             && self.claims.is_none()
             && self.interaction.is_none()
             && self.settings.is_none()
@@ -94,12 +96,7 @@ pub(super) fn change_session(
         "UPDATE sessions SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
         params![seq_column(seq), ts_ms, id],
     )?;
-    if let Some(init) = change.initialized {
-        tx.execute(
-            "UPDATE sessions SET agent_opened = 1, agent_session_id = coalesce(?, agent_session_id) WHERE id = ?",
-            params![init.conversation.as_ref().map(protocol::model::AgentSessionId::as_str), id],
-        )?;
-    }
+    change_conversation(tx, id, change.switched, change.initialized)?;
     if let Some(claims) = change.claims {
         super::super::claims::set_claims(tx, session_id, &claims)?;
     }
@@ -147,5 +144,29 @@ pub(super) fn change_session(
         )?,
         TurnEdge::Neither => tx.execute("UPDATE sessions SET status = ? WHERE id = ?", params![status, id])?,
     };
+    Ok(())
+}
+
+fn change_conversation(
+    tx: &Connection,
+    id: &str,
+    switched: Option<(protocol::model::AgentKind, Option<protocol::model::AgentSessionId>)>,
+    initialized: Option<Initialized>,
+) -> Result<(), StoreError> {
+    if let Some((agent, conversation)) = switched {
+        tx.execute(
+            "UPDATE sessions SET agent = ?, agent_session_id = ?, agent_opened = 0,
+             agent_capabilities = NULL, account_id = NULL, account_source = NULL,
+             placed_automatically = 0, needs_an_account = 0, recorded_run = NULL, recorded_through = NULL
+             WHERE id = ?",
+            params![text_of(&agent), conversation.as_ref().map(protocol::model::AgentSessionId::as_str), id],
+        )?;
+    }
+    if let Some(init) = initialized {
+        tx.execute(
+            "UPDATE sessions SET agent_opened = 1, agent_session_id = coalesce(?, agent_session_id) WHERE id = ?",
+            params![init.conversation.as_ref().map(protocol::model::AgentSessionId::as_str), id],
+        )?;
+    }
     Ok(())
 }

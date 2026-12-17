@@ -164,16 +164,28 @@ async fn an_agent_relaunched_in_plan_mode_is_asked_into_it_again() {
     let dir = tempfile::tempdir().unwrap();
     let (tx, _rx) = mpsc::channel(16);
     let body = format!(
-        r#"case " $* " in *" --resume "*) read line; echo "No conversation found with session ID: s" >&2; exit 1;; esac
+        r#"case " $* " in *" --resume s "*) read mode; read prompt; echo "No conversation found with session ID: s" >&2; exit 1;; esac
+while [ "$#" -gt 0 ] && [ "$1" != --resume ]; do shift; done
+cat "$2" > history
 {READS_TWO_LINES}"#
     );
     let mut resumed = in_plan_mode(dir.path());
     resumed.start = protocol::capability::conversation::Start::Resume { conversation: "s".into() };
 
-    let agent = spawn_at(script(dir.path(), &body), resumed, tx, AgentOptions::default()).await.unwrap();
+    let history = agents::HistoryRequest::new(async {
+        let items = vec![protocol::capability::conversation::HistoryItem::User { text: "earlier".into() }];
+        Ok(protocol::worker::RecentHistory { items })
+    });
+    let options = AgentOptions { history: Some(history), ..Default::default() };
+    let agent = spawn_at(script(dir.path(), &body), resumed, tx, options).await.unwrap();
     agent.prompt(Seq::new(1), &Prompt::new("go")).await.unwrap();
 
-    asked_into_plan_mode_then_prompted(&lines_read(dir.path()).await);
+    let lines = lines_read(dir.path()).await;
+    asked_into_plan_mode_then_prompted(&lines);
+    assert_eq!(lines[1]["message"]["content"][0]["text"], "go");
+    let bytes = std::fs::read(dir.path().join("history")).unwrap();
+    let row: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(row["message"]["content"][0]["text"], "earlier");
     agent.stop().await;
 }
 

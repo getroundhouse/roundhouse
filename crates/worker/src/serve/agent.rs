@@ -75,6 +75,15 @@ pub(crate) async fn account_for(
     Ok(until_stopping(state, account).await??)
 }
 
+fn history_request(state: &State, spec: &AgentSpec) -> Option<agents::HistoryRequest> {
+    if !matches!(spec.start, protocol::capability::conversation::Start::Resume { .. }) {
+        return None;
+    }
+    let asks = Arc::clone(&state.asks);
+    let (session, run) = (spec.session_id.clone(), spec.run);
+    Some(agents::HistoryRequest::new(async move { asks.ask(session, protocol::worker::RecoverHistory { run }).await }))
+}
+
 fn renewals(state: &State, session: SessionId, run: RunId) -> mpsc::Sender<agents::RenewLogin> {
     let (tx, mut rx) = mpsc::channel::<agents::RenewLogin>(1);
     let asks = Arc::clone(&state.asks);
@@ -125,6 +134,7 @@ pub(crate) async fn start_agent(
             file: agent_file("instructions.txt"),
         }),
         // Taken out of the spec, so the agent's options hold the one copy.
+        history: history_request(state, &spec),
         renewal: spec.login.as_ref().map(|_| renewals(state, session_id.clone(), run)),
         login: spec.login.take(),
         required_environment: temporary::required_environment(&given),

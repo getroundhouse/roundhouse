@@ -175,13 +175,7 @@ impl Tail {
     pub(super) fn heard(&mut self, seq: Option<Seq>, run: Option<RunId>, body: &EventBody) {
         match body {
             EventBody::Assistant { message_id, subagent, .. } => {
-                if let Some(id) = message_id {
-                    self.messages.retain(|m| m.message_id != *id);
-                }
-                if subagent.is_none() {
-                    self.compacted(run);
-                    self.retried(run);
-                }
+                self.assistant(run, message_id.as_ref(), subagent.as_ref());
             }
             EventBody::RequestFailed { subagent: None, .. } => self.retried(run),
             EventBody::TurnEnded { .. } => self.turn_ended(run),
@@ -230,8 +224,19 @@ impl Tail {
             | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
+            | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => {}
+        }
+    }
+
+    fn assistant(&mut self, run: Option<RunId>, id: Option<&MessageId>, subagent: Option<&SubagentId>) {
+        if let Some(id) = id {
+            self.messages.retain(|m| m.message_id != *id);
+        }
+        if subagent.is_none() {
+            self.compacted(run);
+            self.retried(run);
         }
     }
 

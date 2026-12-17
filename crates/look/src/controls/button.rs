@@ -212,14 +212,19 @@ impl Button {
         self
     }
 
+    /// Mark a popover trigger the same way as a menu trigger.
+    pub fn with_caret(self) -> Self {
+        let caret = matches!(self.shape, Shape::Words(_));
+        self.kit(|kit| kit.dropdown_caret(caret))
+    }
+
     /// A button with words shows that it opens a menu with a caret after them, and is on while the menu is open.
     pub fn menu(
         self,
         anchor: Anchor,
         build: impl Fn(crate::Menu, &mut Window, &mut App) -> crate::Menu + 'static,
     ) -> MenuButton {
-        let caret = matches!(self.shape, Shape::Words(_));
-        let trigger = Trigger(self.kit(|kit| kit.dropdown_caret(caret)));
+        let trigger = Trigger(self.with_caret());
         MenuButton { trigger, anchor, build: Rc::new(build), on_open_change: None }
     }
 

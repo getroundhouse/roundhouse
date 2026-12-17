@@ -26,10 +26,11 @@ pub use ask::{
     BrowserTabId, BrowserTool, BrowserToolName, CancelWait, ComputerAllowed, CreateWorktree, DiffComments,
     FollowAnswer, FormField, ImageSetup, IncomingAsk, ListWorktrees, ListedChild, NewWorktreeOn, OwnWorktree,
     PageImage, PageImageBytes, ProjectRead, ProposalRecord, Propose, PullRequestAnswer, PullRequestWaitUntil,
-    ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RemoveWorktree,
-    RenewAgentLogin, RenewToolServer, RepositoryRead, Revise, ScrollDirection, StartFollow, StartPullRequestWait,
-    StartWorkspace, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk,
-    WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
+    ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RecentHistory,
+    RecoverHistory, RemoveWorktree, RenewAgentLogin, RenewToolServer, RepositoryRead, Revise, ScrollDirection,
+    StartFollow, StartPullRequestWait, StartWorkspace, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer,
+    WaitAnswer, Withdraw, WorkerAsk, WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees,
+    WouldLose,
 };
 pub use base_images::{BaseImagePrepared, PrepareBaseImage, RunImageScript};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};

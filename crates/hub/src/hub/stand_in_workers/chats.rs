@@ -109,10 +109,13 @@ pub(in super::super) async fn a_turn(
 
 pub(in super::super) fn opened(start: &Start) -> EventBody {
     let conversation = match start {
-        Start::New { conversation: Some(conversation) } | Start::Resume { conversation } => conversation.clone(),
-        Start::New { conversation: None } | Start::Fork { .. } | Start::Import { .. } => {
-            AgentSessionId::from("a-new-conversation")
-        }
+        Start::New { conversation: Some(conversation) }
+        | Start::Handoff { conversation: Some(conversation), .. }
+        | Start::Resume { conversation } => conversation.clone(),
+        Start::New { conversation: None }
+        | Start::Handoff { conversation: None, .. }
+        | Start::Fork { .. }
+        | Start::Import { .. } => AgentSessionId::from("a-new-conversation"),
     };
     protocol::fixtures::conversation_opened(conversation)
 }

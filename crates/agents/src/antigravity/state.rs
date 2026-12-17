@@ -37,6 +37,7 @@ pub(super) struct PlanArtifact {
 }
 
 pub(super) struct Conversation {
+    pub(super) history: Option<String>,
     pub(super) session_id: Option<AgentSessionId>,
     pub(super) transcript: Option<TranscriptCursor>,
     pub(super) brain_dir: Option<PathBuf>,
@@ -129,6 +130,7 @@ pub(super) enum NativeRequest {
 impl Conversation {
     pub(super) fn new(model: ModelName, mode: ApprovalMode, effort: settings::Effort, hold_plans: bool) -> Self {
         Self {
+            history: None,
             session_id: None,
             transcript: None,
             brain_dir: None,

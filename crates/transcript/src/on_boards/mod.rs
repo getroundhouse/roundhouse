@@ -9,6 +9,7 @@ mod plan;
 mod questions;
 mod repeated_calls;
 mod resolved;
+mod switching_agents;
 mod turn;
 
 pub use approvals::{
@@ -22,4 +23,5 @@ pub use plan::plan_tab;
 pub use questions::{Answer, PastQuestion, QuestionView, answer, past_question};
 pub use repeated_calls::{RepeatedCalls, repeated_calls};
 pub use resolved::{GoalOutcome, GoalProgress, goal_history, goal_thread};
+pub use switching_agents::{Handoff, agent_change};
 pub use turn::{Turn, models_in_turn, rerouted};

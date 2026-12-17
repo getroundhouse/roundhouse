@@ -58,6 +58,7 @@ pub(crate) struct WorkerLink {
     pub(super) version: OnceLock<u32>,
     pub(super) streams: OnceLock<connection_rpc::Calls>,
     pub(super) reports: OnceLock<bool>,
+    pub(super) takes_history: OnceLock<Vec<protocol::model::AgentKind>>,
     pub(super) tool_servers: watch::Sender<ServersAsSent>,
 }
 
@@ -155,6 +156,7 @@ impl WorkerLink {
             version: OnceLock::new(),
             streams: OnceLock::new(),
             reports: OnceLock::new(),
+            takes_history: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         })
     }
@@ -209,6 +211,7 @@ impl WorkerLink {
             version: OnceLock::new(),
             streams: OnceLock::new(),
             reports: OnceLock::new(),
+            takes_history: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         })
     }
@@ -248,6 +251,17 @@ impl WorkerLink {
     /// A hub that connects to it again needs this to send the rest and no more. `None` before its hello.
     pub(crate) fn reports_what_it_holds(&self) -> Option<bool> {
         self.reports.get().copied()
+    }
+
+    pub(crate) fn check_handoff(&self, agent: protocol::model::AgentKind) -> Result<(), ApiError> {
+        if self.takes_history.get().is_some_and(|agents| agents.contains(&agent)) {
+            Ok(())
+        } else {
+            Err(ApiError::new(
+                ErrorCode::Unsupported,
+                "update the workspace’s worker to start a conversation with recent chat history",
+            ))
+        }
     }
 
     pub(crate) fn build(&self) -> &str {

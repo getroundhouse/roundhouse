@@ -81,8 +81,16 @@ async fn ingest_event(
     }
 }
 
-/// Keep the worker's event number in the log. Only the hub can record a chat question or its answer.
+/// Only the hub can change agents or record a chat question or its answer. A notice keeps the worker's
+/// event number in the log.
 pub(super) fn from_worker(body: EventBody) -> EventBody {
+    if matches!(body, EventBody::AgentChanged { .. }) {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker request to change agents.".into(),
+            subagent: None,
+        };
+    }
     if matches!(
         body,
         EventBody::QuestionAsked { .. }
@@ -207,6 +215,7 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::GoalMet(_)
         | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
+        | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
         | EventBody::Unknown => {}
     }

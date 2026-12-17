@@ -253,3 +253,29 @@ async fn prompt_sent_during_recording_waits_and_runs_pending_mode_swap_before_pr
     assert_ne!(agent.pid(), first_pid, "pending mode swap must run before sending the prompt");
     agent.stop().await;
 }
+
+#[tokio::test]
+async fn a_handoff_sends_history_only_on_the_first_prompt_and_keeps_the_sender_context() {
+    use protocol::capability::conversation::HistoryItem;
+
+    let script = json!([{"on":"session/prompt","actions":[msg_chunk("done"),{"result":{"stopReason":"end_turn"}}]}]);
+    let start = Start::Handoff { conversation: None, history: vec![HistoryItem::User { text: "plan".into() }] };
+    let mut h = Harness::new(&script, super::super::claims::full_access(), start);
+    let agent = h.started().await;
+    let sender = PromptFrom::Session { session: "author".into() }.hidden_context().unwrap();
+    let extras = Extras { context: Some(sender.clone()), ..Extras::default() };
+    agent.control(&Control::Prompt { seq: Seq::FIRST, prompt: Prompt::new("implement"), extras }).await.unwrap();
+    let first = h.request("session/prompt").await;
+    let blocks = &first["params"]["prompt"];
+    let context = blocks[0]["text"].as_str().unwrap();
+    assert!(context.contains("User: plan\nEnd of history.\n"));
+    assert!(context.ends_with(&sender));
+    assert_eq!(blocks[1]["text"], "implement");
+    collect_order(&mut h).await;
+    agent.prompt(Seq::new(2), &Prompt::new("review")).await.unwrap();
+    let next = h.request("session/prompt").await;
+    let blocks = next["params"]["prompt"].as_array().unwrap();
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0]["text"], "review");
+    agent.stop().await;
+}

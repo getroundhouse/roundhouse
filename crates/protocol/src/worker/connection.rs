@@ -39,6 +39,9 @@ pub struct HelloReply {
     /// worker holds, so it sends it nothing it would have to send again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reports_what_it_holds: bool,
+    /// Which agents on this worker can start with recent chat history. Earlier workers can't read that launch.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes_history: Vec<crate::model::AgentKind>,
 }
 
 /// Stops the worker's agents and setup script once the hub closes the connection, and then the worker, as losing a

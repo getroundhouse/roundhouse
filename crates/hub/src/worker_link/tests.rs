@@ -324,6 +324,7 @@ fn greeted(dir: &Path, set: WorkerOutcome) -> String {
         protocol_version: versions::WORKERS.newest,
         build: None,
         reports_what_it_holds: false,
+        takes_history: Vec::new(),
     });
     frames_in(
         dir,

@@ -5,8 +5,10 @@ use super::{Capabilities, Claimed};
 use crate::model::{AgentSessionId, Seq, ids};
 
 area! { "a conversation";
+    /// Starts with a bounded history from a different agent, without asking a model to answer it.
+    Handoff => handoff: HistoryFormat,
     /// A launch that resumes a conversation carries on with everything it held, and reports the same ID in its first
-    /// `AgentInit`. One the agent can't find is started afresh, under a new ID, with a warning.
+    /// `AgentInit`. One the agent can't find starts afresh with a warning and recent history where available.
     Resume => resume: Resume,
     /// A launch can start a new conversation as a copy of another, as it stood before a given prompt or as it stands,
     /// leaving it and the worktree as they are. Whatever claims this claims `Resume` too.
@@ -25,6 +27,24 @@ area! { "a conversation";
     /// The conversations the agent holds that Roundhouse didn't start can be listed, and a launch can take one over.
     /// The adapter records its history first, so the log holds all of it.
     Import => import: Claimed,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryFormat {
+    Messages,
+    Text,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Only complete calls travel, with the result directly after its call in the receiving conversation.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HistoryItem {
+    User { text: String },
+    Assistant { text: String },
+    Tool { name: String, input: String, output: String, failed: bool },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +100,12 @@ pub enum Start {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         conversation: Option<AgentSessionId>,
     },
+    /// A new conversation seeded from the chat after a switch or a failed recovery.
+    Handoff {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation: Option<AgentSessionId>,
+        history: Vec<HistoryItem>,
+    },
     /// See [`Capability::Resume`].
     Resume { conversation: AgentSessionId },
     /// `before` is `None` for all of `from`. `conversation` is the copy's ID where it's [`ConversationIds::Given`].
@@ -99,6 +125,7 @@ impl Start {
     pub fn needs(&self) -> Option<super::Capability> {
         match self {
             Start::New { .. } => None,
+            Start::Handoff { .. } => Some(Capability::Handoff.into()),
             Start::Resume { .. } => Some(Capability::Resume.into()),
             Start::Fork { .. } => Some(Capability::Fork.into()),
             Start::Import { .. } => Some(Capability::Import.into()),
@@ -108,7 +135,9 @@ impl Start {
     pub fn allowed(&self, claims: &Capabilities) -> bool {
         let given = claims.conversation.resume.is_some_and(|resume| resume.ids == ConversationIds::Given);
         let named = match self {
-            Start::New { conversation } | Start::Fork { conversation, .. } => conversation.is_some() == given,
+            Start::New { conversation } | Start::Handoff { conversation, .. } | Start::Fork { conversation, .. } => {
+                conversation.is_some() == given
+            }
             Start::Resume { .. } | Start::Import { .. } => true,
         };
         named && self.needs().is_none_or(|needs| claims.has(needs))

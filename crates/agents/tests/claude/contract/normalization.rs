@@ -56,7 +56,9 @@ fn every_line_is_understood_or_deliberately_kept() {
 #[test]
 fn init_reports_what_the_hub_shows_and_relies_on() {
     let init = events().into_iter().find(|e| matches!(e, EventBody::AgentInit { .. })).unwrap();
-    let EventBody::AgentInit { agent_session_id, model, cwd, mode, agent_version, launch_only } = init else {
+    let EventBody::AgentInit { agent_session_id, model, cwd, mode, agent_version, launch_only, recovered: false } =
+        init
+    else {
         unreachable!()
     };
     assert!(!launch_only);

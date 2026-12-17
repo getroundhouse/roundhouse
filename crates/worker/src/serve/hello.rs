@@ -23,5 +23,10 @@ pub(super) fn hello(
         protocol_version: chosen,
         build: Some(build.version().to_string()),
         reports_what_it_holds: true,
+        takes_history: agents::descriptions()
+            .into_iter()
+            .filter(|agent| agent.capabilities.conversation.handoff.is_some())
+            .map(|agent| agent.kind)
+            .collect(),
     }))
 }

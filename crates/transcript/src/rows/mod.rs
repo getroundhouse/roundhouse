@@ -1,3 +1,4 @@
+mod agent_change;
 mod alone;
 pub(crate) mod answered;
 mod around;
@@ -30,6 +31,7 @@ mod turn_end;
 mod turn_times;
 mod update_rule;
 
+pub use agent_change::{Sharing, agent_change};
 pub(crate) use alone::rows_repeating_report;
 pub use alone::subagent_standing;
 pub(crate) use around::{NEAR, Outputs, blocks_of, redrawn_with, retry_at};

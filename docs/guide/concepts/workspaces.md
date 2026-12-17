@@ -28,7 +28,7 @@ A workspace has both, and they're different things:
 
 ## A chat is a conversation with an agent
 
-A chat is one conversation with one agent. A workspace starts with one, and `Cmd-T` adds another, which shares the worktree. Use a second chat for a side question, or to have another agent review the first one's work.
+A workspace starts with one chat. On desktop you can [switch agents in the same chat](../guides/switch-agents.md) between turns. `Cmd-T` adds another chat, which shares the worktree. Use a second chat for a side question, or to have another agent review the first one's work.
 
 Closing a chat stops its agent and keeps its history, so it can be reopened.
 

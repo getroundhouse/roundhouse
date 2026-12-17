@@ -215,8 +215,8 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "model-picker",
-        hub: Some(conversation),
-        frame: COMPOSER_MENU,
+        hub: Some(super::worlds::with_all_agents),
+        frame: Frame::Around(Part::Region(Region::Composer), &[Part::CodeBlock, Part::Region(Region::AgentPicker)]),
         steps: &[Step::Select(FOCUS), Step::Click("model-picker")],
     },
     Screen {

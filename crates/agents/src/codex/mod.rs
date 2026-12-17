@@ -7,6 +7,7 @@ pub use credential::print_credential;
 mod description;
 mod given;
 mod goals;
+mod history;
 mod items;
 mod launch;
 mod notices;

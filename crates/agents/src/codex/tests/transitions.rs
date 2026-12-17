@@ -331,3 +331,44 @@ async fn a_steer_refused_while_the_turn_goes_on_is_for_after_the_turn_at_once() 
     assert!(!agent.is_gone(), "a refused prompt leaves Codex running");
     agent.stop().await;
 }
+
+#[tokio::test]
+async fn a_handoff_injects_history_into_the_new_thread_before_announcing_it_or_starting_a_turn() {
+    use protocol::capability::conversation::{HistoryItem, Start};
+
+    let script = json!([
+        {"on":"thread/start","actions":[{"result":{"thread":{"id":"fresh"},"model":"gpt-6-luna"}}]},
+        {"on":"thread/inject_items","actions":[{"result":{}}]},
+        {"on":"turn/start","actions":turn("first",true)}
+    ]);
+    let start = Start::Handoff { conversation: None, history: vec![HistoryItem::User { text: "plan".into() }] };
+    let mut h = Harness::starting(&script, crate::AgentOptions::default(), start);
+    let agent = h.started().await;
+    let mut injected = false;
+    loop {
+        if let AgentOutput::Event { body, raw, .. } = h.next().await {
+            if let EventBody::AgentInit { agent_session_id, .. } = body {
+                assert_eq!(agent_session_id.unwrap().as_str(), "fresh");
+                assert!(injected, "the worker announced an unseeded thread");
+                break;
+            }
+            if let EventBody::AgentOther { kind, .. } = body
+                && kind == "test/request"
+            {
+                let request: serde_json::Value = serde_json::from_str(&raw.unwrap()).unwrap();
+                let method = &request["params"]["method"];
+                assert_ne!(method, "turn/start");
+                if method == "thread/inject_items" {
+                    assert!(!injected);
+                    let params = &request["params"]["params"];
+                    assert_eq!(params["threadId"], "fresh");
+                    assert_eq!(params["items"][0]["content"][0]["text"], "plan");
+                    injected = true;
+                }
+            }
+        }
+    }
+    agent.prompt(Seq::FIRST, &Prompt::new("implement")).await.unwrap();
+    assert_eq!(h.request("turn/start").await["params"]["threadId"], "fresh");
+    agent.stop().await;
+}

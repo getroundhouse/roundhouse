@@ -101,6 +101,7 @@ fn insert_one(
     let _ = note_prompts(tx, session_id, (seq, ts_ms), body)?;
     let _ = note_approvals(tx, session_id, seq, body)?;
     let event = SessionEvent {
+        answered_by: None,
         session_id: session_id.clone(),
         seq,
         ts_ms,

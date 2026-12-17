@@ -35,6 +35,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Point an agent to another workspace](guides/link-to-a-workspace.md) to share its chats or changes on the same hub
 - [Know when an agent needs you](guides/know-when-an-agent-needs-you.md): the mark, a bright title, and notifications
 - [Set a goal](guides/set-a-goal.md) to let Codex work toward an outcome across turns
+- [Switch agents in a chat](guides/switch-agents.md) to pick up where another agent left off
 - [Steer or queue while it works](guides/steer-or-queue.md): send a prompt now, or for when the agent finishes
 - [Dictate a prompt](guides/dictate-a-prompt.md): say it rather than type it, heard on your computer
 - [Talk with the agent](guides/talk-with-the-agent.md): out loud, hearing it answer, while it goes on working

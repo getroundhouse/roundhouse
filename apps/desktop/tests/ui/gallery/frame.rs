@@ -60,9 +60,9 @@ pub(crate) const OUTLINE: Frame = Frame::Transcript(&[Part::Region(Region::Outli
 pub(crate) enum Part {
     /// The app marks it with `look::InRegion::region`, which is what lets a test find it.
     Region(Region),
-    /// A line found by its label, for a line whose ID is made from data the screen can't know. One several lines have
-    /// is the first of them that shows in the chat.
+    /// The first visible line with this label, for a line whose ID depends on the chat.
     Line(&'static str),
+    CodeBlock,
     /// The kit draws it over whatever's under it, so it's named alongside what it opened from.
     Menu,
 }
@@ -84,12 +84,11 @@ pub(crate) enum Frame {
 }
 
 impl Frame {
-    /// A frame that names anything as wide as the pane, such as the tab bar, isn't, since a wider window would only
-    /// make its picture wider.
+    /// Excludes parts as wide as the pane, where a wider window would only widen the picture.
     pub(crate) fn in_the_column(&self) -> bool {
         let in_it = |part: &Part| match part {
             Part::Region(region) => region_in_the_column(*region),
-            Part::Line(_) | Part::Menu => true,
+            Part::Line(_) | Part::CodeBlock | Part::Menu => true,
         };
         match self {
             Frame::Layout | Frame::Dialog | Frame::Exactly(..) => false,
@@ -115,6 +114,7 @@ fn region_in_the_column(region: Region) -> bool {
         | Region::ToolServersCard
         | Region::UsageCard
         | Region::DictationCard
+        | Region::AgentPicker
         | Region::ConversationCard
         | Region::ReadAloudCard
         | Region::ReferenceCard => true,
@@ -166,8 +166,7 @@ pub(crate) fn crop(screen: &Screen, window: &mut Window, image: &RgbaImage, cx: 
             problems.push(format!("its frame cuts off {open:?}, which is open, so its frame has to name it too"));
         }
     }
-    let cropped = crop_area(image, area);
-    (cropped, problems)
+    (crop_area(image, area), problems)
 }
 
 fn crop_area(image: &RgbaImage, area: Area) -> RgbaImage {
@@ -230,6 +229,7 @@ fn missing_problem(missing: Part) -> String {
         Part::Region(region) => {
             format!("no element marked with `.region(Region::{region:?})` is drawn when its picture is taken")
         }
+        Part::CodeBlock => "no code block with a language is drawn".to_string(),
         Part::Line(label) => format!("no line labelled {label:?} is drawn when its picture is taken"),
         Part::Menu => "no menu is open when its picture is taken".to_string(),
     };
@@ -258,6 +258,10 @@ fn drawn(window: &Window, open: impl Into<Open>, scale: f32) -> Option<Area> {
         Open::Part(Part::Region(region)) => window.try_find(SharedString::from(region.id())),
         Open::Part(Part::Line(label)) => first_labelled_in(window, Region::Transcript, label),
         Open::Part(Part::Menu) => window.try_find(SharedString::from(MENU)),
+        Open::Part(Part::CodeBlock) => {
+            let label = window.try_find("code-block-language")?;
+            window.try_find(label.path().iter().rev().nth(1)?.clone())
+        }
         Open::Shown(id) => window.try_find(SharedString::from(id)),
     };
     let area = found.filter(ElementSnapshot::visible).map(|found| Area::of(&found, scale))?;
@@ -271,7 +275,7 @@ impl From<Part> for Open {
 }
 
 /// An area in the picture's pixels, without its right and bottom edges.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Area {
     left: u32,
     top: u32,
@@ -377,14 +381,13 @@ fn drawn_in_finds_the_tightest_box_of_non_pane_pixels() {
     let (pane, ink) = (image::Rgba([10, 20, 30, 255]), image::Rgba([250, 250, 250, 255]));
     let area = Area { left: 2, top: 3, right: 12, bottom: 9 };
     let mut img = RgbaImage::from_pixel(16, 12, pane);
-    let bounds = |a: Area| (a.left, a.top, a.right, a.bottom);
-    assert_eq!(bounds(drawn_in(&img, area)), (2, 3, 12, 9));
+    assert_eq!(drawn_in(&img, area), area);
     img.put_pixel(5, 4, ink);
     img.put_pixel(9, 7, ink);
-    assert_eq!(bounds(drawn_in(&img, area)), (5, 4, 10, 8));
+    assert_eq!(drawn_in(&img, area), Area { left: 5, top: 4, right: 10, bottom: 8 });
     img.put_pixel(2, 6, ink);
     img.put_pixel(11, 8, ink);
-    assert_eq!(bounds(drawn_in(&img, area)), (2, 4, 12, 9));
+    assert_eq!(drawn_in(&img, area), Area { top: 4, ..area });
 }
 
 #[expect(

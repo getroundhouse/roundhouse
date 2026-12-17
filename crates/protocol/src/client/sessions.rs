@@ -41,6 +41,15 @@ pub struct SessionGet {
     pub id: SessionId,
 }
 
+/// The client names the agent and last reply it saw. A turn that finished in the meantime needs another choice.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionSwitchAgent {
+    pub id: SessionId,
+    pub from: AgentKind,
+    pub to: AgentKind,
+    pub reply_seq: Seq,
+}
+
 /// A setting left out is left as it is. Fails, saving nothing, if the running agent refuses, though it may already have
 /// taken the settings before the one it refused. Refused for what a new chat would be refused, or a model the chat's
 /// [`ModelList`](crate::model::ModelList) doesn't list. With no agent running, a change of mode is an `AgentMode`.

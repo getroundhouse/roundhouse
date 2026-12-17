@@ -25,6 +25,7 @@ fn every_reply_about_the_connection_keeps_its_form() {
         protocol_version: 4,
         build: Some("0.1.9".into()),
         reports_what_it_holds: false,
+        takes_history: Vec::new(),
     });
     answered(hello, r#"{"result":"hello","protocol_version":4,"build":"0.1.9"}"#);
     let running = vec![RunningAgent {

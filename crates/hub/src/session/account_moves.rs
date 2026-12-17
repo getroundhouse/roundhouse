@@ -15,8 +15,8 @@ impl LiveSession {
     /// in between leaves the chat as it was.
     pub(crate) async fn assign_account(&self, account: AccountId, force: bool) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        hub.can_move_to(self.agent, account.clone()).await?;
         let _starts = self.configuring.lock().await;
+        hub.can_move_to(self.agent(), account.clone()).await?;
         let letting_go = self.decide_stopping(&hub, &account, force).await?;
         let stopped = self.let_go(letting_go).await;
         if let LettingGo::CutShort { .. } = letting_go {

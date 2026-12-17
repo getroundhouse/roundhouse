@@ -1,12 +1,11 @@
-use client_ui::{MessageEditor, MessageOptions, Picked, model_picker, plan_mode};
+use client_ui::{AgentPicker, ChatChoice, MessageEditor, MessageOptions, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{IconName, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Context, Div, IntoElement, ParentElement, Styled, Window, div};
 use look::{InRegion as _, Region};
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
-use protocol::client::sessions::SessionConfigure;
+use protocol::client::sessions::{SessionConfigure, SessionSwitchAgent};
 use protocol::model::SessionId;
 use protocol::prompt::Prompt;
 
@@ -61,7 +60,7 @@ impl WorkspacePane {
         if self.once_dictated(Then::Send, cx) {
             return;
         }
-        if self.hub == Hub::Away {
+        if self.hub == Hub::Away || self.switching_agent() {
             return;
         }
         let text = self.composer.text(cx);
@@ -173,26 +172,73 @@ impl WorkspacePane {
         });
     }
 
-    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let (now_ms, agent) = (look::now_ms(cx), self.picker_agent());
-        let model_and_effort = self
-            .session()
-            .map(|s| (s.model.clone(), s.effort.clone(), prompt_cache::switching_note(self.shown.all(), s, now_ms)));
-        let this = cx.weak_entity();
-        let models = move |picked: Picked, _: &mut Window, cx: &mut gpui_kit::App| {
+    fn switching_agent(&self) -> bool {
+        self.active.as_ref().and_then(|id| self.chats.get(id)).is_some_and(|chat| chat.switching_agent)
+    }
+
+    fn choose(&mut self, asked: SessionSwitchAgent, cx: &mut Context<Self>) {
+        let id = asked.id.clone();
+        self.held(&id).switching_agent = true;
+        cx.notify();
+        let what = self
+            .records
+            .snapshot()
+            .agents()
+            .of(asked.to)
+            .map_or_else(|| "switch agents".to_owned(), |agent| format!("switch to {}", agent.name));
+        let switching = self.linked.ask(asked);
+        cx.spawn(async move |this, cx| {
+            let changed = switching.recv().await;
             let _ = this.update(cx, |t, cx| {
-                let Some(effort) = t.session().map(|s| s.effort.clone()) else { return };
-                t.configure(picked.change(t.picker_agent().as_ref(), &effort), cx);
+                if let Some(chat) = t.chats.get_mut(&id) {
+                    chat.switching_agent = false;
+                }
+                if let Err(e) = changed {
+                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&what, &e)));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let row = h_flex().flex_1().min_w_0().children(self.models_status(cx));
+        let Some(s) = self.session() else { return row };
+        let note = prompt_cache::switching_note(self.shown.all(), s, look::now_ms(cx));
+        let Some(agent) = self.picker_agent().or_else(|| self.agent()) else {
+            return row.child(AgentPicker::unavailable("model-picker", &s.model, &s.effort, cx));
+        };
+        let (id, from, reply_seq) = (s.id.clone(), s.agent, s.reply_seq);
+        let this = cx.weak_entity();
+        let on_choice = move |choice: ChatChoice, _: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |t, cx| {
+                let Some(current) = t.session() else { return };
+                if t.switching_agent() || current.id != id || current.agent != from || t.hub == Hub::Away {
+                    return;
+                }
+                match choice {
+                    ChatChoice::Agent(to) if to != from => {
+                        t.choose(SessionSwitchAgent { id: id.clone(), from, to, reply_seq }, cx);
+                    }
+                    ChatChoice::Agent(_) => {}
+                    ChatChoice::Setting(setting) => {
+                        t.configure(setting.change(t.picker_agent().as_ref(), &current.effort), cx);
+                    }
+                }
             });
         };
-        h_flex()
-            .flex_1()
-            .min_w_0()
-            // Only a chat has a model, so there's none to show while the workspace's first is being made.
-            .children(self.models_status(cx))
-            .when_some(model_and_effort.filter(|_| !self.models_waiting()), |row, (model, effort, switching)| {
-                row.child(model_picker("model-picker", agent.as_ref(), &model, effort, switching, models))
-            })
+        let records = self.records.snapshot();
+        let agents: Vec<_> = records
+            .agents()
+            .named()
+            .filter(|a| a.kind == s.agent || a.capabilities.conversation.handoff.is_some())
+            .cloned()
+            .collect();
+        let picker = AgentPicker::new("model-picker", &agents, &agent, &s.model, &s.effort, on_choice)
+            .availability(s.switch_block(), &records.agents_needing_login(look::now_ms(cx)))
+            .switching_note(note);
+        row.child(picker)
     }
 
     /// It's centred under the transcript's column and a little wider, so the transcript's text sits inside its edges.
@@ -263,7 +309,7 @@ impl WorkspacePane {
         } else {
             look::icon_button("send", look::ButtonKind::Main, look::ControlSize::Small, IconName::ArrowUp)
                 // What's typed waits for the hub, as `hub_went_away` says.
-                .off(self.hub == Hub::Away)
+                .off(self.hub == Hub::Away || self.switching_agent())
                 .tooltip_with_action("Send", &crate::keys::SEND, Some("Input"))
                 .on_click(cx.listener(|t, _, window, cx| t.submit(window, cx)))
                 .into_any_element()

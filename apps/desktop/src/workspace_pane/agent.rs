@@ -25,10 +25,6 @@ impl WorkspacePane {
         self.model_lookup.follow_chat(&self.linked, &records, &session, again, cx, |p| &mut p.model_lookup);
     }
 
-    pub(super) fn models_waiting(&self) -> bool {
-        self.model_lookup.waiting(&self.records.snapshot())
-    }
-
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.model_lookup.status(&self.records.snapshot(), cx, |p, cx| p.follow_models(true, cx))
     }

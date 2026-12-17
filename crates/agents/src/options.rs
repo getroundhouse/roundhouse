@@ -39,6 +39,8 @@ pub struct AgentOptions {
     /// `None` runs it under this machine's own login.
     pub login: Option<AgentLogin>,
     pub renewal: Option<mpsc::Sender<RenewLogin>>,
+    /// Only a resume that can't find its saved conversation needs to ask the hub.
+    pub history: Option<crate::HistoryRequest>,
     /// Goes on the CLI last as it starts.
     pub environment: Environment,
     /// The part of `environment` that the agent's commands must have too, which a CLI that filters what its commands

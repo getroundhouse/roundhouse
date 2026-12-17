@@ -277,6 +277,7 @@ pub fn looked_around() -> Vec<EventBody> {
         [
             EventBody::AgentInit {
                 launch_only: false,
+                recovered: false,
                 agent_session_id: None,
                 model: Some("claude-opus".to_string()),
                 cwd: Some("/workspaces/aspen".to_string()),
