@@ -10,7 +10,7 @@ To add a [project](../concepts/projects.md) to the other machine's hub, click **
 
 ## Pair once
 
-1. Install a build with pairing support on both machines. Keep the hub's machine awake and online. Both machines reach each other through a relay, so they need the internet, and no VPN or open port.
+1. Install a build with pairing support on both machines. Keep the hub's machine awake and online. A relay lets you pair across networks without a VPN or open port.
 2. On that machine, open the hub switcher and choose **Pair a device with this Mac…**, then **Copy link**.
 3. On this machine, open the hub switcher and choose **Connect another hub…**.
 4. Paste the `roundhouse://pair?…` link, check the previewed hub name, and choose **Connect**.
@@ -19,9 +19,15 @@ The link expires after ten minutes and works once. Once this machine connects, t
 
 Choose **Create new link** if the link expired before a device connected. Each link keeps its own expiry; creating another does not invalidate earlier links. You can also generate a link and QR code from a terminal on the hub's machine with `roundhouse device pair`.
 
+After pairing, the devices can [connect on a shared network without internet](reach-a-nearby-hub.md), even if the hub's address changes.
+
 ## When it cannot connect
 
-The selected hub shows **Offline**, **Access revoked** or **Update required** in the switcher, and explains why in place of the workspace when none is open. The app tries again by itself, at once and then after longer and longer waits, up to 30 seconds, without closing a workspace that's open. Only **Access revoked** waits for you, and **Update required** does when it's this app that needs updating. Check that the other machine is awake, its hub is running, and both have the internet.
+The selected hub shows its status in the switcher and explains why it can't connect in place of the workspace when none is open.
+
+**Offline** means the app will try again by itself, at once and then after longer and longer waits, up to 30 seconds, without closing a workspace that's open. Check that the other machine is awake and its hub is running. Both devices need internet access or a shared network that lets them reach each other.
+
+**No key** means the app couldn't use the system's credential store. Unlock it or allow Roundhouse access, then choose **Try again**. This can happen even when the hub is reachable over the internet.
 
 **Access revoked** means the hub doesn't list this computer, because it was revoked. Choose **Pair again…** to paste a fresh pairing link. **Update required** means this app and the hub's Roundhouse are too far apart to connect, and the app says which one to update:
 

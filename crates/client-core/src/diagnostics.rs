@@ -11,16 +11,32 @@ use crate::ClientError;
 pub const SPAN: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IpVersion {
+    V4,
+    V6,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Path {
     Loopback,
-    DirectV4,
-    DirectV6,
+    Direct(IpVersion),
     Relay,
+}
+
+/// The current connection may have no network counters, for example on an in-process transport.
+#[derive(Clone, Debug, Default)]
+pub struct ConnectionReading {
+    pub round: u64,
+    pub connected: bool,
+    pub network: Option<Network>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Network {
+    /// Selected for sending. An open path need not be selected.
     pub path: Option<Path>,
+    /// An open direct path, preferring the selected one when both families are open.
+    pub direct: Option<IpVersion>,
     /// The host and any nonstandard port of an open relay path to this hub, even when the selected path is direct.
     pub relay: Option<Arc<str>>,
     pub rtt: Option<Duration>,

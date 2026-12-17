@@ -32,6 +32,13 @@ fn performance_stats_from_settings_follow_one_moment_across_tabs_and_close(cx: &
     assert!(phone.has("traffic-chart"));
     phone.tap("playback");
     assert!(phone.has_control("Resume"));
+    let playback = phone.bounds("playback");
+    phone.tap("Hub connection");
+    assert!(phone.has_control("Resume"));
+    assert!(phone.has("connection-destination"));
+    assert!(!phone.has("performance-chart"));
+    assert_eq!(phone.bounds("playback"), playback);
+    assert_eq!(phone.bounds("performance-stats"), card);
     phone.tap("Requests");
     assert!(!phone.has("traffic-chart"));
     assert!(phone.has("performance-chart"));
@@ -80,6 +87,11 @@ fn a_four_finger_double_tap_toggles_performance_stats_even_before_pairing(cx: &m
         tap(&mut phone);
         assert_eq!(phone.has("performance-stats"), visible);
         assert_eq!(measuring(&mut phone), visible);
+        if visible {
+            phone.tap("Hub connection");
+            assert!(!phone.has("connection-destination"));
+            assert!(!phone.has("relay-hostname"));
+        }
         assert!(phone.has("pair"));
         phone.cx.executor().advance_clock(GestureTuning::default().multi_tap_interval + Duration::from_millis(1));
     }

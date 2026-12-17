@@ -105,6 +105,10 @@ fn performance_stats_keep_the_tab_and_position_but_release_the_paused_sample_whe
     let mut ui = Ui::open_on_source(cx, source);
     choose(&mut ui, "Developer", "Show Performance Stats");
     ui.click("Network");
+    let playback = ui.bounds("playback");
+    ui.click("Hub connection");
+    assert_eq!(ui.bounds("playback"), playback);
+    ui.wait("the local hub reading", |ui| ui.shows_label("performance-stats", &format!("Connected to {THIS_MACHINE}")));
     ui.click("playback");
     assert!(ui.shows_label("performance-stats", "Resume"));
     let grip = ui.bounds("performance-header").center();
@@ -112,9 +116,12 @@ fn performance_stats_keep_the_tab_and_position_but_release_the_paused_sample_whe
     let moved = ui.bounds("performance-stats");
 
     ui.pick_item("hub-switcher", STUDIO);
-    assert!(ui.has("traffic-chart"));
+    assert!(ui.has("connection-destination"));
+    assert!(ui.label("connection-destination").unwrap().ends_with(STUDIO));
     assert_eq!(ui.bounds("performance-stats"), moved);
     assert!(ui.shows_label("performance-stats", "Pause"));
+    ui.click("Network");
+    assert!(ui.has("traffic-chart"));
 
     ui.click("hide-performance-stats");
     choose(&mut ui, "Developer", "Show Performance Stats");

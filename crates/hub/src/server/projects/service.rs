@@ -16,7 +16,7 @@ use crate::store::{Renaming, SavedRename};
 // Goes at client protocol 8. Only 6 needs a separate Projects router. Client 7 uses the same handlers below.
 pub(in crate::server) fn server(hub: Arc<Hub>, access: ClientAccess) -> Server {
     let limits = Limits::default();
-    Server::new(ClientToHub::server(Service { hub, access, limits }), limits)
+    Server::new(ClientToHub::server(Service { hub, access, limits, paired: None }), limits)
 }
 
 impl Projects for Service {

@@ -5,7 +5,9 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use client_endpoint::{ClientEndpoint, ClientKey};
+use connection_iroh::nearby::DiscoveryKey;
 use connection_iroh::{read_frame, write_frame};
+use hub_endpoint::{client_list, discovery};
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, Outcome, ReplyOutcome};
 use protocol::dialing::{Admission, Admitted, Ticket};
 use protocol::model::InstanceId;
@@ -17,6 +19,36 @@ use super::{Endpoint, Incoming};
 use crate::hub::tests::hub_in;
 
 const WITHIN: Duration = Duration::from_secs(10);
+
+#[tokio::test]
+async fn revocation_with_failed_cleanup_keeps_the_other_devices_published_without_rereading_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let Incoming::Network(endpoints) = &hub.incoming else { panic!("expected network endpoints") };
+    let secrets = dir.path().join("discovery");
+    let list = dir.path().join(AUTHORIZED_CLIENTS_FILE);
+    let phone = ClientKey::make().public();
+    let tablet = ClientKey::make().public();
+    for (key, name, byte) in [(&phone, "phone", 1), (&tablet, "tablet", 2)] {
+        client_list::add(&list, key, name).unwrap();
+        discovery::save(&secrets, key.parse().unwrap(), &DiscoveryKey::from_bytes([byte; 32])).unwrap();
+    }
+    hub.incoming.restore_discovery().await;
+    let published = endpoints.discovery.keys.subscribe();
+    assert_eq!(published.borrow().len(), 2);
+    let (_link, revoked) = hub.admit_listed(&phone).await.unwrap();
+
+    // Deletion will fail for the phone. The tablet's key is now only available in memory.
+    std::fs::remove_file(secrets.join(&phone)).unwrap();
+    std::fs::create_dir(secrets.join(&phone)).unwrap();
+    std::fs::remove_file(secrets.join(&tablet)).unwrap();
+    hub.device_revoke(phone.as_str().into()).await.unwrap();
+
+    assert!(*revoked.borrow());
+    assert!(hub.admit_listed(&phone).await.is_err());
+    assert_eq!(published.borrow().len(), 1);
+    assert!(published.borrow().keys().any(|id| id.to_string() == tablet));
+}
 
 async fn listed(dir: &Path) -> ClientEndpoint {
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();

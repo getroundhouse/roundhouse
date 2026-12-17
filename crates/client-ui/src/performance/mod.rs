@@ -1,8 +1,9 @@
 //! A window's readings. The open card samples the hub without sending it any traffic.
-//! After the first transfer rates and CPU reading, only ordinary redraws show new samples.
+//! Path changes wake the card. Steady traffic needs no extra frames once the first rates and CPU reading arrive.
 
 pub(crate) mod card;
 mod charts;
+pub(crate) mod connection;
 pub(crate) mod history;
 pub(crate) mod metrics;
 mod opening;
@@ -14,3 +15,4 @@ pub(crate) mod usage;
 
 pub use card::{Location, panel, show, toggle};
 pub use opening::setting;
+pub use route::Destination;

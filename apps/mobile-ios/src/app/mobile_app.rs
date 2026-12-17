@@ -11,10 +11,10 @@ use gpui_kit::{
 };
 use protocol::model::{HubKey, ProjectId, WorkspaceId};
 
-use super::Panel;
 use super::asking::Asking;
 use super::open::{OneAtATime, Open, OpenChat};
 use super::workspace_menu::Renaming;
+use super::{Pairing, Panel};
 use crate::chat::{ChatEvent, ChatView};
 use crate::hub_link::{self, ConnectTo, HubLink};
 use crate::paired_hubs::PairedHubs;
@@ -50,7 +50,8 @@ pub fn open_window_connecting(
     cx: &mut App,
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(Settings::in_memory(), cx);
-    open(vault, preferences, links, Arc::new(connect), options, cx)
+    let connect: ConnectTo = Arc::new(move |hub, _| connect(hub));
+    open(vault, preferences, links, connect, options, cx)
 }
 
 fn open(
@@ -66,12 +67,6 @@ fn open(
         look::Combination::give_the_apps_to(window, cx);
         cx.new(|cx| MobileApp::new(vault, preferences, links, connect, window, cx))
     })
-}
-
-pub(super) enum Pairing {
-    Idle,
-    Busy { hub: SharedString, _task: Task<()> },
-    Failed(SharedString),
 }
 
 pub(super) struct Followed {
@@ -94,6 +89,7 @@ pub(super) struct Creating {
 
 pub struct MobileApp {
     pub(super) vault: Arc<dyn Vault>,
+    pub(super) pairings: client_endpoint::Pairings,
     pub(super) preferences: Preferences,
     pub(super) connect: ConnectTo,
     pub(super) hubs: PairedHubs,
@@ -141,6 +137,7 @@ impl MobileApp {
         let hubs = vault.load();
         let mut app = MobileApp {
             vault,
+            pairings: client_endpoint::Pairings::default(),
             preferences,
             connect,
             hubs,
@@ -166,7 +163,8 @@ impl MobileApp {
     pub(super) fn follow(&mut self, hub: PairedHub, window: &mut Window, cx: &mut Context<Self>) {
         let key = hub.hub_key.clone();
         let connect = self.connect.clone();
-        let link = cx.new(|cx| HubLink::new(hub, connect, cx));
+        let pairing = self.pairings.current(&key);
+        let link = cx.new(|cx| HubLink::new(hub, pairing, connect, cx));
         let this_hub = key.clone();
         let events = cx.observe_in(&link, window, move |app, link, window, cx| {
             // One in the background has nothing on the screen.
@@ -371,7 +369,13 @@ impl Render for MobileApp {
             insets: crate::safe_area::insets(window, cx),
             chat: self.open.chat.is_some(),
         };
-        let stats = client_ui::performance::panel(self.hub(cx).as_ref(), location, window, cx);
+        let hub = self.hub(cx);
+        let target = hub.as_ref().zip(self.hubs.shown()).map(|(hub, paired)| {
+            let destination =
+                client_ui::performance::Destination::Paired { name: &paired.hub_name, relay: paired.relay.is_some() };
+            (hub, destination)
+        });
+        let stats = client_ui::performance::panel(target, location, window, cx);
         div()
             .relative()
             .size_full()

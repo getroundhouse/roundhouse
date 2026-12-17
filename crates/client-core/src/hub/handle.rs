@@ -41,9 +41,13 @@ impl Hub {
     }
 
     /// A generation and its counters must come from the same connection.
-    pub fn network(&self) -> (u64, Option<crate::diagnostics::Network>) {
+    pub fn network(&self) -> crate::diagnostics::ConnectionReading {
         let (round, connection) = self.kept.connection_round();
-        (round, connection.and_then(|connection| connection.network()))
+        crate::diagnostics::ConnectionReading {
+            round,
+            connected: connection.is_some(),
+            network: connection.and_then(|connection| connection.network()),
+        }
     }
 
     /// Whether a connection has caught up on the hub's records, which is the only one [`Hub::ask`] sends on.

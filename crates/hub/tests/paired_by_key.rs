@@ -36,7 +36,7 @@ impl Device {
     }
 
     async fn pair(&self, code: &str, name: &str) -> Result<protocol::model::DeviceId, DialError> {
-        let request = PairRequest { code: PairingCode::from(code), device_name: name.to_string() };
+        let request = PairRequest { discovery: false, code: PairingCode::from(code), device_name: name.to_string() };
         self.endpoint.pair(&self.hub, &request).await.map(|paired| paired.device_id)
     }
 

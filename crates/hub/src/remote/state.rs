@@ -27,7 +27,7 @@ pub(crate) struct Remote {
     pub(crate) pairing_life: Duration,
     /// Held while clients or codes change, and while a client is noted as connected, so each sees the others' changes
     /// whole: a revoke can't miss a connection that's being noted.
-    pub(crate) changing: AsyncMutex<()>,
+    pub(crate) changing: Arc<AsyncMutex<()>>,
     pub(crate) codes: Mutex<Codes>,
     pub(crate) paired: Notify,
     /// Each client's open connections, by its key, and how to close each one.
@@ -59,7 +59,7 @@ impl Remote {
     pub(crate) fn new() -> Remote {
         Remote {
             pairing_life: pairing_life(),
-            changing: AsyncMutex::new(()),
+            changing: Arc::default(),
             codes: Mutex::new(Codes::default()),
             paired: Notify::new(),
             connections: Mutex::new(HashMap::new()),

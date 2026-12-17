@@ -2,13 +2,19 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use client_core::diagnostics::{Completed, Network, Path, Pending};
+use client_core::diagnostics::{Completed, ConnectionReading, IpVersion, Path, Pending};
 
+use super::connection::Change;
 use super::history::{COLUMNS, Plot, SPAN};
+use super::route;
 
 #[derive(Clone, Default)]
 pub(crate) struct Reading {
+    pub(crate) round: Option<u64>,
+    pub(crate) connected: bool,
+    pub(crate) reconnects: u64,
     pub(crate) path: Option<Path>,
+    pub(crate) direct: Option<IpVersion>,
     pub(crate) relay: Option<Arc<str>>,
     pub(crate) rtt: Option<Duration>,
     pub(crate) down: Option<f32>,
@@ -19,21 +25,40 @@ pub(crate) struct Reading {
 #[derive(Clone)]
 pub(super) struct Sample {
     pub(super) at: Instant,
-    pub(super) round: u64,
-    pub(super) network: Option<Network>,
+    pub(super) connection: ConnectionReading,
     pub(super) pending: Pending,
+}
+
+impl Sample {
+    fn reading(&self, first_round: u64) -> Reading {
+        let mut reading = Reading {
+            round: Some(self.connection.round),
+            connected: self.connection.connected,
+            reconnects: self.connection.round.saturating_sub(first_round),
+            pending: self.pending,
+            ..Reading::default()
+        };
+        if let Some(net) = &self.connection.network {
+            reading.relay.clone_from(&net.relay);
+            reading.path = net.path;
+            reading.direct = net.direct;
+            reading.rtt = net.rtt;
+        }
+        reading
+    }
 }
 
 #[derive(Default)]
 pub(super) struct History {
     samples: VecDeque<(Instant, Sample)>,
     first_round: Option<u64>,
+    changes: VecDeque<(Instant, &'static str)>,
 }
 
 pub(crate) struct Snapshot {
     pub(crate) frames: Plot,
     pub(crate) readings: Vec<Option<Reading>>,
-    pub(crate) reconnects: u64,
+    pub(crate) changes: Vec<Change>,
     pub(crate) variation: Option<Duration>,
     pub(crate) loss: Option<f64>,
     pub(crate) requests: Vec<Option<Completed>>,
@@ -44,47 +69,70 @@ pub(crate) struct Snapshot {
     pub(crate) timeouts: usize,
 }
 
-fn column(now: Instant, at: Instant) -> Option<usize> {
-    let ago = now.duration_since(at).as_nanos() * u128::from(COLUMNS) / SPAN.as_nanos();
+pub(super) fn column(age: Duration) -> Option<usize> {
+    let ago = age.as_nanos() * u128::from(COLUMNS) / SPAN.as_nanos();
     let age = usize::try_from(ago).ok()?;
     (usize::from(COLUMNS) - 1).checked_sub(age)
 }
 
 impl History {
-    /// Returns the next sampling deadline. Keep the column boundaries fixed from the first sample so a late
+    /// Returns the next sampling deadline and whether the connection display changed.
+    /// Keep the column boundaries fixed from the first sample so a late
     /// reading can't open a gap that moves on every redraw. Rates still use the actual time of each read.
-    pub(super) fn push(&mut self, sample: Sample) -> Instant {
+    pub(super) fn push(&mut self, sample: Sample) -> (Instant, bool) {
         let period = SPAN / u32::from(COLUMNS);
         let last = self.samples.back().map_or(sample.at, |(start, _)| *start);
         let late = sample.at.duration_since(last).as_nanos() % period.as_nanos();
         let offset = Duration::from_nanos(u64::try_from(late).unwrap_or_default());
         let start = sample.at.checked_sub(offset).unwrap_or(last);
-        self.first_round.get_or_insert(sample.round.max(1));
+        self.first_round.get_or_insert(sample.connection.round.max(1));
         // Keep the preceding counter reading for the first visible interval.
         while self.samples.get(1).is_some_and(|(at, _)| start.duration_since(*at) >= SPAN) {
             self.samples.pop_front();
         }
+        let changed = self.record_changes(start, &sample.connection);
         self.samples.push_back((start, sample));
-        start + period
+        (start + period, changed)
+    }
+
+    fn record_changes(&mut self, start: Instant, connection: &ConnectionReading) -> bool {
+        let mut redraw = false;
+        while self.changes.front().is_some_and(|(at, _)| start.duration_since(*at) >= SPAN) {
+            self.changes.pop_front();
+            redraw = true;
+        }
+        if let Some((_, last)) = self.samples.back()
+            && route::paths_changed(&last.connection, connection)
+        {
+            if let Some(event) = route::event(&last.connection, connection) {
+                self.changes.push_back((start, event));
+            }
+            redraw = true;
+        }
+        redraw
     }
 
     pub(super) fn snapshot(&self, frames: Plot, calls: &[Completed], now: Instant) -> Snapshot {
         let mut readings = vec![None; usize::from(COLUMNS)];
-        let mut changes = Duration::ZERO;
+        let changes = self
+            .changes
+            .iter()
+            .map(|&(at, event)| (now.duration_since(at), event))
+            .filter(|(age, _)| *age < SPAN)
+            .collect();
+        let mut variation = Duration::ZERO;
         let mut pairs = 0_u32;
         let (mut lost, mut sent) = (0_u64, 0_u64);
         let mut previous: Option<&Sample> = None;
         for (start, sample) in &self.samples {
             let before = previous.replace(sample);
-            let Some(i) = column(now, *start) else { continue };
-            let mut reading = Reading { pending: sample.pending, ..Reading::default() };
-            if let Some(net) = &sample.network {
-                reading.relay.clone_from(&net.relay);
-                reading.path = net.path;
-                reading.rtt = net.rtt;
+            let age = now.duration_since(*start);
+            let Some(i) = column(age) else { continue };
+            let mut reading = sample.reading(self.first_round.unwrap_or(0));
+            if let Some(net) = &sample.connection.network {
                 // A reconnect starts new counters. A path switch keeps counters but starts a new RTT series.
-                if let Some(last) = before.filter(|s| s.round == sample.round)
-                    && let Some(old) = &last.network
+                if let Some(last) = before.filter(|s| s.connection.round == sample.connection.round)
+                    && let Some(old) = &last.connection.network
                     && let Some(elapsed) =
                         sample.at.checked_duration_since(last.at).filter(|d| !d.is_zero() && *d <= SPAN)
                 {
@@ -97,24 +145,23 @@ impl History {
                     reading.up = net.sent.checked_sub(old.sent).map(rate);
                     lost += net.lost.saturating_sub(old.lost);
                     sent += net.packets.saturating_sub(old.packets);
-                    if old.path == net.path
+                    if route::same_route(old, net)
                         && let Some((a, b)) = net.rtt.zip(old.rtt)
                     {
-                        changes += a.abs_diff(b);
+                        variation += a.abs_diff(b);
                         pairs += 1;
                     }
                 }
             }
             readings[i] = Some(reading);
         }
-        let reconnects = self.samples.back().map_or(0, |(_, s)| s.round.saturating_sub(self.first_round.unwrap_or(0)));
         #[expect(clippy::cast_precision_loss, reason = "Only tenths of a percent are displayed.")]
         let percent = if sent > 0 { Some(100.0 * lost as f64 / sent as f64) } else { None };
         let mut result = Snapshot {
             frames,
             readings,
-            reconnects,
-            variation: changes.checked_div(pairs),
+            changes,
+            variation: variation.checked_div(pairs),
             loss: percent,
             requests: vec![None; usize::from(COLUMNS)],
             p95: None,
@@ -132,7 +179,7 @@ impl Snapshot {
     fn add_calls(&mut self, calls: &[Completed], now: Instant) {
         let mut times = Vec::with_capacity(calls.len());
         for &call in calls {
-            let Some(index) = column(now, call.end) else { continue };
+            let Some(index) = column(now.duration_since(call.end)) else { continue };
             times.push(call.elapsed);
             self.retries += usize::from(call.retry);
             self.timeouts += usize::from(call.timeout);
@@ -158,6 +205,8 @@ impl Snapshot {
 
 #[cfg(test)]
 mod tests {
+    use client_core::diagnostics::Network;
+
     use super::*;
     use crate::performance::usage::Usage;
 
@@ -170,12 +219,16 @@ mod tests {
         let mut history = History::default();
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let mut network = Network { path: Some(Path::DirectV4), rtt: Some(ms(25)), ..Network::default() };
+        let mut network = Network { path: Some(Path::Direct(IpVersion::V4)), rtt: Some(ms(25)), ..Network::default() };
         for i in 0..=49 {
             let at = start + ms(i * 101);
             network.received = i * 101;
-            let next =
-                history.push(Sample { at, round: 1, network: Some(network.clone()), pending: Pending::default() });
+            let (next, redraw) = history.push(Sample {
+                at,
+                connection: ConnectionReading { round: 1, connected: true, network: Some(network.clone()) },
+                pending: Pending::default(),
+            });
+            assert!(!redraw);
             assert_eq!(next, start + ms((i + 1) * 100));
         }
 
@@ -195,24 +248,29 @@ mod tests {
         let start = Instant::now();
         let ms = Duration::from_millis;
         let mut net = Network {
-            path: Some(Path::DirectV4),
+            path: Some(Path::Direct(IpVersion::V4)),
             relay: Some("first.example".into()),
             rtt: Some(ms(25)),
             received: 600,
             sent: 200,
             packets: 50,
             lost: 3,
+            ..Network::default()
         };
-        let mut sample = Sample { at: start, round: 2, network: Some(net.clone()), pending: Pending::default() };
+        let mut sample = Sample {
+            at: start,
+            connection: ConnectionReading { round: 2, connected: true, network: Some(net.clone()) },
+            pending: Pending::default(),
+        };
         history.push(sample.clone());
         net.received += 1200;
         net.sent += 300;
         net.packets += 100;
         net.lost += 2;
         net.rtt = Some(ms(31));
-        sample.network = Some(net);
+        sample.connection.network = Some(net);
         sample.at += ms(250);
-        let deadline = history.push(sample.clone());
+        let (deadline, _) = history.push(sample.clone());
         assert_eq!(deadline, start + ms(300));
         let plot = history.snapshot(frames(), &[], sample.at);
         assert!(plot.readings[48].is_none());
@@ -220,14 +278,16 @@ mod tests {
         assert_eq!((reading.down, reading.up), (Some(4800.0), Some(1200.0)));
         assert_eq!(plot.loss, Some(2.0));
         assert_eq!(plot.variation, Some(ms(6)));
-        assert_eq!(plot.reconnects, 0);
+        assert_eq!(plot.reading(None).reconnects, 0);
 
         sample.at += ms(100);
-        sample.network = None;
+        sample.connection.connected = false;
+        sample.connection.network = None;
         history.push(sample.clone());
         sample.at += ms(100);
-        sample.round += 1;
-        sample.network = Some(Network {
+        sample.connection.round += 1;
+        sample.connection.connected = true;
+        sample.connection.network = Some(Network {
             path: Some(Path::Relay),
             relay: Some("second.example".into()),
             rtt: Some(ms(90)),
@@ -235,7 +295,7 @@ mod tests {
         });
         history.push(sample.clone());
         let plot = history.snapshot(frames(), &[], sample.at);
-        assert_eq!(plot.reconnects, 1);
+        assert_eq!(plot.reading(None).reconnects, 1);
         assert_eq!(plot.reading(None).relay.as_deref(), Some("second.example"));
         assert_eq!(plot.reading(Some(48)).relay, None);
         assert_eq!(plot.reading(Some(47)).relay.as_deref(), Some("first.example"));
@@ -245,6 +305,29 @@ mod tests {
         assert_eq!(plot.reading(Some(47)).rtt, Some(ms(31)));
         assert_eq!(plot.variation, Some(ms(6)));
         assert_eq!(history.snapshot(frames(), &[], sample.at + SPAN).reading(None).path, None);
+    }
+
+    #[test]
+    fn switching_relays_starts_a_new_latency_series_on_the_same_connection() {
+        let mut history = History::default();
+        let at = Instant::now();
+        let ms = Duration::from_millis;
+        for (offset, host, latency) in [(0, "one.example", 25), (100, "two.example", 80), (200, "two.example", 84)] {
+            let network = Network {
+                path: Some(Path::Relay),
+                relay: Some(host.into()),
+                rtt: Some(ms(latency)),
+                ..Network::default()
+            };
+            let connection = ConnectionReading { round: 1, connected: true, network: Some(network) };
+            history.push(Sample { at: at + ms(offset), connection, pending: Pending::default() });
+        }
+        let plot = history.snapshot(frames(), &[], at + ms(200));
+        assert_eq!(plot.changes, [(ms(100), "Switched relays")]);
+        assert_eq!(plot.variation, Some(ms(4)));
+        assert_eq!(plot.reading(None).reconnects, 0);
+        assert_eq!(plot.reading(Some(47)).relay.as_deref(), Some("one.example"));
+        assert_eq!(plot.reading(None).relay.as_deref(), Some("two.example"));
     }
 
     #[test]

@@ -30,6 +30,7 @@ In it:
 | `worker-logs/` | Each workspace's worker's log, kept the same way |
 | `loopback-worker-endpoint.json` | The key the workers on this computer know the hub by, and the port they dial it at, only on `127.0.0.1`, which only you can open. The hub makes it the first time it starts one of them |
 | `loopback-worker-address.json` | Where the workers on this computer find the hub, which it writes each time it starts listening for them, so they find it again if it comes back at another port |
+| `discovery/` | One private discovery key per enrolled device. The hub removes the key when you revoke that device. The desktop app keeps its copy in the operating system's credential store |
 | `worker-endpoint.json` | The key the workers of a provider other than the local one know the hub by, and the port they dial it at, which only you can open. The hub makes it the first time it gives such a worker a ticket |
 | `instances/` | A directory for each workspace's worker, with the workspace's setup log, which its archive script adds to. While an agent or the setup script runs, the directory also holds a record of it, so it can be stopped if the worker is killed, and while a Claude agent runs, the files its CLI reads, such as the one that tells it where Roundhouse's tools are |
 | `daemons/` | A copy of the hub's program, `Roundhouse Hub`, for each version that has started a hub, which that version's hub and its workers run from. On a Mac it's a copy of `Roundhouse Hub.app`, which the app holds the program in. Once the app, or the command line, starts a hub, it removes each copy that nothing runs from anymore and that's more than a day old, except its own version's. A workspace still at work on the version before keeps that version's copy until it [moves to the new one](updates.md#what-an-update-does). On Windows the hub itself runs from `daemons\Roundhouse Hub.exe`, whichever version it is, so Windows Firewall asks once whether a paired phone may reach it, not after every update |
@@ -53,12 +54,12 @@ The app keeps its own files in its Application Support folder, which only it can
 
 | | |
 |---|---|
-| `hubs.json` | The hubs it's paired with, by name, key and relay, and which one it shows |
+| `hubs.json` | Each paired hub's name, public key and relay, and which hub the app shows |
 | `preferences.json` | The workspace it was left on in each hub, so it opens there again |
 | `settings.json` | What's chosen in its Settings, such as Dictation and its language |
 | `dictation/` | Dictation's model, 0.6 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
 
-The phone's own key, which every hub it pairs with knows it by, is in the Keychain. Nothing you dictate on it is kept.
+The Keychain holds the phone's identity key and a separate discovery key for each enrolled hub. Forgetting a hub removes its discovery key. Nothing you dictate on it is kept.
 
 ## Worktrees
 
@@ -82,6 +83,8 @@ Two environment variables move them, for a hub started with them set:
 | `ROUNDHOUSE_WORKSPACES` | The worktrees |
 
 ## What leaves your machine
+
+- **Temporary names and a port on the local network** let paired devices [find a nearby hub](../guides/reach-a-nearby-hub.md).
 
 - **The app's check for updates,** and, once you turn [dictation](../guides/dictate-a-prompt.md) on, its download of the model from Hugging Face, and once you turn speech on, to [talk with an agent](../guides/talk-with-the-agent.md) or hear a reply, of the voice. What you dictate or say is heard on your computer, and what the agent says is spoken there, so no sound leaves it. Recordings you chose to keep stay on it too.
 - **The hub’s request for models and efforts** goes directly to OpenAI when a Codex chat uses a [connected ChatGPT plan](../guides/connect-codex.md). It includes the plan’s access token and sends no prompt or project files.

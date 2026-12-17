@@ -1,12 +1,13 @@
 //! The hubs the phone paired with: the one shown, choosing another, and forgetting one.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::{App, Context, Entity, Window};
+use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 use look::Menu;
 use protocol::model::HubKey;
 
 use super::{Followed, MobileApp, Open, Pairing, Panel};
 use crate::hub_link::HubLink;
+use crate::vault::VaultError;
 
 impl MobileApp {
     pub(super) fn followed(&self) -> Option<&Followed> {
@@ -78,7 +79,24 @@ impl MobileApp {
         }
         self.left_on(None);
         self.hubs = hubs;
+        let deletion = self.pairings.forget(&key);
         self.followed.remove(&key);
+        let vault = self.vault.clone();
+        let cleanup = cx.background_spawn(async move {
+            if deletion.is_current()
+                && let Some(keys) = vault.key()?.discovery_keys()
+            {
+                deletion.update(&*keys, None)?;
+            }
+            Ok::<(), VaultError>(())
+        });
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = cleanup.await {
+                let said = format!("Couldn't remove the forgotten hub's discovery key. {error}");
+                let _ = this.update(cx, |app, cx| app.say(said, cx));
+            }
+        })
+        .detach();
         self.error = None;
         self.open = Open::default();
         self.pairing = Pairing::Idle;

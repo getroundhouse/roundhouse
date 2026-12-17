@@ -10,22 +10,11 @@ use super::history::ms;
 use super::popover::StatsArea;
 use super::route;
 
-pub(super) fn panel(view: &View, window: &Window, cx: &App) -> Div {
-    let readings = match view.area {
-        StatsArea::Overview => overview(view, window, cx),
-        StatsArea::Frames => frames(view, window, cx),
-        StatsArea::Network => network(view, window, cx),
-        StatsArea::Requests => requests(view, window, cx),
-    };
-    // Reserve the tallest view's space so the time controls stay put above a bottom corner.
-    readings.typeset(Type::Detail, window).min_h(px(220.0)).justify_between()
-}
-
 fn show(text: Option<String>) -> String {
     text.unwrap_or_else(|| "—".to_owned())
 }
 
-pub(super) fn value(name: &'static str, text: Option<String>, cx: &App) -> Div {
+fn value(name: &'static str, text: Option<String>, cx: &App) -> Div {
     h_flex().gap(Space::XSmall).child(name).child(div().emphasis().text_color(look::colors(cx).text).child(show(text)))
 }
 
@@ -40,7 +29,7 @@ fn reading(name: &'static str, text: Option<String>, window: &Window, cx: &App) 
     }
 }
 
-fn column(name: &'static str, text: Option<String>, ink: Hsla, window: &Window) -> Div {
+pub(super) fn column(name: &'static str, text: Option<String>, ink: Hsla, window: &Window) -> Div {
     v_flex().child(name).child(div().typeset(Type::Body, window).emphasis().text_color(ink).child(show(text)))
 }
 
@@ -58,7 +47,7 @@ fn frame_time(d: Duration) -> String {
     if d.as_millis() >= 100 { duration(d) } else { format!("{:.1} ms", ms(d)) }
 }
 
-fn overview(view: &View, window: &Window, cx: &App) -> Div {
+pub(super) fn overview_rows(view: &View, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let plot = &view.plot;
     let net = plot.reading(view.selected);
@@ -75,28 +64,25 @@ fn overview(view: &View, window: &Window, cx: &App) -> Div {
         (StatsArea::Network, route::name(net.path).to_owned(), Series::Latency, rtt),
         (StatsArea::Requests, format!("{} pending", net.pending.count), Series::Requests, p95),
     ];
-    let overview = v_flex().gap(Space::XSmall).children(rows.into_iter().enumerate().map(
-        |(index, (area, detail, series, number))| {
-            let name = div().text_color(colors.text).child(area.name());
-            let detail = div().typeset(Type::Detail, window).child(detail);
-            let number = div().text_right().text_color(colors.text).emphasis().child(show(number));
-            let row = h_flex()
-                .w_full()
-                .gap(Space::Small)
-                .child(v_flex().w(px(80.0)).child(name).child(detail))
-                .child(sparkline(series, view))
-                .child(number.w(px(84.0)));
-            look::list_row(("overview-row", index), RowSize::Regular)
-                .wraps()
-                .button(area.name())
-                .on_click(view.open(area))
-                .child(row)
-        },
-    ));
-    overview.child(traffic(view, window, cx))
+    v_flex().gap(Space::XSmall).children(rows.into_iter().enumerate().map(|(index, (area, detail, series, number))| {
+        let name = div().text_color(colors.text).child(area.name());
+        let detail = div().typeset(Type::Detail, window).child(detail);
+        let number = div().text_right().text_color(colors.text).emphasis().child(show(number));
+        let row = h_flex()
+            .w_full()
+            .gap(Space::Small)
+            .child(v_flex().w(px(80.0)).child(name).child(detail))
+            .child(sparkline(series, view))
+            .child(number.w(px(84.0)));
+        look::list_row(("overview-row", index), RowSize::Regular)
+            .wraps()
+            .button(area.name())
+            .on_click(view.open(area))
+            .child(row)
+    }))
 }
 
-fn frames(view: &View, window: &Window, cx: &App) -> Div {
+pub(super) fn frames(view: &View, window: &Window, cx: &App) -> Div {
     let frames = &view.plot.frames;
     let headline = h_flex()
         .justify_between()
@@ -159,15 +145,20 @@ pub(super) fn rate(n: f32) -> String {
     }
 }
 
-fn traffic(view: &View, window: &Window, cx: &App) -> Div {
+pub(super) fn rates(view: &View) -> (Option<String>, Option<String>) {
     let net = view.plot.reading(view.selected);
-    h_flex()
-        .justify_between()
-        .child(reading("Download", net.down.map(rate), window, cx).text_color(look::colors(cx).current))
-        .child(reading("Upload", net.up.map(rate), window, cx))
+    (net.down.map(rate), net.up.map(rate))
 }
 
-fn network(view: &View, window: &Window, cx: &App) -> Div {
+fn traffic(view: &View, window: &Window, cx: &App) -> Div {
+    let (down, up) = rates(view);
+    h_flex()
+        .justify_between()
+        .child(reading("Download", down, window, cx).text_color(look::colors(cx).current))
+        .child(reading("Upload", up, window, cx))
+}
+
+pub(super) fn network(view: &View, window: &Window, cx: &App) -> Div {
     let plot = &view.plot;
     let net = plot.reading(view.selected);
     let latency = h_flex()
@@ -177,7 +168,6 @@ fn network(view: &View, window: &Window, cx: &App) -> Div {
         .child(reading("TX loss", plot.loss.map(|n| format!("{n:.1}%")), window, cx));
     v_flex()
         .gap(Space::XSmall)
-        .child(route::line(view, &net, window, cx))
         .child(latency)
         .child(chart(Series::Latency, view))
         .child(traffic(view, window, cx))
@@ -185,7 +175,7 @@ fn network(view: &View, window: &Window, cx: &App) -> Div {
         .child(times(view.selected, cx))
 }
 
-fn requests(view: &View, window: &Window, cx: &App) -> Div {
+pub(super) fn requests(view: &View, window: &Window, cx: &App) -> Div {
     let pending = view.plot.reading(view.selected).pending;
     let summary = h_flex()
         .justify_between()

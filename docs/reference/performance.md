@@ -67,16 +67,22 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 
 - On desktop, choose **Developer → Show Performance Stats**. The card stays 408 points wide, leaving 12 points on each side at the right sidebar's default width. Drag the heading to move the card. Near a corner, it snaps into place and stays there as you resize the window. Double-click the heading to return it to the bottom right. Click **×** to close.
 - On iPhone, double-tap with four fingers anywhere in the app to show or hide stats. To open the card from Settings, tap the gear in the workspace list, then **Show Performance Stats** under **Developer**. Tap **×** to close.
-- Choose a row in the overview to see its last five seconds in detail. Each column spans 100 ms. Select a point on a graph to hold that moment across the tabs. **Pause** selects the slowest frame on Overview and Frames, the highest round-trip time on Network or the longest request on Requests. **Resume** catches up to the latest readings.
+- Choose a row in the overview to see its last five seconds in detail. Each column spans 100 ms. Select a point on a graph to hold that moment across the tabs. **Pause** selects the slowest frame on Overview and Frames, the highest round-trip time on Network or the longest request on Requests. On Hub connection it holds the latest reading. **Resume** catches up to the latest readings.
 - Each window starts sampling when its card opens and keeps sampling while paused. Switching hubs keeps the tab and card position, clears any paused selection and starts showing live readings for the new hub.
-- A dash means the reading is unavailable. The card can open before the first sample arrives. Unless paused, it refreshes after the second network sample (about 100 ms) for transfer rates and the second process sample (about a second) for CPU usage. After that, new readings appear when the window next draws. A quiet window can still have no frames or requests to measure.
+- A dash means the reading is unavailable. The card can open before the first sample arrives. Unless paused, it refreshes after the second network sample (about 100 ms) for transfer rates and the second process sample (about a second) for CPU usage. Path changes and the expiry of recent events also refresh the card. Otherwise, new readings appear when the window next draws. A quiet window can still have no frames or requests to measure.
+
+#### Hub connection
+
+- **In use** marks the path iroh selected for sending. **Standby** marks another open path on this connection. **Available** means the app can try that path. Reading the connection sends no probes.
+- **Relay** shows the full host and any nonstandard port of the open relay path, even on standby. Pausing keeps the paths from the selected sample.
+- **Recent changes** shows up to two changes in the five-second window through the selected column, newest first. Ages refer to the right edge. Switches between samples can go unseen.
+- The reconnect count covers new connections that caught up after the first while watching this hub, through the selected moment. Switching paths on one connection leaves it unchanged.
 
 #### Network
 
 - The graphs keep each reading in its 100 ms interval as the window redraws. A missed interval or an unavailable reading leaves a gap.
-- The route and **RTT** come from the selected path to the hub. **Variation** averages the absolute difference between consecutive RTT samples on the same route. Reading the connection sends no probes.
-- **Relay** shows the region of an open relay path to this hub, or the hostname for a custom relay. Beside **Direct**, it identifies a backup. When the row starts with **Relay**, traffic goes through it. Tap **Relay** on iPhone or hover on desktop to see the full hostname. Pausing keeps the relay from the selected sample.
-- **Download** and **Upload** use the change in the connection's byte counters divided by elapsed time, including transport overhead. **TX loss** compares packets declared lost with packets sent during the sample window. Loss can be reported later than transmission. A reconnect starts new counters. **Reconnects** counts connections that caught up after the first while watching this hub.
+- **RTT** comes from the selected path to the hub. **Variation** averages the absolute difference between consecutive RTT samples on the same route.
+- **Download** and **Upload** use the change in the connection's byte counters divided by elapsed time, including transport overhead. **TX loss** compares packets declared lost with packets sent during the sample window. Loss can be reported later than transmission. A reconnect starts new counters.
 
 #### Requests
 
@@ -91,7 +97,7 @@ Bars are decided through `l`, and `xl` is only reported. The sizes come from rea
 - Missed, FPS, p99 and the slowest frame use all the gaps, including those hidden behind a taller bar. A pause of at least 200 ms outside a pending redraw, drawing, submission and input handling is left out unless another frame was already due. That keeps a blinking caret from looking like a stall. Shorter pauses can still count, so measure during steady scrolling or animation.
 - **Main wait** runs from the first request to redraw or the start of the frame callback, whichever came first, until the main thread starts drawing. It includes work in that callback and can include a normal wait for the next refresh.
 - Times are in milliseconds. **Draw** includes asking for layout, prepainting and painting. **Submit** includes any wait for the renderer to get a surface. **Input** runs from the first input that asked for the draw through submission. Updates count requests to redraw.
-- **CPU** and **Memory** cover the app process. A background task samples them once a second. The next draw shows the sample and Pause holds it with the graph. Picking another frame leaves those readings in place.
+- **CPU** and **Memory** on Overview cover the app process. A background task samples them once a second. The next draw shows the sample and Pause holds it with the graph. Picking another frame leaves those readings in place.
 - One busy core is 100%. CPU needs two samples. Memory is the physical footprint on macOS and iOS, resident memory on Linux and the working set on Windows. A dash means there's no reading yet or the system didn't give one.
 - Closing the card stops sampling and timing for its window. GPUI's `profiler` feature stays off. Enabling it keeps a journal even with tracing off, and its overlay reports draw time alone. In four pairs of runs scrolling a synthetic transcript on a Mac in a debug build, the profiler with its overlay hidden added about 5 MiB to the app's footprint.
 - In four more pairs on the same Mac, both the graph and an unchanged build held 120 frames a second. Each run scrolled a chat of 500 replies for five stretches, counting 240 frames each after 48 to warm up. Metal gave the time each reached the display. With the graph off the app averaged 0.4 MiB more memory. The difference in CPU time per frame was smaller than the variation between runs. Showing the graph alone for the middle three stretches cost 0.7 MiB and 0.18 ms a frame on average against the unchanged build.

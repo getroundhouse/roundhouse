@@ -17,6 +17,8 @@ pub(super) struct Service {
     pub(super) hub: Arc<Hub>,
     pub(super) access: ClientAccess,
     pub(super) limits: Limits,
+    /// Only a paired Client 7 connection can derive discovery keys.
+    pub(super) paired: Option<Connection>,
 }
 
 pub(super) async fn admin(
@@ -41,7 +43,12 @@ pub(super) async fn client(
         Endpoint::Loopback => Compression::Plain,
         Endpoint::Relayed => Compression::Zstd,
     };
-    let service = Service { hub: hub.clone(), access: client.access(), limits: Limits::default() };
+    let service = Service {
+        hub: hub.clone(),
+        access: client.access(),
+        limits: Limits::default(),
+        paired: (client.endpoint == Endpoint::Relayed).then(|| connection.clone()),
+    };
     let transport = Iroh::new(connection.clone()).with_accepted(first);
     let builder = rrpc_runtime::Connection::<ClientV7>::builder(transport)
         .with_limits(service.limits)

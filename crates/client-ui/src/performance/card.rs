@@ -12,10 +12,12 @@ use gpui_kit::{
 use look::{Hand as _, Space, Tooltipped as _, Type, Typeset as _};
 use parking_lot::Mutex;
 
+use super::connection::Connection;
 use super::history::{COLUMNS, Plot, SPAN};
 use super::metrics::{History, Sample, Snapshot};
 use super::placement::Position;
 use super::popover::{self, StatsArea};
+use super::route::Destination;
 use super::usage::{Sampler, Usage};
 
 const SAMPLES_PER_USAGE_READING: u64 = 10;
@@ -63,7 +65,6 @@ pub(super) struct Card {
     drag: Drag,
     area: StatsArea,
     paused: Option<(Rc<Snapshot>, usize)>,
-    relay_expanded: bool,
     measurements: Arc<Mutex<Measurements>>,
     hub: Option<Hub>,
     requests: Option<Requests>,
@@ -81,7 +82,6 @@ impl Card {
             return;
         }
         self.paused = None;
-        self.relay_expanded = false;
         self.measurements = Arc::default();
         self.hub = hub.cloned();
         self.requests = hub.map(Hub::watch_requests);
@@ -95,19 +95,19 @@ impl Card {
             let mut sampler = Sampler::default();
             let mut tick = 0_u64;
             loop {
-                let (round, network) = hub.as_ref().map_or_default(Hub::network);
+                let connection = hub.as_ref().map_or_default(Hub::network);
                 let pending = requests.as_ref().map_or_default(Requests::pending);
-                let sample = Sample { at: executor.now(), round, network, pending };
+                let sample = Sample { at: executor.now(), connection, pending };
                 let usage = tick.is_multiple_of(SAMPLES_PER_USAGE_READING).then(|| sampler.sample());
-                let next = {
+                let (next, changed) = {
                     let mut data = data.lock();
                     if let Some(usage) = usage {
                         data.usage = usage;
                     }
                     data.history.push(sample)
                 };
-                // Rates and CPU each need two samples. After that, let the window sleep.
-                if tick == 1 || tick == SAMPLES_PER_USAGE_READING {
+                // Rates and CPU each need two samples. After that, only path changes and their expiry wake the card.
+                if tick == 1 || tick == SAMPLES_PER_USAGE_READING || changed {
                     let _ = wake.try_send(());
                 }
                 tick += 1;
@@ -159,17 +159,6 @@ impl View {
         }
     }
 
-    pub(super) fn relay_expanded(&self, cx: &App) -> bool {
-        self.state.read(cx).relay_expanded
-    }
-
-    pub(crate) fn toggle_relay(&self, cx: &mut App) {
-        self.state.update(cx, |card, cx| {
-            card.relay_expanded = !card.relay_expanded;
-            cx.notify();
-        });
-    }
-
     pub(super) fn select(&self, at: Option<usize>, cx: &mut App) {
         self.state.update(cx, |card, cx| {
             card.paused = at.map(|i| (self.plot.clone(), i));
@@ -179,6 +168,7 @@ impl View {
 
     pub(super) fn pause(&self, cx: &mut App) {
         let index = match self.area {
+            StatsArea::Connection => None,
             StatsArea::Network => self
                 .plot
                 .readings
@@ -195,10 +185,15 @@ impl View {
     }
 }
 
-pub fn panel(hub: Option<&Hub>, location: Location, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+pub fn panel(
+    target: Option<(&Hub, Destination<'_>)>,
+    location: Location,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
     window.frame_history()?;
     let state = window.use_state(cx, |_, _| Card::default());
-    state.update(cx, |card, cx| card.follow(hub, cx));
+    state.update(cx, |card, cx| card.follow(target.map(|(hub, _)| hub), cx));
     let card = state.read(cx);
     let (plot, selected) = if let Some((snapshot, index)) = &card.paused {
         (snapshot.clone(), Some(*index))
@@ -215,7 +210,10 @@ pub fn panel(hub: Option<&Hub>, location: Location, window: &mut Window, cx: &mu
     };
     let position = card.position;
     let view = View { state: state.clone(), area: card.area, plot, selected };
-    let body = popover::draw(&view, window, cx);
+    let connection = target
+        .filter(|_| view.area == StatsArea::Connection)
+        .map(|(_, destination)| Connection::at(destination, view.plot.reading(view.selected)));
+    let body = popover::draw(&view, connection, window, cx);
     let panel = div().occlude().id("performance-stats").test_support().child(body);
     Some(match location {
         Location::Desktop => position.place(panel.on_drag_move(window.listener_for(&state, Card::dragged)), window),

@@ -92,6 +92,10 @@ impl Running {
     pub(crate) fn restart(&mut self) {
         self.local.hub_shutdown().unwrap();
         self.stopped();
+        self.start_again();
+    }
+
+    pub(crate) fn start_again(&mut self) {
         let (task, local) = launch(&self.url, self.dir.path(), &self.paths);
         self.task = Some(task);
         self.local = local;

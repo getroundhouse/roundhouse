@@ -2,6 +2,7 @@
 //! Admission binds an authenticated key to a device or worker instance before its services run.
 
 mod clients;
+mod discovery;
 mod endpoints;
 mod listening;
 mod pairing;
