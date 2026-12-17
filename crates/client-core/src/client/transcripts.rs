@@ -161,16 +161,10 @@ mod tests {
 
     use super::*;
     use crate::Connection;
-    use crate::client::queries::{Peer, Query};
-    use crate::stand_in_hub::{Does, StandIn, refusing_every_start};
+    use crate::client::queries::{Peer, Query, control_pipe};
 
     fn open(send: &flume::Sender<Query>) -> (Connection, flume::Receiver<ClientRequest>) {
-        let (connection, legacy) = StandIn::default()
-            .dialed_as("phone")
-            .connect_pipe("test", |r| {
-                Does::Answers(Box::new(refusing_every_start(&r, ErrorCode::Unsupported, "no control reads")))
-            })
-            .unwrap();
+        let (connection, legacy) = control_pipe("phone");
         let client = ClientToHub::client(Peer(send.clone()));
         connection.use_client_seven(client, |_| panic!("unexpected read")).unwrap();
         (connection, legacy)
@@ -227,7 +221,8 @@ mod tests {
             reply: None,
             matched_reply: false,
         });
-        respond.send(rrpc::encode(rrpc::Reply::new(stale))).unwrap();
+        let answer = rrpc::encode(rrpc::Reply::new(stale)).unwrap();
+        respond.send(Ok(answer.clone())).unwrap();
         assert!(matches!(preview.wait(), Err(ClientError::Disconnected)));
         let fresh = found.preview(&hub, 1, 0);
         let again = next();
@@ -235,7 +230,13 @@ mod tests {
         again.respond.send(rrpc::encode(rrpc::Reply::new(PreviewOutcome::MatchesExpired))).unwrap();
         assert_eq!(fresh.wait().unwrap(), None);
 
-        let (six, asked) = crate::stand_in_hub::pipe(|_| Does::HangsUp);
+        let closing = found.preview(&hub, 1, 0);
+        let pending = next();
+        second.disconnect();
+        pending.respond.send(Ok(answer)).unwrap();
+        assert!(matches!(closing.wait(), Err(ClientError::Disconnected)));
+
+        let (six, asked) = control_pipe("phone");
         hub.carry_on_to(&six);
         assert!(matches!(found.preview(&hub, 1, 0).wait(), Err(ClientError::Disconnected)));
         assert!(!asked.try_iter().any(|r| legacy_search(&r)));

@@ -26,9 +26,8 @@ mod tests {
     use rrpc::Error;
 
     use super::*;
-    use crate::client::queries::{Peer, Query};
-    use crate::stand_in_hub::{self, Does};
-    use crate::{ClientError, Connection};
+    use crate::client::queries::{Peer, Query, control_pipe};
+    use crate::{ClientError, Connection, stand_in_hub};
 
     #[test]
     fn a_timeout_is_unknown_and_a_late_success_cannot_follow_a_reconnect() {
@@ -61,7 +60,7 @@ mod tests {
 
     #[test]
     fn a_client_seven_check_never_sends_a_settings_request_on_six() {
-        let (connection, heard) = stand_in_hub::pipe(|_| Does::HangsUp);
+        let (connection, heard) = control_pipe("phone");
         let hub = Hub::caught_up_on(&connection);
         assert!(hub.test_provider("local".into()).wait().unwrap_err().is_unsupported());
         assert!(!heard.try_iter().any(|r| matches!(r, ClientRequest::ChangeProvider(_))));
