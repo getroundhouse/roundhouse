@@ -3,7 +3,9 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 pub mod address_file;
+mod announcements;
 pub mod client_list;
+pub mod discovery;
 mod error;
 mod hub_endpoint;
 mod key_file;

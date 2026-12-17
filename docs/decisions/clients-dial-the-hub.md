@@ -7,9 +7,9 @@ A client reaches a hub only over iroh, on the hub's machine or anywhere else, as
 - **A client on the hub's machine** writes its public key to the file in the hub's data directory. Only the hub's user can write there, so being listed proves that the client is the hub's user.
 - **A phone or another computer** sends its public key when it pairs, with the single-use code in the link from `roundhouse device pair`, on a separate ALPN, and the hub lists it. Revoking a device takes its line off the list and closes its connections at once.
 
-The hub keeps only public keys, so a copy of its data directory opens nothing. A client's secret key stays in the Keychain on a phone, and in a file only its user can read on a computer.
+The client list holds public keys. A separate [discovery key](nearby-discovery.md) lets a paired device recognize the hub's announcements. Only the client holds its private identity key. The apps use the system credential store and the command line uses a file only its user can read.
 
-**Decided by the owner, 2026-11-30: a client on the hub's machine dials the hub's loopback endpoint.** That's the endpoint local workers dial, with no relay, and the client finds it through the address file the hub writes each time it binds that endpoint, so it never needs the internet. A client on another machine dials the hub by its key through a relay, as `workers-dial-the-hub.md` says, and iroh moves it to a direct path once one forms.
+**Decided by the owner, 2026-11-30: a client on the hub's machine dials the hub's loopback endpoint.** That's the endpoint local workers dial, with no relay, and the client finds it through the address file the hub writes each time it binds that endpoint, so it never needs the internet. A paired client dials the hub by its key. It can use an address found on the shared network or the hub's relay. If it connects through the relay, iroh can move it to a direct path once one forms.
 
 **Decided by the owner, 2026-12-01: a paired device is a client like one on the hub's machine, listed in the same file, with the same rights.** It can stop, restart and update the hub, and pair and revoke devices.
 

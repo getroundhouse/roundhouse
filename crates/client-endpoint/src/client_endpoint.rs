@@ -12,7 +12,8 @@ use protocol::dialing::{
     CLIENT_ALPN, ClientProtocol, DevicePaired, HubAddress, NOT_LISTED, PAIR_ALPN, PairRequest, REVOKED,
 };
 
-use crate::{ClientKey, DialError};
+use crate::searches::Searches;
+use crate::{ClientKey, DialError, DiscoveryKey};
 
 /// Far longer than a loopback handshake needs, and short enough that a client sent to a gone hub by a stale address
 /// file finds out at once.
@@ -34,7 +35,7 @@ pub struct ClientEndpoint {
 /// same key is the same endpoint, since a relay passes a key's packets only to the endpoint that last took the key's
 /// place there, so a second endpoint would leave the first's connections hearing nothing. It closes once the last that
 /// holds it lets go.
-pub struct PairedEndpoint(Arc<Endpoint>);
+pub struct PairedEndpoint(Arc<Endpoint>, Searches);
 
 /// Which paths a [`PairedEndpoint`] takes to its hubs, fixed as it's bound, so every connection that shares it takes
 /// the same.
@@ -49,7 +50,8 @@ pub enum Route {
 }
 
 /// Each key's [`PairedEndpoint`], while anything holds it.
-static SHARED: tokio::sync::Mutex<BTreeMap<String, Weak<Endpoint>>> = tokio::sync::Mutex::const_new(BTreeMap::new());
+type Shared = BTreeMap<String, (Weak<Endpoint>, Searches)>;
+static SHARED: tokio::sync::Mutex<Shared> = tokio::sync::Mutex::const_new(BTreeMap::new());
 
 /// Closes a client's endpoint, which says goodbye to its hubs, for a connection that outlives the endpoint's owner. A
 /// paired endpoint closes only once nothing else holds it.
@@ -165,43 +167,91 @@ impl PairedEndpoint {
     /// reaches any other hub's relay as it dials that hub.
     pub async fn of(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Self, DialError> {
         let mut shared = SHARED.lock().await;
-        shared.retain(|_, held| held.strong_count() > 0);
-        if let Some(endpoint) = shared.get(&key.public()).and_then(Weak::upgrade) {
-            return Ok(Self(endpoint));
+        shared.retain(|_, (held, _)| held.strong_count() > 0);
+        if let Some((held, searches)) = shared.get(&key.public())
+            && let Some(endpoint) = held.upgrade()
+        {
+            return Ok(Self(endpoint, searches.clone()));
         }
-        let endpoint = Arc::new(bind(key, route, hub).await?);
-        shared.insert(key.public(), Arc::downgrade(&endpoint));
-        Ok(Self(endpoint))
+        let searches = Searches::default();
+        let endpoint = Arc::new(bind(key, route, hub, &searches).await?);
+        shared.insert(key.public(), (Arc::downgrade(&endpoint), searches.clone()));
+        Ok(Self(endpoint, searches))
     }
 
     /// Dials `hub` and opens the stream the client protocol runs on. A hub that doesn't list this client's key refuses
     /// it, which is [`DialError::NotListed`].
     pub async fn dial(&self, hub: &HubAddress) -> Result<Dialed, DialError> {
-        open(dial_paired(&self.0, hub, &[CLIENT_ALPN]).await?).await
+        open(dial_paired(&self.0, hub, &[CLIENT_ALPN], false).await?).await
     }
 
     pub async fn negotiate(&self, hub: &HubAddress, offer: Offer) -> Result<Negotiated, DialError> {
-        Negotiated::on(dial_paired(&self.0, hub, &offer.alpns()).await?).await
+        self.negotiate_with_discovery(hub, offer, None).await
+    }
+
+    pub async fn negotiate_with_discovery(
+        &self,
+        hub: &HubAddress,
+        offer: Offer,
+        key: Option<DiscoveryKey>,
+    ) -> Result<Negotiated, DialError> {
+        let connection = self.connect_with_discovery(hub, &offer.alpns(), key).await?;
+        Negotiated::on(connection).await
+    }
+
+    /// The caller starts Client 7 directly on the negotiated wire, with no control stream.
+    pub async fn dial_v7(&self, hub: &HubAddress, key: Option<DiscoveryKey>) -> Result<Connection, DialError> {
+        self.connect_with_discovery(hub, &[ClientProtocol::V7.alpn()], key).await
+    }
+
+    async fn connect_with_discovery(
+        &self,
+        hub: &HubAddress,
+        alpns: &[&[u8]],
+        key: Option<DiscoveryKey>,
+    ) -> Result<Connection, DialError> {
+        let search = if let Some(key) = key.filter(|_| !loopback_only(hub)) {
+            Some(self.1.begin(direct_address(hub)?.id, key))
+        } else {
+            None
+        };
+        dial_paired(&self.0, hub, alpns, search.is_some()).await
     }
 
     /// Exercise a single protocol without changing the application's offers or opening a stream.
     #[cfg(feature = "testing")]
     pub async fn dial_protocol(&self, hub: &HubAddress, protocol: ClientProtocol) -> Result<Connection, DialError> {
-        dial_paired(&self.0, hub, &[protocol.alpn()]).await
+        dial_paired(&self.0, hub, &[protocol.alpn()], false).await
     }
 
     /// Pairs with `hub`, with the code from its pairing link, under `device_name`, and returns what the hub listed this
     /// client as. The hub then admits this key on [`PairedEndpoint::dial`].
     pub async fn pair(&self, hub: &HubAddress, request: &PairRequest) -> Result<DevicePaired, DialError> {
-        let connection = dial_paired(&self.0, hub, &[PAIR_ALPN]).await?;
+        self.pair_with_discovery(hub, request).await.map(|(paired, _)| paired)
+    }
+
+    /// As in docs/decisions/nearby-discovery.md, keep the key separately from the saved hub.
+    pub async fn pair_with_discovery(
+        &self,
+        hub: &HubAddress,
+        request: &PairRequest,
+    ) -> Result<(DevicePaired, Option<DiscoveryKey>), DialError> {
+        let connection = dial_paired(&self.0, hub, &[PAIR_ALPN], false).await?;
         let (mut send, mut recv) = connection.open_bi().await.map_err(|e| dial_error(&e))?;
         connection_iroh::write_frame(&mut send, request).await?;
         let outcome = connection_iroh::read_frame::<Outcome<DevicePaired>>(&mut recv).await;
+        let result = match outcome {
+            Ok(Outcome::Response(paired)) => {
+                // A missing discovery key cannot undo approval. The code has already been consumed.
+                let key =
+                    if request.discovery && paired.discovery { DiscoveryKey::derive(&connection).ok() } else { None };
+                Ok((paired, key))
+            }
+            Ok(Outcome::Error(refused)) => Err(DialError::Refused(refused.message)),
+            Err(error) => Err(error.into()),
+        };
         connection.close(0u32.into(), b"paired");
-        match outcome? {
-            Outcome::Response(paired) => Ok(paired),
-            Outcome::Error(refused) => Err(DialError::Refused(refused.message)),
-        }
+        result
     }
 
     /// What closes this endpoint once nothing else holds it, for a connection that outlives this.
@@ -218,7 +268,7 @@ impl PairedEndpoint {
 /// With the relay `hub` names as the endpoint's home, or none for a hub that names none, which is dialed directly. A
 /// hub with no relay and only loopback addresses, such as a test's hub, is dialed only on loopback, as a worker's hub
 /// is. So the endpoint listens on no other interface.
-async fn bind(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Endpoint, DialError> {
+async fn bind(key: &ClientKey, route: Route, hub: &HubAddress, searches: &Searches) -> Result<Endpoint, DialError> {
     let home = hub.relay.as_deref().map(relay_url).transpose()?;
     let relays = home.map_or_else(RelayMap::empty, RelayMap::from);
     let builder = Endpoint::builder(presets::Minimal)
@@ -230,20 +280,28 @@ async fn bind(key: &ClientKey, route: Route, hub: &HubAddress) -> Result<Endpoin
     };
     let builder = match route {
         Route::Any if loopback_only(hub) => bound(builder.clear_ip_transports(), Ipv4Addr::LOCALHOST)?,
-        Route::Any => bound(builder, Ipv4Addr::UNSPECIFIED)?,
+        Route::Any => bound(builder.address_lookup(searches.clone()), Ipv4Addr::UNSPECIFIED)?,
         #[cfg(any(test, feature = "testing"))]
         Route::RelaysOnly => builder.clear_ip_transports(),
     };
     Ok(builder.bind().await.map_err(|e| TransportError::Bind(e.to_string()))?)
 }
 
-/// Through the relay `hub` names, and the direct addresses, if it names any, as a worker's ticket does. Only a hub with
-/// no relay is dialed directly, so it gets as long as one on loopback, and is kept alive as a worker with no relay is.
-async fn dial_paired(endpoint: &Endpoint, hub: &HubAddress, alpns: &[&[u8]]) -> Result<Connection, DialError> {
+/// A late DNS-SD answer can arrive after the short deadline used for a known local address.
+async fn dial_paired(
+    endpoint: &Endpoint,
+    hub: &HubAddress,
+    alpns: &[&[u8]],
+    searching: bool,
+) -> Result<Connection, DialError> {
     let addr = direct_address(hub)?;
     let (addr, within, options) = match hub.relay.as_deref() {
         Some(relay) => (addr.with_relay_url(relay_url(relay)?), RELAYED_HANDSHAKE_WITHIN, ConnectOptions::new()),
-        None => (addr, HANDSHAKE_WITHIN, ConnectOptions::new().with_transport_config(no_relay_transport(IDLE_WITHIN)?)),
+        None => (
+            addr,
+            if searching { RELAYED_HANDSHAKE_WITHIN } else { HANDSHAKE_WITHIN },
+            ConnectOptions::new().with_transport_config(no_relay_transport(IDLE_WITHIN)?),
+        ),
     };
     connect(endpoint, addr, alpns, within, options).await
 }

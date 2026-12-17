@@ -4,7 +4,7 @@ use client_core::link::{Connect, Link, Lost, Refused, Waits};
 use client_core::records::Snapshot;
 use client_core::{ClientError, Connection, Drafts, Hub, OlderSide, RecordsFeed};
 use client_dial::PairedHub;
-use client_endpoint::Route;
+use client_endpoint::{Pairing, Route};
 use client_ui::{NeedsUpdating, needs_updating};
 use gpui_kit::{Context, Task};
 use protocol::model::{Workspace, WorkspaceStatus};
@@ -14,13 +14,13 @@ use crate::vault::Vault;
 const CLIENT_NAME: &str = "roundhouse-ios";
 
 /// How the app connects to a paired hub, which a test replaces to connect to a hub it starts, such as the gallery's.
-pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub) -> Result<Connection, ClientError> + Send + Sync>;
+pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub, &Pairing) -> Result<Connection, ClientError> + Send + Sync>;
 
-/// Connects as the app does on a phone: through the hub's relay, by the phone's key from the vault.
+/// The vault supplies this phone's identity and private discovery keys.
 pub(crate) fn over_the_network(vault: Arc<dyn Vault>) -> ConnectTo {
-    Arc::new(move |hub| {
+    Arc::new(move |hub, pairing| {
         let key = vault.key().map_err(|e| ClientError::NoKey(e.to_string()))?;
-        client_dial::connect(hub, &key, Route::Any, CLIENT_NAME)
+        client_dial::connect(hub, &key.for_pairing(pairing.clone()), Route::Any, CLIENT_NAME)
     })
 }
 
@@ -68,6 +68,7 @@ impl Failure {
 /// The hub as the phone paired with it, which the link connects to as the app was given.
 struct Dialing {
     hub: PairedHub,
+    pairing: Pairing,
     connect: ConnectTo,
 }
 
@@ -76,7 +77,9 @@ impl Connect for Dialing {
     type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), Refused<Failure>> {
-        (self.connect)(&self.hub).map(|client| (client, ())).map_err(|e| Refused::by(&e, Failure::of(&self.hub, &e)))
+        (self.connect)(&self.hub, &self.pairing)
+            .map(|client| (client, ()))
+            .map_err(|e| Refused::by(&e, Failure::of(&self.hub, &e)))
     }
 
     fn lost(&self, lost: &Lost) -> Failure {
@@ -96,9 +99,9 @@ pub(crate) struct Ready {
 }
 
 impl HubLink {
-    pub(crate) fn new(paired: PairedHub, connect: ConnectTo, cx: &mut Context<Self>) -> HubLink {
+    pub(crate) fn new(paired: PairedHub, pairing: Pairing, connect: ConnectTo, cx: &mut Context<Self>) -> HubLink {
         let waits = cx.default_global::<RetryWaits>().0;
-        let link = Link::start_waiting(Dialing { hub: paired.clone(), connect }, waits);
+        let link = Link::start_waiting(Dialing { hub: paired.clone(), pairing, connect }, waits);
         let changed = link.changed().clone();
         let following = cx.spawn(async move |this, cx| {
             while changed.recv_async().await.is_ok() {

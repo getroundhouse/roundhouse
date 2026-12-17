@@ -207,7 +207,7 @@ async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
     assert_eq!(pairing.link.hub_key, "studio-key");
     assert_eq!(pairing.code, PairingCode::from("fixed-code"));
 
-    let paired = hub.pair_by_key(&pairing.code, "Ada's iPhone", "phone-key").await.unwrap();
+    let (paired, _) = hub.pair_by_key(&pairing.code, "Ada's iPhone", "phone-key", None).await.unwrap();
     assert_eq!(paired.id, DeviceId::from("phone-key"));
     assert_eq!(hub.device_list().await.unwrap().len(), 1);
     let (link, _) = hub.admit_listed("phone-key").await.unwrap();

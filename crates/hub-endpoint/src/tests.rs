@@ -4,6 +4,50 @@ use connection_iroh::remote_key;
 use super::*;
 
 #[tokio::test]
+async fn every_network_socket_listens_on_the_announced_port_even_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("endpoint.json");
+    let relays = Relays::Named(RelayUrls::parse("http://127.0.0.1:1").unwrap());
+    let clients = clients_on(dir.path());
+    let bind = || HubEndpoint::bind(&file, relays.clone(), LOOPBACK_PORTS, Some(&clients));
+    let first = bind().await.unwrap();
+    let check = |hub: &HubEndpoint| {
+        let port = hub.announcement_port().unwrap().get();
+        let sockets = hub.endpoint.bound_sockets();
+        assert!(sockets.iter().any(std::net::SocketAddr::is_ipv4));
+        if std::net::UdpSocket::bind("[::]:0").is_ok() {
+            assert!(sockets.iter().any(std::net::SocketAddr::is_ipv6), "{sockets:?}");
+        }
+        assert!(sockets.iter().all(|socket| socket.port() == port), "{sockets:?}");
+        port
+    };
+    let port = check(&first);
+    first.close().await;
+    drop(first);
+    let restarted = bind().await.unwrap();
+    assert_eq!(check(&restarted), port);
+    restarted.close().await;
+}
+
+#[tokio::test]
+async fn an_ipv6_port_conflict_moves_both_listeners_to_another_port() {
+    let Ok(taken) = std::net::UdpSocket::bind("[::1]:0") else { return };
+    let port = taken.local_addr().unwrap().port();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("endpoint.json");
+    key_file::write(&file, &iroh::SecretKey::generate(), Some(port)).unwrap();
+    let relays = Relays::Named(RelayUrls::parse("http://127.0.0.1:1").unwrap());
+    let hub = HubEndpoint::bind(&file, relays, LOOPBACK_PORTS, Some(&clients_on(dir.path()))).await.unwrap();
+    let next = hub.announcement_port().unwrap().get();
+    assert_ne!(next, port);
+    let sockets = hub.endpoint.bound_sockets();
+    assert!(sockets.iter().any(std::net::SocketAddr::is_ipv6));
+    assert!(sockets.iter().all(|socket| socket.port() == next), "{sockets:?}");
+    assert_eq!(key_file::read_or_make(&file).unwrap().1, Some(next));
+    hub.close().await;
+}
+
+#[tokio::test]
 async fn a_hub_endpoint_keeps_its_key_and_its_port() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("endpoint.json");

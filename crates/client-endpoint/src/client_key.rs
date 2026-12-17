@@ -1,17 +1,43 @@
+use std::sync::Arc;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::SecretKey;
+use protocol::model::HubKey;
 
-use crate::DialError;
+use crate::{DialError, DiscoveryKey, Pairing, Pairings};
+
+/// The store couldn't read or update an entry. Only a successful read can establish that a key is absent.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct DiscoveryUnavailable(pub Box<dyn std::error::Error + Send + Sync>);
+
+/// Accessed only from a blocking thread. An app reports a store failure before continuing.
+pub trait DiscoveryKeys: Send + Sync {
+    fn read(&self, hub: &HubKey) -> Result<Option<DiscoveryKey>, DiscoveryUnavailable>;
+    fn set(&self, hub: &HubKey, key: Option<&DiscoveryKey>) -> Result<(), DiscoveryUnavailable>;
+}
 
 /// Each kind of client keeps it its own way, such as the app in the system's credential store, so this makes no file.
 #[derive(Clone)]
-pub struct ClientKey(SecretKey);
+pub struct ClientKey(SecretKey, Option<Credentials>);
+
+#[derive(Clone)]
+struct Credentials {
+    store: Arc<dyn DiscoveryKeys>,
+    scope: Scope,
+}
+
+#[derive(Clone)]
+enum Scope {
+    Device(Arc<Pairings>),
+    Link(Pairing),
+}
 
 impl ClientKey {
     #[must_use]
     pub fn make() -> Self {
-        Self(SecretKey::generate())
+        Self(SecretKey::generate(), None)
     }
 
     #[must_use]
@@ -25,7 +51,33 @@ impl ClientKey {
             .ok()
             .and_then(|bytes| bytes.try_into().ok())
             .ok_or(DialError::NotAClientKey)?;
-        Ok(Self(SecretKey::from_bytes(&bytes)))
+        Ok(Self(SecretKey::from_bytes(&bytes), None))
+    }
+
+    #[must_use]
+    pub fn with_discovery_keys(mut self, keys: Arc<dyn DiscoveryKeys>) -> Self {
+        self.1 = Some(Credentials { store: keys, scope: Scope::Device(Arc::default()) });
+        self
+    }
+
+    /// A link created before the store is opened already knows which pairing it belongs to.
+    #[must_use]
+    pub fn for_pairing(mut self, pairing: Pairing) -> Self {
+        if let Some(credentials) = &mut self.1 {
+            credentials.scope = Scope::Link(pairing);
+        }
+        self
+    }
+
+    pub fn pairing(&self, hub: &HubKey) -> Option<Pairing> {
+        Some(match &self.1.as_ref()?.scope {
+            Scope::Device(pairings) => pairings.current(hub),
+            Scope::Link(pairing) => pairing.clone(),
+        })
+    }
+
+    pub fn discovery_keys(&self) -> Option<Arc<dyn DiscoveryKeys>> {
+        self.1.as_ref().map(|credentials| credentials.store.clone())
     }
 
     #[must_use]

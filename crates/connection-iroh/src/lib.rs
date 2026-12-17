@@ -5,6 +5,7 @@
 pub mod address_file;
 mod error;
 mod frames;
+pub mod nearby;
 mod transport;
 
 pub use error::TransportError;

@@ -1,13 +1,14 @@
 use std::time::{Duration, Instant};
 
-use client_core::diagnostics::{Completed, Path, Pending};
-use gpui_kit::{AnyView, App, FrameSample, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
+use client_core::diagnostics::{Completed, IpVersion, Path, Pending};
+use gpui_kit::FrameSample;
 use look::on_boards::Undecided;
 
-use crate::performance;
+use super::connection::RouteSample;
 use crate::performance::card::View;
 use crate::performance::history::{COLUMNS, Plot};
 use crate::performance::metrics::{Reading, Snapshot};
+use crate::performance::popover;
 pub use crate::performance::popover::StatsArea;
 use crate::performance::usage::Usage;
 
@@ -18,48 +19,30 @@ pub enum StatsTime {
 }
 
 pub fn performance_stats(area: StatsArea, time: StatsTime) -> Undecided {
+    let route = match time {
+        StatsTime::Live => RouteSample::Direct,
+        StatsTime::Paused => RouteSample::Relayed,
+    };
+    card(area, route)
+}
+
+pub fn connection(route: RouteSample) -> Undecided {
+    card(StatsArea::Connection, route)
+}
+
+fn card(area: StatsArea, route: RouteSample) -> Undecided {
     Undecided::new(move |window, cx| {
-        let view = View::new(area, example(Path::DirectV4), (time == StatsTime::Paused).then_some(SELECTED), cx);
-        performance::popover::draw(&view, window, cx)
+        let paused = (route == RouteSample::Relayed).then_some(SELECTED);
+        let path = if paused.is_some() { Path::Relay } else { Path::Direct(IpVersion::V4) };
+        let mut plot = example(path);
+        let (connection, changes) = route.sample();
+        plot.changes = changes;
+        let view = View::new(area, plot, paused, cx);
+        popover::draw(&view, Some(connection), window, cx)
     })
 }
 
-#[derive(Clone, Copy)]
-pub enum RelayUse {
-    Backup,
-    Active,
-}
-
-const RELAY_HOST: &str = "euc1.relay.getroundhouse.dev";
-
-pub fn network_relay(usage: RelayUse, expanded: bool) -> Undecided {
-    Undecided::new(move |window, cx| {
-        let path = match usage {
-            RelayUse::Backup => Path::DirectV4,
-            RelayUse::Active => Path::Relay,
-        };
-        let view = View::new(StatsArea::Network, example(path), None, cx);
-        if expanded {
-            view.toggle_relay(cx);
-        }
-        performance::popover::draw(&view, window, cx)
-    })
-}
-
-type ShowTip = fn(&'static str, Option<&'static str>, &mut Window, &mut App) -> AnyView;
-
-pub fn relay_hover(usage: RelayUse, show: ShowTip) -> Undecided {
-    Undecided::new(move |window, cx| {
-        // Just below the code in the first line of the desktop card.
-        let left = match usage {
-            RelayUse::Backup => px(200.0),
-            RelayUse::Active => px(80.0),
-        };
-        let tip = div().absolute().top(px(55.0)).left(left).child(show(RELAY_HOST, None, window, cx));
-        div().relative().child(network_relay(usage, false)).child(tip).into_any_element()
-    })
-}
-
+pub(super) const RELAY_HOST: &str = "euc1.relay.getroundhouse.dev";
 const SELECTED: usize = 29;
 const RTT_MS: [u16; 50] = [
     28, 31, 32, 29, 33, 29, 26, 27, 31, 28, 26, 29, 30, 31, 44, 51, 40, 34, 30, 32, 28, 26, 31, 30, 29, 32, 37, 44, 78,
@@ -85,11 +68,11 @@ fn example(path: Path) -> Snapshot {
             let (count, oldest) = if i == SELECTED { (7, 186) } else { (3, 124) };
             Some(Reading {
                 path: Some(path),
-                relay: Some(RELAY_HOST.into()),
                 rtt: Some(ms(RTT_MS[i].into())),
                 down: Some(f32::from(DOWN_KB[i]) * 1000.0),
                 up: Some(f32::from(UP_KB[i]) * 1000.0),
                 pending: Pending { count, oldest: Some(ms(oldest)) },
+                ..Reading::default()
             })
         })
         .collect();
@@ -112,7 +95,7 @@ fn example(path: Path) -> Snapshot {
     Snapshot {
         frames: frames(),
         readings,
-        reconnects: 0,
+        changes: Vec::new(),
         variation: Some(ms(6)),
         loss: Some(0.2),
         p95: Some(ms(86)),

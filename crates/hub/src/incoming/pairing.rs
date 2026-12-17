@@ -34,8 +34,11 @@ pub(super) async fn pair(hub: Arc<Hub>, connection: Connection) {
     .await;
     match asked {
         Ok(Ok((mut send, request))) => {
-            let outcome = match hub.pair_by_key(&request.code, &request.device_name, &key).await {
-                Ok(device) => Outcome::Response(DevicePaired { device_id: device.id }),
+            let outcome = match hub
+                .pair_by_key(&request.code, &request.device_name, &key, request.discovery.then_some(&connection))
+                .await
+            {
+                Ok((device, discovery)) => Outcome::Response(DevicePaired { discovery, device_id: device.id }),
                 Err(refused) => Outcome::Error(refused),
             };
             let answered = tokio::time::timeout(PAIR_WITHIN, async {

@@ -28,6 +28,12 @@
 	<!-- Without it, macOS ends the app rather than ask whether it may use the microphone. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Roundhouse hears what you dictate into a prompt, on this Mac, and nothing you say leaves it.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_roundhouse._udp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Roundhouse finds and connects to paired devices on your local network.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

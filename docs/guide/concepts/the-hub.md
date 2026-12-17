@@ -51,4 +51,4 @@ A Roundhouse update can bring a different CLI version. A busy workspace keeps it
 
 ## Where it runs
 
-Today the hub runs on your machine, and so do its workers. It's designed to run on a server or in the cloud too, and that isn't built. An app for iPhone and iPad, built from source, is another client of it, over the internet through a relay. The [roadmap](../roadmap.md) says where each stands.
+Today the hub runs on your machine, and so do its workers. It's designed to run on a server or in the cloud too, and that isn't built. An app for iPhone and iPad, built from source, can reach it over the internet or [on a shared network](../guides/reach-a-nearby-hub.md). The [roadmap](../roadmap.md) says where each stands.

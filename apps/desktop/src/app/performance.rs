@@ -1,4 +1,4 @@
-use client_ui::performance::{self, Location};
+use client_ui::performance::{self, Destination, Location};
 use gpui_kit::{AnyElement, App, Context, Entity, IntoElement as _, ParentElement as _, Styled as _, Window, div};
 
 use super::AppView;
@@ -14,6 +14,11 @@ pub(super) fn over(app: Entity<AppView>, window: &mut Window, cx: &mut App) -> A
         return app.into_any_element();
     }
     let hub = app.read(cx).hub().clone();
-    let panel = performance::panel(Some(&hub), Location::Desktop, window, cx);
+    let remote = app.read(cx).hub.remote.as_ref().map(|hub| (hub.hub_name.clone(), hub.relay.is_some()));
+    let destination = match &remote {
+        Some((name, relay)) => Destination::Paired { name, relay: *relay },
+        None => Destination::Here(crate::names::THIS_MACHINE),
+    };
+    let panel = performance::panel(Some((&hub, destination)), Location::Desktop, window, cx);
     div().relative().size_full().child(app).children(panel).into_any_element()
 }
