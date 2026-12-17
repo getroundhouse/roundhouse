@@ -51,7 +51,7 @@ pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
 
 impl Render for Adding {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let separate = crate::provider_list::read(&self.hub, cx.entity_id(), &self.records, window, cx)
+        let separate = crate::hub_list::providers(&self.hub, cx.entity_id(), &self.records, window, cx)
             .is_ok_and(|list| list.value.has_separate_filesystem());
         if matches!(self.page, Page::New(_) | Page::Link(_)) {
             return self.editor(separate, window, cx);

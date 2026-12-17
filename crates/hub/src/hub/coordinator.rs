@@ -120,7 +120,8 @@ pub struct Hub {
     pub(super) allows_asked_in_full_access: AtomicBool,
     /// As the settings say, which a chat's worker asks before each use of an app.
     pub(super) computer_on: AtomicBool,
-    pub(super) configuring: AsyncMutex<()>,
+    pub(super) configuring: Mutex<()>,
+    pub(crate) switch_changes: watch::Sender<()>,
     pub(super) feed: Feed,
     pub(super) start: HubStart,
     pub(super) keeps_workers: bool,

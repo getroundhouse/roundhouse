@@ -7,9 +7,9 @@ use std::path::Path;
 use std::process::Stdio;
 
 use anyhow::Context;
-use client_core::{ClientError, hub_is_missing};
-use protocol::client::{ErrorCode, HubStatus};
-use protocol::model::HubSettingsChange;
+use client_core::{Connection, ControlConnection, Introduction, hub_is_missing};
+use protocol::client::HubStatus;
+use protocol::client::switches::Switch;
 use protocol::paths::Paths;
 
 use super::service_user::ServiceUser;
@@ -40,7 +40,7 @@ impl AsUser<'_> {
     /// Whether the hub updates itself once asked to `on`, which is `None` where it doesn't read the update feed.
     pub(super) fn auto_update(&self, on: bool) -> anyhow::Result<Option<bool>> {
         let printed = self.run(&["hub", "auto-update", &on.to_string()])?;
-        serde_json::from_slice(&printed).context("reading what this build printed of whether the hub updates itself")
+        read_auto_update(&printed)
     }
 
     /// Returns what it printed. Where it failed, the error is its own words for why.
@@ -72,19 +72,19 @@ fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
 
 /// `roundhouse hub auto-update`, which prints what [`AsUser::auto_update`] reads.
 pub(crate) fn print_auto_update(paths: &Paths, on: bool) -> anyhow::Result<()> {
-    let updates = auto_update(paths, on)?;
-    println!("{}", serde_json::to_string(&updates).context("writing whether the hub updates itself")?);
+    let cli = Introduction { control: ControlConnection::OnlyOnSix, .."cli".into() };
+    let hub = local_hub::connect_local(paths, cli).context("connecting to the running hub")?;
+    println!("{}", auto_update(&hub, on)?);
     Ok(())
 }
 
-/// Says hello, since a connection that hasn't can only see the hub and stop it.
-fn auto_update(paths: &Paths, on: bool) -> anyhow::Result<Option<bool>> {
-    let hub = local_hub::connect_local(paths, "cli").context("connecting to the running hub")?;
-    match hub.hub_configure(HubSettingsChange { auto_update: Some(on), ..HubSettingsChange::default() }) {
-        Ok(settings) => Ok(settings.auto_update),
-        Err(ClientError::Api(refused)) if refused.code == ErrorCode::Unavailable => Ok(None),
-        Err(e) => Err(e).context("changing whether the hub updates itself"),
-    }
+fn auto_update(hub: &Connection, on: bool) -> anyhow::Result<String> {
+    let saved = hub.set_switch(Switch::AutomaticUpdates, on).context("changing whether the hub updates itself")?;
+    serde_json::to_string(&saved.map(|(value, _)| value)).context("writing whether the hub updates itself")
+}
+
+fn read_auto_update(printed: &[u8]) -> anyhow::Result<Option<bool>> {
+    serde_json::from_slice(printed).context("reading what this build printed of whether the hub updates itself")
 }
 
 fn printed(running: Option<&HubStatus>) -> anyhow::Result<String> {
@@ -107,6 +107,40 @@ fn failure(stderr: &[u8], ended: impl Display) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_update_reports_the_saved_preference_to_the_installer_or_null_without_a_feed() {
+        use protocol::client::{ClientRequest, ClientResponse};
+        use test_hub::{HubBuild, TestHub};
+
+        let service = TestHub::builder().build_info(HubBuild::as_service()).build();
+        let manual = TestHub::new();
+        for (hub, available) in [(&service, true), (&manual, false)] {
+            let six = hub.connect("cli").unwrap();
+            let change = |client, on| {
+                let printed = auto_update(client, on).unwrap();
+                assert_eq!(read_auto_update(printed.as_bytes()).unwrap(), available.then_some(on));
+                assert_eq!(hub.hub_settings().auto_update, Some(!available || on));
+            };
+            change(&six, false);
+            assert_eq!(hub.asked().count("hub_configure"), 1);
+            hub.wire().mask_switches();
+            let seven = hub.connector_with_seven()(&"cli".into()).unwrap();
+            change(&seven, true);
+            change(&seven, false);
+            assert_eq!(hub.asked().count("hub_configure"), 1);
+        }
+
+        // An older hub can accept the patch without knowing the field.
+        let older = TestHub::new();
+        let mut settings = older.hub_settings();
+        settings.auto_update = None;
+        older.wire().respond(
+            |r| matches!(r, ClientRequest::HubConfigure(_)),
+            move |_| Ok(ClientResponse::HubSettings(settings.clone())),
+        );
+        assert_eq!(auto_update(&older.connect("cli").unwrap(), true).unwrap(), "null");
+    }
 
     fn status() -> HubStatus {
         let said = r#"{"pid":7,"hub_version":"0.1.9","protocol_version":6,"started_at_ms":1,"workers":0,

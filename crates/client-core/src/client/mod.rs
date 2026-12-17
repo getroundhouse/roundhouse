@@ -39,6 +39,7 @@ pub(crate) mod queries;
 mod queueing;
 mod rrpc_error;
 mod sent_call;
+mod switches;
 mod terminals;
 mod tool_server;
 mod tool_server_saving;

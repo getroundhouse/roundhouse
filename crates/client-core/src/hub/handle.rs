@@ -1,8 +1,11 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use protocol::attachment::Attachment;
 use protocol::client::Request;
 use protocol::client::hub::HubStatus;
+use protocol::client::switches::{Switch, Switches};
+use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
 
 use super::Kept;
@@ -34,6 +37,39 @@ impl Hub {
 
     pub fn watch_updates(&self) -> crate::ListWatch<protocol::client::updates::UpdateStatus> {
         self.kept.watch_updates()
+    }
+
+    pub fn watch_switches(&self) -> crate::ListWatch<Switches> {
+        self.kept.watch_switches()
+    }
+
+    /// Settings can only offer an edit on the connection that supplied a fresh reading.
+    pub fn switches(
+        &self,
+        watch: &crate::ListWatch<Switches>,
+        records: &crate::records::Snapshot,
+    ) -> Option<(Option<Round>, Switches)> {
+        let (round, ready) = self.kept.connection_round();
+        let edit = ready.as_ref().filter(|c| !c.is_disconnected()).map(|_| Round(round));
+        let connection = ready.or_else(|| self.kept.last_connection())?;
+        if connection.application_client().is_some() {
+            let reading = watch.current().ok()??;
+            Some((edit.filter(|_| reading.fresh), *reading.value))
+        } else {
+            // Goes at client protocol 7. A Projects link alone does not establish Client 7.
+            Some((edit, Switches::from(records.hub_settings()?)))
+        }
+    }
+
+    pub fn set_switch(
+        &self,
+        round: Round,
+        setting: Switch,
+        on: bool,
+    ) -> Option<Reply<Option<(bool, protocol::model::Rev)>>> {
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        let connection = self.on_round(round)?;
+        Some(connection.start(move |c| c.set_switch_until(setting, on, deadline)))
     }
 
     pub(crate) fn of(kept: Arc<Kept>) -> Hub {
@@ -95,9 +131,12 @@ impl Hub {
         R: Request + Send + 'static,
         R::Reply: Send + 'static,
     {
+        Some(self.on_round(round)?.start(move |connection| connection.call(request)))
+    }
+
+    fn on_round(&self, round: Round) -> Option<Connection> {
         let (current, connection) = self.kept.connection_round();
-        let connection = connection.filter(|_| Round(current) == round)?;
-        Some(connection.start(move |connection| connection.call(request)))
+        connection.filter(|_| Round(current) == round)
     }
 
     /// Asks as [`Hub::ask`] does, once everything typed so far has been kept, such as for a comment saved from what's

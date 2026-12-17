@@ -20,6 +20,7 @@ pub trait ClientToHub:
     + crate::client::attachments::Attachments
     + crate::client::hub::Hub
     + crate::client::updates::HubUpdates
+    + crate::client::switches::HubSwitches
     + crate::client::connection::Connection
     + crate::terminal::reads::Terminals
     + crate::client::mcp_oauth::McpOAuth
@@ -44,6 +45,15 @@ mod tests {
             assert_eq!(method.timeout, Some(Duration::from_secs(3)));
             assert!(!method.ordered);
         }
+    }
+
+    #[test]
+    fn hub_switches_share_one_read_and_keep_a_receipt_per_edit() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("HubSwitches.current").unwrap().kind, rrpc::Kind::State);
+        let set = spec.method("HubSwitches.set").unwrap();
+        assert_eq!(set.kind, rrpc::Kind::Command(rrpc::Retry::Deduplicated));
+        assert_eq!(set.timeout, Some(Duration::from_secs(3)));
     }
 
     #[test]

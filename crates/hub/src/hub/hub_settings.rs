@@ -1,10 +1,17 @@
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
+use protocol::client::switches::{Switch, Switches};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{HubSettings, HubSettingsChange};
 
-use super::Hub;
+use super::{Counted, Hub, off_thread};
 use crate::browser_sessions::HubBrowser;
+use crate::incoming::ClientAccess;
+use crate::retries::digest;
+use crate::store::operations::Operation;
+use crate::store::{SavedSwitch, Store, SwitchEdit};
 
 impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
@@ -20,12 +27,18 @@ impl Hub {
     /// this hub can't do, which is run a browser where Chrome for Testing has no build for its machine, or update
     /// itself where it doesn't read the update feed. What's stored stays, for a hub that can.
     pub(crate) fn as_clients_see(&self, settings: HubSettings) -> HubSettings {
-        let runs_a_browser = self.browser.can_run() == HubBrowser::CanRun;
-        let updates_itself = self.updates.updates_itself();
         HubSettings {
-            browser_on: settings.browser_on.filter(|_| runs_a_browser),
-            auto_update: settings.auto_update.filter(|_| updates_itself),
+            browser_on: settings.browser_on.filter(|_| self.offers(Switch::Browser)),
+            auto_update: settings.auto_update.filter(|_| self.offers(Switch::AutomaticUpdates)),
             ..settings
+        }
+    }
+
+    fn offers(&self, setting: Switch) -> bool {
+        match setting {
+            Switch::Browser => self.browser.can_run() == HubBrowser::CanRun,
+            Switch::AutomaticUpdates => self.updates.updates_itself(),
+            Switch::KeepAwake | Switch::AllowAskedInFullAccess | Switch::Computer => true,
         }
     }
 
@@ -38,25 +51,96 @@ impl Hub {
         self.computer_on.load(Ordering::Relaxed)
     }
 
-    /// One change at a time, so what's stored, what the hub does and what clients hear all change in the same order,
-    /// however two clients' changes arrive.
-    pub(crate) async fn hub_configure(&self, change: HubSettingsChange) -> Result<HubSettings, ApiError> {
-        if change.browser_on == Some(true) && self.browser.can_run() == HubBrowser::CantRun {
+    pub(crate) async fn switches(&self, access: &ClientAccess) -> Result<Switches, ApiError> {
+        access.authorize()?;
+        let settings = self.blocking(Store::hub_settings).await?;
+        access.authorize()?;
+        Ok(Switches::from(&self.as_clients_see(settings)))
+    }
+
+    pub(crate) async fn set_switch(
+        self: &Arc<Self>,
+        access: ClientAccess,
+        request: &rrpc::Operation,
+        deadline: Instant,
+        setting: Switch,
+        on: bool,
+    ) -> Result<Option<SavedSwitch>, ApiError> {
+        access.authorize_registered()?;
+        let id = request.id();
+        let operation = Operation::new(
+            digest(&(&access.key, request.method(), id.key()))?,
+            digest(&(id.issued_ms(), request.input()))?,
+        )
+        .issued(id.issued_ms());
+        let change = setting.change(on);
+        let hub = self.clone();
+        let count = Counted::request(self);
+        off_thread(move || {
+            let _count = count;
+            // Order both protocols through publication, without holding the database writer during effects.
+            let Some(_order) = hub.configuring.try_lock_until(deadline) else { return Ok(None) };
+            let edit = hub.store.set_switch(
+                operation,
+                deadline,
+                || access.authorize_registered(),
+                hub.offers(setting).then_some(&change),
+            )?;
+            let saved = match edit {
+                SwitchEdit::TimedOut => return Ok(None),
+                SwitchEdit::Recorded(saved) => saved,
+                SwitchEdit::Applied(saved, settings) => {
+                    hub.publish_settings(*settings, &change);
+                    saved
+                }
+            };
+            access.authorize()?;
+            Ok::<_, ApiError>(Some(saved))
+        })
+        .await
+    }
+
+    // Goes at client protocol 8. Client 6 sends multi-switch patches and can clear a hidden browser preference.
+    pub(crate) async fn configure(
+        self: &Arc<Self>,
+        access: ClientAccess,
+        change: HubSettingsChange,
+    ) -> Result<HubSettings, ApiError> {
+        if change.browser_on == Some(true) && !self.offers(Switch::Browser) {
             return Err(ApiError::new(ErrorCode::Unavailable, "Chrome for Testing has no build for the hub's machine"));
         }
-        if change.auto_update.is_some() && !self.updates.updates_itself() {
+        if change.auto_update.is_some() && !self.offers(Switch::AutomaticUpdates) {
             let why = "only a hub installed as a service updates itself, as it alone reads the update feed";
             return Err(ApiError::new(ErrorCode::Unavailable, why));
         }
-        let _in_order = self.configuring.lock().await;
-        let turns_on_updating_itself = change.auto_update == Some(true);
-        let settings = self.blocking(move |store| store.change_hub_settings(&change)).await?;
+        let hub = self.clone();
+        let count = Counted::request(self);
+        off_thread(move || {
+            let _count = count;
+            let _order = hub.configuring.lock();
+            let settings = hub.store.configure(&change, || access.authorize_registered())?;
+            let seen = hub.publish_settings(settings, &change);
+            access.authorize()?;
+            Ok::<_, ApiError>(seen)
+        })
+        .await
+    }
+
+    fn publish_settings(&self, settings: HubSettings, change: &HubSettingsChange) -> HubSettings {
         self.carry_out(&settings);
         let seen = self.tell_settings(settings);
-        if turns_on_updating_itself {
+        self.switch_changes.send_replace(());
+        // Even an explicit On that left the row unchanged wakes the update check.
+        if change.auto_update == Some(true) {
             self.updates.clients.look_again();
         }
-        Ok(seen)
+        seen
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn hub_configure(self: &Arc<Self>, change: HubSettingsChange) -> Result<HubSettings, ApiError> {
+        let (access, _registration) = ClientAccess::for_test("settings");
+        self.configure(access, change).await
     }
 }
 
@@ -71,6 +155,41 @@ mod tests {
 
     fn browser(on: bool) -> HubSettingsChange {
         HubSettingsChange { browser_on: Some(on), ..HubSettingsChange::default() }
+    }
+
+    #[tokio::test]
+    async fn publication_holds_back_the_next_switch_but_releases_the_database_writer() {
+        use std::time::Duration;
+
+        use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
+        use tokio::time::timeout;
+
+        const WAIT: Duration = Duration::from_secs(10);
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let api = HubSwitchesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+        let mut notices = hub.subscribe_feed();
+        // Hold the last publication step until we've seen the notice that precedes it.
+        let changes = hub.switch_changes.subscribe();
+        let (held, ready) = tokio::sync::oneshot::channel();
+        let (release, resume) = std::sync::mpsc::channel();
+        let reader = tokio::task::spawn_blocking(move || {
+            let _reading = changes.borrow();
+            held.send(()).unwrap();
+            resume.recv_timeout(WAIT).unwrap();
+        });
+        ready.await.unwrap();
+        let saving = tokio::spawn(async move { api.set(Switch::Computer, true).await });
+        let notice = timeout(WAIT, notices.recv()).await.unwrap().unwrap();
+        assert!(matches!(notice.as_ref(), HubNotice::HubSettings(s) if s.computer_on == Some(true)));
+        assert!(hub.computer_on());
+        assert!(hub.configuring.try_lock().is_none());
+        drop(hub.store.holding_writes());
+        release.send(()).unwrap();
+        reader.await.unwrap();
+        assert_eq!(saving.await.unwrap(), Ok(SetOutcome::Saved));
+        hub.hub_configure(Switch::Computer.change(false)).await.unwrap();
+        assert!(!hub.computer_on());
     }
 
     /// A hub that starts carries out what's stored, as `run` has it do before anything else.

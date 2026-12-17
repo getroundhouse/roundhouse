@@ -107,7 +107,7 @@ async fn perform<T: protocol::client::Respond>(
             connection.in_use.set(in_use);
             reply(())
         }
-        R::HubConfigure(admin::HubConfigure { settings }, reply) => reply(hub.hub_configure(settings).await?),
+        R::HubConfigure(asked, reply) => reply(hub.configure(connection.access.clone(), asked.settings).await?),
         R::CheckProjectFolder(asked, reply) => reply(hub.check_project_folder(asked.path).await?),
         R::ChangeProject(asked, reply) => reply(hub.change_project(asked).await?),
         R::ChangeArchive(asked, reply) => reply(hub.change_archive(asked).await?),

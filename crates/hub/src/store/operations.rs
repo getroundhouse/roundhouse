@@ -2,6 +2,10 @@
 //! was cancelled while its blocking write was still running. Keep only record IDs where a retry reads
 //! current state, so deleting a comment or a draft leaves no copy of its text here.
 
+use std::time::Instant;
+
+use parking_lot::MutexGuard;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CommentId, FollowId, ProjectId, ProposalId, SessionId, WorkspaceId};
 use rusqlite::{OptionalExtension as _, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -38,6 +42,7 @@ pub(crate) enum Saved {
     ArchiveAfterTurn(WorkspaceId),
     Project(ProjectId),
     Rename(super::SavedRename),
+    Switch(super::SavedSwitch),
     Added(ProjectId),
     /// External creations that survived a failed add have no project record to read back.
     Prepared(protocol::client::records::ProjectAddition),
@@ -112,6 +117,22 @@ pub(crate) fn on_writer<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
 }
 
 impl Store {
+    /// A free writer can still be acquired after the blocking pool used up the budget.
+    pub(super) fn writer_until(&self, deadline: Option<Instant>) -> Option<MutexGuard<'_, rusqlite::Connection>> {
+        match deadline {
+            None => Some(lock(&self.writer)),
+            Some(until) => self.writer.try_lock_until(until).filter(|_| Instant::now() < until),
+        }
+    }
+
+    /// The receipt could have expired in the queue. Never treat that as permission to edit again.
+    pub(super) fn check_expiry(&self, operation: Operation) -> Result<(), ApiError> {
+        if operation.issued_ms().is_some_and(|issued| issued <= self.cutoff()) {
+            return Err(ApiError::new(ErrorCode::Unavailable, "The retry window expired."));
+        }
+        Ok(())
+    }
+
     pub(super) fn cutoff(&self) -> i64 {
         self.clock.now_ms().saturating_sub(i64::try_from(protocol::rpc::RETRY_WINDOW.as_millis()).unwrap_or(i64::MAX))
     }

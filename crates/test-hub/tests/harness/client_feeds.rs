@@ -306,3 +306,56 @@ fn the_app_gets_the_catalog_on_seven_even_when_six_refuses_it() {
     assert_eq!(snapshot.agents().described(), agents);
     assert_eq!(snapshot.agents().for_new_chat(), agents[0].kind);
 }
+
+#[test]
+fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revision() {
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    use protocol::client::admin::HubConfigure;
+    use protocol::client::switches::Switch;
+
+    let service = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
+    let first = service.connector_with_seven()(&"desktop".into()).unwrap();
+    let hub = Hub::caught_up_on(&first);
+    let round = hub.round();
+    let general = hub.watch_switches();
+    let agents = hub.watch_switches();
+    let before = general.wait_through(service.hub_settings().rev, Instant::now() + TIMEOUT).unwrap();
+    assert_eq!(before.auto_update, Some(true));
+    assert!(Arc::ptr_eq(&before, &agents.current().unwrap().unwrap().value));
+    let old = HubConfigure { settings: Switch::KeepAwake.change(false) };
+    assert!(first.call(old).unwrap_err().is_unsupported());
+    assert_eq!(service.asked().count("hub_configure"), 0);
+    let unchanged = hub.set_switch(round, Switch::KeepAwake, true).unwrap();
+    hub.commands().finished().recv_timeout(TIMEOUT).unwrap();
+    while agents.changed().try_recv().is_ok() {}
+    drop(service);
+    waiting::thread::until(TIMEOUT, "the listener to become stale", || {
+        agents.current().unwrap().is_some_and(|state| !state.fresh)
+    });
+    agents.changed().recv_timeout(TIMEOUT).unwrap();
+    assert!(general.wait_through(before.through, Instant::now()).is_err());
+    let records = hub.records().unwrap();
+    assert_eq!(hub.switches(&general, &records.snapshot()), Some((None, *before)));
+
+    let manual = TestHub::builder().runs_no_browser().build();
+    assert_eq!(manual.hub_settings().rev, before.through);
+    let refuse = manual.connector_allowing(|method| std::future::ready(method != "HubSwitches.current"));
+    let denied = refuse(&"desktop".into()).unwrap();
+    hub.carry_on_to(&denied);
+    waiting::thread::until(TIMEOUT, "a refused switch read beside a working control feed", || {
+        general.current().is_err() && records.snapshot().hub_settings().is_some()
+    });
+    assert!(hub.switches(&general, &records.snapshot()).is_none());
+
+    let second = manual.connector_with_seven()(&"desktop".into()).unwrap();
+    hub.carry_on_to(&second);
+    let after = agents.wait_through(before.through, Instant::now() + TIMEOUT).unwrap();
+    assert_eq!((after.browser_on, after.auto_update), (None, None));
+    assert_eq!(unchanged.wait().unwrap(), Some((true, before.through)));
+    assert!(hub.set_switch(round, Switch::KeepAwake, false).is_none());
+    assert!(manual.hub_settings().keep_awake);
+    let (_, saved) = hub.set_switch(hub.round(), Switch::KeepAwake, false).unwrap().wait().unwrap().unwrap();
+    assert!(!general.wait_through(saved, Instant::now() + TIMEOUT).unwrap().keep_awake);
+}

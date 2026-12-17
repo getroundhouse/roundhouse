@@ -18,7 +18,7 @@ use crate::store::Store;
 pub(crate) struct ClientsInUse {
     count: Arc<watch::Sender<u32>>,
     /// A look at the feed, or the setting turned on.
-    look_again: Notify,
+    pub(super) look_again: Notify,
 }
 
 impl ClientsInUse {

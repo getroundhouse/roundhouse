@@ -7,9 +7,9 @@ use gpui_kit::{
     App, Context, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, TestSupportExt as _, Window,
     div,
 };
-use protocol::client::admin::HubConfigure;
 use protocol::client::providers::Configurations;
-use protocol::model::{AgentKind, HubSettingsChange};
+use protocol::client::switches::{Switch, Switches};
+use protocol::model::AgentKind;
 
 use super::super::machine_info::Machine;
 use super::super::panel::Closes;
@@ -19,10 +19,12 @@ use super::choosing::Choice;
 use super::kept::{Form, Kept, To};
 use super::{row, words};
 
-pub(in super::super) fn page(hub: &OfHub) -> Page {
+pub(in super::super) fn page(hub: &OfHub, switches: Option<(Option<client_core::Round>, Switches)>) -> Page {
+    let checks = switches.and_then(|(round, s)| round.zip(s.allow_asked_in_full_access));
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
     let draw = Box::new(move |within: &Within| {
-        AgentsPage { records: records.clone(), asking: asking.clone(), within: within.clone() }.into_any_element()
+        AgentsPage { checks, records: records.clone(), asking: asking.clone(), within: within.clone() }
+            .into_any_element()
     });
     let body = Body::Own { about: words::ABOUT, draw };
     Page { id: PageId::Agents, name: "Agents".into(), icon: Lucide::Bot, body }
@@ -30,6 +32,7 @@ pub(in super::super) fn page(hub: &OfHub) -> Page {
 
 #[derive(IntoElement)]
 struct AgentsPage {
+    checks: Option<(client_core::Round, bool)>,
     pub(super) records: Snapshot,
     pub(super) asking: Option<Asking>,
     pub(super) within: Within,
@@ -45,12 +48,12 @@ impl RenderOnce for AgentsPage {
         let providers = self.within.configurations(records, window, cx).ok().map(|list| list.value);
         let changes_at_ms = row::changes_at_ms(records, records.accounts(), now_ms, look::next_day_at_ms(now_ms, cx));
         let agents = records.agents().named().cloned().collect::<Vec<_>>();
-        let settings = records.hub_settings();
         let target = kept.clone();
         let within = self.within.clone();
         let snapshot = records.clone();
+        let round = self.checks.map(|(round, _)| round);
         let handle = Rc::new(move |action, window: &mut Window, cx: &mut App| {
-            target.update(cx, |state, cx| state.act(action, &snapshot, &within, window, cx));
+            target.update(cx, |state, cx| state.act(action, round, &snapshot, &within, window, cx));
         });
         kept.update(cx, |state, cx| {
             state.drawn(self.asking, self.within.focus.clone(), changes_at_ms, cx);
@@ -84,11 +87,11 @@ impl RenderOnce for AgentsPage {
                 agents: &agents,
                 agent,
                 machines: &machine_logins(providers.as_deref(), info),
-                defaults: settings.and_then(|s| s.account_defaults.as_deref()).unwrap_or_default(),
+                defaults: records.hub_settings().and_then(|s| s.account_defaults.as_deref()).unwrap_or_default(),
                 page: &state.page,
                 // Goes at client protocol 7. On 6, machine info signals both CLI choice and Claude-only checks.
                 local: info.is_some() && providers.as_ref().is_some_and(|l| l.items.iter().any(|p| p.name.is_local())),
-                skip_checks: info.and(settings).and_then(|s| s.allow_asked_in_full_access),
+                skip_checks: info.and(self.checks).map(|(_, on)| on),
                 now_ms,
                 disabled: !state.can_ask() || busy,
                 handle,
@@ -174,6 +177,7 @@ impl Kept {
     fn act(
         &mut self,
         action: AgentAction,
+        round: Option<client_core::Round>,
         records: &Snapshot,
         within: &Within,
         window: &mut Window,
@@ -202,11 +206,9 @@ impl Kept {
             AgentAction::Automatic => self.choose_default(agent, Choice::Automatic, cx),
             AgentAction::SkipChecks(enabled) => {
                 if agent == AgentKind::Claude
-                    && let Some(asking) = &self.asking
+                    && let Some((asking, round)) = self.asking.as_ref().zip(round)
                 {
-                    let settings =
-                        HubSettingsChange { allow_asked_in_full_access: Some(enabled), ..Default::default() };
-                    drop(asking.hub.ask(HubConfigure { settings }));
+                    drop(asking.hub.set_switch(round, Switch::AllowAskedInFullAccess, enabled));
                 }
             }
             AgentAction::Renew(id) => {

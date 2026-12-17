@@ -268,7 +268,7 @@ impl Render for WorkspacePane {
         let providers = if self.workspace().provider.is_local() {
             None
         } else {
-            crate::provider_list::read(&self.linked, cx.entity_id(), self.shown.all(), window, cx).ok()
+            crate::hub_list::providers(&self.linked, cx.entity_id(), self.shown.all(), window, cx).ok()
         };
         let providers = providers.as_ref().map(|list| list.value.as_ref());
         let header = self.header(sidebar, providers, &line_text, window, cx).into_any_element();

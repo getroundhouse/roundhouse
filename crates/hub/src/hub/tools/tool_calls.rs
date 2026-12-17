@@ -109,6 +109,7 @@ impl Hub {
             | Saved::Deleted
             | Saved::Project(_)
             | Saved::Rename(_)
+            | Saved::Switch(_)
             | Saved::Added(_)
             | Saved::Prepared(_)
             | Saved::Workspace(_)

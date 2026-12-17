@@ -136,3 +136,34 @@ async fn a_hub_doesnt_try_again_by_itself_a_release_it_failed_to_update_to() {
 fn archive_bytes() -> Vec<u8> {
     b"a hub's archive".to_vec()
 }
+
+#[tokio::test]
+async fn only_a_new_request_to_turn_on_automatic_updates_wakes_the_check_even_if_already_on() {
+    use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
+
+    use crate::UpdateFeed;
+    use crate::hub::tests::hub_in;
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    hub.updates.read_from(UpdateFeed::unserved(), "1.0.0", dir.path().to_owned());
+    let api = HubSwitchesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let woke = || {
+        let mut next = std::pin::pin!(hub.updates.clients.look_again.notified());
+        next.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready()
+    };
+    let updates = Switch::AutomaticUpdates;
+    let on = api.prepare_set(updates, true).unwrap();
+    assert_eq!(api.set(Switch::Computer, true).await, Ok(SetOutcome::Saved));
+    assert!(!woke());
+    assert_eq!(on.send_on(&api).await, Ok(SetOutcome::Unchanged));
+    assert!(woke());
+    assert_eq!(api.set(updates, false).await, Ok(SetOutcome::Saved));
+    assert!(!woke());
+    assert_eq!(on.send_on(&api).await, Ok(SetOutcome::Unchanged));
+    assert!(!woke());
+    assert_eq!(api.set(updates, true).await, Ok(SetOutcome::Saved));
+    assert!(woke());
+    hub.hub_configure(updates.change(true)).await.unwrap();
+    assert!(woke());
+}
