@@ -52,6 +52,7 @@ pub(crate) fn page(
     width: Pixels,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     hub: OfHub,
+    linked: Hub,
     chosen: Entity<Option<PageId>>,
 ) -> SettingsView {
     SettingsView {
@@ -59,6 +60,7 @@ pub(crate) fn page(
         width,
         back: Rc::new(back),
         hub,
+        linked,
         chosen,
         switcher: None,
         hub_name: String::new(),
@@ -73,10 +75,23 @@ pub(crate) struct SettingsView {
     pub(super) width: Pixels,
     pub(super) back: Back,
     pub(super) hub: OfHub,
+    linked: Hub,
     pub(super) chosen: Entity<Option<PageId>>,
 }
 
 impl SettingsView {
+    fn provider_selection(
+        &self,
+        shown: Option<&Page>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<super::screens::ProviderPage> {
+        let browsing =
+            shown.is_some_and(|page| matches!(page.id, PageId::Agents | PageId::Providers | PageId::Machines(_)));
+        let key = format!("hub-provider-{}-{browsing}", self.chosen.entity_id());
+        window.use_keyed_state(key, cx, |_, _| super::screens::ProviderPage::List)
+    }
+
     pub(crate) fn on_hub(mut self, switcher: AnyElement, name: String) -> Self {
         self.switcher = Some(switcher);
         self.hub_name = name;
@@ -96,13 +111,11 @@ impl RenderOnce for SettingsView {
         let shown = shown(&sections, chosen);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
-        let browsing =
-            shown.is_some_and(|page| matches!(page.id, PageId::Agents | PageId::Providers | PageId::Machines(_)));
-        let key = format!("hub-provider-{}-{browsing}", self.chosen.entity_id());
-        let provider = window.use_keyed_state(key, cx, |_, _| super::screens::ProviderPage::List);
+        let provider = self.provider_selection(shown, window, cx);
         let open_panel = OpenPanel::default();
         let page = navigation.layout.page.map(|width| {
             let within = Within {
+                linked: self.linked,
                 hub_name: self.hub_name.clone(),
                 chosen: self.chosen,
                 provider,
@@ -278,6 +291,7 @@ const PAGE_INSET: look::Space = look::Space::XXLarge;
 
 #[derive(Clone)]
 pub(super) struct Within {
+    pub(super) linked: Hub,
     pub(super) hub_name: String,
     pub(super) chosen: Entity<Option<PageId>>,
     pub(super) provider: Entity<super::screens::ProviderPage>,

@@ -1,9 +1,9 @@
 //! The hub and a project show the same connections with different columns.
-use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{App, Div, ParentElement as _, Pixels, Styled as _, Window, div, px};
 use look::{IconSize, IconSizing as _, Lined as _, RowSize, Space, Type, Typeset as _};
+use protocol::client::providers::Configurations;
 use protocol::model::{ConfiguredProvider, ProviderStatus};
 
 pub(super) use super::rows::{select, setting};
@@ -12,8 +12,8 @@ fn detail(text: impl Into<String>, window: &Window, cx: &App) -> Div {
     div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(text.into())
 }
 
-pub(super) fn details(records: &Snapshot, p: &ConfiguredProvider, labels: bool) -> Option<String> {
-    let info = records.provider_info(&p.name)?;
+pub(super) fn details(list: &Configurations, p: &ConfiguredProvider, labels: bool) -> Option<String> {
+    let info = list.info(&p.name)?;
     let parts = std::iter::once(&info.first)
         .chain(info.second.as_ref())
         .filter_map(|field| {
@@ -32,12 +32,12 @@ pub(super) fn details(records: &Snapshot, p: &ConfiguredProvider, labels: bool) 
     (!parts.is_empty()).then(|| parts.join("  ·  "))
 }
 
-pub(super) fn choice(records: &Snapshot, p: &ConfiguredProvider) -> String {
+pub(super) fn choice(list: &Configurations, p: &ConfiguredProvider) -> String {
     let label = p.label();
-    details(records, p, false).map_or_else(|| label.to_string(), |info| format!("{label}  ·  {info}"))
+    details(list, p, false).map_or_else(|| label.to_string(), |info| format!("{label}  ·  {info}"))
 }
 
-pub(super) fn identity(records: &Snapshot, provider: &ConfiguredProvider, labels: bool) -> (String, Option<String>) {
+pub(super) fn identity(list: &Configurations, provider: &ConfiguredProvider, labels: bool) -> (String, Option<String>) {
     let kind = provider.kind.as_deref().map(|s| match s {
         "aws" => "AWS",
         "microsandbox" => "Microsandbox",
@@ -56,7 +56,7 @@ pub(super) fn identity(records: &Snapshot, provider: &ConfiguredProvider, labels
         }
         subtitle = None;
     }
-    if let Some(info) = details(records, provider, labels) {
+    if let Some(info) = details(list, provider, labels) {
         subtitle = Some(match subtitle {
             Some(kind) => format!("{kind}  ·  {info}"),
             None => info,
@@ -137,7 +137,7 @@ pub(super) fn headings(project: bool, wide: bool, window: &Window, cx: &App) -> 
 }
 
 pub(super) fn row(
-    records: &Snapshot,
+    list: &Configurations,
     provider: &ConfiguredProvider,
     (middle, state): (String, &str),
     wide: bool,
@@ -145,11 +145,11 @@ pub(super) fn row(
     cx: &App,
     open: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    row_with_status(records, provider, (middle, status(state, window, cx)), Columns::new(wide), window, cx, open)
+    row_with_status(list, provider, (middle, status(state, window, cx)), Columns::new(wide), window, cx, open)
 }
 
 pub(super) fn row_with_status(
-    records: &Snapshot,
+    list: &Configurations,
     provider: &ConfiguredProvider,
     (middle, state): (String, Div),
     columns: Columns,
@@ -158,7 +158,7 @@ pub(super) fn row_with_status(
     open: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let Columns { wide, end } = columns;
-    let (title, kind) = identity(records, provider, false);
+    let (title, kind) = identity(list, provider, false);
     let c = look::colors(cx);
     let icon = if provider.name.is_local() { Lucide::HardDrive } else { Lucide::Server };
     let labels = v_flex()
@@ -227,9 +227,9 @@ mod tests {
             rev: Rev::new(2),
             ..Records::default()
         });
-        let records = held.snapshot();
-        assert_eq!(choice(&records, &west), "Builds  ·  Engineering  ·  west");
-        assert_eq!(choice(&records, &east), "Builds  ·  Engineering  ·  east");
-        assert_eq!(details(&records, &east, true).as_deref(), Some("Account  Engineering  ·  Region  east"));
+        let list = held.snapshot().provider_configurations();
+        assert_eq!(choice(&list, &west), "Builds  ·  Engineering  ·  west");
+        assert_eq!(choice(&list, &east), "Builds  ·  Engineering  ·  east");
+        assert_eq!(details(&list, &east, true).as_deref(), Some("Account  Engineering  ·  Region  east"));
     }
 }

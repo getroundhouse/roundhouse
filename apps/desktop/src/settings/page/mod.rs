@@ -18,6 +18,7 @@ mod permissions;
 mod project;
 mod workspace_scripts;
 pub(crate) use project::ProjectAction;
+mod provider_list;
 mod provider_rows;
 mod providers;
 mod redraw;

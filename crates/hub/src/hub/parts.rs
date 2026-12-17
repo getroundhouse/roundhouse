@@ -109,6 +109,7 @@ impl Hub {
             keeps_workers: parts.keeps_workers,
             timers: parts.timers,
             providers: parking_lot::RwLock::new(Arc::new(parts.providers)),
+            provider_changes: watch::Sender::new(()),
             provider_records: AsyncMutex::default(),
             agents: parts.agents,
             workers: Mutex::new(HashMap::new()),

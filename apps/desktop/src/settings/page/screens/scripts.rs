@@ -88,7 +88,7 @@ impl ScriptDraft {
 pub type SaveScripts = Rc<dyn Fn(Commands, &mut App)>;
 
 pub struct WorkspaceScripts<'a> {
-    pub context: ScriptContext<'a>,
+    pub context: Option<ScriptContext<'a>>,
     pub draft: &'a Entity<ScriptDraft>,
     pub saved: &'a Commands,
     pub save: Option<SaveScripts>,
@@ -117,8 +117,8 @@ impl WorkspaceScripts<'_> {
                 .child("These scripts run on every provider. Leave a field empty to use the repository’s script."),
         );
         let preview = self.draft.clone();
-        let variables = draft.expanded.then(|| {
-            self.context.variables(
+        let variables = self.context.as_ref().map(|context| {
+            context.variables(
                 draft.preview.as_ref(),
                 move |id, cx| {
                     preview.update(cx, |draft, cx| {
@@ -186,7 +186,7 @@ mod tests {
     impl Render for Scripts {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let context = ScriptContext {
-                records: &HubRecords::default().snapshot(),
+                providers: Ok(&HubRecords::default().snapshot().provider_configurations()),
                 project_id: &"p".into(),
                 project_name: "Web",
                 hub_id: &"h".into(),
@@ -201,8 +201,14 @@ mod tests {
                 })
                 .unwrap();
             });
-            WorkspaceScripts { context, draft: &self.draft, saved: &self.saved, save: Some(save), error: None }
-                .draw(window, cx)
+            WorkspaceScripts {
+                context: self.draft.read(cx).expanded.then_some(context),
+                draft: &self.draft,
+                saved: &self.saved,
+                save: Some(save),
+                error: None,
+            }
+            .draw(window, cx)
         }
     }
 

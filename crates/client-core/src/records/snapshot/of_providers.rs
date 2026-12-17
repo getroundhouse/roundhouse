@@ -17,8 +17,20 @@ impl Snapshot {
         }
     }
 
-    pub fn provider_info(&self, name: &ProviderName) -> Option<&protocol::provider::ProviderInfo> {
-        said(self.provider_declaration(name))?.info.as_ref()
+    // Goes at client protocol 7. Until the configuration read is required, older hubs supply records.
+    pub fn provider_configurations(&self) -> protocol::client::providers::Configurations {
+        use protocol::client::providers::{Configurations, Display};
+
+        let items = self.providers().to_vec();
+        let display = items
+            .iter()
+            .filter_map(|row| {
+                let last = said(self.provider_declaration(&row.name))?;
+                Some((row.name.clone(), Display::from(last)))
+            })
+            .collect();
+        // The legacy feed has no visibility guarantee across rows.
+        Configurations { through: protocol::model::Rev::default(), items, display }
     }
 
     /// A folder still needs a remote for a provider that is temporarily disconnected.

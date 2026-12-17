@@ -1,15 +1,15 @@
-use client_core::records::Snapshot;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, App, Div, InteractiveElement as _, ParentElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{ButtonKind, ControlSize, Lined as _, Space, Type, Typeset as _};
+use protocol::client::providers::Configurations;
 use protocol::model::{ConfiguredProvider, HubId, ProjectId, ProviderName, WorkspaceScripts};
 
 use super::choices::Choices;
 
 pub struct ScriptContext<'a> {
-    pub records: &'a Snapshot,
+    pub providers: Result<&'a Configurations, &'a str>,
     pub project_id: &'a ProjectId,
     pub project_name: &'a str,
     pub hub_id: &'a HubId,
@@ -25,13 +25,17 @@ impl ScriptContext<'_> {
         window: &Window,
         cx: &App,
     ) -> Div {
-        let providers = super::navigation::ordered(self.records.providers())
+        let list = match self.providers {
+            Ok(list) => list,
+            Err(message) => return div().child(message.to_owned()),
+        };
+        let providers = super::navigation::ordered(&list.items)
             .into_iter()
             .filter(|p| p.available_to(self.project_id))
             .collect::<Vec<_>>();
         let active = preview_for(&providers, preview, self.preferred);
         let label = active.map_or("No providers available", ConfiguredProvider::label);
-        let names = Choices::new(self.records, providers.iter().copied(), active.map(|p| &p.name));
+        let names = Choices::new(list, providers.iter().copied(), active.map(|p| &p.name));
         let select = look::button("preview-provider", ButtonKind::Quiet, ControlSize::Regular, label.to_owned())
             .gives_way()
             .off(names.len() < 2)

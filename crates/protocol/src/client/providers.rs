@@ -1,8 +1,84 @@
-//! Testing a configured machine provider reads its current connection without saving an edit.
-
+//! The picker and machine pages share the hub's saved connections and last public display details.
+use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::model::ProviderName;
+use rrpc::{Error, Result};
+
+use crate::model::{ConfiguredProvider, ProviderDeclaration, ProviderName, Rev};
+use crate::provider::{Feature, ProviderInfo};
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Configurations {
+    #[n(1)]
+    pub through: Rev,
+    #[n(2)]
+    pub items: Vec<ConfiguredProvider>,
+    /// Last announced display details survive a disconnect. They never authorize a provider operation.
+    #[n(3)]
+    pub display: BTreeMap<ProviderName, Display>,
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Display {
+    #[n(1)]
+    pub info: Option<ProviderInfo>,
+    #[n(2)]
+    pub sizes: bool,
+    #[n(3)]
+    pub base_images: bool,
+}
+
+impl From<&ProviderDeclaration> for Display {
+    fn from(value: &ProviderDeclaration) -> Self {
+        Self {
+            info: value.info.clone(),
+            sizes: value.capabilities.has(Feature::Sizes),
+            base_images: value.capabilities.has(Feature::BaseImages),
+        }
+    }
+}
+
+impl Configurations {
+    pub fn info(&self, name: &ProviderName) -> Option<&ProviderInfo> {
+        self.display.get(name)?.info.as_ref()
+    }
+}
+
+impl rrpc::Apply<Self> for Configurations {
+    fn validate(&self, through: u64) -> Result<()> {
+        let mut previous = None;
+        let mut default = false;
+        if self.through.get() != through {
+            return Err(Error::Malformed);
+        }
+        for row in &self.items {
+            let (name, rev, is_default) = (&row.name, row.rev, row.is_default);
+            // A missing imported default is meaningful. Never elect a replacement.
+            if previous >= Some(name) || rev == Rev::default() || rev > self.through || default && is_default {
+                return Err(Error::Malformed);
+            }
+            previous = Some(name);
+            default |= is_default;
+        }
+        if self.display.keys().any(|name| self.items.binary_search_by(|row| row.name.cmp(name)).is_err()) {
+            return Err(Error::Malformed);
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, next: Self, through: u64) -> Result<()> {
+        next.validate(through)?;
+        *self = next;
+        Ok(())
+    }
+
+    fn progress(&mut self, through: u64) -> Result<()> {
+        self.through = Rev::new(through);
+        Ok(())
+    }
+}
 
 #[must_use]
 #[rrpc::message]
@@ -23,8 +99,54 @@ pub const EXTERNAL_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[rrpc::service]
 pub trait Providers {
+    /// Both sides of a default switch and the revision checked on Save belong to the same reading.
+    #[subscription]
+    fn configurations() -> State<Configurations, Configurations>;
+
     /// Use the configured connection's stable key, even after its display name changes.
     /// A timeout leaves reachability unknown.
     #[rpc(timeout = EXTERNAL_TIMEOUT, retry = safe)]
     fn test(provider: ProviderName) -> Query<TestOutcome>;
+}
+
+#[cfg(test)]
+mod tests {
+    use rrpc::Apply as _;
+
+    use super::*;
+    use crate::model::ProviderStatus;
+
+    #[test]
+    fn a_bad_replacement_leaves_the_complete_picker_intact() {
+        let row = |name: &str| ConfiguredProvider {
+            name: name.into(),
+            settings: None,
+            kind: None,
+            is_default: false,
+            status: ProviderStatus::Disconnected,
+            rev: Rev::new(4),
+        };
+        let before =
+            Configurations { items: vec![row("farm"), row("local")], through: Rev::new(5), display: BTreeMap::new() };
+        before.validate(5).unwrap();
+        let mut baseline = before.clone();
+        baseline.through = Rev::new(6);
+        baseline.validate(6).unwrap();
+        for change in [
+            |list: &mut Configurations| list.items.reverse(),
+            |list: &mut Configurations| list.items[0].rev = Rev::default(),
+            |list: &mut Configurations| list.items.iter_mut().for_each(|p| p.is_default = true),
+            |list: &mut Configurations| list.items[1].name = "farm".into(),
+            |list: &mut Configurations| list.items[0].rev = Rev::new(7),
+            |list: &mut Configurations| {
+                list.display.insert("gone".into(), Display { info: None, sizes: true, base_images: true });
+            },
+        ] {
+            let mut next = baseline.clone();
+            change(&mut next);
+            let mut held = before.clone();
+            assert_eq!(held.apply(next, 6), Err(Error::Malformed));
+            assert_eq!(held, before);
+        }
+    }
 }

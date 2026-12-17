@@ -1,8 +1,8 @@
 use gpui_kit::component::v_flex;
 use gpui_kit::{App, Div, Entity, ParentElement as _, Window};
 use protocol::client::machines::{ChangeMachine, MachineChange};
+use protocol::client::providers::Configurations;
 use protocol::model::{ConfiguredProvider, ImageState, ProviderName};
-use protocol::provider::Feature;
 
 use super::super::Within;
 use super::super::screens::{Machines, ProviderAction};
@@ -18,6 +18,7 @@ struct Selection {
 impl Providers {
     pub(super) fn list(
         &self,
+        providers: &Configurations,
         selection: &Entity<Option<ProviderName>>,
         within: &Within,
         window: &mut Window,
@@ -27,9 +28,10 @@ impl Providers {
         let host = self.clone();
         let view = state.clone();
         let target = selection.clone();
+        let default = providers.items.iter().find(|p| p.is_default).map(|p| p.name.clone());
         let parent = within.clone();
         let page = Machines {
-            records: &self.records,
+            providers,
             project: &self.project,
             hub: &within.hub_name,
             disabled: self.hub.is_none() || state.read(cx).saving,
@@ -38,7 +40,7 @@ impl Providers {
                     *chosen = Some(name);
                     cx.notify();
                 }),
-                ProviderAction::ProjectDefault(name) => host.prefer(name.as_ref(), &view, cx),
+                ProviderAction::ProjectDefault(name) => host.prefer(name.as_ref(), default.as_ref(), &view, cx),
                 ProviderAction::Open(page) => parent.open_provider(page, window, cx),
                 ProviderAction::Add
                 | ProviderAction::Test(_)
@@ -48,13 +50,14 @@ impl Providers {
         };
         v_flex()
             .children(state.read(cx).error.clone().map(|error| look::banner(look::BannerKind::Error).child(error)))
-            .child(page.draw(within.width, window, cx, |provider| self.summary(provider)))
+            .child(page.draw(within.width, window, cx, |provider| self.summary(providers, provider)))
     }
 
-    fn summary(&self, provider: &ConfiguredProvider) -> Option<(String, &'static str)> {
+    fn summary(&self, providers: &Configurations, provider: &ConfiguredProvider) -> Option<(String, &'static str)> {
         let name = &provider.name;
-        let images = self.offers(name, Feature::BaseImages);
-        if !images && !self.offers(name, Feature::Sizes) {
+        let display = providers.display.get(name)?;
+        let images = display.base_images;
+        if !images && !display.sizes {
             return None;
         }
         let saved = self.project.machines.get(name);
@@ -79,15 +82,18 @@ impl Providers {
         Some((sizing::label(size), image))
     }
 
-    fn prefer(&self, choice: Option<&ProviderName>, state: &Entity<Selection>, cx: &mut App) {
+    fn prefer(
+        &self,
+        choice: Option<&ProviderName>,
+        default: Option<&ProviderName>,
+        state: &Entity<Selection>,
+        cx: &mut App,
+    ) {
         let Some(hub) = &self.hub else { return };
         if choice == self.project.preferred_provider() || state.read(cx).saving {
             return;
         }
-        let Some(provider) = choice.or_else(|| self.records.providers().iter().find(|p| p.is_default).map(|p| &p.name))
-        else {
-            return;
-        };
+        let Some(provider) = choice.or(default) else { return };
         let reply = hub.ask(ChangeMachine {
             project: self.project.id.clone(),
             expected: self.project.rev,

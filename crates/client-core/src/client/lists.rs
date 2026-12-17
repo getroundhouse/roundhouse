@@ -2,25 +2,28 @@ use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use parking_lot::Mutex;
-use protocol::client::projects::ProjectList;
+use protocol::client::projects::{Change, ProjectList, ProjectsClient};
+use protocol::client::providers::{Configurations, ProvidersClient};
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::Rev;
-use rrpc::{Error, Result};
+use rrpc::{Apply, Error, Message, Read, Result};
 use rrpc_views::{Published, View, ViewExt as _};
 
-use super::calls::Scope;
+use super::projects::Scope;
 use super::{ProjectLink, Scheduled};
 use crate::Connection;
 
+pub type ProjectWatch = ListWatch<ProjectList>;
+
 /// Each reader has its own signal. The last reader to leave stops the subscription.
 #[derive(Clone)]
-pub struct ProjectWatch {
-    view: View<ProjectList>,
-    _subscription: Arc<Subscription>,
+pub struct ListWatch<S> {
+    view: View<S>,
+    _subscription: Arc<Subscription<S>>,
 }
 
-struct Subscription {
-    view: View<ProjectList>,
+struct Subscription<S> {
+    view: View<S>,
     active: Mutex<Option<Active>>,
 }
 
@@ -30,11 +33,16 @@ struct Active {
 }
 
 /// Held by a hub across connections, or by a single connection for its own readers.
-#[derive(Default)]
-pub(crate) struct ProjectViews(Weak<Subscription>);
+pub(crate) struct Views<S>(Weak<Subscription<S>>);
 
-impl ProjectViews {
-    pub(crate) fn watch(&mut self, connection: Option<&Connection>) -> ProjectWatch {
+impl<S> Default for Views<S> {
+    fn default() -> Self {
+        Self(Weak::new())
+    }
+}
+
+impl<S: List> Views<S> {
+    pub(crate) fn watch(&mut self, connection: Option<&Connection>) -> ListWatch<S> {
         let subscription = self.0.upgrade().unwrap_or_else(|| {
             let subscription = Arc::new(Subscription { view: View::new(), active: Mutex::default() });
             self.0 = Arc::downgrade(&subscription);
@@ -43,25 +51,22 @@ impl ProjectViews {
             }
             subscription
         });
-        ProjectWatch { view: subscription.view.clone(), _subscription: subscription }
+        ListWatch { view: subscription.view.clone(), _subscription: subscription }
     }
 
-    pub(crate) fn reconnect(&self, connection: &Connection) {
+    pub(crate) fn reconnect(&self, connection: Option<&Connection>) {
         if let Some(subscription) = self.0.upgrade() {
-            subscription.connect(connection);
-        }
-    }
-
-    pub(crate) fn forget(&self) {
-        if let Some(subscription) = self.0.upgrade() {
-            subscription.invalidate(Error::Unauthorized);
+            match connection {
+                Some(connection) => subscription.connect(connection),
+                None => subscription.invalidate(Error::Unauthorized),
+            }
         }
     }
 }
 
-impl ProjectWatch {
-    /// Home can display the last complete list during a same-device reconnect.
-    pub fn current(&self) -> Result<Option<Published<ProjectList>>> {
+impl<S> ListWatch<S> {
+    /// A view can display the last complete list during a same-device reconnect.
+    pub fn current(&self) -> Result<Option<Published<S>>> {
         self.view.current()
     }
 
@@ -70,7 +75,7 @@ impl ProjectWatch {
     }
 
     /// Wait for local application only. A timeout here leaves the committed rename intact.
-    pub fn wait_through(&self, revision: Rev, deadline: Instant) -> Result<Arc<ProjectList>> {
+    pub fn wait_through(&self, revision: Rev, deadline: Instant) -> Result<Arc<S>> {
         self.view.wait_through(revision.get(), deadline)
     }
 }
@@ -79,15 +84,36 @@ impl Connection {
     pub fn watch_projects(&self) -> ProjectWatch {
         match self.inner.projects.get() {
             Some(link) => link.watches.direct.lock().watch(Some(self)),
-            None => ProjectViews::default().watch(Some(self)),
+            None => Views::default().watch(Some(self)),
         }
     }
 }
 
-impl Subscription {
+pub(crate) trait List: Message + Sync + Apply<Self::Change> {
+    type Change: Message;
+    fn read(client: rrpc::Client) -> Read<Self, Self::Change>;
+}
+
+impl List for ProjectList {
+    type Change = Change;
+
+    fn read(client: rrpc::Client) -> Read<Self, Change> {
+        ProjectsClient::new(client).summaries()
+    }
+}
+
+impl List for Configurations {
+    type Change = Self;
+
+    fn read(client: rrpc::Client) -> Read<Self, Self> {
+        ProvidersClient::new(client).configurations()
+    }
+}
+
+impl<S: List> Subscription<S> {
     fn connect(self: &Arc<Self>, connection: &Connection) {
         let Some(link) = connection.inner.projects.get() else {
-            // Goes at client protocol 7. Home can use records when a hub on 6 omits Projects from Hello.
+            // Goes at client protocol 7. A hub on 6 can omit Projects from Hello.
             return self.invalidate(Error::Unsupported);
         };
         let mut attached = link.watches.attached.lock();
@@ -100,6 +126,7 @@ impl Subscription {
             self.view.invalidate(Error::Unauthorized);
         }
         let owner = Arc::downgrade(self);
+        let owner: Weak<dyn Reader> = owner;
         attached.readers.retain(|other| other.strong_count() != 0 && !other.ptr_eq(&owner));
         attached.readers.push(owner);
         if connection.is_disconnected() {
@@ -107,8 +134,8 @@ impl Subscription {
             *active = Some(Active { scope: link.scope.clone(), task: None });
             return;
         }
-        let read = link.client(Instant::now() + INITIAL_READ).summaries().view();
-        let driver = self.view.connect(read);
+        let read = S::read(link.client(Instant::now() + INITIAL_READ));
+        let driver = self.view.connect(read.view());
         *active = None;
         match link.schedule(Box::pin(driver)) {
             Ok(task) => *active = Some(Active { scope: link.scope.clone(), task: Some(task) }),
@@ -125,14 +152,14 @@ impl Subscription {
 
 #[derive(Default)]
 pub(super) struct Watches {
-    direct: Mutex<ProjectViews>,
+    direct: Mutex<Views<ProjectList>>,
     attached: Mutex<Attached>,
 }
 
 #[derive(Default)]
 struct Attached {
     revoked: bool,
-    readers: Vec<Weak<Subscription>>,
+    readers: Vec<Weak<dyn Reader>>,
 }
 
 impl ProjectLink {
@@ -143,18 +170,28 @@ impl ProjectLink {
         }
         attached.revoked = revoked;
         for subscription in attached.readers.iter().filter_map(Weak::upgrade) {
-            let mut active = subscription.active.lock();
-            // A delayed close belongs to one connection, even if its replacement proved the same keys.
-            if let Some(current) = active.as_mut()
-                && Arc::ptr_eq(&current.scope, &self.scope)
-            {
-                if revoked {
-                    subscription.view.invalidate(Error::Unauthorized);
-                    *active = None;
-                } else {
-                    subscription.view.disconnect();
-                    current.task = None;
-                }
+            subscription.ended(&self.scope, revoked);
+        }
+    }
+}
+
+trait Reader: Send + Sync {
+    fn ended(&self, scope: &Arc<Scope>, revoked: bool);
+}
+
+impl<S: Send + Sync> Reader for Subscription<S> {
+    fn ended(&self, scope: &Arc<Scope>, revoked: bool) {
+        let mut active = self.active.lock();
+        // A delayed close belongs to one connection, even if its replacement proved the same keys.
+        if let Some(current) = active.as_mut()
+            && Arc::ptr_eq(&current.scope, scope)
+        {
+            if revoked {
+                self.view.invalidate(Error::Unauthorized);
+                *active = None;
+            } else {
+                self.view.disconnect();
+                current.task = None;
             }
         }
     }

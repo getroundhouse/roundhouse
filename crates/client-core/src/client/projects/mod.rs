@@ -1,9 +1,7 @@
 mod calls;
-mod watch;
 
+pub(super) use calls::Scope;
 pub use calls::{PreparedRename, ProjectLink, Scheduled, Work};
-pub(crate) use watch::ProjectViews;
-pub use watch::ProjectWatch;
 
 #[cfg(test)]
 mod tests;

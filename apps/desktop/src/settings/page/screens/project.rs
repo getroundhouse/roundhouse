@@ -1,8 +1,8 @@
-use client_core::records::Snapshot;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{Anchor, App, Div, ParentElement as _, Pixels, Styled as _, Window, px};
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Space};
+use protocol::client::providers::Configurations;
 use protocol::model::{ConfiguredProvider, Project};
 
 use super::super::{layout, provider_rows};
@@ -11,7 +11,7 @@ use super::{Handle, ProviderAction, ProviderPage};
 
 pub struct Machines<'a> {
     pub project: &'a Project,
-    pub records: &'a Snapshot,
+    pub providers: &'a Configurations,
     pub hub: &'a str,
     pub disabled: bool,
     pub handle: Handle<ProviderAction>,
@@ -25,7 +25,7 @@ impl Machines<'_> {
         cx: &App,
         summary: impl Fn(&ConfiguredProvider) -> Option<(String, &'static str)>,
     ) -> Div {
-        let available = navigation::ordered(self.records.providers())
+        let available = navigation::ordered(&self.providers.items)
             .into_iter()
             .filter(|p| p.available_to(&self.project.id))
             .collect::<Vec<_>>();
@@ -68,7 +68,7 @@ impl Machines<'_> {
             .filter_map(|p| {
                 let values = summary(p)?;
                 let open = click(&self.handle, ProviderAction::Configure(p.name.clone()));
-                Some(provider_rows::row(self.records, p, values, wide, window, cx, open))
+                Some(provider_rows::row(self.providers, p, values, wide, window, cx, open))
             })
             .peekable();
         if rows.peek().is_some() {
@@ -79,20 +79,20 @@ impl Machines<'_> {
 
     fn default_row(&self, providers: &[&ConfiguredProvider], window: &Window, cx: &App) -> Div {
         let preferred = self.project.preferred_provider();
-        let default = providers.iter().find(|p| p.is_default).map(|p| provider_rows::choice(self.records, p));
+        let default = providers.iter().find(|p| p.is_default).map(|p| provider_rows::choice(self.providers, p));
         let pinned = preferred.and_then(|name| providers.iter().find(|p| p.name == *name));
         let label = preferred.map_or_else(
             || "Use hub default".into(),
-            |name| pinned.map_or_else(|| name.to_string(), |p| provider_rows::choice(self.records, p)),
+            |name| pinned.map_or_else(|| name.to_string(), |p| provider_rows::choice(self.providers, p)),
         );
         let note = match (preferred, pinned, &default) {
-            (Some(_), Some(p), _) => format!("New workspaces start on {}.", provider_rows::choice(self.records, p)),
+            (Some(_), Some(p), _) => format!("New workspaces start on {}.", provider_rows::choice(self.providers, p)),
             (None, _, Some(name)) => format!("New workspaces start on {name}, the hub default."),
             _ => "The selected provider is unavailable. Choose another to start new workspaces.".into(),
         };
         let action = self.handle.clone();
         let selected = preferred.cloned();
-        let choices = super::choices::Choices::new(self.records, providers.iter().copied(), preferred);
+        let choices = super::choices::Choices::new(self.providers, providers.iter().copied(), preferred);
         let menu = provider_rows::select("project-default", label).off(self.disabled || providers.is_empty()).menu(
             Anchor::TopRight,
             move |menu, _, _| {

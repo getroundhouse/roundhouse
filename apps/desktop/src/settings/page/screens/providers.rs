@@ -32,6 +32,7 @@ pub enum ProviderAction {
 
 pub struct Connections<'a> {
     pub hub: &'a str,
+    pub providers: &'a protocol::client::providers::Configurations,
     pub records: &'a Snapshot,
     pub installations: &'a [Installation],
     pub selected: &'a ProviderPage,
@@ -58,7 +59,7 @@ impl Connections<'_> {
         feedback: &Feedback,
         detail: impl FnOnce(&ConfiguredProvider, &mut Window, &mut App) -> Div,
     ) -> Div {
-        let providers = navigation::ordered(self.records.providers());
+        let providers = navigation::ordered(&self.providers.items);
         let default = providers.iter().copied().find(|p| p.is_default);
         let alone = matches!(providers.as_slice(),[only] if only.name.is_local());
         let beside = !alone && layout::fits_beside_list(width);
@@ -149,11 +150,11 @@ impl Connections<'_> {
             let open = self.open(ProviderPage::General(name.clone()));
             let content = if let Some(columns) = columns {
                 let state = provider_rows::connection_in_list(p.status, window, cx);
-                provider_rows::row_with_status(self.records, p, (access, state), columns, window, cx, open)
+                provider_rows::row_with_status(self.providers, p, (access, state), columns, window, cx, open)
             } else {
                 let status = provider_rows::connection(p.status);
-                let (title, _) = provider_rows::identity(self.records, p, false);
-                let info = provider_rows::details(self.records, p, false).unwrap_or_else(|| access.clone());
+                let (title, _) = provider_rows::identity(self.providers, p, false);
+                let info = provider_rows::details(self.providers, p, false).unwrap_or_else(|| access.clone());
                 let icon = if name.is_local() { IconName::HardDrive } else { IconName::Server };
                 let label = format!("{title}, {info}, {status}");
                 let cells = h_flex()
@@ -196,9 +197,9 @@ impl Connections<'_> {
         let title = v_flex().gap(Space::Small).child(layout::title("Provider settings", window).flex_none()).child(
             div().text_color(look::colors(cx).text_muted).child(format!("Applies to every project on {}.", self.hub)),
         );
-        let active = default.map_or_else(|| "Choose provider".to_owned(), |p| provider_rows::choice(self.records, p));
+        let active = default.map_or_else(|| "Choose provider".to_owned(), |p| provider_rows::choice(self.providers, p));
         let shared = providers.iter().copied().filter(|p| p.settings.as_ref().is_some_and(|s| s.project.is_none()));
-        let options = super::choices::Choices::new(self.records, shared, default.map(|p| &p.name));
+        let options = super::choices::Choices::new(self.providers, shared, default.map(|p| &p.name));
         let action = self.handle.clone();
         let button = provider_rows::select("hub-default", active).off(self.disabled || options.len() == 0).menu(
             Anchor::TopRight,

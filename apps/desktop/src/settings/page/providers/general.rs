@@ -93,7 +93,7 @@ impl Editor {
             .on_click(move |_, window, cx| {
                 let editor = editor.clone();
                 let p = provider.clone();
-                let name = provider_rows::choice(&editor.records, &p);
+                let name = provider_rows::choice(&editor.providers, &p);
                 look::open_dialog(window, cx, move |_, _| {
                     let (editor, p) = (editor.clone(), p.clone());
                     look::dialog(format!("Remove {name}?"))
