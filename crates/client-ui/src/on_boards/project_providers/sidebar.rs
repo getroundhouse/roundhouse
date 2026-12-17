@@ -13,7 +13,9 @@ pub(super) fn navigation(settings: &SettingsWindow, chrome: Div, window: &mut Wi
     let search = look::field("search", &input, look::FieldKind::Boxed, ControlSize::Regular)
         .icon(gpui_kit::component::IconName::Search)
         .after(look::key(look::KeyKind::Capped, "secondary-f"));
-    let app = row("App settings", Lucide::AppWindow, window).child(chevron(window, cx));
+    let app = row("App settings", Lucide::AppWindow, window)
+        .chosen(settings.page == SettingsPage::App)
+        .child(chevron(window, cx));
     let hub = group("Hub settings", settings.hub_name(), window, cx)
         .line_over(cx)
         .pt(Space::Medium)

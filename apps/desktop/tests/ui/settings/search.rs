@@ -34,8 +34,7 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
     open_settings(&mut ui);
     assert_eq!(left(&mut ui), (true, false), "App settings opens on the device’s General page");
     let app = ui.labelled("App settings");
-    assert_eq!(app[0].role(), Some(gpui_kit::Role::Button));
-    assert_eq!(app[0].selected(), None, "the page in the middle column carries the selection");
+    assert_eq!(app[0].selected(), Some(true), "App settings stays selected beside its open page");
     let general = ui.labelled("General");
     assert_eq!(general.len(), 2, "the app and the hub each have a General page");
     assert_eq!(general.iter().filter(|row| row.selected() == Some(true)).count(), 1);
@@ -74,6 +73,7 @@ fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_s
 
     ui.click("settings-page-hub-general");
     assert_eq!(left(&mut ui), (false, true));
+    assert_eq!(ui.labelled("App settings")[0].selected(), Some(false), "a hub page leaves App settings unselected");
     ui.click("settings-app");
     assert_eq!(left(&mut ui), (true, false), "App settings reopens the device’s General page");
 
