@@ -3,7 +3,7 @@
 An OAuth client identifies an application you registered with a service. You can use one Google client for Drive, Gmail and Calendar in the same project. You sign in to each server separately and choose which permissions to request.
 
 > [!NOTE]
-> OAuth settings require a desktop app and hub connected over Client 7. This is available in tests while regular connections still use Client 6.
+> OAuth settings require a desktop app and hub connected over Client 7. If the settings are missing, update both.
 
 ## Start with Sign in
 

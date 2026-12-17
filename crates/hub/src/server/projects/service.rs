@@ -10,13 +10,21 @@ use tokio::sync::{Mutex, watch};
 use crate::hub::projects::changes;
 use crate::hub::{Counted, Hub, off_thread};
 use crate::incoming::ClientAccess;
+use crate::server::Connection;
 use crate::server::rpc::Service;
 use crate::store::{Renaming, SavedRename};
 
 // Goes at client protocol 8. Only 6 needs a separate Projects router. Client 7 uses the same handlers below.
-pub(in crate::server) fn server(hub: Arc<Hub>, access: ClientAccess) -> Server {
+pub(in crate::server) fn server(hub: Arc<Hub>, connection: &Connection) -> Server {
     let limits = Limits::default();
-    Server::new(ClientToHub::server(Service { hub, access, limits, paired: None }), limits)
+    let service = Service {
+        hub,
+        access: connection.access.clone(),
+        limits,
+        paired: None,
+        activity: connection.in_use.reports.clone(),
+    };
+    Server::new(ClientToHub::server(service), limits)
 }
 
 impl Projects for Service {

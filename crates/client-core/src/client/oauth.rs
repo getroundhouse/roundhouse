@@ -5,7 +5,8 @@ use rrpc::Error;
 use crate::{Connection, Hub, Reply, Result};
 
 impl Connection {
-    /// The host supplies the authenticated `ClientToHub` from this round's Client 7 session.
+    /// In-memory hubs attach their generated services after greeting the control pipe.
+    #[cfg(any(test, feature = "testing"))]
     pub fn use_client_seven(&self, client: rrpc::Client) -> Result<()> {
         self.inner.seven.set(client).map_err(|_| Error::Conflict)?;
         Ok(())
@@ -15,7 +16,7 @@ impl Connection {
         if self.is_disconnected() {
             return Err(Error::Disconnected.into());
         }
-        Ok(McpOAuthClient::new(self.inner.seven.get().ok_or(Error::Unsupported)?.clone()))
+        Ok(McpOAuthClient::new(self.application_client().ok_or(Error::Unsupported)?.clone()))
     }
 }
 

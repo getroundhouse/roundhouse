@@ -93,7 +93,7 @@ impl Transport {
 pub struct Open(#[expect(dead_code, reason = "held only to close the connection as it's dropped")] Closer);
 
 /// Ends the connection when dropped, which also ends the reader's wait on it.
-pub(super) struct Closer(Box<dyn Ends>);
+pub(super) struct Closer(pub(super) Box<dyn Ends>);
 
 impl Closer {
     pub(super) fn hub_key(&self) -> Option<String> {

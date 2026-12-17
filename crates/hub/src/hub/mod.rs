@@ -5,8 +5,8 @@ pub(crate) use followers::{Followed, Following};
 pub(crate) use terminals::Watcher;
 #[cfg(test)]
 pub(crate) use updates::ClientsInUse;
-pub(crate) use updates::InUse;
 pub use updates::UpdateFeed;
+pub(crate) use updates::{ActivityReports, InUse};
 
 mod accounts;
 mod activity;

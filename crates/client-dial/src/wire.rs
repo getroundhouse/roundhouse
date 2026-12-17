@@ -52,6 +52,7 @@ const WRITE_WITHIN: Duration = Duration::from_secs(10);
 pub(crate) struct Link {
     // Goes at client protocol 7. Only application calls on 6 need this pool. Admin still uses the link.
     calls: connection_rpc::Calls,
+    application: Option<crate::v7::Application>,
     pub(crate) connection: Dialed,
     /// Closes the endpoint the connection was dialed from as the link is dropped, if nothing else holds it.
     endpoint: Option<Closer>,
@@ -66,7 +67,7 @@ impl Link {
         hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
     ) -> Self {
         let calls = connection_rpc::Calls::new(connection.clone());
-        Self { calls, connection, endpoint: Some(endpoint), hub_runs }
+        Self { calls, connection, endpoint: Some(endpoint), hub_runs, application: None }
     }
 }
 
@@ -88,10 +89,21 @@ pub fn wire(
     endpoint: Closer,
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 ) -> Transport {
+    with_application(dialed, endpoint, hub_runs, None)
+}
+
+pub(super) fn with_application(
+    dialed: client_endpoint::Dialed,
+    endpoint: Closer,
+    hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    application: Option<crate::v7::Application>,
+) -> Transport {
     let connection = dialed.connection;
     let reader = Reader { recv: dialed.recv, connection: connection.clone() };
     let writer = Writer { send: dialed.send, connection: connection.clone() };
-    Transport::new(reader, writer, Link::new(connection, endpoint, hub_runs))
+    let mut link = Link::new(connection, endpoint, hub_runs);
+    link.application = application;
+    Transport::new(reader, writer, link)
 }
 
 struct Running(tokio::task::JoinHandle<()>);
@@ -102,7 +114,7 @@ impl Drop for Running {
     }
 }
 
-fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
+pub(super) fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
     Ok(Box::new(Running(runtime()?.spawn(work))))
 }
 
@@ -187,22 +199,32 @@ fn record_path(reading: &mut Network, addr: &TransportAddr, selected: bool, rtt:
     }
 }
 
+pub(super) fn network(connection: &Dialed) -> Network {
+    let paths = connection.paths();
+    let mut reading = Network::default();
+    for path in &paths {
+        record_path(&mut reading, path.remote_addr(), path.is_selected(), path.rtt());
+    }
+    let stats = connection.stats();
+    Network {
+        received: stats.udp_rx.bytes,
+        sent: stats.udp_tx.bytes,
+        packets: stats.sent_packets,
+        lost: stats.lost_packets,
+        ..reading
+    }
+}
+
 impl Ends for Link {
     fn network(&self) -> Option<Network> {
-        // The endpoint can serve several hubs. Only this connection's open paths belong in its reading.
-        let paths = self.connection.paths();
-        let mut reading = Network::default();
-        for path in &paths {
-            record_path(&mut reading, path.remote_addr(), path.is_selected(), path.rtt());
-        }
-        let stats = self.connection.stats();
-        Some(Network {
-            received: stats.udp_rx.bytes,
-            sent: stats.udp_tx.bytes,
-            packets: stats.sent_packets,
-            lost: stats.lost_packets,
-            ..reading
-        })
+        let control = network(&self.connection);
+        let Some(mut app) = self.application.as_ref().and_then(Ends::network) else { return Some(control) };
+        // Both connections belong to this generation. Keep the route and RTT from the primary path.
+        app.received += control.received;
+        app.sent += control.sent;
+        app.packets += control.packets;
+        app.lost += control.lost;
+        Some(app)
     }
 
     fn hub_key(&self) -> Option<String> {
@@ -218,6 +240,9 @@ impl Ends for Link {
     }
 
     fn end(&self) {
+        if let Some(app) = &self.application {
+            app.end();
+        }
         // Not once the hub has closed it, since closing it again would put in place of why the hub did, such as that it
         // doesn't list this client's key, that this client did, and a client that asks why would be told nothing.
         if self.connection.close_reason().is_none() {
@@ -251,12 +276,16 @@ impl Ends for Link {
 impl Drop for Link {
     fn drop(&mut self) {
         self.end();
-        let Some(endpoint) = self.endpoint.take() else { return };
-        let closing = async move {
-            let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
-        };
-        let _ = block_on(closing);
+        if let Some(endpoint) = self.endpoint.take() {
+            close(endpoint);
+        }
     }
+}
+
+pub(super) fn close(endpoint: Closer) {
+    let _ = block_on(async move {
+        let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
+    });
 }
 
 /// Says why a stream failed: a hub that refused this client's key, or one that has gone.

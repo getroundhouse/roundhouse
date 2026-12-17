@@ -37,10 +37,13 @@ async fn the_hub_only_accepts_compression_when_the_client_offers_it_alongside_bi
     let device = Device::of(&pairing.link).await;
     device.pair(pairing.code.as_str(), "phone").await.unwrap();
 
-    for (projects_v1, zstd_v1) in [(true, false), (false, true), (true, true)] {
+    // Even an explicit companion marker on the legacy ALPN cannot retire its client count.
+    for (projects_v1, zstd_v1, companion) in
+        [(true, false, false), (false, true, false), (true, true, false), (true, true, true)]
+    {
         let mut peer = Asking { dialed: device.dial().await.unwrap(), next: 1 };
         let hello = Hello {
-            rrpc: Rrpc { projects_v1, zstd_v1 },
+            rrpc: Rrpc { companion, projects_v1, zstd_v1 },
             durable_retries_v1: true,
             streams: true,
             protocol_version: CLIENT_PROTOCOL_VERSION,
@@ -50,6 +53,7 @@ async fn the_hub_only_accepts_compression_when_the_client_offers_it_alongside_bi
         };
         let answer = peer.ask(ClientRequest::Hello(hello)).await;
         let ReplyOutcome::Response(ClientResponse::Hello(reply)) = answer else { panic!("{answer:?}") };
+        assert!(!reply.rrpc.companion);
         assert_eq!(reply.rrpc.projects_v1, projects_v1);
         assert_eq!(reply.rrpc.zstd_v1, projects_v1 && zstd_v1);
     }
@@ -70,9 +74,10 @@ async fn a_paired_client_compresses_a_large_rename_its_reply_and_the_snapshot_pa
     peer.pair(pairing.code.as_str(), "phone").await.unwrap();
     let dialed = peer.endpoint.negotiate(&peer.hub, client_endpoint::Offer::Application).await.unwrap();
     let traffic = dialed.connection().clone();
-    let channel = client_dial::Channel::new(dialed, peer.endpoint.closer(), None);
-    let device = Connection::over(channel.application(None).unwrap()).unwrap();
-    device.hello(client_core::Introduction::on("desktop", "desktop")).unwrap();
+    let channel = client_dial::Channel::new(dialed, None);
+    let device = channel
+        .connect(client_core::Introduction::on("desktop", "desktop"), std::time::Instant::now() + WITHIN)
+        .unwrap();
     // Long enough to cross a page boundary and dwarf the QUIC and relay overhead.
     let name = "Project-".repeat(12 * 1024);
     let size = u64::try_from(name.len()).unwrap();
@@ -97,6 +102,30 @@ fn answers(connection: &Connection) -> bool {
     let (connection, (answered, answer)) = (connection.clone(), std::sync::mpsc::channel());
     std::thread::spawn(move || answered.send(connection.hub_status().is_ok()));
     answer.recv_timeout(ANSWERS_WITHIN).unwrap_or(false)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_app_can_list_mcp_oauth_clients_for_a_project_in_its_records() {
+    use protocol::client::mcp_oauth::Clients;
+
+    let running = Running::start().await;
+    let path = running.dir.path().join("checkout");
+    process::testing::repository_with_a_commit(&path);
+    let project = running.local.repo_add(path.to_str().unwrap()).unwrap();
+    let key = ClientKey::make();
+    let saved = paired(&running, &key).await;
+    let app = client_core::OnHub::connect(move || client_dial::connect(&saved, &key, Route::RelaysOnly, "desktop"));
+    let hub = app.hub();
+    waiting::task::until(WITHIN, "the app to catch up on records", || hub.caught_up()).await;
+    let round = hub.round();
+    assert!(hub.records().unwrap().snapshot().project(&project.id).is_some());
+
+    let available = hub.has_mcp_oauth();
+    let clients = hub.oauth_clients(project.id).recv().await;
+
+    assert_eq!(hub.round(), round);
+    assert!(available, "MCP OAuth unavailable on a ready connection, query returned {clients:?}");
+    assert_eq!(clients.unwrap(), Clients::List(Vec::new()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

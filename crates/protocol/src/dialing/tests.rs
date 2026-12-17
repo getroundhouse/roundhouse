@@ -51,10 +51,13 @@ fn client_protocols_keep_their_names_across_releases() {
 }
 
 #[test]
-fn client_seven_needs_a_listed_key_but_is_not_in_the_hubs_offers() {
+fn client_seven_needs_a_listed_key_and_cannot_be_selected_by_json() {
     assert_eq!(ClientProtocol::V7.alpn(), b"roundhouse/client/7");
     assert_eq!(HubProtocol::selected(ClientProtocol::V7.alpn()), Some(HubProtocol::Listed(ClientProtocol::V7)));
-    assert_eq!(ClientProtocol::SUPPORTED, [ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy]);
+    assert_eq!(
+        ClientProtocol::SUPPORTED,
+        [ClientProtocol::V7, ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy]
+    );
     assert!(!crate::client::HUB_SPEAKS.speaks(7));
 }
 

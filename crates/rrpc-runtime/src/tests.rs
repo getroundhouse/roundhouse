@@ -330,3 +330,31 @@ async fn a_recovery_refusal_ends_the_watch_without_advancing_and_a_new_open_retu
     assert_eq!(watch.through(), 4);
     assert!(matches!(camera.frame().watch().await.unwrap(), rrpc::Admission::Refused(9)));
 }
+
+#[test]
+fn cancelling_an_opening_read_restores_the_callers_runtime_and_releases_capacity() {
+    use std::task::{Context, Waker};
+
+    use tokio::runtime::{Builder, Handle};
+
+    let caller = Builder::new_current_thread().build().unwrap();
+    let host = Builder::new_current_thread().enable_time().build().unwrap();
+    for configured in [true, false] {
+        let (peer, _server) = channel();
+        let limits = Limits { calls: 1, watches: 1, ..Limits::default() };
+        let (session, ambient) = if configured {
+            (Session::with_executor(peer, limits, host.handle().clone()), &caller)
+        } else {
+            (Session::new(peer, limits), &host)
+        };
+        let _entered = ambient.enter();
+        let client = MeterClient::new(Panel::client(session.clone()));
+        let mut opening = Box::pin(client.gauge().watch());
+        assert!(opening.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        assert_eq!(Handle::current().id(), ambient.handle().id());
+        assert_eq!(session.watches.available_permits(), 0);
+        drop(opening);
+        assert_eq!(session.watches.available_permits(), 1);
+        assert_eq!(session.calls.available_permits(), 1);
+    }
+}

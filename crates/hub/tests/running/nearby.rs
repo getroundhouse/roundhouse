@@ -1,4 +1,4 @@
-//! The pairing, Client 6 and recovery paths with a stand-in for the phone's Keychain.
+//! The pairing, application and recovery paths with a stand-in for the phone's Keychain.
 
 use std::sync::Arc;
 
@@ -101,35 +101,71 @@ async fn a_store_error_stops_the_dial_and_the_next_try_asks_the_store_again() {
     .unwrap();
 }
 
+struct RefuseOnce {
+    writing: std::sync::mpsc::Sender<()>,
+    release: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    saved: Secrets,
+}
+
+impl DiscoveryKeys for RefuseOnce {
+    fn read(&self, hub: &HubKey) -> Result<Option<DiscoveryKey>, DiscoveryUnavailable> {
+        self.saved.read(hub)
+    }
+
+    fn set(&self, hub: &HubKey, key: Option<&DiscoveryKey>) -> Result<(), DiscoveryUnavailable> {
+        if let Some(release) = self.release.lock().take() {
+            self.writing.send(()).unwrap();
+            release.recv_timeout(super::WITHIN).unwrap();
+            return Err(DiscoveryUnavailable("the store refused the write".into()));
+        }
+        self.saved.set(hub, key)
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn client_six_neither_enrolls_nor_repairs_a_pairing() {
+async fn a_discovery_write_can_wait_past_readiness_and_a_refusal_stops_only_that_link_until_retry() {
+    use client_core::link::{Link, LinkState};
+
     let running = Running::start().await;
     let link = running.local.pairing_start().unwrap().link;
-    let (client, secrets) = credentials();
-    let file = running.paths.data_dir.join("discovery").join(client.public());
-    tokio::task::spawn_blocking(move || {
-        let paired = client_dial::pair(&link, &client, Route::RelaysOnly, "phone").unwrap();
-        let initial = secrets.read(&paired.hub_key).unwrap().unwrap();
-        let connect = || {
-            let connection = client_dial::connect(&paired, &client, Route::RelaysOnly, "phone").unwrap();
-            assert!(connection.hub_status().is_ok());
-        };
-        secrets.set(&paired.hub_key, None).unwrap();
-        connect();
-        assert!(secrets.read(&paired.hub_key).unwrap().is_none());
-        assert!(std::fs::read(&file).unwrap() == initial.as_bytes());
+    let device = ClientKey::make();
+    let paired = client_dial::pair(&link, &device, Route::RelaysOnly, "phone").unwrap();
+    let file = running.paths.data_dir.join("discovery").join(device.public());
+    let (writing, started) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel();
+    let store = Arc::new(RefuseOnce { writing, release: Mutex::new(Some(held)), saved: Secrets::default() });
+    let key = device.clone().with_discovery_keys(store.clone());
+    let window = |key| Link::start(crate::Paired { hub: Some(paired.clone()), key });
+    let other = window(device);
+    let app = window(key);
+    let hub = app.hub();
+    waiting::task::until(super::WITHIN, "a save to start", || started.try_recv().is_ok()).await;
+    waiting::task::until(super::WITHIN, "both windows to catch up", || hub.caught_up() && other.hub().caught_up())
+        .await;
+    let other_round = other.hub().round();
+    assert!(hub.status().unwrap().snapshot().await.is_ok());
+    let initial = std::fs::read(&file).unwrap();
 
-        std::fs::remove_file(&file).unwrap();
-        connect();
-        assert!(secrets.read(&paired.hub_key).unwrap().is_none());
-        assert!(!file.exists());
-        secrets.set(&paired.hub_key, Some(&initial)).unwrap();
-        connect();
-        assert!(!file.exists());
-        assert!(secrets.read(&paired.hub_key).unwrap().unwrap().as_bytes().eq(initial.as_bytes()));
+    release.send(()).unwrap();
+    waiting::task::until(
+        super::WITHIN,
+        "the error to reach the app",
+        || matches!(app.state(), LinkState::Stopped(why) if why.contains("the store refused the write")),
+    )
+    .await;
+    assert!(!hub.caught_up());
+    assert!(store.read(&paired.hub_key).unwrap().is_none());
+
+    app.connect_now();
+    waiting::task::until(super::WITHIN, "the manual retry to repair discovery", || {
+        hub.caught_up() && store.read(&paired.hub_key).unwrap().is_some()
     })
-    .await
-    .unwrap();
+    .await;
+    let saved = store.read(&paired.hub_key).unwrap().unwrap();
+    assert!(initial != saved.as_bytes());
+    assert!(std::fs::read(file).unwrap() == saved.as_bytes());
+    assert!(other.hub().status().unwrap().snapshot().await.is_ok());
+    assert_eq!(other.hub().round(), other_round);
 }
 
 #[tokio::test(flavor = "multi_thread")]

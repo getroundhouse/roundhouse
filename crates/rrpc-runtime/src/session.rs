@@ -93,6 +93,15 @@ impl Link for Session {
     }
 
     fn exchange(&self, request: Request) -> Task<'_, Opening> {
-        Box::pin(self.start(request))
+        // Timers and watch readers belong to the session even when a view polls on another
+        // executor. Leave the caller's context intact between polls and on cancellation.
+        Box::pin(async move {
+            let mut opening = std::pin::pin!(self.start(request));
+            std::future::poll_fn(|cx| {
+                let _entered = self.executor.as_ref().map(Handle::enter);
+                opening.as_mut().poll(cx)
+            })
+            .await
+        })
     }
 }

@@ -2,6 +2,7 @@ mod account;
 mod admin;
 mod agent_list;
 mod api;
+mod application;
 mod at_level;
 mod chips;
 mod commands;

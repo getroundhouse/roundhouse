@@ -106,7 +106,8 @@ pub(super) const SUBSCRIPTION_CAPACITY: usize = 4096;
 type PendingReply = flume::Sender<std::result::Result<ClientResponse, ClientError>>;
 
 pub(super) struct Inner {
-    pub(super) writer: Mutex<Box<dyn Write + Send>>,
+    pub(super) application: Option<super::application::Application>,
+    pub(super) writer: Option<Mutex<Box<dyn Write + Send>>>,
     pub(super) pending: Mutex<HashMap<u64, PendingReply>>,
     pub(super) subscriptions: Mutex<Channels>,
     pub(super) lagged: Mutex<HashSet<u64>>,
@@ -134,6 +135,27 @@ pub(crate) struct Lasting {
 }
 
 impl Inner {
+    pub(super) fn new() -> Self {
+        Self {
+            application: None,
+            writer: None,
+            pending: Mutex::new(HashMap::new()),
+            subscriptions: Mutex::new(Channels::default()),
+            lagged: Mutex::new(HashSet::new()),
+            next_id: AtomicU64::new(1),
+            disconnected: Mutex::new(false),
+            hub_version: OnceLock::new(),
+            streams: OnceLock::new(),
+            seven: OnceLock::new(),
+            projects: OnceLock::new(),
+            durable: OnceLock::new(),
+            device: OnceLock::new(),
+            lasting: Mutex::default(),
+            given: Mutex::default(),
+            folding: Folding::default(),
+        }
+    }
+
     pub(super) fn send_only(&self, request: ClientRequest) -> Result<()> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.send(id, &self.invocation(request))
@@ -145,6 +167,9 @@ impl Inner {
     }
 
     fn send(&self, id: u64, call: &Invocation<ClientRequest>) -> Result<()> {
+        let Some(writer) = &self.writer else {
+            return Err(rrpc::Error::Unsupported.into());
+        };
         let request = Invocation { id: Some(id), operation_id: call.operation_id.clone(), request: &call.request };
         let line = frame::encode(&request).map_err(|e| ClientError::Unexpected(e.to_string()))?;
         if *self.disconnected.lock() {
@@ -152,7 +177,7 @@ impl Inner {
         }
         // Writing to the hub only fails once it has gone, which the reader may not have found yet, so the connection
         // ends here.
-        if self.writer.lock().write_all(&line).is_err() {
+        if writer.lock().write_all(&line).is_err() {
             end_connection(self);
             return Err(ClientError::Disconnected);
         }
@@ -182,29 +207,18 @@ impl Connection {
 
     pub fn over(transport: Transport) -> Result<Connection> {
         let Transport { reader, writer, closer } = transport;
-        let closer = Arc::new(closer);
-        let inner = Arc::new(Inner {
-            writer: Mutex::new(writer),
-            pending: Mutex::new(HashMap::new()),
-            subscriptions: Mutex::new(Channels::default()),
-            lagged: Mutex::new(HashSet::new()),
-            next_id: AtomicU64::new(1),
-            disconnected: Mutex::new(false),
-            hub_version: OnceLock::new(),
-            streams: OnceLock::new(),
-            seven: OnceLock::new(),
-            projects: OnceLock::new(),
-            durable: OnceLock::new(),
-            device: OnceLock::new(),
-            lasting: Mutex::default(),
-            given: Mutex::default(),
-            folding: Folding::default(),
-        });
-        let for_reader = inner.clone();
+        let inner = Inner { writer: Some(Mutex::new(writer)), ..Inner::new() };
+        let connection = Self { inner: Arc::new(inner), closer: Arc::new(closer) };
+        connection.read_control(reader)?;
+        Ok(connection)
+    }
+
+    pub(super) fn read_control(&self, reader: Box<dyn std::io::Read + Send>) -> std::io::Result<()> {
+        let for_reader = self.inner.clone();
         std::thread::Builder::new()
             .name("hub-client-reader".to_string())
             .spawn(move || read_frames(&for_reader, reader))?;
-        Ok(Connection { inner, closer })
+        Ok(())
     }
 
     pub(crate) fn share(&self, lasting: &Lasting) {
@@ -219,8 +233,7 @@ impl Connection {
         self.inner.hub_version.get().map_or("", String::as_str)
     }
 
-    /// The one it paired as over the network, or the one its hello named. `None` for a client on no device, such as the
-    /// command line.
+    /// The key this client dialed as. A JSON-only caller can omit its device from Hello.
     pub fn device(&self) -> Option<&DeviceId> {
         self.inner.device.get()
     }

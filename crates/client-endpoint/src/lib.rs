@@ -10,8 +10,8 @@ mod nearby;
 mod pairings;
 mod searches;
 
-pub use client_endpoint::{ClientEndpoint, Closer, Dialed, Negotiated, Offer, PairedEndpoint, Route, not_listed};
+pub use client_endpoint::{ClientEndpoint, Closer, Dialed, Negotiated, Offer, PairedEndpoint, Route, Selected};
 pub use client_key::{ClientKey, DiscoveryKeys, DiscoveryUnavailable};
 pub use connection_iroh::nearby::DiscoveryKey;
-pub use error::DialError;
+pub use error::{DialError, not_listed};
 pub use pairings::{Pairing, Pairings};

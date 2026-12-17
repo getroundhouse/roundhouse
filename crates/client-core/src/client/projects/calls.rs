@@ -38,13 +38,17 @@ impl ProjectLink {
         link: impl rrpc::Link,
         start: fn(Work) -> std::io::Result<Scheduled>,
     ) -> Self {
-        Self {
-            scope: Arc::new(Scope { hub, caller }),
-            watches: Watches::default(),
-            // Goes at client protocol 7. Clients on 6 build a separate Projects client after Hello.
-            client: ClientToHub::client(link),
-            start,
-        }
+        // Goes at client protocol 7. Clients on 6 build a separate Projects client after Hello.
+        Self::on(hub, caller, ClientToHub::client(link), start)
+    }
+
+    pub(in crate::client) fn on(
+        hub: HubKey,
+        caller: DeviceId,
+        client: rrpc::Client,
+        start: fn(Work) -> std::io::Result<Scheduled>,
+    ) -> Self {
+        Self { scope: Arc::new(Scope { hub, caller }), watches: Watches::default(), client, start }
     }
 
     pub(super) fn client(&self, deadline: Instant) -> ProjectsClient {

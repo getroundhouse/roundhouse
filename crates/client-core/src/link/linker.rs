@@ -49,7 +49,7 @@ impl<C: Connect> Linker<C> {
                 Stand::Waiting { until, .. } => Some(*until),
                 Stand::Stopped => None,
             };
-            stand = match self.next(deadline) {
+            stand = match self.next(&stand, deadline) {
                 Woke::Asked(ask) => {
                     #[cfg(any(test, feature = "testing"))]
                     self.shared.kept.until_asks_let_go();
@@ -62,16 +62,26 @@ impl<C: Connect> Linker<C> {
                 }
                 Woke::Feed => self.feed_changed(stand),
                 Woke::Due => self.due(stand),
-                Woke::Gone => return self.shared.kept.let_go(),
+                Woke::Gone => {
+                    self.shared.kept.let_go();
+                    return;
+                }
             };
         }
     }
 
-    fn next(&self, deadline: Option<Instant>) -> Woke<C> {
+    fn next(&self, stand: &Stand<C::Failure>, deadline: Option<Instant>) -> Woke<C> {
         let selector = flume::Selector::new().recv(&self.asks, |ask| ask.map_or(Woke::Gone, Woke::Asked));
         let selector = match &self.feed {
             Some(feed) => selector.recv(feed.changed(), |_| Woke::Feed),
             None => selector,
+        };
+        let selector = if let Stand::Connected { connection, .. } = stand
+            && let Some(closed) = connection.application_closed()
+        {
+            selector.recv(closed, |_| Woke::Feed)
+        } else {
+            selector
         };
         match deadline {
             Some(deadline) => selector.wait_deadline(deadline).unwrap_or(Woke::Due),
@@ -89,7 +99,11 @@ impl<C: Connect> Linker<C> {
             }
             Ask::After(first) => {
                 self.set(LinkState::Connecting(None));
-                match first(&mut self.connect) {
+                let result = first(&mut self.connect);
+                if let Some(previous) = self.shared.kept.let_go().filter(|c| c.application_client().is_some()) {
+                    previous.disconnect();
+                }
+                match result {
                     Ok(()) => self.try_now(None),
                     Err(failure) => self.failed(Refused::for_a_person(failure)),
                 }
@@ -110,6 +124,9 @@ impl<C: Connect> Linker<C> {
         let tried = self.connect.connect();
         // What was asked while it tried, such as to connect another way, outdates it.
         if let Ok(ask) = self.asks.try_recv() {
+            if let Ok((connection, _)) = tried {
+                connection.disconnect();
+            }
             return self.asked(ask);
         }
         match tried {
@@ -125,8 +142,8 @@ impl<C: Connect> Linker<C> {
     }
 
     fn connected(&mut self, connection: Connection, with: C::With) -> Stand<C::Failure> {
-        let feed = self.shared.kept.connected(&connection);
-        self.feed.get_or_insert(feed);
+        // A final notification from the previous feed cannot make a different connection ready.
+        self.feed = self.shared.kept.connected(&connection);
         *self.shared.connected.lock() = Some(with);
         self.set(LinkState::CatchingUp);
         Stand::Connected { connection, catching_up_until: Some(Instant::now() + self.waits.catch_up()) }
@@ -157,11 +174,15 @@ impl<C: Connect> Linker<C> {
     }
 
     fn connection_says(&mut self, stand: Stand<C::Failure>) -> Stand<C::Failure> {
-        let Some(feed) = &self.feed else { return stand };
-        let errors = feed.take_errors();
-        // Otherwise they're of a connection already given up on.
+        let errors = self.feed.as_ref().map_or_default(RecordsFeed::take_errors);
+        // The close and the records feed can wake us in either order.
         let Stand::Connected { connection, catching_up_until } = stand else { return stand };
-        if feed.connected() {
+        let connected = self.feed.as_ref().is_some_and(RecordsFeed::connected);
+        let disconnected = connection.is_disconnected();
+        if disconnected && let Some(error) = connection.take_application_failure() {
+            return self.given_up(&connection, &Lost::Application(error));
+        }
+        if connected && !disconnected {
             if catching_up_until.is_some() {
                 self.failures = 0;
                 self.set_caught_up(Some(connection.clone()));
@@ -175,7 +196,7 @@ impl<C: Connect> Linker<C> {
         }
         // A connection that caught up and isn't now has gone, as has one that closed while it caught up. Anything else
         // the feed says while a new one catches up, such as the last one going, is no reason to drop it.
-        if catching_up_until.is_none() || connection.is_disconnected() {
+        if catching_up_until.is_none() || disconnected {
             connection.disconnect();
             return self.try_now(None);
         }

@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result};
-use client_endpoint::{ClientKey, DialError, DiscoveryKey, Offer, PairedEndpoint, Route, not_listed};
+use client_endpoint::{ClientKey, DialError, DiscoveryKey, Negotiated, Offer, PairedEndpoint, Route, not_listed};
 use connection_iroh::TransportError;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
@@ -90,22 +90,31 @@ fn connect_within(
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
     let saved = discovery.read()?;
     let deadline = Instant::now() + within;
-    let (channel, dialed) = reach(hub, key, route, Offer::Application, within, saved)?;
-    let connection = Connection::over(channel.application(Some(deadline))?)?;
+    let dialed = reach(hub, key, route, Offer::Application, within, saved.clone())?;
+    let wire = dialed.connection().clone();
+    let channel = Channel::new(dialed, None);
     discovery.check_current()?;
-    // A hub that doesn't list the key may close the connection just as we open the first stream.
-    connection
-        .hello_until(Introduction::on(client, client), Some(deadline))
-        .map_err(|e| if refused_by_key(&dialed) { not_paired() } else { e })?;
+    let connection = channel.connect(Introduction::on(client, client), deadline)?;
     discovery.check_current()?;
+    if discovery.enabled()
+        && let Some(client) = connection.application_client()
+    {
+        let check = discovery.nearby(client.clone(), wire, saved);
+        let failed = connection.application_failed();
+        crate::wire::runtime()?.spawn(async move {
+            // A lost reply leaves repair for the next connection. A store error needs a person.
+            if let Err(error @ ClientError::NoKey(_)) = check.await {
+                failed(error);
+            }
+        });
+    }
     Ok(connection)
 }
 
 /// Inspect or manage a paired hub even when the application protocols no longer overlap.
 pub fn admin(hub: &PairedHub, key: &ClientKey, route: Route) -> Result<client_core::HubAdmin> {
     let saved = Discovery::for_hub(key, &hub.hub_key)?.read()?;
-    let (channel, _) = reach(hub, key, route, Offer::Admin, WITHIN, saved)?;
-    channel.admin()
+    Channel::new(reach(hub, key, route, Offer::Admin, WITHIN, saved)?, None).admin()
 }
 
 fn reach(
@@ -115,17 +124,13 @@ fn reach(
     offer: Offer,
     within: Duration,
     nearby: Option<DiscoveryKey>,
-) -> Result<(Channel, connection_iroh::Connection)> {
+) -> Result<Negotiated> {
     let (address, dialing_as) = (hub.address(), key.clone());
     block_on(async move {
         let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
         let dialed =
             match tokio::time::timeout(within, endpoint.negotiate_with_discovery(&address, offer, nearby)).await {
-                Ok(Ok(dialed)) => {
-                    let connection = dialed.connection().clone();
-                    Ok((Channel::new(dialed, endpoint.closer(), None), connection))
-                }
-                Ok(Err(e)) => Err(e),
+                Ok(result) => result,
                 Err(_) => Err(TransportError::Dial(format!("no handshake within {within:?}")).into()),
             };
         endpoint.let_go().await;
@@ -312,6 +317,22 @@ mod tests {
             }
         });
         (paired, holding)
+    }
+
+    #[tokio::test]
+    async fn the_dial_deadline_closes_an_unanswered_opening_read_on_the_last_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = ClientKey::make();
+        let (address, hub) = offering(dir.path(), Some(&key), ClientProtocol::SUPPORTED).await;
+        let dialing = tokio::task::spawn_blocking(move || {
+            connect_within(&address, &key, Route::Any, "desktop", Duration::from_secs(2))
+        });
+        let peer = tokio::time::timeout(WITHIN, hub.accept()).await.unwrap().unwrap().await.unwrap();
+        assert_eq!(peer.alpn(), ClientProtocol::V7.alpn());
+        let _stream = tokio::time::timeout(WITHIN, peer.accept_bi()).await.unwrap().unwrap();
+        let error = tokio::time::timeout(WITHIN, dialing).await.unwrap().unwrap().err().unwrap();
+        assert!(matches!(error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut));
+        tokio::time::timeout(Duration::from_secs(5), peer.closed()).await.expect("wire left open after timeout");
     }
 
     /// A hub that finishes the handshake and takes the stream but never answers the hello doesn't hold the connection

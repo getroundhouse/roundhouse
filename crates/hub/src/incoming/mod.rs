@@ -12,6 +12,10 @@ mod workers;
 #[cfg(test)]
 mod client_seven;
 #[cfg(test)]
+mod dual_client;
+#[cfg(test)]
+mod nearby;
+#[cfg(test)]
 mod tests;
 
 pub use clients::serve_stream;

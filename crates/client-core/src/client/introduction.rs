@@ -45,8 +45,10 @@ impl Connection {
         if let Some(device) = &device {
             let _ = self.inner.device.set(device.id.clone());
         }
-        let projects = self.closer.streams().and_then(super::Streams::projects);
-        let offer = Rrpc { projects_v1: projects.is_some(), zstd_v1: projects.is_some() && !self.closer.is_local() };
+        let companion = self.application_client().is_some();
+        let projects = if companion { None } else { self.closer.streams().and_then(super::Streams::projects) };
+        let offer =
+            Rrpc { companion, projects_v1: projects.is_some(), zstd_v1: projects.is_some() && !self.closer.is_local() };
         let HelloReply { rrpc, durable_retries_v1, streams, protocol_version, hub_version } = self.call_until(
             Hello {
                 rrpc: offer,
@@ -65,6 +67,9 @@ impl Connection {
                 format!("the hub chose protocol {protocol_version}, and this client speaks {CLIENT_PROTOCOL_VERSION}");
             let hub = HubRefusing { version: hub_version, speaks: Versions::only(protocol_version) };
             return Err(ApiError::versions_differ(message, hub).into());
+        }
+        if companion && !rrpc.companion {
+            return Err(rrpc::Error::Incompatible.into());
         }
         if durable_retries_v1 {
             let _ = self.inner.durable.set(());

@@ -53,12 +53,12 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
 fn compression_is_an_independent_offer_on_the_existing_binary_protocol() {
     let older = br#"{"method":"hello","protocol_version":6,"streams":true,"durable_retries_v1":true,"rrpc_projects_v1":true,"client":"c"}"#;
     let ClientRequest::Hello(hello) = frame::decode(older).unwrap() else { panic!() };
-    assert_eq!(hello.rrpc, client::Rrpc { projects_v1: true, zstd_v1: false });
+    assert_eq!(hello.rrpc, client::Rrpc { companion: false, projects_v1: true, zstd_v1: false });
     assert_eq!(frame::encode(&ClientRequest::Hello(hello)).unwrap(), [&older[..], b"\n"].concat());
 
     let reply = br#"{"result":"hello","protocol_version":6,"streams":true,"durable_retries_v1":true,"rrpc_projects_v1":true,"rrpc_zstd_v1":true,"hub_version":"a"}"#;
     let ClientResponse::Hello(answer) = frame::decode(reply).unwrap() else { panic!() };
-    assert_eq!(answer.rrpc, client::Rrpc { projects_v1: true, zstd_v1: true });
+    assert_eq!(answer.rrpc, client::Rrpc { companion: false, projects_v1: true, zstd_v1: true });
     assert_eq!(frame::encode(&ClientResponse::Hello(answer)).unwrap(), [&reply[..], b"\n"].concat());
 }
 

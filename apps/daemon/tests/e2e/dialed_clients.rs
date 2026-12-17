@@ -1,8 +1,8 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use client_endpoint::{ClientEndpoint, ClientKey, DialError, not_listed};
 
-use crate::support::TestDaemon;
+use crate::support::{TIMEOUT, TestDaemon};
 
 /// What the hub's own tests of the handshake and of the list can't show: the hub binding the endpoint as it starts, and
 /// the hub that follows serving the same client.
@@ -80,10 +80,10 @@ fn a_client_over_iroh_learns_at_once_that_a_killed_hub_has_gone() {
 }
 
 #[test]
-fn performance_stats_measure_an_exchange_with_the_local_hub() {
+fn performance_stats_measure_both_connections_to_the_local_hub_in_one_round() {
     let daemon = TestDaemon::start();
-    let client = daemon.client();
-    let hub = client_core::Hub::caught_up_on(&client);
+    let window = daemon.hub();
+    let hub = window.hub();
     let watching = hub.watch_requests();
     let reading = hub.network();
     assert!(reading.connected);
@@ -91,11 +91,21 @@ fn performance_stats_measure_an_exchange_with_the_local_hub() {
     assert!(before.direct.is_none() && before.relay.is_none());
     assert_eq!(before.path, Some(client_core::diagnostics::Path::Loopback));
     assert!(before.rtt.is_some());
-    client.device_list().unwrap();
+    // A desktop view polls the generated read outside the dialer's runtime.
+    assert!(tokio::runtime::Handle::try_current().is_err());
+    let until = Instant::now() + TIMEOUT;
+    let status = rrpc::Pending::new(until, Box::pin(hub.status().unwrap().snapshot())).wait().unwrap();
+    let watch = rrpc::Pending::new(until, Box::pin(hub.status().unwrap().watch())).wait().unwrap();
+    assert_eq!(status.hub_version, hub.hub_version());
+    assert_eq!(watch.initial.hub_version, status.hub_version);
+    assert!(watch.ready());
+    let app = hub.network().network.unwrap();
+    assert!(app.received > before.received && app.sent > before.sent);
+    hub.ask(protocol::client::devices::DeviceList).wait().unwrap();
     let next = hub.network();
     assert_eq!(next.round, reading.round);
     let after = next.network.unwrap();
-    assert!(after.received > before.received && after.sent > before.sent);
+    assert!(after.received > app.received && after.sent > app.sent);
     let call = watching.completed().into_iter().find(|c| c.name == "DeviceList").unwrap();
     assert_eq!(
         call.elapsed,

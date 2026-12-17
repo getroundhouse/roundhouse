@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, HubAdmin, Introduction, Transport};
 use client_endpoint::{ClientEndpoint, DialError, Offer};
@@ -37,9 +37,10 @@ impl Hub {
 /// Connects to the hub on this machine and says hello. The client lists its key under the name of the process it's in,
 /// `cli` or `desktop`, whatever the introduction names.
 pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
-    let connection = open_local(paths)?;
-    connection.hello(introduction.into())?;
-    Ok(connection)
+    // Allow a starting hub to recover before it serves the first stream.
+    const WITHIN: Duration = Duration::from_secs(20);
+    let deadline = Instant::now() + WITHIN;
+    reach(paths, Offer::Application)?.connect(introduction.into(), deadline)
 }
 
 /// Opens a connection to the hub on this machine, which hasn't said hello.
@@ -64,7 +65,7 @@ pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
 /// its lock is dialed, since one that has gone leaves its address file behind. An error of kind
 /// [`io::ErrorKind::NotFound`] is no hub, or one that hasn't bound its endpoint, as one that's starting hasn't.
 pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
-    reach(paths, Offer::Application)?.application(None)
+    reach(paths, Offer::Control)?.control(None)
 }
 
 fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channel> {
@@ -95,7 +96,7 @@ fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channe
         };
         let hub = Hub::of(&lock);
         close_when_the_hub_goes(hub.clone(), dialed.connection().clone());
-        Ok(client_dial::Channel::new(dialed, endpoint.closer(), Some(Box::new(move || hub.is_there()))))
+        Ok(client_dial::Channel::new(dialed, Some(Box::new(move || hub.is_there()))))
     })??;
     Ok(transport)
 }

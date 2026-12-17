@@ -35,7 +35,8 @@ impl Hub {
     pub fn seven_for_test(self: &Arc<Self>, key: &str, executor: Handle) -> rrpc::Client {
         let limits = Limits::default();
         let access = ClientAccess { key: key.into(), revoked: watch::channel(false).1 };
-        let service = Service { hub: self.clone(), access, limits, paired: None };
+        let activity = self.updates.clients.connection().reports.clone();
+        let service = Service { hub: self.clone(), access, limits, paired: None, activity };
         let streams = InMemory(Server::new(ClientToHub::server(service), limits));
         ClientToHub::client(Session::with_executor(streams, limits, executor))
     }
