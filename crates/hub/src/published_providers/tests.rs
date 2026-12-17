@@ -33,7 +33,8 @@ fn program(name: &str) -> String {
 
 /// As `tools/package/vpk.sh` makes a provider's archive, which holds its program alone.
 fn archive(path: &str, holds: &[u8]) -> Vec<u8> {
-    let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+    // Keep the gzip framing without spending the test compressing a whole executable.
+    let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), flate2::Compression::none()));
     let mut header = tar::Header::new_gnu();
     header.set_path(path).unwrap();
     header.set_entry_type(tar::EntryType::Regular);
@@ -62,6 +63,13 @@ impl Publishing {
     pub(crate) fn provider(self, name: &str, version: &str, provider_version: u32, holds: &str) -> Self {
         let held = archive(&program(name), holds.as_bytes());
         self.listing(name, version, provider_version, &held, held.clone())
+    }
+
+    /// Resume a complete archive. Only the signed list goes over the loopback connection.
+    pub(crate) fn downloaded(self, dir: &Path, name: &str, version: &str, binary: &[u8]) -> Self {
+        let held = archive(&program(name), binary);
+        std::fs::write(dir.join(format!("{name}.tar.gz.part")), &held).unwrap();
+        self.listing(name, version, 2, &held, Vec::new())
     }
 
     /// Lists a provider as its archive `listed`, and serves `served` under the archive's name.
@@ -101,21 +109,19 @@ pub(crate) fn kept_in(released: ReleasedHubs, dir: &Path) -> PublishedProviders 
 }
 
 /// Resume a complete download. Selection, checksum verification and installation all run offline.
-#[cfg(unix)]
-pub(crate) fn install_two(dir: &Path, script: &str) {
+pub(crate) fn install_two(dir: &Path, binary: impl AsRef<[u8]>) {
     let name = "microsandbox";
-    let held = archive(&program(name), script.as_bytes());
+    std::fs::create_dir_all(dir).unwrap();
     let published = Publishing::new()
         .provider(name, "0.1.8", 1, "older protocol")
         .provider(name, "0.1.9", 3, "newer protocol")
-        .listing(name, "0.1.7", 2, &held, Vec::new());
+        .downloaded(dir, name, "0.1.7", binary.as_ref());
     let key = published.key();
     let list = Providers { listed: published.listed }.to_json().unwrap();
     let signature = published.pair.sign(&list);
     let verified = Providers::read(&list, signature.as_ref(), &key).unwrap();
-    std::fs::create_dir_all(dir).unwrap();
-    std::fs::write(dir.join(format!("{name}.tar.gz.part")), held).unwrap();
-    super::keeping::install(&verified, "offline", LIST, dir, name, 2).unwrap();
+    let (_opening, lookup) = super::keeping::Lookup::start();
+    super::keeping::install(&verified, "offline", LIST, dir, name, 2, &lookup).unwrap();
 }
 
 #[tokio::test]
