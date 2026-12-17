@@ -29,12 +29,12 @@ pub(in super::super) fn args(tools: &ToolServers) -> Option<[OsString; 2]> {
     }
 }
 
-/// The same at each launch, as long as the worker has its port again, so a resumed agent keeps its tasks.
 fn write(tools: &ToolServers) -> io::Result<()> {
-    let headers = json!({ "Authorization": tools.authorization() });
-    let server =
-        |(name, url): (&str, &str)| (name.to_owned(), json!({ "type": "http", "url": url, "headers": headers }));
-    let servers: Map<String, Value> = tools.named().map(server).collect();
+    let server = |(name, url, authorization): (&str, &str, String)| {
+        let headers = json!({ "Authorization": authorization });
+        (name.to_owned(), json!({ "type": "http", "url": url, "headers": headers }))
+    };
+    let servers: Map<String, Value> = tools.with_authorization().map(server).collect();
     let config = json!({ "mcpServers": servers });
     if let Some(dir) = tools.config.parent() {
         std::fs::create_dir_all(dir)?;

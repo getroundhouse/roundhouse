@@ -1,5 +1,5 @@
 //! MCP's Streamable HTTP, for the worker's tools and the hub's tool servers, only from this machine and only with a
-//! token the hub gave one of this worker's agents.
+//! token given to one of this worker's agents.
 
 #[cfg(test)]
 use super::Tools;

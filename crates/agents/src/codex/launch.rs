@@ -186,9 +186,8 @@ pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
         config[format!("shell_environment_policy.set.{name}")] = json!(value);
     }
     if let Some(tools) = &opened.tools {
-        for (name, url) in tools.named() {
-            config[format!("mcp_servers.{name}")] =
-                json!({"url":url,"http_headers":{"Authorization":tools.authorization()}});
+        for (name, url, authorization) in tools.with_authorization() {
+            config[format!("mcp_servers.{name}")] = json!({"url":url,"http_headers":{"Authorization":authorization}});
         }
     }
     let mut params = json!({"cwd":opened.cwd,"model":settings.model.as_str(),

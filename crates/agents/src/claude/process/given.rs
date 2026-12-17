@@ -40,7 +40,7 @@ impl Given {
         let named: Vec<&HubToolServer> = hubs.iter().filter(|hub| !self.unnamed.contains(&hub.name)).collect();
         let unnamed_going = |had: &&HubToolServer| self.unnamed.contains(&had.name) && !has(&hubs, &had.name);
         let going: Vec<&HubToolServer> = tools.hubs.iter().filter(unnamed_going).collect();
-        let authorization = tools.authorization();
+        let authorization = crate::tool_servers::authorization(&tools.token);
         let set = |servers: &[&HubToolServer]| servers_of(servers, &authorization);
         let mut lines = Vec::new();
         if !going.is_empty() {

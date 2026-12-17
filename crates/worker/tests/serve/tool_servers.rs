@@ -140,7 +140,7 @@ async fn an_agent_is_given_each_server_whether_or_not_its_signed_in_to() {
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-/// Each at its own path of the worker's, so the agent sees each as a separate server, and with the same token.
+/// Each at its own path of the worker's, so the agent sees each as a separate server.
 #[tokio::test]
 async fn an_agent_is_given_the_browsers_and_the_computers_servers_beside_roundhouses_only_if_the_hub_says_so() {
     let mut given_servers = Vec::new();
@@ -168,8 +168,11 @@ async fn an_agent_is_given_the_browsers_and_the_computers_servers_beside_roundho
     for (given, name) in [(browsers, "browser"), (computers, "computer")] {
         let roundhouse = given["roundhouse"]["url"].as_str().unwrap();
         assert_eq!(given[name]["url"], roundhouse.replace("/mcp", &format!("/{name}")));
-        assert_eq!(given[name]["headers"], given["roundhouse"]["headers"]);
+        assert_eq!(given["roundhouse"]["headers"]["Authorization"], "Bearer token-s");
     }
+    assert_eq!(browsers["browser"]["headers"], browsers["roundhouse"]["headers"]);
+    let computer = computers["computer"]["headers"]["Authorization"].as_str().unwrap();
+    assert!(computer.starts_with("Bearer ") && computer != "Bearer token-s");
 }
 
 fn proxied(id: &str, name: &str, url: &str) -> ProxiedServer {

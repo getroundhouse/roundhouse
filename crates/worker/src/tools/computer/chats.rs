@@ -3,13 +3,17 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
+use agents::AgentProcess;
 use computer::{Action, Answer, Failed, Helper, Limits};
 use parking_lot::Mutex;
 use process::{Environment, Program};
-use protocol::model::SessionId;
+use protocol::model::{RunId, SessionId};
+use protocol::worker::ToolsToken;
+
+use crate::tools::Caller;
 
 /// The program that runs a chat's helper: the daemon in [`computer::HELPER_MODE`], or a stand-in in a test.
 #[derive(Clone, Debug)]
@@ -24,7 +28,7 @@ pub(crate) struct Computers {
     /// helpers too.
     records: PathBuf,
     limits: Limits,
-    chats: Mutex<HashMap<SessionId, Arc<Chat>>>,
+    chats: Mutex<HashMap<SessionId, Arc<Launch>>>,
     /// Numbers each helper's record, since one ended at its limit can still be ending as the next starts.
     started: AtomicU64,
 }
@@ -38,15 +42,29 @@ pub(crate) enum Unanswered {
     Failed(#[from] Failed),
 }
 
-/// A chat's helper, once it has one.
-#[derive(Default)]
-struct Chat(tokio::sync::Mutex<Option<Arc<Helper>>>);
+struct Launch {
+    caller: Arc<Caller>,
+    token: ToolsToken,
+    run: RunId,
+    process: OnceLock<Arc<dyn AgentProcess>>,
+    helper: tokio::sync::Mutex<Option<Arc<Helper>>>,
+}
 
-/// Held for as long as a chat's agent runs. Dropped, it ends the chat's helper, once any action under way is answered.
+/// A request waiting for its body or the hub holds only the caller, so it cannot keep a helper running.
 pub(crate) struct Lease {
     computers: Arc<Computers>,
-    session_id: SessionId,
-    chat: Arc<Chat>,
+    launch: Arc<Launch>,
+}
+
+impl Lease {
+    pub(crate) fn token(&self) -> ToolsToken {
+        self.launch.token.clone()
+    }
+
+    /// The process can exit before the worker finishes forwarding its output and drops the lease.
+    pub(crate) fn started(&self, process: Arc<dyn AgentProcess>) {
+        self.launch.process.get_or_init(|| process);
+    }
 }
 
 impl Computers {
@@ -55,44 +73,65 @@ impl Computers {
         Self { helper, machine, records, limits, chats, started }
     }
 
-    /// Lets the chat use apps until the lease is dropped. Taken for a restarted agent, it leaves the last agent's
-    /// helper to that agent's lease, which ends it as it's dropped, and the chat's next action starts another.
-    pub(crate) fn lease(self: &Arc<Self>, session_id: &SessionId) -> Lease {
-        let chat = Arc::new(Chat::default());
-        self.chats.lock().insert(session_id.clone(), chat.clone());
-        Lease { computers: self.clone(), session_id: session_id.clone(), chat }
+    pub(crate) fn lease(self: &Arc<Self>, caller: Arc<Caller>, run: RunId) -> Lease {
+        let launch = Arc::new(Launch {
+            caller,
+            run,
+            token: ToolsToken::new(uuid::Uuid::new_v4().to_string()),
+            process: OnceLock::new(),
+            helper: tokio::sync::Mutex::default(),
+        });
+        self.chats.lock().insert(launch.caller.session_id.clone(), launch.clone());
+        Lease { computers: self.clone(), launch }
     }
 
-    /// The chat's helper's answer, starting a helper if the chat has none, or only one that has ended, such as at an
-    /// action's limit.
-    pub(crate) async fn act(&self, session_id: &SessionId, action: Action) -> Result<Answer, Unanswered> {
-        let chat = self.chats.lock().get(session_id).cloned().ok_or(Unanswered::NotRunning)?;
-        let helper = self.helper_of(session_id, &chat).await?;
+    pub(in crate::tools) fn caller_for(&self, token: &ToolsToken) -> Option<Arc<Caller>> {
+        // Discovery can precede the spawn reply.
+        let launch = self.chats.lock().values().find(|launch| &launch.token == token).cloned()?;
+        launch.process.get().is_none_or(|agent| !agent.is_gone()).then(|| launch.caller.clone())
+    }
+
+    fn launch(&self, caller: &Caller) -> Option<Arc<Launch>> {
+        let launch = self.chats.lock().get(&caller.session_id).cloned()?;
+        // Only the caller authenticated by this launch's computer token can use its helper.
+        (std::ptr::eq(launch.caller.as_ref(), caller) && !launch.process.get()?.is_gone()).then_some(launch)
+    }
+
+    pub(super) fn run(&self, caller: &Caller) -> Option<RunId> {
+        self.launch(caller).map(|launch| launch.run)
+    }
+
+    pub(in crate::tools) async fn act(&self, caller: &Caller, action: Action) -> Result<Answer, Unanswered> {
+        let helper = self.helper_of(caller).await?;
         Ok(helper.act(action).await?)
     }
 
-    /// Ends the chat's helper, once any action under way is answered, so the apps it opened come back to the person's
-    /// screen. Its next action starts another.
-    pub(crate) async fn end(&self, session_id: &SessionId) {
-        let chat = self.chats.lock().get(session_id).cloned();
-        if let Some(chat) = chat {
-            chat.0.lock().await.take();
+    pub(in crate::tools) async fn end(&self, caller: &Caller) {
+        if let Some(launch) = self.launch(caller) {
+            launch.helper.lock().await.take();
         }
     }
 
-    /// Two calls at once start one helper, since the second waits for the first's.
-    async fn helper_of(&self, session_id: &SessionId, chat: &Chat) -> Result<Arc<Helper>, Failed> {
-        let mut helper = chat.0.lock().await;
+    /// Serialize starts. The helper itself serializes actions, so a refusal can still end it during an action.
+    async fn helper_of(&self, caller: &Caller) -> Result<Arc<Helper>, Unanswered> {
+        let launch = self.launch(caller).ok_or(Unanswered::NotRunning)?;
+        let mut helper = launch.helper.lock().await;
+        self.run(caller).ok_or(Unanswered::NotRunning)?;
         if let Some(running) = helper.as_ref().filter(|running| !running.is_gone()) {
             return Ok(running.clone());
         }
+        let started = Arc::new(self.start(&caller.session_id).await?);
+        self.run(caller).ok_or(Unanswered::NotRunning)?;
+        *helper = Some(started.clone());
+        Ok(started)
+    }
+
+    async fn start(&self, session_id: &SessionId) -> Result<Helper, Failed> {
         let n = self.started.fetch_add(1, Ordering::Relaxed);
         let record = self.records.join(format!("computer-{session_id}-{}-{n}.pid", std::process::id()));
         let mut command = self.helper.0.command();
         self.machine.apply(&mut command);
-        let started = Arc::new(Helper::start(command, self.limits, Some(record)).await?);
-        *helper = Some(started.clone());
-        Ok(started)
+        Helper::start(command, self.limits, Some(record)).await
     }
 }
 
@@ -109,8 +148,8 @@ impl Drop for Lease {
     /// Leaves the chat to a newer lease, which a restarted agent took before its last one was dropped.
     fn drop(&mut self) {
         let mut chats = self.computers.chats.lock();
-        if chats.get(&self.session_id).is_some_and(|chat| Arc::ptr_eq(chat, &self.chat)) {
-            chats.remove(&self.session_id);
+        if chats.get(&self.launch.caller.session_id).is_some_and(|chat| Arc::ptr_eq(chat, &self.launch)) {
+            chats.remove(&self.launch.caller.session_id);
         }
     }
 }

@@ -12,7 +12,7 @@ pub(in crate::claude) struct Servers {
 
 impl Servers {
     pub(in crate::claude) fn launched_with(servers: Option<&ToolServers>) -> Self {
-        let names = servers.map(|servers| servers.named().map(|(name, _)| name.to_owned()).collect());
+        let names = servers.map(|servers| servers.named().map(|(name, ..)| name.to_owned()).collect());
         Self { names: names.unwrap_or_default(), tools: Vec::new() }
     }
 

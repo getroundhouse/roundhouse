@@ -103,7 +103,7 @@ where
     if !route.methods().contains(method) {
         return not_allowed(route.methods());
     }
-    let Some(caller) = caller_for(tools, headers) else {
+    let Some(caller) = caller_for(tools, &route, headers) else {
         let mut refused = empty(StatusCode::UNAUTHORIZED);
         refused.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         return refused;
@@ -151,13 +151,17 @@ fn is_local(host: Option<&HeaderValue>, port: u16) -> bool {
     host.eq_ignore_ascii_case(&format!("127.0.0.1:{port}")) || host.eq_ignore_ascii_case(&format!("localhost:{port}"))
 }
 
-fn caller_for(tools: &Tools, headers: &HeaderMap) -> Option<Arc<Caller>> {
+fn caller_for(tools: &Tools, route: &Route, headers: &HeaderMap) -> Option<Arc<Caller>> {
     let said = headers.get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, token) = said.split_once(' ')?;
     if !scheme.eq_ignore_ascii_case("bearer") {
         return None;
     }
-    tools.caller_for(&ToolsToken::new(token.trim()))
+    let token = ToolsToken::new(token.trim());
+    match route {
+        Route::Local(Served::Computer) => tools.computers.caller_for(&token),
+        Route::Roundhouse | Route::Local(Served::Browser) | Route::Server(_) => tools.caller_for(&token),
+    }
 }
 
 fn headers_of(headers: &HeaderMap) -> Headers {

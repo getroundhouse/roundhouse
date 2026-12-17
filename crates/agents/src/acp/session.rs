@@ -22,9 +22,11 @@ pub(crate) fn initialize_params(client_name: &str, client_version: &str) -> Valu
 
 /// The bearer token goes in a header, which keeps it off the command line and off disk.
 pub(crate) fn mcp_http_servers(tools: &ToolServers) -> Vec<Value> {
-    let headers = json!([{ "name": "Authorization", "value": tools.authorization() }]);
-    let server = |(name, url)| json!({ "type": "http", "name": name, "url": url, "headers": headers });
-    tools.named().map(server).collect()
+    let server = |(name, url, authorization)| {
+        let headers = json!([{ "name": "Authorization", "value": authorization }]);
+        json!({ "type": "http", "name": name, "url": url, "headers": headers })
+    };
+    tools.with_authorization().map(server).collect()
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

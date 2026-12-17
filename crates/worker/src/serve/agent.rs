@@ -133,9 +133,11 @@ pub(crate) async fn start_agent(
     };
     let given = state.workspace_environment(&worktree, &state.git_environment.current()).await?;
     let questions = agents::ChatQuestions::for_launch(&spec);
+    let given_tools = tools_for(state, &mut spec, agent_file("mcp.json"), listings, questions.clone()).await?;
+    let (tools, leased) = given_tools.unzip();
     let options = AgentOptions {
         pid_file: Some(agent_file("pid")),
-        tools: tools_for(state, &mut spec, agent_file("mcp.json"), listings, questions.clone()).await?,
+        tools,
         questions,
         instructions: Some(Instructions {
             text: instructions(spec.repository.as_ref()),
@@ -155,9 +157,8 @@ pub(crate) async fn start_agent(
     let (pid, capabilities) = (process.pid(), Box::new(process.capabilities()));
     info!(name: "agent.started", pid, %session_id, %run, "Started an agent");
     // Replaces an entry whose process has gone. Its forwarder finishes delivering its last output.
-    let holding = Arc::new(Holding::default());
-    let leased = state.tools.computers.lease(&session_id);
-    let running = RunningAgent { process, run, holding: holding.clone(), tools: tools.clone(), _computer: leased };
+    let running = RunningAgent::new(process, run, tools.clone(), leased.flatten());
+    let holding = running.holding.clone();
     state.agents.lock().insert(session_id.clone(), running);
     let reports = ToolReports::new(tools, received);
     let forwarding = forward_output(state.clone(), session_id, run, worktree, reports, holding, rx);
@@ -176,15 +177,14 @@ fn run_file_name(worktree: &Path, session_id: &SessionId, run: RunId, extension:
     }
 }
 
-/// `None` when the hub gave no token. An agent given one is refused while the tools aren't served, rather than
-/// started without them.
+/// The CLI can discover servers during launch. If spawning fails, dropping the lease revokes its computer token.
 async fn tools_for(
     state: &State,
     spec: &mut AgentSpec,
     config: PathBuf,
     listings: mpsc::Sender<crate::tools::Listing>,
     questions: agents::ChatQuestions,
-) -> Result<Option<ToolServers>, ApiError> {
+) -> Result<Option<(ToolServers, Option<crate::tools::Lease>)>, ApiError> {
     let Some(token) = spec.tools_token.take() else { return Ok(None) };
     let Some(crate::tools::Addresses { tools: tools_url, browser, computer, servers: hubs }) =
         state.tools.addresses().await
@@ -198,9 +198,11 @@ async fn tools_for(
         session_id: spec.session_id.clone(),
         worktree: PathBuf::from(&spec.cwd),
     };
-    state.tools.admit(token.clone(), caller);
-    let (browser_url, computer_url) = (spec.browser.then_some(browser), spec.computer.then_some(computer));
-    Ok(Some(ToolServers { tools_url, browser_url, computer_url, hubs, token, config }))
+    let caller = state.tools.admit(token.clone(), caller);
+    let lease = spec.computer.then(|| state.tools.computers.lease(caller, spec.run));
+    let computer = lease.as_ref().map(|lease| agents::ComputerServer { url: computer, token: lease.token() });
+    let browser_url = spec.browser.then_some(browser);
+    Ok(Some((ToolServers { tools_url, browser_url, computer, hubs, token, config }, lease)))
 }
 
 async fn forward_output(

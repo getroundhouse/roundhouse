@@ -9,13 +9,19 @@ pub struct ToolServers {
     pub tools_url: String,
     /// Where the worker serves the browser's tools, which an agent launched while the hub's browser is on is given.
     pub browser_url: Option<String>,
-    /// Where the worker serves the computer's tools, which an agent launched while computer use is on is given.
-    pub computer_url: Option<String>,
+    pub computer: Option<ComputerServer>,
     pub hubs: Vec<HubToolServer>,
     pub token: ToolsToken,
     /// It holds the token, so on Unix only its user can read it, and it's out of the worktree, where the agent and git
     /// would see it.
     pub config: PathBuf,
+}
+
+/// Only this launch can use its helper. Other servers keep the session token so a resumed CLI can find pending tasks.
+#[derive(Clone, Debug)]
+pub struct ComputerServer {
+    pub url: String,
+    pub token: ToolsToken,
 }
 
 /// Its `url` is where its worker serves it, never the server's URL.
@@ -29,13 +35,17 @@ pub struct HubToolServer {
 impl ToolServers {
     /// No two have one name, since the hub never names one [`TOOLS_SERVER`], [`BROWSER_SERVER`] or
     /// [`COMPUTER_SERVER`]. The hub's names have no dot, which would be a level in a dotted key of Codex's config.
-    pub(crate) fn named(&self) -> impl Iterator<Item = (&str, &str)> {
+    pub(crate) fn named(&self) -> impl Iterator<Item = (&str, &str, &ToolsToken)> {
         let the_workers = [TOOLS_SERVER, BROWSER_SERVER, COMPUTER_SERVER];
         debug_assert!(self.hubs.iter().all(|server| !the_workers.contains(&server.name.as_str())));
-        let browser = self.browser_url.as_deref().map(|url| (BROWSER_SERVER, url));
-        let computer = self.computer_url.as_deref().map(|url| (COMPUTER_SERVER, url));
-        let hubs = self.hubs.iter().map(|server| (server.name.as_str(), server.url.as_str()));
-        std::iter::once((TOOLS_SERVER, self.tools_url.as_str())).chain(browser).chain(computer).chain(hubs)
+        let browser = self.browser_url.as_deref().map(|url| (BROWSER_SERVER, url, &self.token));
+        let computer = self.computer.as_ref().map(|server| (COMPUTER_SERVER, server.url.as_str(), &server.token));
+        let hubs = self.hubs.iter().map(|server| (server.name.as_str(), server.url.as_str(), &self.token));
+        std::iter::once((TOOLS_SERVER, self.tools_url.as_str(), &self.token)).chain(browser).chain(computer).chain(hubs)
+    }
+
+    pub(crate) fn with_authorization(&self) -> impl Iterator<Item = (&str, &str, String)> {
+        self.named().map(|(name, url, token)| (name, url, authorization(token)))
     }
 
     /// Identify the built-ins and saved servers the worker gave the CLI. A connection under the same name
@@ -47,7 +57,7 @@ impl ToolServers {
             server.built_in = match server.name.as_str() {
                 TOOLS_SERVER => Some(BuiltInServer::Roundhouse),
                 BROWSER_SERVER if self.browser_url.is_some() => Some(BuiltInServer::Browser),
-                COMPUTER_SERVER if self.computer_url.is_some() => Some(BuiltInServer::Computer),
+                COMPUTER_SERVER if self.computer.is_some() => Some(BuiltInServer::Computer),
                 _ => None,
             };
         }
@@ -61,10 +71,10 @@ impl ToolServers {
         }
         said
     }
+}
 
-    pub(crate) fn authorization(&self) -> String {
-        format!("Bearer {}", self.token.as_str())
-    }
+pub(crate) fn authorization(token: &ToolsToken) -> String {
+    format!("Bearer {}", token.as_str())
 }
 
 #[cfg(test)]
@@ -81,7 +91,7 @@ mod tests {
         let mut launched = ToolServers {
             tools_url: String::new(),
             browser_url: None,
-            computer_url: None,
+            computer: None,
             hubs: vec![hubs("t-1", "Linear"), hubs("t-2", "Runbooks")],
             token: ToolsToken::new("token"),
             config: PathBuf::new(),
@@ -112,7 +122,8 @@ mod tests {
         assert_eq!(built_in(&launched), [tools, None, None], "the CLI's own browser and computer");
         launched.browser_url = Some("http://localhost/browser".into());
         assert_eq!(built_in(&launched), [tools, Some(BuiltInServer::Browser), None]);
-        launched.computer_url = Some("http://localhost/computer".into());
+        launched.computer =
+            Some(ComputerServer { url: "http://localhost/computer".into(), token: ToolsToken::new("launch") });
         assert_eq!(built_in(&launched), [tools, Some(BuiltInServer::Browser), Some(BuiltInServer::Computer)]);
     }
 }

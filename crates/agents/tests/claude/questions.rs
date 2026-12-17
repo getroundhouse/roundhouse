@@ -18,7 +18,7 @@ async fn chat_questions_install_one_hook_and_deny_a_child_before_any_permission_
         config: room.path().join("servers.json"),
         tools_url: "http://127.0.0.1:12345/mcp".into(),
         browser_url: None,
-        computer_url: None,
+        computer: None,
         hubs: Vec::new(),
     };
     let options = AgentOptions { questions: questions.clone(), tools: Some(tools), ..AgentOptions::default() };

@@ -4,18 +4,27 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use agents::AgentProcess;
 use computer::{Action, Failed, Limits};
 use process::Program;
-use protocol::model::SessionId;
+use protocol::model::RunId;
 
 use super::chats::Unanswered;
-use super::{ComputerHelper, Computers};
+use super::{ComputerHelper, Computers, Lease};
+use crate::tools::Caller;
 
 /// As long as a helper takes to exit once its input closes, with room for a busy machine.
 const ENDING: Duration = Duration::from_secs(10);
 
 fn computers(records: &Path) -> Arc<Computers> {
     Arc::new(Computers::stand_in(records.to_path_buf()))
+}
+
+fn agent(computers: &Arc<Computers>, chat: &str, run: u64) -> (Arc<Caller>, Lease) {
+    let caller = Arc::new(Caller::for_a_test(chat));
+    let lease = computers.lease(caller.clone(), RunId::new(run));
+    lease.started(Arc::new(agents::testing::Process::default()));
+    (caller, lease)
 }
 
 fn open() -> Action {
@@ -54,8 +63,8 @@ async fn until_records(dir: &Path, wanted: &[&str]) {
 #[tokio::test]
 async fn a_chat_has_one_helper_from_its_first_action_until_its_agent_ends() {
     let dir = tempfile::tempdir().unwrap();
-    let (computers, chat) = (computers(dir.path()), SessionId::from("s"));
-    let lease = computers.lease(&chat);
+    let computers = computers(dir.path());
+    let (chat, lease) = agent(&computers, "s", 1);
 
     let before = records(dir.path());
     let first = computers.act(&chat, open()).await.unwrap();
@@ -72,10 +81,35 @@ async fn a_chat_has_one_helper_from_its_first_action_until_its_agent_ends() {
 }
 
 #[tokio::test]
+async fn a_launch_can_discover_tools_before_spawn_but_only_a_live_agent_can_use_its_helper() {
+    let dir = tempfile::tempdir().unwrap();
+    let computers = computers(dir.path());
+    let caller = Arc::new(Caller::for_a_test("s"));
+    let failed = computers.lease(caller.clone(), RunId::new(4));
+    let token = failed.token();
+    assert!(Arc::ptr_eq(&computers.caller_for(&token).unwrap(), &caller));
+    assert!(matches!(computers.act(&caller, open()).await, Err(Unanswered::NotRunning)));
+    drop(failed);
+    assert!(computers.caller_for(&token).is_none());
+
+    let caller = Arc::new(Caller::for_a_test("s"));
+    let lease = computers.lease(caller.clone(), RunId::new(5));
+    let process = Arc::new(agents::testing::Process::default());
+    lease.started(process.clone());
+    assert_eq!(computers.run(&caller), Some(RunId::new(5)));
+    assert!(computers.caller_for(&lease.token()).is_some());
+    process.stop().await;
+    assert!(process.is_gone());
+    assert!(computers.caller_for(&lease.token()).is_none());
+    assert!(matches!(computers.act(&caller, open()).await, Err(Unanswered::NotRunning)));
+    assert!(records(dir.path()).is_empty());
+}
+
+#[tokio::test]
 async fn a_helper_that_ended_is_replaced_by_the_chats_next_action() {
     let dir = tempfile::tempdir().unwrap();
-    let (computers, chat) = (computers(dir.path()), SessionId::from("s"));
-    let _lease = computers.lease(&chat);
+    let computers = computers(dir.path());
+    let (chat, _lease) = agent(&computers, "s", 1);
 
     let crashed = computers.act(&chat, open_app("exit")).await;
     let next = computers.act(&chat, open()).await;
@@ -89,15 +123,19 @@ async fn a_helper_that_ended_is_replaced_by_the_chats_next_action() {
 #[tokio::test]
 async fn a_restarted_agents_chat_keeps_its_new_helper_as_the_last_agents_lease_goes() {
     let dir = tempfile::tempdir().unwrap();
-    let (computers, chat) = (computers(dir.path()), SessionId::from("s"));
-    let last = computers.lease(&chat);
+    let computers = computers(dir.path());
+    let (chat, last) = agent(&computers, "s", 1);
     computers.act(&chat, open()).await.unwrap();
 
-    let _new = computers.lease(&chat);
+    let (new, _lease) = agent(&computers, "s", 2);
+    assert!(computers.caller_for(&last.token()).is_none());
+    assert!(matches!(computers.act(&chat, open()).await, Err(Unanswered::NotRunning)));
+    assert_eq!(computers.act(&new, open()).await.unwrap().summary, OPENED);
+    computers.end(&chat).await;
     drop(last);
-    let after = computers.act(&chat, open()).await;
+    let after = computers.act(&new, Action::Windows { app: None }).await.unwrap();
 
-    assert_eq!(after.unwrap().summary, OPENED);
+    assert_eq!(after.text.matches("- window").count(), 1, "{}", after.text);
     until_records(dir.path(), &["1.pid"]).await;
 }
 
@@ -105,8 +143,8 @@ async fn a_restarted_agents_chat_keeps_its_new_helper_as_the_last_agents_lease_g
 async fn two_chats_have_a_helper_each() {
     let dir = tempfile::tempdir().unwrap();
     let computers = computers(dir.path());
-    let (first, second) = (SessionId::from("first"), SessionId::from("second"));
-    let (_first, second_lease) = (computers.lease(&first), computers.lease(&second));
+    let (first, _first) = agent(&computers, "first", 1);
+    let (second, second_lease) = agent(&computers, "second", 2);
 
     let (one, other) = tokio::join!(computers.act(&first, open()), computers.act(&second, open()));
     let both = chats_with_helpers(dir.path());
@@ -128,8 +166,8 @@ async fn two_actions_at_once_start_one_helper() {
     let (records_dir, held) = (dir.path().join("records"), dir.path().join("held"));
     std::fs::create_dir_all(&records_dir).unwrap();
     std::fs::create_dir_all(&held).unwrap();
-    let (computers, chat) = (computers(&records_dir), SessionId::from("s"));
-    let _lease = computers.lease(&chat);
+    let computers = computers(&records_dir);
+    let (chat, _lease) = agent(&computers, "s", 1);
     let holding = || open_app(&format!("held {}", held.display()));
 
     let answering = async {
@@ -149,11 +187,18 @@ async fn two_actions_at_once_start_one_helper() {
 #[tokio::test]
 async fn ending_a_chats_helper_leaves_its_next_action_to_start_another() {
     let dir = tempfile::tempdir().unwrap();
-    let (computers, chat) = (computers(dir.path()), SessionId::from("s"));
-    let _lease = computers.lease(&chat);
+    let computers = computers(dir.path());
+    let (chat, _lease) = agent(&computers, "s", 1);
 
-    computers.act(&chat, open()).await.unwrap();
-    computers.end(&chat).await;
+    let held = tempfile::tempdir().unwrap();
+    let action = open_app(&format!("held {}", held.path().display()));
+    let refusal = async {
+        waiting::task::until(ENDING, "the helper was asked", || held.path().join("asked").exists()).await;
+        tokio::time::timeout(ENDING, computers.end(&chat)).await.expect("the refusal waited for the action");
+        std::fs::write(held.path().join("answer"), "").unwrap();
+    };
+    let (answer, ()) = tokio::join!(computers.act(&chat, action), refusal);
+    answer.unwrap();
     until_records(dir.path(), &[]).await;
     let next = computers.act(&chat, open()).await;
 
@@ -171,8 +216,7 @@ async fn a_helper_that_cant_use_apps_says_why_and_the_chats_next_action_starts_a
     let refusing = ComputerHelper(Program::new(stand_in, ["refuses", "No display", display.to_str().unwrap()]));
     let computers =
         Arc::new(Computers::new(refusing, crate::testing::given(), dir.path().to_path_buf(), Limits::PRODUCT));
-    let chat = SessionId::from("s");
-    let _lease = computers.lease(&chat);
+    let (chat, _lease) = agent(&computers, "s", 1);
 
     let refused = computers.act(&chat, open()).await;
     std::fs::write(&display, "").unwrap();

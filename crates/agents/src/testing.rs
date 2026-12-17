@@ -6,6 +6,33 @@ use protocol::prompt::Prompt;
 
 use crate::{AgentError, AgentProcess};
 
+/// An agent whose process can exit while the worker still holds its handle and has yet to forward the exit.
+#[derive(Default)]
+pub struct Process(std::sync::atomic::AtomicBool);
+
+#[async_trait::async_trait]
+impl AgentProcess for Process {
+    fn capabilities(&self) -> protocol::capability::Capabilities {
+        crate::claude::description().capabilities
+    }
+
+    async fn control(&self, _: &Control) -> Result<(), AgentError> {
+        Err(AgentError::UnknownRequest("the stand-in takes no controls".into()))
+    }
+
+    fn pid(&self) -> u32 {
+        0
+    }
+
+    fn is_gone(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    async fn stop(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// Each is sent as the control the hub sends for it, so a test goes through the run's claims too.
 #[async_trait::async_trait]
 pub trait Asking {
