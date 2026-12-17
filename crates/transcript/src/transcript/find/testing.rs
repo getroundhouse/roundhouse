@@ -4,13 +4,21 @@ use std::rc::Rc;
 use gpui_kit::{Context, Window};
 use protocol::find::Needle;
 
-use super::is_loaded;
+use super::{Finding, is_loaded};
 use crate::find::FindLook;
 use crate::reveal::Reveal;
 use crate::rows::{Found, found_in_row};
 use crate::transcript::Transcript;
 
 impl Transcript {
+    pub fn found_row(&self) -> Option<usize> {
+        match self.finding.as_ref()? {
+            Finding::Chat { query, .. } => query.as_ref()?.at.map(|at| at.row),
+            Finding::Message { seq, pending: None, .. } => self.log.row_drawing(*seq),
+            Finding::Message { pending: Some(_), .. } => None,
+        }
+    }
+
     pub fn match_in_view(&self) -> Option<bool> {
         self.finding.as_ref()?;
         self.selection.reveal().shows_in_view()

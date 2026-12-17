@@ -126,7 +126,7 @@ fn it_is_read_from_a_row_kept_at_the_bottom_then_its_end_then_the_last_row_in_si
 type Move = (&'static str, fn(&mut State));
 
 #[test]
-fn anything_else_that_moves_the_list_lets_the_row_at_the_bottom_go() {
+fn moving_the_list_releases_a_row_at_the_bottom_or_a_jump_still_loading() {
     let moves: [Move; 6] = [
         ("the wheel", |state| state.scroll_by(px(20.0))),
         ("opening something in sight", |state| state.keep_still(38, true)),
@@ -141,7 +141,24 @@ fn anything_else_that_moves_the_list_lets_the_row_at_the_bottom_go() {
         moving(&mut state);
         assert_eq!(state.kept_at_bottom(), None, "{what}");
         assert!(!matches!(lay_from(&state), Start::AtBottom { .. }), "{what}");
+
+        let mut state = scrolled_to(100, 50.0, 35, 0.0);
+        state.hold_at(38);
+        moving(&mut state);
+        assert!(!state.is_holding(), "{what}");
     }
+}
+
+#[test]
+fn a_jump_survives_a_short_frame_but_gives_way_to_the_outline() {
+    let mut state = session(5, 50.0);
+    state.hold_at(3);
+    state.laid_out(at(0, 0.0), None, true);
+    assert!(state.is_holding());
+
+    state.go_to_row_at_bottom(1);
+    assert!(!state.is_holding());
+    assert_eq!(state.kept_at_bottom(), Some(1));
 }
 
 #[test]
