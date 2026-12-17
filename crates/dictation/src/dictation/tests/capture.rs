@@ -45,11 +45,14 @@ fn a_recording_says_which_device_it_hears_first() {
         Dictation::with_capture(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP, capture).unwrap();
     let (recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
     audio.recv_timeout(TIMEOUT).unwrap().audio(words);
+
+    // The fake can feed audio before opening returns. Stopping then would cancel the device announcement.
+    assert_eq!(updates.recv_timeout(TIMEOUT).unwrap(), Update::Opened(device()));
     recording.stop();
 
-    let updates = the_rest(&updates);
-    assert_eq!(updates.first(), Some(&Update::Opened(device())));
-    assert_eq!(updates.iter().filter(|u| matches!(u, Update::Opened(_))).count(), 1);
+    let rest = the_rest(&updates);
+    assert!(!rest.iter().any(|u| matches!(u, Update::Opened(_))), "{rest:?}");
+    assert_eq!(finals(&rest), ["Fix the test."]);
 }
 
 #[test]
