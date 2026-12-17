@@ -298,7 +298,9 @@ impl Provider for Microsandbox {
                     Err(MicrosandboxError::SandboxNotFound(_)) => continue,
                     Err(e) => return Err(failed("listing the sandboxes", &e)),
                 };
-                instances.push(Instance { instance_id, state, base_image: false });
+                // status() rejects a same-name replacement. The listed sandbox's ID survives stops.
+                let epoch = Some(sandbox.id().as_str().into());
+                instances.push(Instance { instance_id, state, base_image: false, epoch });
             }
             match page.next_cursor {
                 Some(next) => cursor = Some(next),
@@ -309,7 +311,7 @@ impl Provider for Microsandbox {
             let Some(instance_id) = self.names.instance(image.name()) else { continue };
             // One whose sandbox is still there is listed once, as the image it's becoming.
             instances.retain(|instance| instance.instance_id != instance_id);
-            instances.push(Instance { instance_id, state: InstanceState::Stopped, base_image: true });
+            instances.push(Instance { instance_id, state: InstanceState::Stopped, base_image: true, epoch: None });
         }
         Ok(instances)
     }

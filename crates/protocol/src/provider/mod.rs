@@ -12,8 +12,8 @@ pub use hello::{
     WorkerFilesystem, WorkerMachines,
 };
 pub use instances::{
-    BaseImageMade, Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker, List,
-    MakeBaseImage, Size, Start, WorkerLiveness, WorkerState, WorkerStateReply,
+    AllocationId, BaseImageMade, Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker,
+    List, MakeBaseImage, Size, Start, WorkerLiveness, WorkerState, WorkerStateReply,
 };
 pub use preflight::OpenPreflight;
 

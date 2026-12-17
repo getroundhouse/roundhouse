@@ -363,5 +363,5 @@ impl Provider for InMemoryProvider {
 }
 
 fn running(id: &InstanceId) -> Instance {
-    Instance { instance_id: id.clone(), state: InstanceState::Running, base_image: false }
+    Instance { instance_id: id.clone(), state: InstanceState::Running, base_image: false, epoch: None }
 }

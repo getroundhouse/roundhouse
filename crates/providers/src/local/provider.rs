@@ -242,6 +242,7 @@ impl Provider for LocalProvider {
             instance_id: instance_id(&entry),
             state: InstanceState::Running,
             base_image: false,
+            epoch: None,
         });
         Ok(instances.collect())
     }

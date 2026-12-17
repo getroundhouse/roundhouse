@@ -66,7 +66,12 @@ impl Provider for Fake {
             scans.send(tx).unwrap();
             return rx.await.map_err(|_| ProviderError::Unsupported("list instances"));
         }
-        Ok(vec![Instance { instance_id: "i".into(), state: InstanceState::Running, base_image: false }])
+        Ok(vec![Instance {
+            instance_id: "i".into(),
+            state: InstanceState::Running,
+            base_image: false,
+            epoch: Some("local:7".into()),
+        }])
     }
 
     async fn worker_state(&self, id: &InstanceId) -> Result<crate::WorkerLiveness, ProviderError> {
@@ -203,6 +208,7 @@ async fn a_slow_request_doesnt_hold_up_the_rest() {
     let listed = hub.reply().await;
     assert_eq!(listed["id"], 2);
     assert_eq!(listed["response"]["instances"][0]["state"], "running");
+    assert!(listed["response"]["instances"][0].get("epoch").is_none());
 
     provider.let_start_go.notify_one();
     assert_eq!(hub.reply().await, json!({"frame": "reply", "id": 1, "response": {"result": "ok"}}));

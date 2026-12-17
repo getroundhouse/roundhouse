@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use super::Instance;
+use super::machines::identifier;
 
 // A provider can have to read several pages from a remote service.
 pub const INVENTORY_READ_TIMEOUT: Duration = Duration::from_secs(15);
@@ -24,7 +25,10 @@ impl Inventory {
         if let Self::Snapshot(rows) = self {
             let mut seen = HashSet::new();
             for row in rows {
-                if !super::machines::identifier(row.instance_id.as_str()) || !seen.insert(&row.instance_id) {
+                if !identifier(row.instance_id.as_str())
+                    || !seen.insert(&row.instance_id)
+                    || row.epoch.as_ref().is_some_and(|id| row.base_image || !identifier(id.as_str()))
+                {
                     return Err(rrpc::Error::Malformed);
                 }
             }
@@ -57,11 +61,17 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_or_repeated_name_invalidates_the_whole_inventory() {
-        let machine = Instance { instance_id: "ready".into(), state: InstanceState::Running, base_image: false };
+    fn an_invalid_identifier_or_repeated_name_invalidates_the_whole_inventory() {
+        let machine =
+            Instance { instance_id: "ready".into(), state: InstanceState::Running, base_image: false, epoch: None };
         for other in ["", "..", "a/b", "name\n", "ready"] {
-            let image = Instance { instance_id: other.into(), state: InstanceState::Stopped, base_image: true };
+            let image =
+                Instance { instance_id: other.into(), state: InstanceState::Stopped, base_image: true, epoch: None };
             assert_eq!(Inventory::Snapshot(vec![machine.clone(), image]).validate(), Err(rrpc::Error::Malformed));
+        }
+        for (id, base_image) in [("", false), ("a/b", false), ("local:42", true)] {
+            let row = Instance { epoch: Some(id.into()), base_image, ..machine.clone() };
+            assert_eq!(Inventory::Snapshot(vec![row]).validate(), Err(rrpc::Error::Malformed));
         }
     }
 }

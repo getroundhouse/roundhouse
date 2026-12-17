@@ -106,8 +106,8 @@ fn every_response_and_event_keeps_its_form() {
     keeps_its_form(
         &reply(ProviderResponse::Instances(Instances {
             instances: vec![
-                Instance { instance_id: "i".into(), state: InstanceState::Running, base_image: false },
-                Instance { instance_id: "base".into(), state: InstanceState::Stopped, base_image: true },
+                Instance { instance_id: "i".into(), state: InstanceState::Running, base_image: false, epoch: None },
+                Instance { instance_id: "base".into(), state: InstanceState::Stopped, base_image: true, epoch: None },
             ],
         })),
         r#"{"frame":"reply","id":7,"response":{"result":"instances","instances":[{"instance_id":"i","state":"running","base_image":false},{"instance_id":"base","state":"stopped","base_image":true}]}}"#,
@@ -251,8 +251,22 @@ fn a_providers_hello_is_written_as_a_hub_reads_it() {
 #[test]
 fn a_list_reads_with_fields_it_doesnt_know() {
     let call: ProviderCall = frame::decode(br#"{"id":4,"request":{"method":"list","newer":1}}"#).unwrap();
+    let row: Instance = frame::decode(br#"{"instance_id":"i","state":"running","epoch":"local:7"}"#).unwrap();
 
     assert_eq!(call, ProviderCall { id: 4, request: ProviderRequest::List });
+    assert_eq!(row.epoch, None);
+}
+
+#[test]
+fn a_provider_two_row_without_an_epoch_keeps_its_form() {
+    let original = [0xa3, 1, 0x61, b'i', 2, 0x82, 3, 0xa0, 3, 0xf4];
+    let row: Instance = rrpc::decode(&original).unwrap();
+
+    assert_eq!(
+        row,
+        Instance { instance_id: "i".into(), state: InstanceState::Running, base_image: false, epoch: None }
+    );
+    assert_eq!(rrpc::encode(row).unwrap(), original);
 }
 
 #[test]

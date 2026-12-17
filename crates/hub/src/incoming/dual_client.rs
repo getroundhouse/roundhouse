@@ -309,7 +309,9 @@ async fn a_window_tests_the_provider_from_its_records_on_one_binding() {
     fs::write(&instances, []).unwrap();
     assert_eq!(test().recv().await.unwrap(), TestOutcome::InventoryUnavailable);
     fs::remove_file(&instances).unwrap();
-    fs::create_dir(&instances).unwrap();
+    let machine = instances.join("machine");
+    fs::create_dir_all(&machine).unwrap();
+    fs::write(machine.join("epoch"), "local:42").unwrap();
     assert_eq!(test().recv().await.unwrap(), TestOutcome::Reachable);
     assert_eq!(view.round(), round);
     for file in ["made.binding", "made", "made.started", "tickets"] {

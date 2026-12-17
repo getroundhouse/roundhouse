@@ -65,6 +65,8 @@ struct Placement {
 
 struct Recording {
     local: LocalProvider,
+    /// Tests can supply a provider-issued epoch inside each synthetic machine's directory.
+    inventory: Option<PathBuf>,
     made: PathBuf,
     tickets: PathBuf,
     clones_dir: PathBuf,
@@ -141,7 +143,21 @@ impl Provider for Recording {
     }
 
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
-        self.local.list().await
+        let mut rows = self.local.list().await?;
+        let Some(root) = self.inventory.clone() else { return Ok(rows) };
+        tokio::task::spawn_blocking(move || {
+            for row in &mut rows {
+                let path = root.join(row.instance_id.as_str()).join("epoch");
+                match std::fs::read_to_string(path) {
+                    Ok(id) => row.epoch = Some(id.into()),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(ProviderError::io("reading a test allocation", e)),
+                }
+            }
+            Ok(rows)
+        })
+        .await
+        .unwrap()
     }
 
     async fn open_preflight(
@@ -177,6 +193,7 @@ async fn main() {
         write!(file, "{args}\0").unwrap();
     }
     let args = Args::parse();
+    let inventory = args.provider_two.then(|| args.instances.clone());
     let (clones_dir, workspaces_root) = (args.clones.clone(), args.workspaces_root.clone());
     // Each worker's log goes beside its instance's directory.
     let local = LocalProvider::new(LocalConfig {
@@ -195,8 +212,15 @@ async fn main() {
         machines: if args.placement.per_workspace { WorkerMachines::PerWorkspace } else { WorkerMachines::Shared },
     };
     let binding_file = args.made.with_extension("binding");
-    let provider: Arc<dyn Provider> =
-        Arc::new(Recording { local, made: args.made, tickets: args.tickets, clones_dir, workspaces_root, environment });
+    let provider: Arc<dyn Provider> = Arc::new(Recording {
+        local,
+        inventory,
+        made: args.made,
+        tickets: args.tickets,
+        clones_dir,
+        workspaces_root,
+        environment,
+    });
     let (stdin, stdout) = (tokio::io::stdin(), tokio::io::stdout());
     let build = protocol::this_build!().version();
     if args.provider_two {
