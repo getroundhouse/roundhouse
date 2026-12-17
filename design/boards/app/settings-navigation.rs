@@ -47,7 +47,7 @@ pub fn settings_navigation() -> Board {
         )
         .name("Q4 · How App settings sits below search"),
         section("Open Settings").id("sidebar").of([
-            says("Give search 16 points of space above and below. App settings gets a background only on hover or press. Highlight the open page in the middle column."),
+            says("Give search 16 points of space above and below. Highlight App settings while one of its pages is open, as a project’s row is, and the open page in the middle column."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("The usual width").of([screen("settings").cut(0, 0, 510, 560)]),
                 part("The narrowest sidebar").of([screen("settings-sidebar-narrow").cut(0, 0, 220, 560)]),

@@ -44,10 +44,17 @@ pub(super) fn grouped(id: &PageId) -> bool {
     app(id) || project(id).is_some()
 }
 
-fn app_entry(first: &Page, navigation: &Navigation, window: &Window, cx: &App) -> look::ListRow {
+fn app_entry(
+    first: &Page,
+    shown: Option<&PageId>,
+    navigation: &Navigation,
+    window: &Window,
+    cx: &App,
+) -> look::ListRow {
     let colors = look::colors(cx);
     row(&first.id, "settings-app".into(), Lucide::AppWindow, APP_SETTINGS.into(), navigation, window)
-        .button(APP_SETTINGS)
+        .listed(APP_SETTINGS)
+        .chosen(shown.is_some_and(app))
         .child(Icon::new(Lucide::ChevronRight).sized(look::IconSize::Regular, window).text_color(colors.text_faint))
 }
 
@@ -94,7 +101,7 @@ pub(super) fn sidebar(
             .then(|| archive_link(navigation, shown, search, cx));
         let heading = section_heading(section.heading, archived, &scope, window, cx);
         if let Some(first) = section.pages.first().filter(|p| app(&p.id)) {
-            return rows.child(heading).child(app_entry(first, navigation, window, cx));
+            return rows.child(heading).child(app_entry(first, shown, navigation, window, cx));
         }
         let mut last = None;
         let pages = section.pages.iter().filter_map(|page| {
