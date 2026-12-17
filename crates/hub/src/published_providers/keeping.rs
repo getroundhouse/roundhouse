@@ -3,11 +3,14 @@ use std::io::{self, Write as _};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
 use protocol::client::error_chain;
+use protocol::provider::HELLO_ANSWERED_WITHIN;
 use protocol::versions::Versions;
+use tokio::time::Instant;
 use tracing::{info, warn};
 use update_feed::{BadChecksum, BadProviders, BadVersion, Providers, PublishedProvider, names_a_file};
 
@@ -66,7 +69,22 @@ impl PublishedProviders {
     /// Fetch the newest build for this exact protocol, or use a compatible copy kept offline.
     pub(crate) async fn program(&self, name: &str, protocol: u32) -> Result<PathBuf, NoProvider> {
         let (list, dir, name) = (self.list.clone(), self.dir.clone(), name.to_owned());
-        tokio::task::spawn_blocking(move || look(list.as_ref(), &dir, &name, protocol)).await?
+        let (_opening, lookup) = Lookup::start();
+        tokio::task::spawn_blocking(move || look(list.as_ref(), &dir, &name, protocol, &lookup)).await?
+    }
+}
+
+/// Dropping the async lookup on shutdown or a client deadline wakes the blocking installer.
+pub(super) struct Lookup(mpsc::Receiver<()>);
+
+impl Lookup {
+    pub(super) fn start() -> (mpsc::Sender<()>, Self) {
+        let (opening, abandoned) = mpsc::channel();
+        (opening, Self(abandoned))
+    }
+
+    fn ended_within(&self, pause: Duration) -> bool {
+        self.0.recv_timeout(pause) != Err(RecvTimeoutError::Timeout)
     }
 }
 
@@ -75,6 +93,7 @@ fn look(
     dir: &Path,
     name: &str,
     protocol: u32,
+    lookup: &Lookup,
 ) -> Result<PathBuf, NoProvider> {
     // It's part of a path in the hub's data directory.
     if !names_a_file(name) {
@@ -82,12 +101,12 @@ fn look(
     }
     let program = dir.join(name).join(program_name(name));
     let newest = match list {
-        Some((released, channel)) => fetch(released, channel, dir, name, protocol),
+        Some((released, channel)) => fetch(released, channel, dir, name, protocol, lookup),
         None => Err(NoProvider::NoPlatform),
     };
     match newest {
         Ok(()) => Ok(program),
-        Err(why) if program.is_file() => {
+        Err(why) if !lookup.ended_within(Duration::ZERO) && program.is_file() => {
             // Goes at provider protocol 3. Provider 1 has always accepted an offline executable alone.
             // Provider 2 requires its listing before launch and checks the profile on the pipes.
             if protocol != 1 {
@@ -116,11 +135,18 @@ fn program_name(name: &str) -> String {
 }
 
 /// Leaves the newest provider called `name` that this hub can speak to in `dir`, fetching it unless it's the one kept.
-fn fetch(released: &ReleasedHubs, channel: &str, dir: &Path, name: &str, protocol: u32) -> Result<(), NoProvider> {
+fn fetch(
+    released: &ReleasedHubs,
+    channel: &str,
+    dir: &Path,
+    name: &str,
+    protocol: u32,
+    lookup: &Lookup,
+) -> Result<(), NoProvider> {
     let base = released.base.trim_end_matches('/');
     let url = format!("{base}/{}", Providers::name(channel));
     let providers = read(released, &url)?;
-    install(&providers, base, &url, dir, name, protocol)
+    install(&providers, base, &url, dir, name, protocol, lookup)
 }
 
 /// Only entries from the verified list can replace the installed program.
@@ -131,6 +157,7 @@ pub(super) fn install(
     dir: &Path,
     name: &str,
     protocol: u32,
+    lookup: &Lookup,
 ) -> Result<(), NoProvider> {
     let Some(provider) = providers.newest(name, Versions::only(protocol))? else {
         return Err(NoProvider::NotListed { url: url.to_owned(), name: name.to_owned(), protocol });
@@ -155,7 +182,7 @@ pub(super) fn install(
         return Err(NoProvider::FetchStopped(name.to_owned()));
     }
     let archive = dir.join(archive);
-    let placed = place(&archive, dir, name, &said);
+    let placed = place(&archive, dir, name, &said, lookup);
     let _ = std::fs::remove_file(archive);
     placed.map_err(unkept)?;
     info!(name: "provider.fetched", provider = name, version = provider.version, "Fetched a provider");
@@ -174,10 +201,10 @@ fn read(released: &ReleasedHubs, url: &str) -> Result<Providers, NoProvider> {
 
 /// Puts the provider in `archive` in the place of the one kept, with what the list said of it, once it runs here. A
 /// provider that's running goes on running the program it started from.
-fn place(archive: &Path, dir: &Path, name: &str, said: &[u8]) -> io::Result<()> {
+fn place(archive: &Path, dir: &Path, name: &str, said: &[u8], lookup: &Lookup) -> io::Result<()> {
     let (new, folder, program) = (dir.join(format!("{name}.new")), dir.join(name), program_name(name));
     let placed = unpack(archive, &new, &program)
-        .and_then(|()| describes_itself(&new.join(&program)))
+        .and_then(|()| describes_itself(&new.join(&program), lookup))
         .and_then(|()| private_files::file_options().write(true).create_new(true).open(new.join(LISTED)))
         .and_then(|mut listed| listed.write_all(said))
         .and_then(|()| remove(&folder))
@@ -188,20 +215,54 @@ fn place(archive: &Path, dir: &Path, name: &str, said: &[u8]) -> io::Result<()> 
     placed
 }
 
-/// Has the program say what it is, as `tools/build.sh` does, so one that can't run on this machine doesn't take the
-/// place of one that can. It was just unpacked, so this also waits out whatever still holds it open for writing.
-fn describes_itself(program: &Path) -> io::Result<()> {
+/// Only the exit status tells us whether the program runs here. The connection gets its declaration separately.
+fn describes_itself(program: &Path, lookup: &Lookup) -> io::Result<()> {
     let mut command = Command::new(program);
     // The installer runs before the test hub can pass its isolated environment to the provider.
     #[cfg(test)]
     process::testing::WholeEnvironment::for_a_test(program.parent().unwrap()).given().apply(&mut command);
-    command.arg("describe").stdin(Stdio::null()).stderr(Stdio::null());
+    command.arg("describe").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     process::without_window(&mut command);
-    let output = process::run_once_not_busy(|| command.output())?;
-    if output.status.success() {
-        return Ok(());
+
+    // Like hello, this needs only local startup. Tests can advance Tokio's clock. The blocking wait
+    // uses real time so it still wakes after the runtime stops driving timers.
+    let deadline = Instant::now() + HELLO_ANSWERED_WITHIN;
+    let check = |pause| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if lookup.ended_within(left.min(pause)) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, format!("{} describe timed out", program.display())));
+        }
+        Ok(())
+    };
+    // Another process may still hold the newly unpacked program open for writing.
+    let mut child = process::run_once_not_busy(|| {
+        check(Duration::ZERO)?;
+        command.spawn()
+    })?;
+    let error = loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => return Err(io::Error::other(format!("{} describe: {status}", program.display()))),
+            Err(error) => break error,
+            Ok(None) => {
+                // Check for exit promptly without spinning while we hold the providers folder lock.
+                if let Err(error) = check(Duration::from_millis(10)) {
+                    break error;
+                }
+            }
+        }
+    };
+    // Reap a child that exited as we tried to kill it. Never wait indefinitely if the kill failed.
+    if let Err(why) = child.kill()
+        && child.try_wait()?.is_none()
+    {
+        return Err(why);
     }
-    Err(io::Error::other(format!("{} describe: {}", program.display(), output.status)))
+    child.wait()?;
+    Err(error)
 }
 
 fn remove(folder: &Path) -> io::Result<()> {

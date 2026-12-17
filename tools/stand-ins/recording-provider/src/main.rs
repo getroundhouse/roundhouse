@@ -184,6 +184,19 @@ fn note(path: &std::path::Path, instance_id: &InstanceId) {
     writeln!(file, "{instance_id}").unwrap();
 }
 
+// The installer runs the staged copy before the hub can give it the connection's arguments.
+fn describe() {
+    let program = std::env::current_exe().unwrap();
+    let staging = program.parent().unwrap();
+    let gate = staging.with_extension("hold");
+    if gate.try_exists().unwrap() {
+        let file = std::fs::File::open(gate).unwrap();
+        process::ProcessRecord::write(&staging.join("describing"), std::process::id()).unwrap();
+        // A failed test also releases the lock, so the process can always exit.
+        file.lock_shared().unwrap();
+    }
+}
+
 #[tokio::main]
 async fn main() {
     // Record even an unexpected probe that wouldn't pass argument parsing.
@@ -191,6 +204,9 @@ async fn main() {
         let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
         let args = std::env::args().skip(1).collect::<Vec<_>>().join("\0");
         write!(file, "{args}\0").unwrap();
+    }
+    if std::env::args_os().skip(1).eq(["describe"]) {
+        return describe();
     }
     let args = Args::parse();
     let inventory = args.provider_two.then(|| args.instances.clone());
