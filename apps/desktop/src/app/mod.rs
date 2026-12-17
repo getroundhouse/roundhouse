@@ -40,7 +40,7 @@ mod view;
 mod window_buttons;
 mod workspaces;
 
-pub use build_line::{Agents, BuildLine, Updating};
+pub use build_line::{Agents, BuildLine, UpdateTarget, Updating};
 pub use client_dial::PairedHub;
 pub(crate) use device_name::computer_name;
 #[cfg(any(test, feature = "testing"))]

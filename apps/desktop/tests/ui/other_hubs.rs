@@ -282,16 +282,19 @@ fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().build_info(HubBuild::older("0.9.0", test_hub::BUILD_NUMBER - 1, false)).build();
-    hub.observe(protocol::fixtures::observed::release_offered(Some(test_hub::BUILD)));
-    hub.set_hub_update(protocol::model::HubUpdate {
-        looked_at_ms: 1,
-        problem: None,
-        attempt: None,
-        rev: protocol::model::Rev::default(),
-    });
-    let mut ui = Ui::open_on(cx, &hub);
+    use protocol::model::{HubUpdate, Rev};
+
+    let hub = TestHub::builder().build_info(HubBuild::as_service()).build();
+    hub.wire().omit_update_records();
+    let offer = |version| {
+        hub.observe(protocol::fixtures::observed::release_offered(Some(version)));
+        hub.set_hub_update(HubUpdate { looked_at_ms: 1, problem: None, attempt: None, rev: Rev::default() });
+    };
+    offer("1.2.3");
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
     ui.wait("the card to offer the hub's update", |ui| ui.has("update-hub"));
+    assert!(ui.view().records().hub_update().is_none());
 
     ui.click("update-hub");
 
@@ -299,5 +302,60 @@ fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestApp
         "the card to say why",
         |ui| matches!(ui.build_line().update, Some(Updating::Hub { problem: Some(why), .. }) if !why.is_empty()),
     );
+    assert_eq!(hub.asked().last("hub_update_to").unwrap()["version"], "1.2.3");
     assert!(ui.has("update-hub"), "to try again");
+
+    ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
+    ui.cx.update(|cx| desktop::menu_bar::use_the_item(None, cx));
+    ui.wait("the menu to offer the same update", |ui| {
+        let shown = ui.cx.update(|cx| desktop::menu_bar::shown(cx));
+        shown.contains(&Entry::Does(Choice::Update, "Update Hub to 1.2.3".into()))
+    });
+    offer("1.2.4");
+    ui.wait("the new offer without the old refusal", |ui| {
+        matches!(ui.build_line().update, Some(Updating::Hub { target, updating: false, problem: None, .. }) if target.version == "1.2.4")
+    });
+    ui.cx.update(|cx| desktop::menu_bar::use_the_item(Some(Choice::Update), cx));
+    assert!(matches!(ui.build_line().update, Some(Updating::Hub { updating: false, .. })));
+    assert!(ui.view().records().hub_update().is_none());
+    assert_eq!(hub.asked().count("hub_update_to"), 1);
+}
+
+#[gpui_kit::test]
+fn a_late_refusal_cannot_answer_the_same_update_on_a_new_connection(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use protocol::client::{ClientRequest, ClientResponse};
+    use protocol::model::{HubUpdate, Rev};
+
+    let hub = TestHub::builder().build_info(HubBuild::as_service()).build();
+    hub.wire().omit_update_records();
+    hub.observe(protocol::fixtures::observed::release_offered(Some("1.2.3")));
+    hub.set_hub_update(HubUpdate { looked_at_ms: 1, problem: None, attempt: None, rev: Rev::default() });
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    ui.wait("the update", |ui| ui.has("update-hub"));
+    let linked = ui.view().hub().clone();
+    let first = linked.round();
+    let original = AtomicBool::new(true);
+    let held = hub.wire().hold(move |request| {
+        matches!(request, ClientRequest::HubUpdateTo(_)) && original.swap(false, Ordering::SeqCst)
+    });
+    hub.wire().respond(|request| matches!(request, ClientRequest::HubUpdateTo(_)), |_| Ok(ClientResponse::Ok));
+    ui.click("update-hub");
+    ui.wait("the original request", |_| held.held() == 1);
+
+    let next = hub.connector_with_seven()(&"desktop".into()).unwrap();
+    linked.carry_on_to(&next);
+    ui.wait("the same offer on the new connection", |ui| {
+        matches!(ui.build_line().update, Some(Updating::Hub { target, updating: false, .. }) if target.round != first)
+            && ui.has("update-hub")
+    });
+    ui.click("update-hub");
+    ui.wait("both requests", |_| hub.asked().count("hub_update_to") == 2);
+    let answered = linked.commands().finished();
+    held.let_go();
+    ui.wait("both answers", |_| answered.try_recv().is_ok());
+    ui.frame();
+    assert!(matches!(ui.build_line().update, Some(Updating::Hub { updating: true, problem: None, .. })));
 }

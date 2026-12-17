@@ -2,38 +2,37 @@ use gpui_kit::Context;
 use protocol::client::admin::HubUpdateTo;
 use protocol::model::Rev;
 
-use super::{AppView, Updating};
+use super::{AppView, UpdateTarget, Updating};
 
-/// Only this client made it, so the app keeps it. How an update the hub took goes is the hub's record. A new
-/// connection forgets it.
+/// A local request belongs to the connection and revision on which the person confirmed the offer.
+/// Only the hub reports an admitted update's progress.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum HubUpdateAsk {
-    /// When its record was at `rev`. The card says it's updating, so it isn't asked twice, until the hub says the
-    /// update failed after that.
-    Asked { next: String, rev: Rev },
-    /// The card says `why` until it's asked again.
-    Refused { next: String, why: String },
+pub(super) struct HubUpdateAsk {
+    pub(super) target: UpdateTarget,
+    pub(super) rev: Rev,
+    pub(super) refused: Option<String>,
 }
 
 impl AppView {
-    /// Asks the hub to update to the next version. Once it has started, its record says it's updating, which the card
-    /// follows. Why it refused, if it does, goes on the card.
-    pub fn update_hub(&mut self, cx: &mut Context<Self>) {
-        let Some(Updating::Hub { next, updating: false, .. }) = self.build_line(cx).update else { return };
-        if !self.is_connected() {
+    /// A click can arrive after the displayed offer changed or the connection was replaced.
+    pub(crate) fn update_hub(&mut self, shown: &UpdateTarget, cx: &mut Context<Self>) {
+        let Some(Updating::Hub { target, rev, updating: false, .. }) = self.build_line(cx).update else { return };
+        if target != *shown {
             return;
         }
-        let rev = self.records.hub_update().map_or(Rev::default(), |found| found.rev);
-        self.hub_update_asked = Some(HubUpdateAsk::Asked { next: next.clone(), rev });
+        let request = HubUpdateTo { version: target.version.clone() };
+        let Some(asking) = self.linked.ask_on(target.round, request) else { return };
+        let asked = HubUpdateAsk { target, rev, refused: None };
+        self.hub_update_asked = Some(asked.clone());
         cx.notify();
-        let asking = self.linked.ask(HubUpdateTo { version: next.clone() });
         cx.spawn(async move |this, cx| {
-            let asked = asking.recv().await;
-            let Err(e) = asked else { return };
-            let why = client_core::refusals::reason(&e);
+            let Err(error) = asking.recv().await else { return };
             let _ = this.update(cx, |this, cx| {
-                this.hub_update_asked = Some(HubUpdateAsk::Refused { next, why });
-                cx.notify();
+                if this.linked.round() == asked.target.round && this.hub_update_asked.as_ref() == Some(&asked) {
+                    this.hub_update_asked =
+                        Some(HubUpdateAsk { refused: Some(client_core::refusals::reason(&error)), ..asked });
+                    cx.notify();
+                }
             });
         })
         .detach();

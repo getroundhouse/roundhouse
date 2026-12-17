@@ -4,6 +4,7 @@ use std::time::Instant;
 use parking_lot::Mutex;
 use protocol::client::projects::{Change, ProjectList, ProjectsClient};
 use protocol::client::providers::{Configurations, ProvidersClient};
+use protocol::client::updates::{HubUpdatesClient, UpdateStatus};
 use protocol::client_to_hub::INITIAL_READ;
 use protocol::model::Rev;
 use rrpc::{Apply, Error, Message, Read, Result};
@@ -81,6 +82,24 @@ impl<S> ListWatch<S> {
 }
 
 impl Connection {
+    /// Run a finite read on the link's executor. The caller and the exchange share one deadline.
+    pub(super) fn list_snapshot<S: List>(&self, minimum: Option<Rev>) -> Result<S> {
+        let until = Instant::now() + INITIAL_READ;
+        let link = self.project_link()?;
+        let mut read = S::read(link.client(until));
+        if let Some(through) = minimum {
+            read = read.at_least(through.get());
+        }
+        let (send, recv) = flume::bounded(1);
+        let _running = link.schedule(Box::pin(async move {
+            let _ = send.try_send(read.snapshot().await);
+        }))?;
+        recv.recv_deadline(until).map_err(|error| match error {
+            flume::RecvTimeoutError::Timeout => Error::Timeout,
+            flume::RecvTimeoutError::Disconnected => Error::Disconnected,
+        })?
+    }
+
     pub fn watch_projects(&self) -> ProjectWatch {
         match self.inner.projects.get() {
             Some(link) => link.watches.direct.lock().watch(Some(self)),
@@ -107,6 +126,14 @@ impl List for Configurations {
 
     fn read(client: rrpc::Client) -> Read<Self, Self> {
         ProvidersClient::new(client).configurations()
+    }
+}
+
+impl List for UpdateStatus {
+    type Change = Self;
+
+    fn read(client: rrpc::Client) -> Read<Self, Self> {
+        HubUpdatesClient::new(client).current()
     }
 }
 

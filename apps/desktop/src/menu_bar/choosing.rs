@@ -37,7 +37,13 @@ fn read_and_show(cx: &mut App) {
 
 pub(super) fn show(cx: &mut App) {
     let (this_mac, paired) = (this_mac(cx), paired(cx));
-    keeping::show(entries(&this_mac, paired.as_ref()), cx);
+    let offered = match &this_mac {
+        ThisMac::Running { managed: Managed::Service(Some(ServiceUpdate::Offered(target))), .. } => {
+            Some(target.clone())
+        }
+        _ => None,
+    };
+    keeping::show(entries(&this_mac, paired.as_ref()), offered, cx);
 }
 
 fn this_mac(cx: &App) -> ThisMac {
@@ -65,8 +71,8 @@ fn running(status: &HubStatus, view: &AppView, cx: &App) -> ThisMac {
 
 fn service_update(update: Option<Updating>) -> Option<ServiceUpdate> {
     match update? {
-        Updating::Hub { next, updating: false, .. } => Some(ServiceUpdate::Offered(next)),
-        Updating::Hub { next, updating: true, .. } => Some(ServiceUpdate::Updating(next)),
+        Updating::Hub { target, updating: false, .. } => Some(ServiceUpdate::Offered(target)),
+        Updating::Hub { target, updating: true, .. } => Some(ServiceUpdate::Updating(target.version)),
         Updating::Ready { .. } | Updating::Finishing { .. } => None,
     }
 }
@@ -98,7 +104,11 @@ fn chose(choice: Choice, cx: &mut App) {
         Choice::Start => local.update(cx, AppView::start_this_hub),
         Choice::Stop => local.update(cx, AppView::stop_this_hub),
         Choice::Restart => local.update(cx, AppView::restart_this_hub),
-        Choice::Update => local.update(cx, AppView::update_hub),
+        Choice::Update => {
+            if let Some(target) = keeping::offered(cx) {
+                local.update(cx, |view, cx| view.update_hub(&target, cx));
+            }
+        }
         // With the status the menu read as it opened, so a hub that doesn't answer can't keep the app from quitting.
         Choice::Quit => {
             let hub = keeping::status(cx).filter(|status| status.start() == HubStart::OnDemand).cloned();

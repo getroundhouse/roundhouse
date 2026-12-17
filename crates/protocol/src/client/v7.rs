@@ -18,6 +18,7 @@ pub trait ClientToHub:
     crate::client::projects::Projects
     + crate::client::agent_catalog::AgentCatalog
     + crate::client::hub::Hub
+    + crate::client::updates::HubUpdates
     + crate::client::connection::Connection
     + crate::client::mcp_oauth::McpOAuth
     + crate::client::providers::Providers

@@ -24,6 +24,7 @@ pub type WireRule = Arc<dyn Fn(&ClientRequest) -> Option<WireAction> + Send + Sy
 #[derive(Clone, Default)]
 pub struct WireRules {
     pub asked: Asked,
+    pub(super) omit_updates: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_providers: Arc<std::sync::atomic::AtomicBool>,
     pub(super) older_tool_servers: Arc<std::sync::atomic::AtomicBool>,
     pub held_list: HeldList,
@@ -39,6 +40,11 @@ impl WireRules {
     /// Leave only Client 7 able to supply providers to a picker or editor.
     pub fn omit_provider_records(&self) {
         self.omit_providers.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Exercise the update card without either half of the Client 6 feed.
+    pub fn omit_update_records(&self) {
+        self.omit_updates.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// A hub whose project records include global servers.

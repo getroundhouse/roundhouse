@@ -12,6 +12,7 @@ mod streams;
 mod subscribe;
 mod subscribing;
 mod terminals;
+mod updates;
 
 mod connection;
 use connection::{Closer, Connection, Outgoing};

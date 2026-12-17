@@ -32,6 +32,10 @@ impl Hub {
         self.kept.watch_providers()
     }
 
+    pub fn watch_updates(&self) -> crate::ListWatch<protocol::client::updates::UpdateStatus> {
+        self.kept.watch_updates()
+    }
+
     pub(crate) fn of(kept: Arc<Kept>) -> Hub {
         Hub { kept }
     }
@@ -83,6 +87,17 @@ impl Hub {
             Ok(connection) => connection.start(move |connection| connection.call(request)),
             Err(e) => Reply::now(Err(e)),
         }
+    }
+
+    /// A choice shown on a previous connection cannot authorize a request on its replacement.
+    pub fn ask_on<R>(&self, round: Round, request: R) -> Option<Reply<R::Reply>>
+    where
+        R: Request + Send + 'static,
+        R::Reply: Send + 'static,
+    {
+        let (current, connection) = self.kept.connection_round();
+        let connection = connection.filter(|_| Round(current) == round)?;
+        Some(connection.start(move |connection| connection.call(request)))
     }
 
     /// Asks as [`Hub::ask`] does, once everything typed so far has been kept, such as for a comment saved from what's

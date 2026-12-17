@@ -142,7 +142,12 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         steps: &[Step::Select(FOCUS), Step::AskToFinish],
     },
     Screen { name: "own-hub", hub: Some(own_hub), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
-    Screen { name: "hub-update-ready", hub: Some(hub_update_found), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "hub-update-ready",
+        hub: Some(hub_update_found),
+        frame: SIDEBAR,
+        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::WaitFor("update-hub")],
+    },
     Screen {
         name: "own-hub-card",
         hub: Some(own_hub),

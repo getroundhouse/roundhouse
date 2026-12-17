@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use parking_lot::Mutex;
 use protocol::client::projects::ProjectList;
 use protocol::client::providers::Configurations;
+use protocol::client::updates::UpdateStatus;
 use protocol::model::DeviceId;
 
 use super::in_use::InUse;
@@ -33,6 +34,7 @@ struct Opened {
     connection: Option<Connection>,
     projects: Views<ProjectList>,
     providers: Views<Configurations>,
+    updates: Views<UpdateStatus>,
     each: Vec<Box<dyn Carried>>,
 }
 
@@ -41,6 +43,7 @@ impl Opened {
     fn reconnect_lists(&self, connection: Option<&Connection>) {
         self.projects.reconnect(connection);
         self.providers.reconnect(connection);
+        self.updates.reconnect(connection);
     }
 }
 
@@ -160,6 +163,12 @@ impl Kept {
         let mut opened = self.opened.lock();
         let Opened { connection, providers, .. } = &mut *opened;
         providers.watch(connection.as_ref())
+    }
+
+    pub(crate) fn watch_updates(&self) -> crate::ListWatch<UpdateStatus> {
+        let mut opened = self.opened.lock();
+        let Opened { connection, updates, .. } = &mut *opened;
+        updates.watch(connection.as_ref())
     }
 
     pub(crate) fn forget_lists(&self) {

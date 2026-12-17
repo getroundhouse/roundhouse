@@ -43,6 +43,7 @@ mod tool_server;
 mod tool_server_saving;
 mod tool_sign_in;
 mod typed;
+mod updates;
 mod workspace_level;
 
 pub use admin::{
