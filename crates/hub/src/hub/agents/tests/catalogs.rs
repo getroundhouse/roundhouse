@@ -161,14 +161,24 @@ async fn an_answer_that_lands_as_its_list_is_let_go_of_is_dropped() {
 
 #[tokio::test]
 async fn even_an_unrecorded_withdrawal_clears_the_saved_choices() {
+    use protocol::client::agent_catalog::AgentCatalogClient;
+
     let dir = tempfile::tempdir().unwrap();
     let key = preflight_key(None);
     let hub = hub_in(dir.path());
     hub.model_list_answered(&key, offered()).await;
+    let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let mut watch = client.current().watch().await.unwrap();
+    assert!(watch.initial.entry(&key).is_some());
+
     store_of(&hub).refuse_revisions();
     hub.holding_observations().await.forget_model_lists(|_| true).await;
     store_of(&hub).give_revisions();
 
+    let update = tokio::time::timeout(Duration::from_secs(5), watch.next()).await.unwrap().unwrap();
+    assert!(
+        matches!(update, rrpc::Update::Replace(list) if list.through == watch.initial.through && list.entry(&key).is_none())
+    );
     hub.model_list_asking(&key).await;
     assert_eq!(hub.model_choices().await.unwrap().0.entry(&key).unwrap().choices.catalog(), None);
 }
