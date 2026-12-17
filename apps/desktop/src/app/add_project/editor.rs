@@ -53,7 +53,7 @@ pub(super) fn dialog(adding: &Entity<Adding>, cx: &App) -> look::Dialog {
 }
 
 impl Adding {
-    pub(super) fn editor(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn editor(&self, separate: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let detail = || div().typeset(Type::Detail, window).text_color(colors.text_muted);
         let body = v_flex().w_full().gap(Space::Medium);
@@ -106,7 +106,7 @@ impl Adding {
         if let Some(message) = self.name_problem(editor, cx) {
             return body.child(detail().text_color(colors.error).child(message)).into_any_element();
         }
-        body.child(self.destination(editor, window, cx)).into_any_element()
+        body.child(self.destination(editor, separate, window, cx)).into_any_element()
     }
 
     fn link_choices(&self, folder: &super::creation::Folder, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -148,7 +148,7 @@ impl Adding {
         body.child(detail().child(format!("Choose a GitHub repository for {path}."))).child(rows).into_any_element()
     }
 
-    fn destination(&self, editor: &Editor, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn destination(&self, editor: &Editor, separate: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let local = editor.owner.is_none();
         let managed = self.clones.as_ref().is_none_or(|s| s.managed);
         let value = self.repository_name.read(cx).value();
@@ -165,7 +165,7 @@ impl Adding {
             let what = if local { "The repository" } else { "Its clone" };
             let suffix = if name.is_empty() { String::new() } else { format!("/{name}") };
             let words = format!("{what} is made in {parent}{suffix} when you {when}.");
-            if local && self.records.has_provider_with_separate_filesystem() {
+            if local && separate {
                 format!("{words} Only workspaces that run directly on {} can use it.", crate::names::HERE)
             } else {
                 words

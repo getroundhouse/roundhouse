@@ -274,6 +274,7 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
     let refused = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
     let mut held = HubRecords::default();
     held.apply_list(Records {
+        providers: vec![super::of_providers::configured("vms".into())],
         workspaces: vec![Workspace { provider: "vms".into(), ..workspace("w", 10, 2) }],
         observations: vec![
             reach_of("repo-r", refused.clone(), 6),
@@ -283,12 +284,13 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
     });
 
     let shown = held.snapshot();
+    let providers = shown.provider_configurations();
     assert_eq!(shown.github_reach(&"repo-r".into()), Some(&refused));
-    assert_eq!(shown.in_workspace(&"w".into()).unwrap().github_reach(), Some(&refused), "its repository's");
+    assert_eq!(shown.in_workspace(&"w".into()).unwrap().github_reach(&providers), Some(&refused), "its repository's");
     assert_eq!(shown.github_reach(&"r2".into()), None, "not checked yet");
 
     held.apply_notice(HubNotice::Observation(reach_of("repo-r", Reach::NotOnGithub, 8)));
-    assert_eq!(held.snapshot().in_workspace(&"w".into()).unwrap().github_reach(), Some(&Reach::NotOnGithub));
+    assert_eq!(held.snapshot().in_workspace(&"w".into()).unwrap().github_reach(&providers), Some(&Reach::NotOnGithub));
 }
 
 #[test]
@@ -329,11 +331,22 @@ fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys
         vec![reach_of("repo-r", refused.clone(), 2), protocol::fixtures::observed::managed_provider("vms")];
     let on_vms = Workspace { provider: "vms".into(), ..workspace("w2", 20, 3) };
     let mut held = HubRecords::default();
-    held.apply_list(Records { workspaces: vec![on_vms, workspace("w", 10, 2)], observations, ..listed() });
+    held.apply_list(Records {
+        providers: vec![super::of_providers::configured("vms".into())],
+        workspaces: vec![on_vms, workspace("w", 10, 2)],
+        observations,
+        ..listed()
+    });
 
     let shown = held.snapshot();
-    assert_eq!(shown.in_workspace(&"w".into()).unwrap().github_reach(), None, "on the local provider");
-    assert_eq!(shown.in_workspace(&"w2".into()).unwrap().github_reach(), Some(&refused));
+    let mut providers = shown.provider_configurations();
+    assert_eq!(shown.in_workspace(&"w".into()).unwrap().github_reach(&providers), None, "on the local provider");
+    let managed = shown.in_workspace(&"w2".into()).unwrap();
+    assert_eq!(managed.github_reach(&providers), Some(&refused));
+    for hint in [Some(false), None] {
+        providers.display.get_mut(&managed.workspace().provider).unwrap().project_github = hint;
+        assert_eq!(managed.github_reach(&providers), None);
+    }
 }
 
 #[test]

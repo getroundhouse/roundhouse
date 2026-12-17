@@ -1,5 +1,4 @@
 use protocol::model::{ConfiguredProvider, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName};
-use protocol::provider::WorkerFilesystem;
 
 use super::Snapshot;
 use super::observed::said;
@@ -9,7 +8,7 @@ impl Snapshot {
         &self.records.providers
     }
 
-    pub fn provider_declaration(&self, name: &ProviderName) -> &Observed<ProviderDeclaration> {
+    fn provider_declaration(&self, name: &ProviderName) -> &Observed<ProviderDeclaration> {
         let key = ObservationKey::ProviderDeclared { name: name.clone() };
         match self.observation(&key) {
             Some(Observation::ProviderDeclared { declaration, .. }) => declaration,
@@ -32,13 +31,17 @@ impl Snapshot {
         // The legacy feed has no visibility guarantee across rows.
         Configurations { through: protocol::model::Rev::default(), items, display }
     }
+}
 
-    /// A folder still needs a remote for a provider that is temporarily disconnected.
-    pub fn has_provider_with_separate_filesystem(&self) -> bool {
-        self.providers().iter().any(|p| {
-            said(self.provider_declaration(&p.name))
-                .is_some_and(|d| d.environment.filesystem == WorkerFilesystem::Separate)
-        })
+#[cfg(test)]
+pub(super) fn configured(name: ProviderName) -> ConfiguredProvider {
+    ConfiguredProvider {
+        name,
+        settings: None,
+        kind: None,
+        is_default: true,
+        status: protocol::model::ProviderStatus::Connecting,
+        rev: protocol::model::Rev::new(1),
     }
 }
 
@@ -55,16 +58,9 @@ mod tests {
     fn the_folder_warning_follows_the_last_declaration_until_the_provider_goes() {
         let mut held = HubRecords::default();
         let name = ProviderName::from("remote");
-        let provider = ConfiguredProvider {
-            settings: None,
-            kind: None,
-            name: name.clone(),
-            is_default: true,
-            status: ProviderStatus::Connecting,
-            rev: Rev::new(1),
-        };
+        let provider = configured(name.clone());
         held.apply_list(Records { providers: vec![provider.clone()], rev: Rev::new(1), ..Records::default() });
-        assert!(!held.snapshot().has_provider_with_separate_filesystem());
+        assert!(!held.snapshot().provider_configurations().has_separate_filesystem());
         let value = ProviderDeclaration {
             info: None,
             capabilities: Capabilities::default(),
@@ -82,11 +78,11 @@ mod tests {
         }));
         held.apply_notice(HubNotice::Provider(provider));
         assert_eq!(held.snapshot().providers()[0].status, ProviderStatus::Disconnected);
-        assert!(held.snapshot().has_provider_with_separate_filesystem());
+        assert!(held.snapshot().provider_configurations().has_separate_filesystem());
 
         held.connected_again();
         held.apply_list(Records::default());
-        assert!(!held.snapshot().has_provider_with_separate_filesystem());
+        assert!(!held.snapshot().provider_configurations().has_separate_filesystem());
         assert!(held.snapshot().providers().is_empty());
         assert_eq!(held.snapshot().provider_declaration(&name), &Observed::NotKnown);
     }

@@ -184,40 +184,72 @@ fn opening_git_from_add_project_changes_the_page_when_settings_is_already_open(c
 
 #[gpui_kit::test]
 fn a_folder_warns_as_a_provider_declares_a_separate_filesystem_while_the_dialog_is_open(cx: &mut TestAppContext) {
-    use protocol::model::{Observation, Observed, ProviderDeclaration, Rev};
-    use protocol::provider::{Capabilities, WorkerEnvironment};
+    use protocol::client::machines::{ChangeProvider, ProviderChange};
+    use protocol::model::{Observation, Observed, Rev};
 
     let hub = TestHub::new();
+    let replacement = TestHub::new();
+    let client = replacement.connect("editor").unwrap();
+    let remote = client.records().unwrap().providers.into_iter().find(|p| p.name.as_str() == "remote").unwrap();
+    for source in [&hub, &replacement] {
+        source.wire().omit_provider_records();
+        source.observe(Observation::ProviderDeclared {
+            name: remote.name.clone(),
+            declaration: Observed::NotKnown,
+            rev: Rev::default(),
+        });
+    }
+    let first = hub.connector_with_seven();
+    let next = replacement.connector_with_seven();
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(move |intro| first(intro).or_else(|_| next(intro))));
+    assert_eq!(hub.hub().provider_readers(), 0);
     let folder = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(folder.path().join(".git")).unwrap();
     let path = folder.path().to_path_buf();
-    let mut ui = Ui::open_on(cx, &hub);
     ui.click("add-project");
     ui.click("add-project-folder");
     ui.cx.simulate_path_prompt_response(move |_| Some(vec![path]));
-    ui.wait("the folder", |ui| ui.has("project-folder-0"));
-    assert!(!ui.view().records().has_provider_with_separate_filesystem());
-
-    let value = ProviderDeclaration {
-        info: None,
-        capabilities: Capabilities::default(),
-        environment: WorkerEnvironment::default(),
+    ui.wait("the checked folder and the watch", |ui| {
+        ui.has("project-folder-0") && ui.on("add-project-confirm") && hub.hub().provider_readers() == 1
+    });
+    let list = ui.view().hub().watch_providers();
+    let undeclared = || {
+        list.current().unwrap().is_some_and(|l| {
+            l.fresh && l.value.get(&remote.name).is_some() && !l.value.display.contains_key(&remote.name)
+        })
     };
-    hub.observe(Observation::ProviderDeclared {
-        name: "remote".into(),
-        declaration: Observed::Current { value },
-        rev: Rev::default(),
+    ui.wait("the initial list before the declaration", |_| undeclared());
+    let warning = |ui: &mut Ui<'_>| folder_warning(ui, folder.path());
+    assert_eq!(warning(&mut ui), Some(false));
+    hub.observe(observed::managed_provider("remote"));
+    ui.wait("the warning on the folder", |ui| warning(ui) == Some(true));
+    assert!(ui.view().records().providers().is_empty());
+
+    drop(hub);
+    ui.wait("the same scope relists without the old declaration", |ui| {
+        replacement.hub().provider_readers() == 1 && undeclared() && warning(ui) == Some(false)
     });
-    ui.wait("the provider's declaration", |ui| ui.view().records().has_provider_with_separate_filesystem());
-    ui.wait("the warning on the folder", |ui| {
-        // The folder can still be waiting for Git. A tooltip already open keeps the words it opened with.
-        ui.hover("add-project-search");
-        ui.wait_out_a_tooltip();
-        ui.hover("project-folder-0");
-        ui.wait_out_a_tooltip();
-        ui.label("tooltip-words")
-            .is_some_and(|text| text.contains("no remote address") && text.contains("Every workspace in this project"))
-    });
+    drop(list);
+    replacement.observe(observed::managed_provider("remote"));
+    ui.wait("the replacement declares a separate filesystem", |ui| warning(ui) == Some(true));
+    client
+        .call(ChangeProvider { name: remote.name, expected: Some(remote.rev), change: ProviderChange::Remove })
+        .unwrap();
+    ui.wait("removing the provider clears the warning", |ui| warning(ui) == Some(false));
+    ui.click("cancel-add-project");
+    ui.wait("the last reader to leave", |_| replacement.hub().provider_readers() == 0);
+}
+
+fn folder_warning(ui: &mut Ui<'_>, folder: &std::path::Path) -> Option<bool> {
+    // An open tooltip keeps its original words.
+    ui.hover("add-project-search");
+    ui.wait_out_a_tooltip();
+    ui.hover("project-folder-0");
+    ui.wait_out_a_tooltip();
+    ui.label("tooltip-words")
+        .filter(|text| text.contains(folder.file_name().unwrap().to_str().unwrap()))
+        .map(|text| text.contains("no remote address") && text.contains("Every workspace in this project"))
 }
 
 /// Create, at the sidebar's top, is off until there's one to make a workspace in.

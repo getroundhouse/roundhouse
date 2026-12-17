@@ -44,6 +44,7 @@ pub(super) struct Said {
 impl Said {
     pub(super) fn of(
         records: &Snapshot,
+        providers: Option<&protocol::client::providers::Configurations>,
         workspace: &Workspace,
         hub_version: &str,
         here: bool,
@@ -70,7 +71,7 @@ impl Said {
                 path: workspace.path.clone().map(SharedString::from),
                 version,
                 moving_to,
-                runs_on: crate::names::runs_on(records, workspace, here),
+                runs_on: crate::names::runs_on(providers, workspace, here),
                 ports,
             },
         }
@@ -102,15 +103,20 @@ mod tests {
             ..Records::default()
         };
         held.apply_list(listed);
-        Said::of(&held.snapshot(), workspace, hub_version, true, &[]).details
+        Said::of(&held.snapshot(), None, workspace, hub_version, true, &[]).details
     }
 
     #[test]
-    fn local_on_a_remote_hub_does_not_name_the_computer_running_the_app() {
+    fn only_local_on_this_hub_names_this_computer_and_a_missing_provider_keeps_its_id() {
         let records = HubRecords::default().snapshot();
         let workspace = aspen();
-        assert_eq!(Said::of(&records, &workspace, "", false, &[]).details.runs_on.as_ref(), "This hub");
-        assert_eq!(Said::of(&records, &workspace, "", true, &[]).details.runs_on.as_ref(), crate::names::THIS_MACHINE);
+        assert_eq!(Said::of(&records, None, &workspace, "", false, &[]).details.runs_on.as_ref(), "This hub");
+        assert_eq!(
+            Said::of(&records, None, &workspace, "", true, &[]).details.runs_on.as_ref(),
+            crate::names::THIS_MACHINE
+        );
+        let remote = Workspace { provider: "retired".into(), ..workspace };
+        assert_eq!(said_of(&remote, None, "").runs_on.as_ref(), "retired");
     }
 
     /// The hub names a worker's build only when it isn't the hub's build.

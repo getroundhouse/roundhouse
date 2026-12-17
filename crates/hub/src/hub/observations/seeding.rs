@@ -1,5 +1,5 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{FollowId, Observation, ObservationKey, Observed, SessionId};
+use protocol::model::{FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, SessionId};
 
 use super::changes::kept_only_with;
 use super::github_kinds::{
@@ -72,7 +72,7 @@ impl Hub {
             O::WaitRead { session_id, wait, read, .. } => {
                 self.seed_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?, read).await
             }
-            O::ProviderDeclared { name, declaration, .. } => self.seed_one::<ProviderDeclared>(name, declaration).await,
+            O::ProviderDeclared { name, declaration, .. } => self.seed_provider(name, declaration).await,
             O::ReleaseOffered { offered, .. } => self.seed_one::<ReleaseOffered>((), offered).await,
             O::Unknown => Ok(()),
         }
@@ -123,10 +123,23 @@ impl Hub {
             K::WaitRead { session_id, wait } => {
                 self.drop_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?).await
             }
-            K::ProviderDeclared { name } => self.drop_one::<ProviderDeclared>(name).await,
+            K::ProviderDeclared { name } => self.seed_provider(name, Observed::NotKnown).await,
             K::ReleaseOffered => self.drop_one::<ReleaseOffered>(()).await,
             K::Unknown => Ok(()),
         }
+    }
+
+    // Seeding bypasses the handshake. Record under the same lock, then wake the list as report_provider does.
+    async fn seed_provider(
+        &self,
+        name: ProviderName,
+        declaration: Observed<ProviderDeclaration>,
+    ) -> Result<(), ApiError> {
+        let records = self.provider_records.lock().await;
+        self.seed_one::<ProviderDeclared>(name, declaration).await?;
+        drop(records);
+        self.provider_changes.send_replace(());
+        Ok(())
     }
 
     /// A session that isn't there refuses the seed, as any record that isn't there does.

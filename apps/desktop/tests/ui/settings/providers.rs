@@ -190,12 +190,9 @@ fn the_script_picker_and_both_machine_pages_work_without_provider_records(cx: &m
     let hub = TestHub::builder().with_image_provider().build();
     let project = hub.project("roundhouse");
     hub.prepare_preview_providers(&project);
-    hub.wire().omit_provider_records();
-    let (_dir, source) = crate::support::direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let mut ui = Ui::open_with_provider_list(cx, &hub);
     open_settings(&mut ui);
     ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(1000.0)));
-    assert!(ui.view().records().providers().is_empty());
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-scripts");
     ui.wait("script variables", |ui| ui.on("show-variables"));

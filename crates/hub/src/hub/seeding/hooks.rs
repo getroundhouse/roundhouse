@@ -22,6 +22,11 @@ impl Hub {
         self.pair_by_key(code, device_name, key, None).await.map(|(device, _)| device)
     }
 
+    /// A quiet subscription gives the window no other way to check that closing a dialog released it.
+    pub fn provider_readers(&self) -> usize {
+        self.provider_changes.receiver_count()
+    }
+
     /// Every record, as a client following the hub's level is first sent them.
     pub async fn records(&self) -> Result<Records, ApiError> {
         self.records_list().await

@@ -44,7 +44,7 @@ impl Editor {
             disabled: self.disabled(cx) || (state.saving && info.is_some()),
             handle: Rc::new(move |action, window, cx| {
                 let change = |name, change, cx: &mut App| {
-                    if let Some(p) = editor.providers.items.iter().find(|p| p.name == name) {
+                    if let Some(p) = editor.providers.get(&name) {
                         editor.change(p, change, cx);
                     }
                 };

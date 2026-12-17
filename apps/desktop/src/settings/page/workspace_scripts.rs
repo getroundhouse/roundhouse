@@ -84,7 +84,7 @@ impl RenderOnce for Scripts {
         let providers = draft
             .read(cx)
             .expanded
-            .then(|| self.within.configurations(&self.records, window, cx).map(|(list, _)| list));
+            .then(|| self.within.configurations(&self.records, window, cx).map(|list| list.value));
         let context = providers.as_ref().map(|providers| ScriptContext {
             project_id: &project.id,
             project_name: &project.name,

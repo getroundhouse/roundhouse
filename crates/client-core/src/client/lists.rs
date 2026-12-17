@@ -81,6 +81,20 @@ impl<S> ListWatch<S> {
     }
 }
 
+impl ListWatch<Configurations> {
+    // Goes at client protocol 7. Check before ClientError groups a changed protocol with an unsupported read.
+    pub fn configurations(&self, records: &crate::records::Snapshot) -> Result<Option<Published<Configurations>>> {
+        match self.current() {
+            Err(Error::Unsupported) => {
+                let value = Arc::new(records.provider_configurations());
+                // Client 6 has no list revision. Zero cannot satisfy a committed edit's visibility requirement.
+                Ok(Some(Published { through: 0, value, fresh: true }))
+            }
+            result => result,
+        }
+    }
+}
+
 impl Connection {
     /// Run a finite read on the link's executor. The caller and the exchange share one deadline.
     pub(super) fn list_snapshot<S: List>(&self, minimum: Option<Rev>) -> Result<S> {
@@ -221,5 +235,28 @@ impl<S: Send + Sync> Reader for Subscription<S> {
                 current.task = None;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_unsupported_provider_read_uses_records() {
+        let records = crate::records::Snapshot::default();
+        let mut lists = Views::<Configurations>::default();
+        let reader = lists.watch(None);
+        assert_eq!(reader.configurations(&records), Ok(None));
+        for error in [Error::Timeout, Error::Unavailable, Error::Incompatible, Error::Unauthorized] {
+            reader.view.invalidate(error);
+            assert_eq!(reader.configurations(&records), Err(error));
+        }
+
+        reader.view.invalidate(Error::Unsupported);
+        let list = reader.configurations(&records).unwrap().unwrap();
+        assert!(list.fresh);
+        assert_eq!(list.through, 0);
+        assert_eq!(*list.value, records.provider_configurations());
     }
 }

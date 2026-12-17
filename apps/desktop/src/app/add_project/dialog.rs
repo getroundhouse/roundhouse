@@ -256,7 +256,7 @@ impl Adding {
         let in_project =
             |id: &protocol::model::GithubRepositoryId| existing.iter().any(|r| r.link.github() == Some(id));
         let Some(Stepped { at, more }) = self.state.step(toward, in_project) else { return false };
-        let offset = if self.page.choosing() { 0 } else { self.existing().len() + self.state.selected().len() };
+        let offset = if self.page.choosing() { 0 } else { self.existing().count() + self.state.selected().len() };
         self.scroll.scroll_to_item(offset + at, ScrollStrategy::Nearest);
         if let Some(more) = more {
             self.ask(more, cx);
