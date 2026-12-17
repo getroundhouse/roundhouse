@@ -92,7 +92,7 @@ pub(in super::super) fn draw(
                 Kind::Compaction(compaction) => {
                     compaction_row(lines[ix].row, compaction, &jumps, &line_text, window, cx)
                 }
-                Kind::Told { icon, said, .. } => told_row(lines[ix].row, *icon, said, &jumps, &line_text, window, cx),
+                Kind::Told { icon, said, .. } => told_row(&lines[ix], *icon, said, &jumps, &line_text, window, cx),
             })
             .into_any_element()
     })
@@ -139,7 +139,7 @@ fn row(
         .wraps()
         .chosen(being_read)
         .listed(label)
-        .on_click(jumps.to(row))
+        .on_click(jumps.to(prompt.seq()))
         .child(number)
         .child(text)
         .into_any_element()
@@ -169,7 +169,7 @@ fn compaction_row(
     let text = line_text.detail.set(text);
     look::list_row(ElementId::Name(format!("outline-compaction/{row}").into()), ROW_SIZE)
         .listed(label)
-        .on_click(jumps.to(row))
+        .on_click(jumps.to(compaction.seq))
         .child(icon)
         .child(text)
         .into_any_element()
@@ -178,7 +178,7 @@ fn compaction_row(
 /// Faint and on one line, as a compaction is, so an answer's row is as tall whether or not the proposal's title has
 /// come.
 fn told_row(
-    row: usize,
+    line: &Line,
     icon: IconName,
     said: &str,
     jumps: &Jumps,
@@ -187,6 +187,7 @@ fn told_row(
     cx: &App,
 ) -> AnyElement {
     let colors = look::colors(cx);
+    let row = line.row;
     let said = SharedString::from(said.to_string());
     let icon = Icon::new(icon).sized(RULE_ICON, window).text_color(colors.text_faint);
     let icon = div().w(NUMBER_WIDTH).flex_none().flex().justify_end().items_center().child(icon);
@@ -194,7 +195,7 @@ fn told_row(
     let text = line_text.detail.set(text);
     look::list_row(ElementId::Name(format!("outline-told/{row}").into()), ROW_SIZE)
         .listed(said)
-        .on_click(jumps.to(row))
+        .on_click(jumps.to(line.seq()))
         .child(icon)
         .child(text)
         .into_any_element()

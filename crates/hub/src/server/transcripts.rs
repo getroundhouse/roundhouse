@@ -1,8 +1,10 @@
 use std::time::Instant;
 
-use protocol::client::transcripts::{Cursor, Group, PreviewOutcome, Search, SearchOutcome, Spelling, Transcripts};
-use protocol::model::DeviceId;
-use rrpc::{Context, Error, HandlerResult};
+use protocol::client::transcripts::{
+    Cursor, Group, OutlineCursor, OutlineOutcome, PreviewOutcome, Search, SearchOutcome, Spelling, Transcripts,
+};
+use protocol::model::{DeviceId, SessionId};
+use rrpc::{Context, Error, Feed, HandlerResult};
 
 use super::lists::failure;
 use super::rpc::Service;
@@ -10,6 +12,22 @@ use crate::hub::Counted;
 use crate::store::{Store, StoreError};
 
 impl Transcripts for Service {
+    fn outline(
+        &self,
+        cx: Context,
+        session: SessionId,
+        cursor: Option<OutlineCursor>,
+    ) -> impl Future<Output = rrpc::Result<Feed<OutlineOutcome, ()>>> {
+        std::future::ready(self.finite(
+            cx,
+            move |store, scan, bytes| store.outline(session, cursor, scan, bytes),
+            |outcome| match outcome {
+                OutlineOutcome::Found(outline) => outline.through.get(),
+                OutlineOutcome::TranscriptMissing | OutlineOutcome::CursorExpired => 0,
+            },
+        ))
+    }
+
     async fn search(&self, cx: Context, search: Search, cursor: Option<Cursor>) -> HandlerResult<SearchOutcome> {
         let frame = self.limits.frame_bytes;
         self.transcript_read(cx, move |store, caller, deadline| {
@@ -69,6 +87,41 @@ mod tests {
     fn context(name: &str, deadline: Instant) -> Context {
         let method = ClientToHub::spec().method(name).unwrap();
         Context::incoming(method, deadline, None, &[], None, false).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_continuation_still_needs_time_and_the_same_access() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let long = user_prompt(&"📦".repeat(200));
+        hub.store().seed_events(&"s".into(), &[(2, long.clone()), (3, long)]).unwrap();
+        let client = hub.updates.clients.connection();
+        let (mut service, revoke) = revocable_service(hub, &client);
+        service.limits.snapshot_bytes = 1024;
+        let read = |deadline, cursor| service.outline(context("Transcripts.outline", deadline), "s".into(), cursor);
+        let registered = |feed: Feed<OutlineOutcome, ()>| {
+            let rrpc::Response::Deferred { initial, next: None } = feed.response().unwrap() else { panic!() };
+            initial
+        };
+        let until = Instant::now() + WAIT;
+        let (bytes, end) = registered(read(until, None).await.unwrap()).await.unwrap();
+        let OutlineOutcome::Found(first) = rrpc::decode(&bytes).unwrap() else { panic!() };
+        assert_eq!(first.through.get(), end);
+        let cursor = Some(OutlineCursor { from: first.next.unwrap(), through: first.through });
+        let (bytes, _) = registered(read(until, cursor).await.unwrap()).await.unwrap();
+        let OutlineOutcome::Found(last) = rrpc::decode(&bytes).unwrap() else { panic!() };
+        last.validate(&"s".into(), cursor).unwrap();
+        assert_eq!(last.next, None);
+        assert_eq!(registered(read(Instant::now(), cursor).await.unwrap()).await, Err(Error::Timeout));
+
+        let pending = registered(read(until, cursor).await.unwrap());
+        revoke.send_replace(true);
+        assert_eq!(pending.await, Err(Error::Unauthorized));
+        assert_eq!(read(until, cursor).await.err(), Some(Error::Unauthorized));
+        revoke.send_replace(false);
+        let pending = registered(read(until, cursor).await.unwrap());
+        drop(revoke);
+        assert_eq!(pending.await, Err(Error::Unavailable));
     }
 
     #[tokio::test]

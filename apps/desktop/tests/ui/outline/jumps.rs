@@ -2,29 +2,43 @@
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, TestAppContext, point, px};
-use protocol::model::{CompactionLine, SettledAt};
+use protocol::client::ClientRequest;
+use protocol::model::{CompactionLine, Seq, SettledAt};
+use test_hub::events::{taken, text, user_prompt};
 
-use super::worlds::{Turns, open_on_a_chat};
+use super::worlds::{Turns, chat_world, open_on_a_chat};
 use super::{
     loaded_prompt_rows, open_the_list, prompt_rows, row_id, scrolled_to, scrolled_to_exactly, selected,
     wait_out_the_list,
 };
-use crate::support::Ui;
+use crate::support::{Ui, direct_source};
 
 #[gpui_kit::test]
 fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppContext) {
     // Far more events than the transcript loads to start with, so the prompts before the second aren't among them.
-    let turns = Turns::default().prose(4, 0).turn(&["the second turn"]).messages(700).turn(&["the last turn"]);
-    let (_fake, mut ui, log) = open_on_a_chat(cx, turns);
+    let turns =
+        Turns::default().prose(4, 0).turn(&["the second turn"]).compacted().messages(700).turn(&["the last turn"]);
+    let (hub, chat) = chat_world(turns);
+    let log = hub.events_from(&chat, Seq::default());
+    let held =
+        hub.wire().hold(|r| matches!(r, ClientRequest::SessionPromptList(_) | ClientRequest::SessionCompactionList(_)));
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    ui.wait("the chat", |ui| ui.transcript().is_some());
     let transcript = ui.transcript().unwrap();
     // Each prompt is drawn where the agent took it, which the hub's prompt list names with it.
     let rows: Vec<usize> = log.iter().filter_map(|event| SettledAt::of(event).map(|_| ui.row_of(event))).collect();
     let (first, second) = (rows[0], rows[1]);
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(second).is_none()), "the second prompt isn't loaded");
-    // The prompts that aren't loaded come in the hub's list, another reply, after the rows'.
-    ui.wait("the hub's list of prompts in the outline", |ui| {
-        ui.has(row_id("outline-tick", first)) && ui.has(row_id("outline-tick", second))
+    let compacted = log.iter().find(|e| CompactionLine::of(e).is_some()).unwrap();
+    let dot = ui.row_of(compacted);
+    ui.wait("the offscreen prompts and compaction", |ui| {
+        ui.has(row_id("outline-tick", first))
+            && ui.has(row_id("outline-tick", second))
+            && ui.has(row_id("outline-dot", dot))
     });
+    assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(dot).is_none()));
+    assert_eq!(held.held(), 0);
 
     jump_to(&mut ui, second);
 
@@ -36,6 +50,29 @@ fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppCo
     jump_to(&mut ui, first);
     ui.frame();
     assert_eq!(scrolled_to_exactly(&ui), (0, px(0.0)), "and the first, from there, is at the start");
+}
+
+#[gpui_kit::test]
+fn a_jump_keeps_the_selected_prompt_at_the_bottom_when_the_agent_takes_it(cx: &mut TestAppContext) {
+    let (hub, mut ui, log) = open_on_a_chat(cx, Turns::default().burst("first"));
+    loaded_prompt_rows(&mut ui, &log);
+    let mut last = log.last().unwrap().clone();
+    let following = hub.following();
+    let prompt = following.send_after(&mut last, user_prompt("next"));
+    let tail = ui.row_of(&prompt) + 1;
+    ui.wait("waiting at the end", |ui| ui.has(row_id("outline-tick", tail)));
+    jump_to(&mut ui, tail);
+
+    following.send_after(&mut last, text("before", "The previous reply continued."));
+    ui.wait("the previous reply", |ui| ui.assistant_text().contains("The previous reply continued."));
+    let taken = following.send_after(&mut last, taken(prompt.seq));
+    ui.wait("the prompt taken before the next reply", |ui| ui.events().iter().any(|e| e.seq == taken.seq));
+    following.send_after(&mut last, text("after", "The next reply."));
+    let row = ui.row_of(&taken);
+    assert_ne!(row, tail);
+    ui.wait("the new reply", |ui| ui.assistant_text().contains("The next reply."));
+    assert_at_the_bottom(&mut ui, row, "the prompt where it was taken");
+    assert!(selected(&mut ui, row_id("outline-tick", row)));
 }
 
 #[gpui_kit::test]

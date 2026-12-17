@@ -110,8 +110,8 @@ pub use workspaces::{Ended, Move, WorkspacePlacement};
 
 mod database;
 use columns::{At, ByColumn, Column, Columns, OneValue, columns};
-pub(crate) use database::later_ms;
 pub use database::{Appended, Store, StoredSession, now_ms};
+pub(crate) use database::{Scan, later_ms};
 use database::{
     current_rev, json_at, json_from, lock, maybe_text_at, place_column, place_of, required_json_at, rev_of, seq_column,
     seq_of, text_at, text_from, text_of,

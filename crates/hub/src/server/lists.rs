@@ -7,6 +7,7 @@ use tokio::sync::{Mutex, watch};
 use super::rpc::Service;
 use crate::hub::{Counted, Hub};
 use crate::incoming::ClientAccess;
+use crate::store::{Scan, Store, StoreError};
 
 pub(super) trait List: Message + Clone + Sync {
     type Change: Message;
@@ -18,6 +19,29 @@ pub(super) trait List: Message + Clone + Sync {
 }
 
 impl Service {
+    /// Register before waiting for SQLite. Losing the caller ends the scan even if time remains.
+    pub(super) fn finite<T: Message>(
+        &self,
+        cx: Context,
+        scan: impl FnOnce(&Store, Scan, usize) -> std::result::Result<T, StoreError> + Send + 'static,
+        through: fn(&T) -> u64,
+    ) -> Result<Feed<T, ()>> {
+        let registered = |service: &Service| service.access.authorize_registered().map_err(|e| failure(e.code));
+        registered(self)?;
+        let service = self.clone();
+        Ok(Feed::deferred(async move {
+            registered(&service)?;
+            let deadline = Arc::new(cx.deadline());
+            let waiting = Scan::new(&deadline);
+            let bytes = service.limits.snapshot_bytes;
+            let read = service.hub.blocking(move |store| scan(store, waiting, bytes));
+            let list = service.read_until(*deadline, read).await?.map_err(|e| failure(e.code))?;
+            registered(&service)?;
+            let position = through(&list);
+            Ok((list, position))
+        }))
+    }
+
     /// Register before reading. Changes during the baseline or its delivery wake the next read.
     pub(super) async fn list<L: List>(&self, cx: Context, waiting: watch::Receiver<()>) -> Result<Feed<L, L::Change>> {
         let _count = Counted::request(&self.hub);
@@ -96,5 +120,51 @@ pub(super) fn failure(code: ErrorCode) -> Error {
         | ErrorCode::NeedsForce
         | ErrorCode::VersionMismatch
         | ErrorCode::Unsupported => Error::Internal,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use protocol::client::v7::ClientToHub;
+    use tokio::sync::oneshot;
+
+    use super::*;
+    use crate::hub::tests::hub_in;
+    use crate::server::tests::{WAIT, revocable_service};
+
+    #[tokio::test]
+    async fn dropping_a_registered_read_stops_an_active_scan_before_its_deadline() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let client = hub.updates.clients.connection();
+        let (service, _revoke) = revocable_service(hub, &client);
+        let method = ClientToHub::spec().method("Transcripts.outline").unwrap();
+        let deadline = Instant::now() + WAIT;
+        let cx = Context::incoming(method, deadline, None, &[], None, false).unwrap();
+        let (started, running) = oneshot::channel();
+        let (finish, wait) = std::sync::mpsc::channel();
+        let feed = service
+            .finite(
+                cx,
+                move |_, scan, _| {
+                    let _ = started.send(scan);
+                    wait.recv_timeout(WAIT).unwrap();
+                    Ok(())
+                },
+                |()| 0,
+            )
+            .unwrap();
+        let rrpc::Response::Deferred { mut initial, .. } = feed.response().unwrap() else { panic!() };
+        let scan = tokio::select! {
+            result = &mut initial => panic!("unexpected result {result:?}"),
+            scan = running => scan.unwrap(),
+        };
+        assert!(scan.active());
+        drop(initial);
+        assert!(!scan.active());
+        assert!(Instant::now() < deadline);
+        finish.send(()).unwrap();
     }
 }

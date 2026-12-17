@@ -130,6 +130,27 @@ fn a_prompt_the_hub_listed_as_settled_is_where_the_hub_says() {
     );
 }
 
+#[test]
+fn a_late_outline_cannot_restore_a_drop_or_erase_a_newer_prompt() {
+    use protocol::model::{SettledAt, Settlement};
+
+    use crate::session_log::PromptState;
+
+    let mut log = SessionLog::new(Place::new(5));
+    let first = Seq::new(3);
+    let drop = SettledAt { seq: Seq::new(6), place: Place::new(4), how: Some(Settlement::Dropped) };
+    let earlier = line(first).placed(Place::new(2)).settled_at(drop);
+    log.apply_event(SessionEvent { place: Place::new(6), ..taken(Seq::new(8), first) });
+    log.apply_event(SessionEvent { place: Place::new(7), ..prompt(Seq::new(9), "still waiting") });
+
+    log.list_prompts(vec![earlier]);
+
+    assert_eq!(seqs(&log), [first, Seq::new(9)]);
+    assert_eq!(log.prompt_state(first), PromptState::Taken);
+    assert_eq!(log.outline_row(first), Some(5));
+    assert_eq!(log.outline_row(Seq::new(9)), Some(7));
+}
+
 fn compaction(seq: Seq, place: u64, compacted: bool) -> SessionEvent {
     let outcome = if compacted {
         let tokens = (Some(467_499), Some(15_694));
@@ -174,11 +195,12 @@ fn a_compaction_is_drawn_at_its_place_among_the_agents_own_events() {
 
 #[test]
 fn the_compactions_list_is_wanted_apart_from_the_prompts() {
-    let mut log = SessionLog::new(Place::default());
-    log.list_prompts(Vec::new());
+    let mut log = SessionLog::new(Place::new(600));
+    log.list_prompts(vec![line(Seq::FIRST)]);
     assert!(log.wants_compaction_list(), "listing prompts doesn't list compactions");
 
     log.compaction_list_failed();
+    assert!(log.outline_ready(), "on six the complete prompt list can still number the ticks");
     assert!(!log.wants_compaction_list(), "a failure isn't asked again at once");
     log.retry_failed();
     assert!(log.wants_compaction_list());

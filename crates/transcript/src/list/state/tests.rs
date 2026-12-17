@@ -146,6 +146,14 @@ fn moving_the_list_releases_a_row_at_the_bottom_or_a_jump_still_loading() {
         state.hold_at(38);
         moving(&mut state);
         assert!(!state.is_holding(), "{what}");
+
+        let mut state = kept_at_the_bottom();
+        state.at_bottom(40, Some(protocol::model::Seq::FIRST));
+        state.laid_out(at(35, 0.0), None, true);
+        assert_eq!(state.kept_at_bottom(), Some(40));
+        moving(&mut state);
+        state.follow_prompt(|_| panic!("{what} must release the prompt"));
+        assert_eq!(state.kept_at_bottom(), None, "{what}");
     }
 }
 

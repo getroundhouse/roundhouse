@@ -8,6 +8,7 @@ use std::ops::Range;
 
 use client_core::session_log::Row;
 use gpui_kit::{Context, Window};
+use protocol::model::Seq;
 
 use super::super::Transcript;
 use super::super::drawing::row_of;
@@ -20,8 +21,7 @@ use crate::texts::{Of, TextAt};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Step {
-    /// The line in this row, to the bottom.
-    To(usize),
+    To(Seq),
     End,
 }
 
@@ -35,13 +35,13 @@ pub(super) fn selecting_stops(lines: &[Line], loaded: &[Range<usize>], tail: usi
 }
 
 pub(super) fn step(lines: &[Line], reading: Reading, way: Way) -> Option<Step> {
-    let mut rows = lines.iter().map(|line| line.row);
+    let to = |line: &Line| Step::To(line.seq());
     match (reading, way) {
-        (Reading::Kept(kept), Way::Back) => rows.rfind(|row| *row < kept).map(Step::To),
-        (Reading::Scrolled(bottom), Way::Back) => rows.rfind(|row| *row <= bottom).map(Step::To),
-        (Reading::End, Way::Back) => rows.next_back().map(Step::To),
+        (Reading::Kept(kept), Way::Back) => lines.iter().rfind(|line| line.row < kept).map(to),
+        (Reading::Scrolled(bottom), Way::Back) => lines.iter().rfind(|line| line.row <= bottom).map(to),
+        (Reading::End, Way::Back) => lines.last().map(to),
         (Reading::Kept(row) | Reading::Scrolled(row), Way::On) => {
-            Some(rows.find(|on| *on > row).map_or(Step::End, Step::To))
+            Some(lines.iter().find(|line| line.row > row).map_or(Step::End, to))
         }
         (Reading::End, Way::On) => None,
     }
@@ -52,7 +52,14 @@ impl Transcript {
     pub(super) fn jump(&mut self, to: Step, cx: &mut Context<Self>) {
         self.selection.reveal().done();
         match to {
-            Step::To(row) => self.list.go_to_row_at_bottom(row),
+            Step::To(seq) => {
+                let Some(row) = self.log.outline_row(seq) else { return };
+                if self.log.prompt_can_move(seq) {
+                    self.list.keep_prompt_at_bottom(seq, row);
+                } else {
+                    self.list.go_to_row_at_bottom(row);
+                }
+            }
             Step::End => self.list.go_to_latest(),
         }
         cx.notify();

@@ -10,9 +10,16 @@ pub enum SelectionError {
     Duplicate,
 }
 
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(try_from = "u64")]
-pub struct PullRequestNumber(u64);
+pub struct PullRequestNumber(#[cbor(decode_with = "number")] u64);
+
+fn number<C>(decoder: &mut rrpc::minicbor::Decoder<'_>, _: &mut C) -> Result<u64, rrpc::minicbor::decode::Error> {
+    PullRequestNumber::try_from(decoder.u64()?)
+        .map(PullRequestNumber::get)
+        .map_err(rrpc::minicbor::decode::Error::message)
+}
 
 impl PullRequestNumber {
     pub fn get(self) -> u64 {
@@ -63,5 +70,15 @@ impl TryFrom<Vec<PullRequestNumber>> for PullRequestSelection {
             return Err(SelectionError::Duplicate);
         }
         Ok(Self(numbers))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PullRequestNumber;
+
+    #[test]
+    fn a_wire_number_must_be_a_valid_pull_request() {
+        assert_eq!(rrpc::decode::<PullRequestNumber>(&[0]), Err(rrpc::Error::Malformed));
     }
 }

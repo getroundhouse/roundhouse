@@ -11,7 +11,7 @@ impl State {
     pub(in crate::list) fn start_drag(&mut self) {
         self.dragging = Some(self.heights.clone());
         match self.keeping {
-            Keeping::Held | Keeping::ToLatest(_) | Keeping::AtBottom(_) => self.keeping = Keeping::Place,
+            Keeping::Held | Keeping::ToLatest(_) | Keeping::AtBottom { .. } => self.keeping = Keeping::Place,
             Keeping::Latest | Keeping::Place => {}
         }
     }

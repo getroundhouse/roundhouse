@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 use hover::{Hover, Part, Showing};
 use look::{InRegion as _, LineText, Region};
-use protocol::model::{CompactionLine, PromptFrom, PromptLine, Proposal, ProposalId, Rev, RevisionNumber};
+use protocol::model::{CompactionLine, PromptFrom, PromptLine, Proposal, ProposalId, Rev, RevisionNumber, Seq};
 
 use super::super::Transcript;
 use super::steps::Step;
@@ -78,6 +78,13 @@ fn answered(proposal: Option<&Proposal>, revision: RevisionNumber) -> String {
 }
 
 impl Line {
+    pub(super) fn seq(&self) -> Seq {
+        match &self.kind {
+            Kind::Prompt { line, .. } | Kind::Told { line, .. } => line.seq(),
+            Kind::Compaction(line) => line.seq,
+        }
+    }
+
     pub(super) fn is_prompt(&self) -> bool {
         matches!(self.kind, Kind::Prompt { .. })
     }
@@ -188,18 +195,20 @@ pub(super) struct Jumps {
 }
 
 impl Jumps {
-    /// Jumps to `row` on a click, and closes the list, so it isn't over where it jumped to.
-    pub(super) fn to(&self, row: usize) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    pub(super) fn to(&self, seq: Seq) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         let Jumps { hover, transcript } = self.clone();
         move |_, _, cx| {
             hover.update(cx, Hover::jumped);
-            let _ = transcript.update(cx, |transcript, cx| transcript.jump(Step::To(row), cx));
+            let _ = transcript.update(cx, |transcript, cx| transcript.jump(Step::To(seq), cx));
         }
     }
 }
 
 impl Transcript {
     pub(super) fn outline_lines(&mut self) -> Rc<[Line]> {
+        if !self.log.outline_ready() {
+            return Rc::default();
+        }
         let m = self.model.borrow();
         self.outline.read(&self.log, &m.proposals_by_id, &m.records)
     }

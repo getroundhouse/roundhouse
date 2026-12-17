@@ -36,20 +36,22 @@ fn a_read_of_some_kinds_of_event_reads_only_those_already_in_order() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let conn = lock(&store.reader);
+    let all = "INDEX events_by_kind (session_id=? AND kind=?)";
+    let range = "INDEX events_by_kind (session_id=? AND kind=? AND seq>? AND seq<?)";
     let reads = [
-        ("prompts", lines::PROMPTS.to_string()),
-        ("settlements", lines::SETTLEMENTS.to_string()),
-        ("compactions", lines::COMPACTIONS.to_string()),
-        ("newest start", builds::NEWEST_START.to_string()),
-        ("request", approvals::REQUEST.to_string()),
-        ("newest failure", newest_own_failure()),
+        ("prompts", lines::PROMPTS.to_string(), range),
+        ("settlements", lines::SETTLEMENTS.to_string(), range),
+        ("compactions", lines::COMPACTIONS.to_string(), range),
+        ("newest start", builds::NEWEST_START.to_string(), all),
+        ("request", approvals::REQUEST.to_string(), all),
+        ("newest failure", newest_own_failure(), all),
     ];
 
-    for (name, sql) in reads {
+    for (name, sql, index) in reads {
         let plan = plan(&conn, &sql);
         let of_events: Vec<_> =
             plan.iter().filter(|step| step.starts_with("SEARCH events") || step.starts_with("SCAN events")).collect();
-        let by_kind = |step: &&String| step.contains("INDEX events_by_kind (session_id=? AND kind=?)");
+        let by_kind = |step: &&String| step.contains(index);
         assert!(!of_events.is_empty() && of_events.iter().all(by_kind), "{name}: {plan:?}");
         assert!(plan.iter().all(|step| !step.contains("TEMP B-TREE")), "{name} sorts what it read: {plan:?}");
     }

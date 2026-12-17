@@ -28,14 +28,18 @@ pub enum CompactionOutcome {
 }
 
 /// `Unknown` too where the agent didn't say.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CompactedBy {
     /// Someone asked, such as with `/compact`.
+    #[n(1)]
     Asked,
     /// The agent, as its context filled.
+    #[n(2)]
     Agent,
     #[default]
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }

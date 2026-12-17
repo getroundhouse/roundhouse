@@ -49,17 +49,22 @@ pub struct TaskTool {
     pub tool: String,
 }
 
+#[rrpc::message(open = Self::Command)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
+    #[n(1)]
     Subagent,
     /// A command that watches for something, and wakes the agent each time it happens. It does nothing meanwhile.
+    #[n(2)]
     Monitor,
     /// Kept by the hub, so it goes on across the hub's restart.
+    #[n(3)]
     Wait,
     /// It might end by itself, as a test run does, or be held open, as an app is, and the agent doesn't say which. A
     /// kind this build doesn't know reads as this, since it claims least.
     #[serde(other)]
+    #[n(4)]
     Command,
 }
 

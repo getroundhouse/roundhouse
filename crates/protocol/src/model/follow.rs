@@ -103,20 +103,27 @@ impl ToldBy {
 }
 
 /// What ends a follow, beyond the pull request being done or needing the agent, which always do.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum FollowUntil {
     /// Merged or closed, or something only the agent can deal with. *Unconfirmed*
     #[default]
+    #[n(1)]
     Done,
     /// Ends as `Done` does, and also once its checks have run and none failed, so the agent can then queue it.
     /// *Unconfirmed*
+    #[n(2)]
     Checks,
+    #[n(3)]
     RequiredChecks,
+    #[n(4)]
     AllChecks,
+    #[n(5)]
     Merged,
     /// One a newer worker sent, which waits as `Done` does.
     #[serde(other)]
+    #[n(6)]
     Unknown,
 }
 

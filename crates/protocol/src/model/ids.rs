@@ -52,6 +52,7 @@ ids!(
     #[rrpc::message(transparent)]
     SessionId,
     CommentId,
+    #[rrpc::message(transparent)]
     ApprovalId,
     #[rrpc::message(transparent)]
     InstanceId,
@@ -84,6 +85,7 @@ ids!(
     /// named by the call that started it, as [`SubagentId::of_call`] names it.
     SubagentId,
     /// The MCP task of the wait tool that started it, if one did, has the same ID.
+    #[rrpc::message(transparent)]
     FollowId,
     /// A full object ID. It holds any string, so it's the worker reading it that refuses one that isn't.
     CommitId,

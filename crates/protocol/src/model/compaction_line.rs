@@ -5,15 +5,21 @@ use crate::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 
 /// A compaction as one line, for marking it in a long chat. Only one that compacted has a line, and only the
 /// agent's compactions, since a subagent's isn't in the chat.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CompactionLine {
+    #[n(1)]
     pub seq: Seq,
+    #[n(2)]
     pub place: Place,
     #[serde(default)]
+    #[n(3)]
     pub by: CompactedBy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
     pub before_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub after_tokens: Option<u64>,
 }
 

@@ -121,17 +121,24 @@ impl Workspace {
 }
 
 /// Copying local files counts, even with no script to run.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum SetupStatus {
     #[default]
+    #[n(1)]
     NotStarted,
+    #[n(2)]
     Running,
+    #[n(3)]
     Succeeded,
     /// The workspace is still usable. The code is `None` if the script was stopped, or never finished.
+    #[n(4)]
     Failed {
+        #[n(1)]
         code: Option<i32>,
     },
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }

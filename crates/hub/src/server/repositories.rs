@@ -1,24 +1,15 @@
 use protocol::client::repositories::{Repositories, Selections};
 use rrpc::{Context, Feed, Result};
 
-use super::lists::failure;
 use super::rpc::Service;
 
 impl Repositories for Service {
     fn selections(&self, cx: Context) -> impl Future<Output = Result<Feed<Selections, ()>>> {
-        let registered = |service: &Service| service.access.authorize_registered().map_err(|e| failure(e.code));
-        let service = self.clone();
-        let deadline = cx.deadline();
-        let bytes = self.limits.snapshot_bytes;
-        let initial = async move {
-            registered(&service)?;
-            let read = service.hub.blocking(move |store| store.repository_selections(deadline, bytes));
-            let list = service.read_until(deadline, read).await?.map_err(|e| failure(e.code))?;
-            registered(&service)?;
-            let through = list.through.get();
-            Ok((list, through))
-        };
-        std::future::ready(registered(self).map(|()| Feed::deferred(initial)))
+        std::future::ready(self.finite(
+            cx,
+            |store, scan, bytes| store.repository_selections(&scan, bytes),
+            |list| list.through.get(),
+        ))
     }
 }
 

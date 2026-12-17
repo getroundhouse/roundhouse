@@ -1,9 +1,14 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use protocol::client::transcripts::{OutlineCursor, OutlineOutcome};
 use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody};
 use protocol::model::{Place, PromptFrom, RevisionNumber, SettledAt, Settlement, Workspace};
 use protocol::prompt::Prompt;
 use rusqlite::params;
 
 use super::*;
+use crate::store::Scan;
 use crate::store::events::tests::prompt;
 use crate::store::tests::{idle_session, notice, store_with_session, workspace_w};
 
@@ -157,4 +162,87 @@ fn a_listed_line_is_the_line_its_event_makes() {
     made.extend(PromptLine::of(&store.append(&"s".into(), None, &answer, None, None, None).unwrap().event));
 
     assert_eq!(store.prompt_lines(&"s".into()).unwrap(), made);
+}
+
+#[test]
+fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
+    let read = || {
+        let OutlineOutcome::Found(page) = store.outline("s".into(), None, Scan::new(&deadline), 1024).unwrap() else {
+            panic!()
+        };
+        page
+    };
+    assert_eq!(read().through, Seq::new(0));
+    assert_eq!(
+        store.outline("missing".into(), None, Scan::new(&deadline), 1024).unwrap(),
+        OutlineOutcome::TranscriptMissing
+    );
+    let append = |body: EventBody| store.append(&"s".into(), None, &body, None, None, None).unwrap();
+    append(prompt("why", 1));
+    append(subagents_message());
+    append(compaction(CompactedBy::Agent, Some((9, 2))));
+    let before = read();
+    append(EventBody::PromptTaken { prompt: Seq::new(1) });
+    append(subagents_message());
+    let after = read();
+
+    assert_eq!(before.through, Seq::new(3));
+    assert_eq!(before.prompts[0].settled(), None);
+    assert_eq!(after.through, Seq::new(5));
+    assert_eq!(after.prompts[0].settled().unwrap().place, Place::new(3));
+    assert_eq!(after.compactions, before.compactions);
+    assert_eq!(after.compactions[0].place, Place::new(2));
+    after.validate(&"s".into(), None).unwrap();
+    assert!(matches!(
+        store.outline("s".into(), None, Scan::new(&Arc::new(Instant::now())), 1024),
+        Err(crate::store::StoreError::OutlineLimit)
+    ));
+}
+
+#[test]
+fn later_pages_keep_the_original_settlements_even_when_a_prompt_moves_between_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let append = |body: EventBody| store.append(&"s".into(), None, &body, None, None, None).unwrap();
+    let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
+    // Each label needs a separate page, even after shortening it to one line.
+    let read = |cursor| store.outline("s".into(), cursor, Scan::new(&deadline), 1024).unwrap();
+    append(compaction(CompactedBy::Asked, None));
+    append(prompt(&"📦".repeat(8_000), 0));
+    append(subagents_message());
+    append(prompt(&"📦".repeat(200), 1));
+    append(EventBody::PromptDropped { prompt: Seq::new(4) });
+    append(EventBody::PromptTaken { prompt: Seq::new(2) });
+    append(compaction(CompactedBy::Agent, Some((10, 2))));
+    let found = |cursor| {
+        let OutlineOutcome::Found(page) = read(cursor) else { panic!() };
+        page.validate(&"s".into(), cursor).unwrap();
+        assert!(rrpc::encode(&page).unwrap().len() <= 1024);
+        page
+    };
+    let first = found(None);
+    assert_eq!(first.compactions[0].seq, Seq::FIRST);
+    assert_eq!(first.prompts[0].text(), "📦".repeat(200));
+    assert_eq!(first.prompts[0].settled().unwrap().seq, Seq::new(6));
+    let through = first.through;
+    let cursor = |n| Some(OutlineCursor { through, from: Seq::new(n) });
+    assert_eq!(first.next, Some(Seq::new(4)));
+    append(EventBody::PromptTaken { prompt: Seq::new(4) });
+    append(prompt("later", 0));
+    let last = found(cursor(4));
+    assert_eq!(last.prompts.len(), 1);
+    assert_eq!(last.prompts[0].settled().unwrap().how, Some(Settlement::Dropped));
+    assert_eq!(last.compactions[0].seq, Seq::new(7));
+    assert_eq!(last.next, None);
+    assert_eq!(last.through, through);
+    assert_eq!(read(cursor(3)), OutlineOutcome::CursorExpired);
+    assert_eq!(read(cursor(8)), OutlineOutcome::CursorExpired);
+    let gone = OutlineCursor { from: Seq::new(4), through: Seq::new(10) };
+    assert_eq!(read(Some(gone)), OutlineOutcome::CursorExpired);
+    let cancelled = Scan::new(&deadline);
+    drop(deadline);
+    assert!(matches!(store.outline("s".into(), None, cancelled, 1024), Err(crate::store::StoreError::OutlineLimit)));
 }

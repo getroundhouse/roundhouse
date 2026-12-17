@@ -108,11 +108,14 @@ pub fn by_text(questions: &[Question], answers: &[QuestionAnswer]) -> BTreeMap<S
 }
 
 /// `picked` is in the order the question offers them. One with nothing picked or typed wasn't answered.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct QuestionAnswer {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[n(1)]
     pub picked: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(2)]
     pub typed: Option<String>,
 }
 

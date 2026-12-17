@@ -111,13 +111,25 @@ fn a_request_whose_page_is_let_go_of_before_it_came_again_is_fetched_again() {
 #[test]
 fn the_hub_is_asked_for_the_prompts_and_compactions_again() {
     let mut log = SessionLog::new(Place::new(600));
-    log.list_prompts(Vec::new());
+    assert!(!log.outline_ready());
+    let line = protocol::model::PromptLine::new(Seq::FIRST, "earlier", 0).placed(Place::FIRST);
+    log.list_prompts(vec![line.clone()]);
     log.list_compactions(Vec::new());
     assert!(!log.wants_prompt_list() && !log.wants_compaction_list());
 
     log.read_again();
 
     assert!(log.wants_prompt_list() && log.wants_compaction_list());
+    assert!(log.outline_ready(), "the previous list stays on screen through an update");
+    log.prompt_list_failed();
+    log.compaction_list_failed();
+    log.retry_failed();
+    assert!(log.outline_ready());
+    assert_eq!(log.prompt_lines().next(), Some(&line));
+
+    log.reaches(Place::new(500));
+    assert!(!log.outline_ready(), "a restore can replace even the earlier prompts");
+    assert_eq!(log.prompt_lines().len(), 0);
 }
 
 #[test]

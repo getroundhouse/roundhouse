@@ -6,35 +6,51 @@ use crate::short_text::one_line;
 
 /// A recorded prompt as one line, for finding it in a long chat. Reading one from a hub tidies its text too, so a line
 /// from a hub that tidies differently still reads as one line.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(from = "Sent")]
 pub struct PromptLine {
+    #[n(1)]
     seq: Seq,
+    #[n(2)]
     place: Place,
+    #[n(3)]
+    #[cbor(decode_with = "label")]
     text: String,
+    #[n(4)]
     files: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     settled: Option<SettledAt>,
     #[serde(skip_serializing_if = "PromptFrom::is_person")]
+    #[n(6)]
     from: PromptFrom,
 }
 
 /// The last `PromptTaken` or `PromptDropped` that names a prompt, where a chat draws the prompt.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettledAt {
+    #[n(1)]
     pub seq: Seq,
+    #[n(2)]
     pub place: Place,
     /// `None` reads as one this build doesn't know, which a client works out from what's loaded after the prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub how: Option<Settlement>,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Settlement {
+    #[n(1)]
     Taken,
+    #[n(2)]
     Dropped,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 
@@ -70,6 +86,10 @@ impl From<Sent> for PromptLine {
     }
 }
 
+fn label<C>(decoder: &mut rrpc::minicbor::Decoder<'_>, _: &mut C) -> Result<String, rrpc::minicbor::decode::Error> {
+    Ok(one_line(decoder.str()?, PromptLine::MOST_CHARS))
+}
+
 impl PromptLine {
     /// Far more than a line in a list shows, and short enough that a chat with hundreds of prompts, some of them pasted
     /// logs, lists them in a small reply.
@@ -91,9 +111,14 @@ impl PromptLine {
         Self { from, ..self }
     }
 
+    pub fn settle(&mut self, at: SettledAt) {
+        self.settled = Some(at);
+    }
+
     #[must_use]
-    pub fn settled_at(self, at: SettledAt) -> Self {
-        Self { settled: Some(at), ..self }
+    pub fn settled_at(mut self, at: SettledAt) -> Self {
+        self.settle(at);
+        self
     }
 
     #[must_use]
