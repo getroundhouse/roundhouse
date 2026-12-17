@@ -2,11 +2,10 @@ use protocol::client::providers::{Configurations, Providers, TestOutcome};
 use protocol::model::ProviderName;
 use providers::ProviderError;
 use rrpc::{Context, Error, Feed, HandlerResult, Result};
-use tokio::time::{Instant, timeout_at};
 
 use super::lists::{List, failure};
 use super::rpc::Service;
-use crate::hub::{Counted, Hub};
+use crate::hub::Hub;
 use crate::incoming::ClientAccess;
 use crate::provider_link::ProbeError;
 
@@ -36,24 +35,7 @@ impl Providers for Service {
     }
 
     async fn test(&self, cx: Context, provider: ProviderName) -> HandlerResult<TestOutcome> {
-        let _count = Counted::request(&self.hub);
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
-        let deadline = Instant::from_std(cx.deadline());
-        if Instant::now() >= deadline {
-            return Err(Error::Timeout);
-        }
-        let mut revoked = self.access.revoked.clone();
-        let probe = self.hub.test_provider(&provider, cx.deadline());
-        let answer = tokio::select! {
-            biased;
-            Ok(_) = revoked.wait_for(|value| *value) => return Err(Error::Unauthorized),
-            answer = timeout_at(deadline, probe) => answer.map_err(|_| Error::Timeout)?,
-        };
-        self.access.authorize().map_err(|_| Error::Unauthorized)?;
-        // A ready result can win the last poll of a timeout.
-        if Instant::now() >= deadline {
-            return Err(Error::Timeout);
-        }
+        let answer = self.read_until(cx.deadline(), self.hub.test_provider(&provider, cx.deadline())).await?;
         cx.reply(match answer {
             Ok(outcome) => outcome,
             Err(ProbeError::Unsupported) => return Err(Error::Unsupported),
@@ -81,6 +63,7 @@ mod tests {
     use rrpc::Reply;
     use test_worker::{InMemoryProvider, ProviderAsked, WorkerRegistry};
     use tokio::sync::watch;
+    use tokio::time::{Instant, timeout_at};
 
     use super::*;
     use crate::clock::Clock;

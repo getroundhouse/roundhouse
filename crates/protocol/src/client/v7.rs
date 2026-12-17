@@ -19,6 +19,7 @@ pub trait ClientToHub:
     + crate::client::agent_catalog::AgentCatalog
     + crate::client::hub::Hub
     + crate::client::connection::Connection
+    + crate::terminal::reads::Terminals
     + crate::client::mcp_oauth::McpOAuth
     + crate::client::providers::Providers
 {
@@ -44,6 +45,16 @@ mod tests {
         assert_eq!(method.kind, rrpc::Kind::Command(rrpc::Retry::Never));
         assert_eq!(method.timeout, Some(Duration::from_secs(3)));
         assert!(method.ordered);
+    }
+
+    #[test]
+    fn terminal_reads_are_independent_and_bounded() {
+        for name in ["Terminals.rows", "Terminals.bounds", "Terminals.text"] {
+            let method = ClientToHub::spec().method(name).unwrap();
+            assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+            assert_eq!(method.timeout, Some(Duration::from_secs(3)));
+            assert!(!method.ordered);
+        }
     }
 
     #[test]

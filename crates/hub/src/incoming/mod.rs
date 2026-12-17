@@ -18,6 +18,8 @@ mod nearby;
 #[cfg(test)]
 mod provider_reads;
 #[cfg(test)]
+mod terminal_reads;
+#[cfg(test)]
 mod tests;
 
 pub use clients::serve_stream;

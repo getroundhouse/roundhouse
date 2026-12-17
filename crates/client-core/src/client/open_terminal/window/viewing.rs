@@ -21,14 +21,13 @@ pub(in crate::client::open_terminal) enum Ask {
     Bounds { numbering: Numbering, at: TerminalPoint, of: Bounds, step: Step },
 }
 
-#[derive(Debug)]
 pub(in crate::client::open_terminal) enum Replied {
     /// The reply to an ask for rows in `numbering` from `from`, as asked, which the reply's own `from` can be later
     /// than.
     Rows {
         numbering: Numbering,
         from: RowNumber,
-        reply: TerminalRowsReply,
+        reply: Option<TerminalRowsReply>,
     },
     /// The reply to a fit for `size`, which kept the cells `asked` for.
     Fit {
@@ -38,7 +37,13 @@ pub(in crate::client::open_terminal) enum Replied {
     },
     Bounds {
         step: Step,
-        reply: TerminalBoundsReply,
+        reply: Option<TerminalBoundsReply>,
+    },
+    Copied {
+        numbering: Numbering,
+        first: Option<RowNumber>,
+        text: String,
+        reply: flume::Sender<String>,
     },
     /// What was asked failed, or never reached the hub, so it can be asked again.
     Failed,
@@ -138,15 +143,34 @@ impl Window {
         match replied {
             Replied::Rows { numbering, from, reply } => {
                 self.fetching.replied(numbering, from);
+                let Some(reply) = reply.filter(|r| r.numbering == numbering && (!r.rows.is_empty() || r.first > from))
+                else {
+                    return Vec::new();
+                };
                 self.rows.came(reply, &self.colors);
+                self.scrolled = self.scrolled.map(|top| self.clamped(top));
                 self.changed = true;
                 self.fetch()
             }
             Replied::Fit { size, asked, reply } => self.fitted(size, &asked, &reply),
             Replied::Bounds { step, reply } => {
-                let numbering = self.rows.screen.as_ref().map(|screen| screen.numbering);
-                if numbering == Some(reply.numbering) && self.selecting.bounds(step, reply.range) {
+                let range = reply.and_then(|reply| {
+                    let screen = self.rows.screen.as_ref()?;
+                    reply.range.filter(|range| reply.numbering == screen.numbering && range.from.row >= screen.first)
+                });
+                if self.selecting.bounds(step, range) {
                     self.changed = true;
+                }
+                Vec::new()
+            }
+            Replied::Copied { numbering, first, text, reply } => {
+                if self
+                    .rows
+                    .screen
+                    .as_ref()
+                    .is_some_and(|screen| screen.numbering == numbering && first.is_none_or(|row| screen.first <= row))
+                {
+                    let _ = reply.send(text);
                 }
                 Vec::new()
             }

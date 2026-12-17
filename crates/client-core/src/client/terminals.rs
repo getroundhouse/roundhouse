@@ -1,31 +1,75 @@
-use protocol::client::Request as _;
+use std::sync::{Arc, Weak};
+use std::time::Instant;
+
+use protocol::client::Request;
 use protocol::client::terminals::{
     TerminalBounds, TerminalClose, TerminalFit, TerminalOpen, TerminalRows, TerminalText, TerminalTyped,
 };
-use protocol::model::{Terminal, TerminalId, WorkspaceId};
+use protocol::model::{Rev, Terminal, TerminalId, WorkspaceId};
+use protocol::terminal::reads::{ReadResult, TerminalsClient};
 use protocol::terminal::{
-    Bounds, Numbering, RowNumber, TerminalBoundsReply, TerminalFitReply, TerminalPoint, TerminalRange,
-    TerminalRowsReply, TerminalSize, TerminalTextReply, Typed,
+    Numbering, RowNumber, TerminalFitReply, TerminalPoint, TerminalSize, TerminalTextReply, Typed,
 };
 
-use super::{Connection, Result};
+use super::connection::Inner;
+use super::sent_call::SentCall;
+use super::{ClientError, Connection, Result};
+
+// Goes at client protocol 7. On 6 the view submits rows and bounds on control and reads text on a stream.
+pub(super) enum TerminalRead<R: Request> {
+    Control(SentCall<R>),
+    Application(rrpc::Pending<ReadResult<R::Reply>>),
+}
+
+impl<R: Request> TerminalRead<R> {
+    pub(super) fn reply(self) -> Option<R::Reply> {
+        match self {
+            Self::Control(sent) => sent.reply().ok(),
+            Self::Application(sent) => sent.wait().ok()?.ok(),
+        }
+    }
+}
+
+/// Identifies a reply without keeping its connection open while it waits for the view.
+pub(super) struct ReadOrigin(Weak<Inner>);
+
+impl ReadOrigin {
+    pub(super) fn matches(&self, current: &Connection) -> bool {
+        !current.is_disconnected() && self.0.ptr_eq(&Arc::downgrade(&current.inner))
+    }
+}
+
+impl Connection {
+    pub(super) fn read_origin(&self) -> ReadOrigin {
+        ReadOrigin(Arc::downgrade(&self.inner))
+    }
+
+    fn terminals(&self) -> Result<Option<TerminalsClient>> {
+        if self.is_disconnected() {
+            return Err(ClientError::Disconnected);
+        }
+        Ok(self.application_client().cloned().map(TerminalsClient::new))
+    }
+
+    pub(super) fn send_rows(&self, request: TerminalRows) -> Result<TerminalRead<TerminalRows>> {
+        Ok(match self.terminals()? {
+            Some(client) => TerminalRead::Application(client.rows(request).enqueue()?),
+            None => TerminalRead::Control(self.send_call(request)?),
+        })
+    }
+
+    pub(super) fn send_bounds(&self, request: TerminalBounds) -> Result<TerminalRead<TerminalBounds>> {
+        Ok(match self.terminals()? {
+            Some(client) => TerminalRead::Application(client.bounds(request).enqueue()?),
+            None => TerminalRead::Control(self.send_call(request)?),
+        })
+    }
+}
 
 impl Connection {
     /// `id` is new to the workspace, so opening it again opens it once.
     pub fn terminal_open(&self, workspace_id: &WorkspaceId, id: &TerminalId, size: TerminalSize) -> Result<Terminal> {
         self.call(TerminalOpen { workspace_id: workspace_id.clone(), id: id.clone(), size })
-    }
-
-    /// Rows from `from`, by their numbers in `numbering`. In another numbering, the reply has none, and says the one
-    /// its rows are in now.
-    pub fn terminal_rows(
-        &self,
-        id: &TerminalId,
-        numbering: Numbering,
-        from: RowNumber,
-        count: u32,
-    ) -> Result<TerminalRowsReply> {
-        self.call(TerminalRows { id: id.clone(), numbering, from, count })
     }
 
     /// Sent without waiting for the reply, so a burst of keys isn't held to one a round trip. It still arrives in
@@ -46,27 +90,17 @@ impl Connection {
         self.call(TerminalFit { id: id.clone(), size, numbering, keep })
     }
 
-    /// The ends of the word or the line at `at`, as a double or a triple click selects them.
-    pub fn terminal_bounds(
+    pub(super) fn terminal_text(
         &self,
-        id: &TerminalId,
-        numbering: Numbering,
-        at: TerminalPoint,
-        of: Bounds,
-    ) -> Result<TerminalBoundsReply> {
-        self.call(TerminalBounds { id: id.clone(), numbering, at, of })
-    }
-
-    /// A page of the text in `range`, or for a `rectangle`, of the columns between its two cells in each row. The reply
-    /// says where the rest starts.
-    pub fn terminal_text(
-        &self,
-        id: &TerminalId,
-        numbering: Numbering,
-        range: TerminalRange,
-        rectangle: bool,
-    ) -> Result<TerminalTextReply> {
-        self.call(TerminalText { id: id.clone(), numbering, range, rectangle })
+        request: TerminalText,
+        first: RowNumber,
+        continuing: Option<Rev>,
+        deadline: Instant,
+    ) -> Option<(Option<Rev>, TerminalTextReply)> {
+        let Some(client) = self.terminals().ok()? else { return Some((None, self.call(request).ok()?)) };
+        let sent = client.text(request, continuing).until(deadline).enqueue().ok()?;
+        let answer = sent.wait().ok()?.ok()?;
+        (answer.first <= first).then_some((Some(answer.record), answer.page))
     }
 
     /// Returns the terminal's record as it last was, without waiting for the shell to end.

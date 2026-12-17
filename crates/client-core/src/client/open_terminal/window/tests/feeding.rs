@@ -39,7 +39,7 @@ pub(super) fn watched(worker: &mut Mirror, sending: &mut PictureSending) -> Wind
         asks.extend(window.replied(Replied::Rows {
             numbering,
             from,
-            reply: worker.history_rows(numbering, from, count).unwrap(),
+            reply: Some(worker.history_rows(numbering, from, count).unwrap()),
         }));
     }
     window

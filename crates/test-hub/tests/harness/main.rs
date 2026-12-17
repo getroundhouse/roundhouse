@@ -6,4 +6,5 @@ mod client_feeds;
 mod files_read_back;
 mod following;
 mod scripted_agent;
+mod terminal_reads;
 mod whole;

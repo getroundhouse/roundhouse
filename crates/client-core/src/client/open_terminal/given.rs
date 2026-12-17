@@ -1,6 +1,7 @@
 use protocol::terminal::{KeyPress, TerminalSize};
 
 use super::window::{Pointer, Replied, SelectBy};
+use crate::client::terminals::ReadOrigin;
 use crate::drawn::Rgb;
 
 pub(super) enum Given {
@@ -16,7 +17,8 @@ pub(super) enum Given {
     Release,
     SelectAll,
     SelectedText(flume::Sender<String>),
-    Replied(Replied),
+    Fitted(Replied),
+    Replied(ReadOrigin, Replied),
 }
 
 /// A run of drags, sizes or colours is held as its newest, since the window takes each in place of the one before.
@@ -65,7 +67,8 @@ impl Given {
                 | Given::Release
                 | Given::SelectAll
                 | Given::SelectedText(_)
-                | Given::Replied(_)),
+                | Given::Fitted(_)
+                | Given::Replied(..)),
             ) => return Err(newer),
         }
         Ok(())
@@ -124,7 +127,8 @@ mod tests {
                 | Given::SelectAll
                 | Given::SelectedText(_)
                 | Given::BeforeClose(_)
-                | Given::Replied(_) => unreachable!("these tests give none"),
+                | Given::Fitted(_)
+                | Given::Replied(..) => unreachable!("these tests give none"),
             }
         }
 

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::terminal::{PictureSending, TerminalSize};
+use protocol::terminal::{PictureSending, RowNumber, TerminalSize};
 use terminal_state::Mirror;
 
 use super::super::{Ask, Pointer, Replied, SelectBy, Window};
@@ -112,7 +112,7 @@ fn answered(window: &mut Window, worker: &mut Mirror, asks: Vec<Ask>) {
     for ask in asks {
         let Ask::Bounds { numbering, at, of, step } = ask else { panic!("asked for {ask:?}") };
         let reply = worker.bounds(numbering, at, of).unwrap();
-        assert!(window.replied(Replied::Bounds { step, reply }).is_empty());
+        assert!(window.replied(Replied::Bounds { step, reply: Some(reply) }).is_empty());
     }
 }
 
@@ -173,9 +173,32 @@ fn what_is_selected_is_coming_until_the_newest_ends_come() {
     answered(&mut window, &mut worker, late);
     let after_the_newest = window.selection_coming();
     let pressed_again = window.press(Pointer { col: 0.5, row: 2.5 }, SelectBy::Lines);
-    assert!(!pressed_again.is_empty());
-    assert!(window.replied(Replied::Failed).is_empty());
+    let [Ask::Bounds { step, .. }] = pressed_again[..] else { panic!("expected a line request") };
+    assert!(window.replied(Replied::Bounds { step, reply: None }).is_empty());
 
     assert_eq!((while_pressed, before_the_newest, after_the_newest), (true, true, false));
     assert!(!window.selection_coming(), "not after the ask failed");
+}
+
+#[test]
+fn an_empty_copy_is_delivered_but_a_stale_copy_or_word_is_dropped() {
+    let mut worker = worker(SIZE, b"first\r\nlast\r\nx\r\ny\r\nz");
+    let mut window = watched(&mut worker, &mut PictureSending::default());
+    window.wheel(-1);
+    let asks = window.press(Pointer { col: 0.5, row: 0.5 }, SelectBy::Words);
+    let numbering = window.rows.screen.as_ref().unwrap().numbering;
+    let first = Some(RowNumber::new(0));
+    let publish = |window: &mut Window, numbering| {
+        let (reply, received) = flume::bounded(1);
+        window.replied(Replied::Copied { numbering, first, text: String::new(), reply });
+        received.try_recv()
+    };
+    assert_eq!(publish(&mut window, numbering), Ok(String::new()));
+    let refused = Err(flume::TryRecvError::Disconnected);
+    assert_eq!(publish(&mut window, numbering.next()), refused);
+    window.rows.screen.as_mut().unwrap().first = RowNumber::new(1);
+    assert_eq!(publish(&mut window, numbering), refused);
+    answered(&mut window, &mut worker, asks);
+    assert!(!window.selection_coming());
+    assert_eq!(window.selected(), None);
 }

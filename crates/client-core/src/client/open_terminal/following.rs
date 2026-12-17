@@ -3,8 +3,9 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use protocol::client::subscriptions::Subject;
+use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{Terminal, TerminalId};
-use protocol::terminal::{KeyPress, TerminalSize, TerminalUpdate, Typed};
+use protocol::terminal::{KeyPress, TerminalSize, TerminalText, TerminalUpdate, Typed};
 
 use super::asking::{self, Waiting};
 use super::given::{Given, Queue};
@@ -57,7 +58,7 @@ impl OpenTerminal {
             let_go_after: after,
         };
         let follow = unstarted.start(connection, move || source);
-        asking::start(id.clone(), replies, follow.giver());
+        asking::start(replies, follow.giver());
         Self { id: id.clone(), follow }
     }
 
@@ -176,7 +177,7 @@ impl OpenTerminal {
         self.give(Given::SelectAll);
     }
 
-    /// Comes once the hub has sent it all. Nothing comes while nothing is selected, or without a connection.
+    /// A complete copy can be empty. With no selection or a failed read, the sender drops without sending text.
     pub fn selected_text(&self) -> flume::Receiver<String> {
         let (reply, selected) = flume::bounded(1);
         self.give(Given::SelectedText(reply));
@@ -206,7 +207,7 @@ struct TerminalSource {
     id: TerminalId,
     window: Window,
     follow: Reach<Held>,
-    waiting: flume::Sender<Waiting>,
+    waiting: flume::Sender<(Connection, Waiting)>,
     /// Asked for while the selection was still coming, and sent once it has.
     copies: Vec<flume::Sender<String>>,
     let_go_after: Duration,
@@ -274,7 +275,12 @@ impl TerminalSource {
         // what it gave in.
         let (given, wanted, connection) = {
             let mut held = held.lock();
-            let given = held.given.take();
+            let mut given = held.given.take();
+            // The last frame can outlive its shell. Even on this connection the ID could now name another shell.
+            if held.ended {
+                self.copies.clear();
+                given.retain(|item| !matches!(item, Given::SelectedText(_) | Given::Replied(..)));
+            }
             // A wake or picture can reach here on the old connection after a handoff has been queued. Check after
             // taking the input, before releasing the lock, so input queued at the handoff is processed offline.
             let connection = connection.filter(|_| !self.follow.reconnect_pending());
@@ -333,27 +339,32 @@ impl TerminalSource {
                 }
                 Vec::new()
             }
-            Given::Replied(replied) => window.replied(replied),
+            Given::Fitted(fit) => window.replied(fit),
+            Given::Replied(origin, replied) => {
+                // The replacement can show the same numbering. Only accept answers from the connection in view.
+                if connection.is_some_and(|c| origin.matches(c)) { window.replied(replied) } else { Vec::new() }
+            }
         }
     }
 
     fn copy(&self, connection: Option<&Connection>, reply: flume::Sender<String>) {
         if let (Some(connection), Some((numbering, range))) = (connection, self.window.selected()) {
-            let copy = Waiting::Copy { connection: connection.clone(), numbering, range, reply };
-            let _ = self.waiting.send(copy);
+            let request = TerminalText { id: self.id.clone(), numbering, range, rectangle: false };
+            let copy = Waiting::Copy { deadline: Instant::now() + RPC_TIMEOUT, request, reply };
+            let _ = self.waiting.send((connection.clone(), copy));
         }
     }
 
     /// What can't be sent is dropped, and the window is told, so it asks again for what it still lacks.
     fn send(&mut self, connection: Option<&Connection>, asks: Vec<Ask>) {
         for ask in asks {
-            let sent = connection.map(|connection| asking::send(connection, &self.id, ask));
+            let sent = connection.map(|connection| (connection, asking::send(connection, &self.id, ask)));
             match sent {
-                Some(Ok(Some(waiting))) => {
-                    let _ = self.waiting.send(waiting);
+                Some((connection, Ok(Some(waiting)))) => {
+                    let _ = self.waiting.send((connection.clone(), waiting));
                 }
-                Some(Ok(None)) => {}
-                Some(Err(_)) | None => {
+                Some((_, Ok(None))) => {}
+                Some((_, Err(_))) | None => {
                     let asks = self.window.replied(Replied::Failed);
                     debug_assert!(asks.is_empty(), "a failure asks for nothing more");
                 }
