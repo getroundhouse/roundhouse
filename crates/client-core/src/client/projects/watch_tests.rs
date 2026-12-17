@@ -312,7 +312,7 @@ fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without
         let (reply, replies) = flume::bounded(1);
         let link = Link { initial: list(name, 1), updates: stream.clone(), activity: Some(replies) };
         let (connection, _) =
-            Connection::application(ClientToHub::client(link), stand_in_hub::Device, schedule).unwrap();
+            Connection::application(ClientToHub::client(link), None, stand_in_hub::Device, schedule).unwrap();
         (connection, reply)
     };
     let (first, first_reply) = connect("Old");
@@ -352,7 +352,8 @@ fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
 
     let (updates, stream) = flume::bounded(1);
     let link = Link::new(list("Alpha", 1), stream);
-    let (connection, _) = Connection::application(ClientToHub::client(link), stand_in_hub::Device, schedule).unwrap();
+    let (connection, _) =
+        Connection::application(ClientToHub::client(link), None, stand_in_hub::Device, schedule).unwrap();
     let hub = Hub::caught_up_on(&connection);
     let first = hub.watch_models(false).unwrap().unwrap();
     let second = connection.watch_models().unwrap();

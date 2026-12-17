@@ -36,7 +36,7 @@ impl Window {
         let full = Arc::new(AtomicBool::new(false));
         let client = ClientToHub::client(Peer { sent, full: full.clone() });
         let (connection, _) =
-            Connection::application(client, stand_in_hub::Device, |_| panic!("unexpected read")).unwrap();
+            Connection::application(client, None, stand_in_hub::Device, |_| panic!("unexpected read")).unwrap();
         Self { connection, reports, full }
     }
 

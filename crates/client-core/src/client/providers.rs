@@ -34,7 +34,7 @@ mod tests {
         let (send, checks) = flume::unbounded();
         let open = || {
             let client = ClientToHub::client(Peer(send.clone()));
-            Connection::application(client, stand_in_hub::Device, |_| panic!("unexpected read")).unwrap().0
+            Connection::application(client, None, stand_in_hub::Device, |_| panic!("unexpected read")).unwrap().0
         };
         let hub = Hub::caught_up_on(&open());
         let next = || checks.recv_timeout(Duration::from_secs(5)).unwrap();

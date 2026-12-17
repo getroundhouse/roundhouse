@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use client_core::Result;
 use client_core::diagnostics::Network;
-use client_core::{Ends, Result};
 use client_endpoint::{ClientKey, Closer, PairedEndpoint, Route, not_listed};
 use protocol::client::hub::{HubClient, Nearby};
 use protocol::client::v7::{ClientToHub, ClientV7};
@@ -12,7 +12,7 @@ use rrpc_runtime::{Compression, Connection};
 
 use crate::discovery::Discovery;
 use crate::paired::{PairedHub, refused_or_unreached};
-use crate::wire::{block_on, network, runtime, schedule};
+use crate::wire::{Link, block_on, network, runtime, schedule};
 
 /// Recovery can queue an authenticated connection for longer than one subscription open.
 /// Repeat only the opening snapshot on this wire, and only within the original dial budget.
@@ -34,29 +34,35 @@ pub fn start_v7(
     endpoint: Closer,
     send: Compression,
 ) -> client_core::Result<client_core::Connection> {
-    let link = Application::start(wire, &endpoint, send)?;
-    let (connection, ended) = client_core::Connection::application(link.client()?, link.clone(), schedule)?;
-    link.watch(Some(endpoint), ended)?;
-    Ok(connection)
+    let app = Application::start(wire, send)?;
+    app.standalone(app.client()?, endpoint, None, None)
 }
 
 #[derive(Clone)]
 pub(super) struct Application {
     rpc: Arc<Connection<ClientV7>>,
     wire: connection_iroh::Connection,
-    key: String,
 }
 
 impl Application {
-    pub(super) fn start(
-        wire: connection_iroh::Connection,
-        endpoint: &Closer,
-        send: Compression,
-    ) -> client_core::Result<Self> {
+    pub(super) fn start(wire: connection_iroh::Connection, send: Compression) -> client_core::Result<Self> {
         let rpc = Connection::<ClientV7>::builder(Iroh::new(wire.clone()))
             .with_compression(send)
             .start_on(runtime()?.handle().clone())?;
-        Ok(Self { rpc: Arc::new(rpc), wire, key: endpoint.key() })
+        Ok(Self { rpc: Arc::new(rpc), wire })
+    }
+
+    pub(super) fn standalone(
+        &self,
+        client: rrpc::Client,
+        endpoint: Closer,
+        hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+        version: Option<String>,
+    ) -> Result<client_core::Connection> {
+        let owner = Link::new(self.wire.clone(), endpoint, hub_runs, Some(self.clone()));
+        let (connection, ended) = client_core::Connection::application(client, version, owner, schedule)?;
+        self.watch(None, ended)?;
+        Ok(connection)
     }
 
     pub(super) fn client(&self) -> rrpc::Result<rrpc::Client> {
@@ -65,7 +71,7 @@ impl Application {
 
     pub(super) fn watch(
         &self,
-        standalone: Option<Closer>,
+        close_endpoint: Option<Closer>,
         ended: impl FnOnce(Error) + Send + 'static,
     ) -> std::io::Result<()> {
         let owner = Arc::downgrade(&self.rpc);
@@ -77,34 +83,19 @@ impl Application {
                 rpc.close(error);
             }
             ended(error);
-            if let Some(endpoint) = standalone {
+            if let Some(endpoint) = close_endpoint {
                 endpoint.close().await;
             }
         });
         Ok(())
     }
-}
 
-impl Ends for Application {
-    fn end(&self) {
+    pub(super) fn end(&self) {
         self.rpc.close(Error::Disconnected);
     }
 
-    fn network(&self) -> Option<Network> {
-        Some(network(&self.wire))
-    }
-
-    fn hub_key(&self) -> Option<String> {
-        Some(connection_iroh::remote_key(&self.wire))
-    }
-
-    fn client_key(&self) -> Option<String> {
-        Some(self.key.clone())
-    }
-
-    fn on_this_machine(&self) -> bool {
-        // Standalone connections have no local process lock.
-        false
+    pub(super) fn network(&self) -> Network {
+        network(&self.wire)
     }
 }
 
@@ -128,7 +119,7 @@ pub fn connect_v7(hub: &PairedHub, key: &ClientKey, route: Route) -> Result<Pair
     })?
     .map_err(refused_or_unreached)?;
     discovery.check_current()?;
-    let app = Application::start(wire.clone(), &endpoint, Compression::Zstd)?;
+    let app = Application::start(wire.clone(), Compression::Zstd)?;
     app.watch(Some(endpoint), |_| {})?;
     let rpc = app.rpc;
     let nearby = runtime()?.spawn(discovery.nearby(rpc.client::<ClientToHub>()?, wire, saved));

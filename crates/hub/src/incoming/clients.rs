@@ -111,6 +111,16 @@ pub async fn serve_stream(
     client.serve_local(hub, read, write).await;
 }
 
+#[cfg(any(test, feature = "testing"))]
+impl Hub {
+    /// A test can offer just the protocols a command needs on its loopback endpoint.
+    pub async fn serve_loopback(self: Arc<Self>, connection: Connection) {
+        if let Some(protocol) = ClientProtocol::selected(connection.alpn()) {
+            serve(self, connection, Endpoint::Loopback, protocol).await;
+        }
+    }
+}
+
 pub(super) async fn serve(hub: Arc<Hub>, connection: Connection, endpoint: Endpoint, protocol: ClientProtocol) {
     let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
         connection.close(0u32.into(), b"no stream opened");

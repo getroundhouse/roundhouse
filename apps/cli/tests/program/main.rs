@@ -2,6 +2,8 @@
 
 //! `roundhouse` as it's run, for what it takes from the environment it's run in.
 
+mod application;
+
 use std::path::Path;
 
 use process::testing::WholeEnvironment;
