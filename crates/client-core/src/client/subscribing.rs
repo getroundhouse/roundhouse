@@ -1,5 +1,5 @@
-//! Every subscription starts and stops here. One [`Subscription`] can follow several things, whose items come on one
-//! channel, so a source that follows many changes what it follows in one request.
+//! Goes at client protocol 7. Clients on 6 route JSON subscriptions by ID through `frames::feed`.
+//! One [`Subscription`] can change several subjects in one request and receive their items on one channel.
 
 use std::collections::HashMap;
 use std::sync::Arc;

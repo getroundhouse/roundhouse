@@ -18,6 +18,7 @@ pub mod github_accounts;
 pub mod github_apps;
 pub mod github_repositories;
 mod hello;
+pub mod hub;
 pub mod listed;
 pub mod log;
 pub mod machines;
@@ -36,6 +37,7 @@ pub mod tool_server_checks;
 pub mod tool_server_saves;
 pub mod tool_servers;
 pub mod tool_sign_ins;
+pub mod v7;
 pub mod waits;
 pub mod workspaces;
 

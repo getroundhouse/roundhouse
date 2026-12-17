@@ -139,6 +139,7 @@ where
     serve_with(connection, route, answer, None, |_, _| std::future::ready(())).await;
 }
 
+// Goes at client protocol 8. Only 6 needs `serve_with` to distinguish Projects streams from JSON calls.
 // A truncated discriminator shares one registration budget, even if the bytes arrive separately.
 async fn discriminate(read: &mut (impl tokio::io::AsyncRead + Unpin), prefix: [u8; 4]) -> io::Result<Option<u8>> {
     tokio::time::timeout(PREFIX_WITHIN, async {

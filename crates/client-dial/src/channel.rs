@@ -29,6 +29,7 @@ impl Channel {
     /// Only a version mismatch needs an extra round trip to learn which side is older.
     pub fn application(self, deadline: Option<Instant>) -> Result<Transport> {
         match self.negotiated {
+            // Goes at client protocol 7. Applications on 6 open a control stream. Keep the legacy admin path below.
             Negotiated::Client(dialed) => Ok(wire(dialed, self.endpoint, self.hub_runs)),
             Negotiated::Admin(connection) => {
                 let link = Link::new(connection, self.endpoint, self.hub_runs);

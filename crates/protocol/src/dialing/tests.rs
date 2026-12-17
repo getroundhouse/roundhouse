@@ -51,6 +51,14 @@ fn client_protocols_keep_their_names_across_releases() {
 }
 
 #[test]
+fn client_seven_needs_a_listed_key_but_is_not_in_the_hubs_offers() {
+    assert_eq!(ClientProtocol::V7.alpn(), b"roundhouse/client/7");
+    assert_eq!(HubProtocol::selected(ClientProtocol::V7.alpn()), Some(HubProtocol::Listed(ClientProtocol::V7)));
+    assert_eq!(ClientProtocol::SUPPORTED, [ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy]);
+    assert!(!crate::client::HUB_SPEAKS.speaks(7));
+}
+
+#[test]
 fn only_the_worker_and_pairing_protocols_can_start_without_a_listed_key() {
     assert_eq!(HubProtocol::selected(WORKER_ALPN), Some(HubProtocol::Worker));
     assert_eq!(HubProtocol::selected(PAIR_ALPN), Some(HubProtocol::Pair));

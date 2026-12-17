@@ -50,6 +50,7 @@ where
 const WRITE_WITHIN: Duration = Duration::from_secs(10);
 
 pub(crate) struct Link {
+    // Goes at client protocol 7. Only application calls on 6 need this pool. Admin still uses the link.
     calls: connection_rpc::Calls,
     pub(crate) connection: Dialed,
     /// Closes the endpoint the connection was dialed from as the link is dropped, if nothing else holds it.
@@ -105,6 +106,7 @@ fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
     Ok(Box::new(Running(runtime()?.spawn(work))))
 }
 
+// Goes at client protocol 7. On 6 the dialer runs a separate Projects session beside the JSON streams.
 impl client_core::Streams for Link {
     fn projects(&self) -> Option<Box<dyn FnOnce(bool) -> client_core::ProjectLink + '_>> {
         use rrpc_runtime::{Compression, Limits, Session};

@@ -41,6 +41,7 @@ impl ProjectLink {
         Self {
             scope: Arc::new(Scope { hub, caller }),
             watches: Watches::default(),
+            // Goes at client protocol 7. Clients on 6 build a separate Projects client after Hello.
             client: ClientToHub::client(link),
             start,
         }
@@ -127,8 +128,8 @@ impl Connection {
     }
 
     pub(super) fn save_project_name(&self, project: ProjectId, name: String) -> crate::Result<()> {
-        // Goes at client protocol 7 if it requires Projects. Choose once, before preparing the
-        // operation. Even an Unsupported reply after dispatch cannot authorize another write.
+        // Goes at client protocol 7. Some hubs on 6 offer only JSON rename.
+        // Choose before preparing the call. Even Unsupported after dispatch cannot authorize another write.
         if self.inner.projects.get().is_none() {
             self.call(ProjectRename { id: project, name })?;
             return Ok(());

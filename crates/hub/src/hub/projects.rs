@@ -5,28 +5,16 @@ use std::time::Instant;
 use protocol::client::projects::{Change, Edit, ProjectList, Rename};
 use protocol::client::records::ProjectRename;
 use protocol::client::{ApiError, ClientRequest, ErrorCode, HubNotice};
-use protocol::model::{DeviceId, Project, RpcId};
+use protocol::model::{Project, RpcId};
 use tokio::sync::watch;
 
 use super::{Hub, off_thread};
+use crate::incoming::ClientAccess;
 use crate::retries::digest;
 use crate::store::operations::Operation;
 use crate::store::{RenameKey, Renaming, SavedRename, Store};
 
-#[derive(Clone)]
-pub(crate) struct ProjectAccess {
-    pub key: DeviceId,
-    pub revoked: watch::Receiver<bool>,
-}
-
-impl ProjectAccess {
-    pub(crate) fn authorize(&self) -> Result<(), ApiError> {
-        if *self.revoked.borrow() {
-            return Err(ApiError::new(ErrorCode::Unauthorized, "This device no longer has access."));
-        }
-        Ok(())
-    }
-
+impl ClientAccess {
     /// The operation key has one owner: the key the client was admitted by, which is the device it's on.
     pub(crate) fn rename_key(
         &self,
@@ -42,9 +30,8 @@ impl ProjectAccess {
             digest(&(&self.key, "project_rename", key))?,
             digest(&(issued_ms, &request.project, &request.name))?,
         );
-        // Goes at client protocol 8 once the last JSON receipts expire. A rollback finds the same
-        // ID-only receipt by the caller a client's hello names, which is its key. One from before
-        // the hub took the device from the key may be under no caller, as the command line's were.
+        // Goes at client protocol 8 once JSON receipts expire. A rollback must find the same rename by ID.
+        // Older clients could omit the device from Hello, leaving the receipt without a caller.
         let mut historical = Vec::new();
         if let Ok(text) = std::str::from_utf8(key) {
             let input = digest(&ClientRequest::ProjectRename(ProjectRename {
@@ -68,7 +55,7 @@ impl ProjectAccess {
 impl Hub {
     pub(crate) async fn apply_rename(
         self: &Arc<Self>,
-        access: ProjectAccess,
+        access: ClientAccess,
         request: Rename,
         key: Option<RenameKey>,
     ) -> Result<Renaming, ApiError> {
@@ -79,7 +66,7 @@ impl Hub {
     /// The blocking task owns both publications even if the caller disappears during commit.
     pub(crate) fn rename_on_writer(
         &self,
-        access: &ProjectAccess,
+        access: &ClientAccess,
         request: &Rename,
         key: Option<&RenameKey>,
         deadline: Option<Instant>,
@@ -92,11 +79,11 @@ impl Hub {
         Ok(result)
     }
 
-    /// Goes at client protocol 8 if 7 requires the Projects service. JSON replies carry a whole
-    /// current record, including on a retry. An ID alone cannot establish the original revision.
+    /// Goes at client protocol 8. JSON clients expect the current project even when retrying a rename.
+    /// A saved ID alone cannot establish the original revision.
     pub(crate) async fn rename_for_record(
         self: &Arc<Self>,
-        access: &ProjectAccess,
+        access: &ClientAccess,
         id: Option<&RpcId>,
         asked: ProjectRename,
     ) -> Result<Project, ApiError> {
@@ -123,7 +110,7 @@ impl Hub {
         self.store.project_changes()
     }
 
-    pub(crate) async fn project_summaries(&self, access: &ProjectAccess) -> Result<ProjectList, ApiError> {
+    pub(crate) async fn project_summaries(&self, access: &ClientAccess) -> Result<ProjectList, ApiError> {
         access.authorize()?;
         let list = self.blocking(Store::project_summaries).await?;
         access.authorize()?;

@@ -20,6 +20,7 @@ use crate::model::{
 };
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 
+// Goes at client protocol 8 for JSON application calls. Keep Hello, refusals, Unsupported and pre-Hello recovery.
 #[protocol]
 pub trait Client {
     #[call(stream = control, retry = never)]

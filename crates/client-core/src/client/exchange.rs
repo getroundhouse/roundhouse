@@ -14,6 +14,7 @@ impl Connection {
         deadline: Option<Instant>,
         progress: Option<&mut Progress>,
     ) -> Result<R::Reply> {
+        // Goes at client protocol 7. Clients on 6 can send bare JSON on separate streams. Recovery stays on control.
         let route = call.request.route();
         let response = if self.inner.streams.get().is_some()
             && route != protocol::rpc::Route::Ordered
@@ -25,7 +26,6 @@ impl Connection {
             let unexpected = |e: serde_json::Error| {
                 ClientError::Unexpected(format!("{:?} error at line {}, column {}", e.classify(), e.line(), e.column()))
             };
-            // Goes at client protocol 7 if it requires operation envelopes. Hubs on 6 can read bare requests.
             let bytes =
                 if self.inner.durable.get().is_some() { frame::encode(call) } else { frame::encode(&call.request) }
                     .map_err(unexpected)?;

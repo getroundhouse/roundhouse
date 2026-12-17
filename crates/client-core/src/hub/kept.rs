@@ -118,6 +118,7 @@ impl Kept {
     /// into the records.
     pub(crate) fn connected(&self, connection: &Connection) -> RecordsFeed {
         connection.share(&self.lasting);
+        // Goes at client protocol 7. Clients on 6 learn the build in Hello. Use `Hub.status` for display.
         connection.hub_version().clone_into(&mut self.hub_version.lock());
         self.feed.reconnect(connection);
         self.drafts.reconnect(connection);

@@ -135,6 +135,7 @@ pub struct Hub {
     pub(crate) incoming: Incoming,
     pub(super) authorized_clients: AuthorizedClients,
     pub(super) pairing_host: Arc<dyn PairingHost>,
+    pub(super) activity: Mutex<super::activity::Activity>,
     pub(crate) clients: AtomicU32,
     pub(crate) requests: AtomicU32,
 }

@@ -4,8 +4,10 @@
 
 mod channel;
 mod paired;
+mod v7;
 mod wire;
 
 pub use channel::Channel;
 pub use paired::{PairedHub, admin, connect, pair, where_it_is};
+pub use v7::start_v7;
 pub use wire::{block_on, wire};

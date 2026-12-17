@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+rrpc.workspace = true
 rrpc-runtime.workspace = true
 rrpc-iroh.workspace = true
 client-core.workspace = true

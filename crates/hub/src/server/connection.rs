@@ -17,7 +17,7 @@ use super::hello::{Greeting, HelloAction, HelloState};
 use super::in_order::{Answering, Subscribes, in_order};
 use super::subscribing::Served;
 use crate::hub::{Counted, Hub, InUse};
-use crate::incoming::AdmittedClient;
+use crate::incoming::{AdmittedClient, ClientAccess};
 use crate::spans;
 
 /// How many events a page a subscriber is fed holds at most, up to [`protocol::client::log::ReadLimit::BYTES`].
@@ -30,7 +30,7 @@ const CONNECTION_QUEUE: usize = 1024;
 
 pub(super) struct Connection {
     pub(super) id: u64,
-    pub(super) access: crate::hub::projects::ProjectAccess,
+    pub(super) access: ClientAccess,
     pub(super) feeds: std::sync::OnceLock<connection_rpc::feeds::Feeds>,
     pub(super) frames: mpsc::Sender<Outgoing>,
     /// Each ended as it's dropped, which happens as the connection does.
@@ -86,8 +86,11 @@ pub(crate) async fn serve_dialed(
     (send, recv): (connection_iroh::SendStream, connection_iroh::RecvStream),
 ) {
     let versions = match protocol {
-        ClientProtocol::Admin1 => return super::admin::serve(hub, client, connection, (send, recv)).await,
+        ClientProtocol::Admin1 => return super::rpc::admin(hub, client, connection, (send, recv)).await,
+        ClientProtocol::V7 => return super::rpc::client(hub, client, connection, (send, recv)).await,
+        // Goes at client protocol 8. Only the versioned ALPN for 6 fixes the JSON version before Hello.
         ClientProtocol::V6 => protocol::versions::Versions::only(6),
+        // Goes at client protocol 7. The full range here and in serve_local would let a JSON Hello select 7.
         ClientProtocol::Legacy => crate::versions::CLIENTS,
     };
     let hello = HelloState::new(client, versions, Some(connection.clone()));
@@ -116,10 +119,7 @@ async fn serve_connection(
     let subscriptions = Mutex::new(HashMap::new());
     let connection = Arc::new(Connection {
         id,
-        access: crate::hub::projects::ProjectAccess {
-            key: hello.client.link.device_id.clone(),
-            revoked: hello.client.revoked(),
-        },
+        access: hello.client.access(),
         feeds: std::sync::OnceLock::new(),
         frames,
         subscriptions,

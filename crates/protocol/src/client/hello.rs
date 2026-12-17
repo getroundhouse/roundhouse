@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::versions::Versions;
 
-/// Must come first on a connection. A client from before ranges leaves out the oldest version, since it speaks only the
-/// one, and one from before devices, or with no device, leaves out its device.
+/// Opens a JSON application session. Older peers still need Hello and its refusal across version breaks.
+/// A client that omits the oldest version speaks only the one it names.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Hello {
     pub protocol_version: u32,
@@ -27,10 +27,10 @@ pub struct Hello {
 /// The client offers these in its hello. Only the options the hub accepts apply to this connection.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rrpc {
-    /// Goes at client protocol 8 if 7 requires Projects. The service needs authenticated streams and durable retries.
+    /// Goes at client protocol 8. Clients on 6 need agreement before opening binary Projects streams.
     #[serde(rename = "rrpc_projects_v1", default, skip_serializing_if = "std::ops::Not::not")]
     pub projects_v1: bool,
-    /// Independent Zstandard frames on binary streams. The hub declines on its loopback endpoint.
+    /// Goes at client protocol 8. Clients on 6 need agreement to decode Zstandard on Projects streams.
     #[serde(rename = "rrpc_zstd_v1", default, skip_serializing_if = "std::ops::Not::not")]
     pub zstd_v1: bool,
 }

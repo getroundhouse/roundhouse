@@ -16,6 +16,7 @@ mod outline;
 mod pages;
 mod position;
 mod prompts;
+// Goes at client protocol 7 once each reconnect replaces the recent transcript and discards old pages.
 mod restart;
 
 pub use approvals::RecordedApprovals;

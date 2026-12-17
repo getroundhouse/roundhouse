@@ -6,8 +6,10 @@ mod at_level;
 mod chips;
 mod commands;
 mod exchange;
+// Goes at client protocol 7 once views replace the records feed and the records folded in from JSON replies.
 mod feed;
 mod files;
+// Goes at client protocol 7 once views take over the threads that resubscribe on each connection.
 mod follow;
 mod github_account;
 mod github_app;

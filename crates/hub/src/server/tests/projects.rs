@@ -4,8 +4,9 @@ use protocol::client::{ClientRequest, ClientResponse, ErrorCode};
 use tokio::sync::watch;
 
 use super::{unread_connection, unread_greeting};
-use crate::hub::projects::{ProjectAccess, changes};
+use crate::hub::projects::changes;
 use crate::hub::tests::{hub_in, hub_in_again};
+use crate::incoming::ClientAccess;
 use crate::server::dispatch;
 use crate::store::{Renaming, SavedRename};
 
@@ -18,11 +19,11 @@ async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (revoke, revoked) = watch::channel(false);
-    let access = ProjectAccess { key: "one".into(), revoked };
-    let other = ProjectAccess { key: "two".into(), revoked: watch::channel(false).1 };
+    let access = ClientAccess { key: "one".into(), revoked };
+    let other = ClientAccess { key: "two".into(), revoked: watch::channel(false).1 };
     let issued = u64::try_from(crate::store::now_ms()).unwrap();
     let first = || rename(" Alpha ");
-    let key = |access: &ProjectAccess, request: &Rename| access.rename_key(b"a", Some(issued), request).unwrap();
+    let key = |access: &ClientAccess, request: &Rename| access.rename_key(b"a", Some(issued), request).unwrap();
     let retry = || Some(key(&access, &first()));
     let before = hub.project_list().await.unwrap();
     let Renaming::Applied(alpha) = hub.apply_rename(access.clone(), first(), retry()).await.unwrap() else { panic!() };

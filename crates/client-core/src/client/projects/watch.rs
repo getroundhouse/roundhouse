@@ -87,7 +87,7 @@ impl Connection {
 impl Subscription {
     fn connect(self: &Arc<Self>, connection: &Connection) {
         let Some(link) = connection.inner.projects.get() else {
-            // Goes at client protocol 7 if Projects is required. Home can read the records instead.
+            // Goes at client protocol 7. Home can use records when a hub on 6 omits Projects from Hello.
             return self.invalidate(Error::Unsupported);
         };
         let mut attached = link.watches.attached.lock();

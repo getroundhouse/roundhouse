@@ -5,7 +5,7 @@ use protocol::rpc::{Route, Subscription};
 
 type FeedItem = <Subscribe as Subscription>::Item;
 
-/// A transport that can dedicate a stream to one request.
+/// Goes at client protocol 7. Clients on 6 negotiate separate calls, feeds and Projects through Hello.
 pub trait Streams: Send + Sync {
     /// Only authenticated transports with a runtime offer the service. Build the link
     /// after hello tells us whether the peer also agreed to Zstandard frames.

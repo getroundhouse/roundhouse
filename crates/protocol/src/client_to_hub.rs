@@ -1,9 +1,10 @@
 use std::time::Duration;
 
 // Allow two seconds after registration for the remaining pages of an interactive read.
-const OPEN: Duration = Duration::from_secs(3);
+pub(crate) const OPEN: Duration = Duration::from_secs(3);
 pub const INITIAL_READ: Duration = Duration::from_secs(5);
 
+// Goes at client protocol 8. Clients on 6 negotiate just Projects. Keep the service and timeouts shared with 7.
 #[rrpc::protocol(subscription_open_timeout = OPEN, subscription_read_timeout = INITIAL_READ)]
 pub trait ClientToHub: crate::client::projects::Projects {}
 
