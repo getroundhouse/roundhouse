@@ -1,5 +1,6 @@
 use client_core::tool_server_checks;
 use client_core::tool_server_edits::{self, Does, Way};
+use client_ui::mcp_oauth::problem;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     App, Entity, InteractiveElement as _, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
@@ -17,6 +18,9 @@ use crate::waiting_line::waiting_line;
 
 pub(super) fn draw(kept: &Entity<Kept>, window: &Window, cx: &App) -> Dialog {
     let page = kept.read(cx);
+    if page.oauth.showing() {
+        return super::oauth::draw(kept, window, cx);
+    }
     let Some(form) = &page.form else { return look::dialog("MCP server") };
     let project = &page.project.name;
     let mut dialog = match form.had() {
@@ -27,6 +31,17 @@ pub(super) fn draw(kept: &Entity<Kept>, window: &Window, cx: &App) -> Dialog {
     dialog = dialog.width(DialogWidth::Wide).child(fields);
     if let Some(why) = form.stands.why_not() {
         dialog = dialog.child(problem("mcp-refused", why.to_owned()));
+    }
+    if page.has_oauth() && matches!(form.auth, AuthFields::SignIn) {
+        let open = kept.clone();
+        dialog = dialog.start(
+            look::button("oauth-settings", ButtonKind::Borderless, ControlSize::Regular, "OAuth settings…")
+                .off(!page.can_review(cx))
+                .on_click(move |_, window, cx| open.update(cx, |page, cx| page.inspect(false, window, cx))),
+        );
+        if page.oauth.checking.is_some() {
+            dialog = dialog.child(waiting_line("Checking OAuth settings…", cx));
+        }
     }
     let off = !page.can_go(cx);
     let action = match form.does(cx) {
@@ -57,19 +72,15 @@ pub(super) fn draw(kept: &Entity<Kept>, window: &Window, cx: &App) -> Dialog {
         .on_close(move |_, cx| {
             close.update(cx, |page, cx| {
                 page.form = None;
+                page.oauth.reset();
                 cx.notify();
             });
         })
 }
 
-fn problem(id: &'static str, why: String) -> look::Banner {
-    look::banner(BannerKind::Error)
-        .child(div().id(id).role(Role::Status).aria_label(why.clone()).child(why).test_support())
-}
-
 fn fields(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> impl gpui_kit::IntoElement + use<> {
     let page = kept.read(cx);
-    let off = form.stands.is_waiting();
+    let off = form.stands.is_waiting() || page.oauth.checking.is_some();
     let field = |label: &'static str, id: &'static str, field: &Field| {
         v_flex().gap(Space::Small).child(label).child(setting_field(label, id, &field.input).off(off))
     };
@@ -127,6 +138,19 @@ fn note(page: &Kept, form: &Form, window: &Window, cx: &App) -> impl gpui_kit::I
         current.why_wait(&page.records)
     } else if form.auth.way() == Way::Neither {
         "Roundhouse will connect without a key or sign-in.".into()
+    } else if page.has_oauth()
+        && let Some(server) = form.had()
+        && let Some(app) = page.oauth.clients.iter().find(|app| app.servers.contains(&server.id))
+    {
+        format!(
+            "{} uses {}, a {} OAuth client.",
+            server.name,
+            app.name,
+            client_core::mcp_oauth::provider(&app.registration.issuer)
+        )
+        .into()
+    } else if page.has_oauth() && form.does(cx) == Does::SignIn {
+        "Sign in checks whether you need to supply an OAuth client.".into()
     } else if let Some(edit) = form.edit(cx) {
         tool_server_edits::way_says(Way::SignIn, Some(&edit)).into()
     } else {

@@ -89,4 +89,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::tool_servers::REMOVE_GLOBAL_SERVERS),
     Sql(super::repos::ARCHIVES),
     Rust(super::transcripts::remove_indexed),
+    Sql(super::tool_servers::OAUTH_CLIENTS),
 ];

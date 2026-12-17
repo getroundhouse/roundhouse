@@ -24,6 +24,8 @@ mod secrets;
 pub use secrets::{AccessToken, AuthorizationCode, AuthorizationPage, RefreshToken, SignInState};
 mod signing_in;
 pub use signing_in::{NotARedirect, Pending, RedirectUri, Returned, SignedIn, Started};
+mod supplied;
+pub use supplied::{Supplied, valid_secret};
 mod token_endpoint;
 pub use token_endpoint::Granted;
 #[cfg(any(test, feature = "testing"))]

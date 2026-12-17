@@ -150,3 +150,58 @@ const BOOK: &str = r##"data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg
     <path d="M10 1v30" stroke="#154542" stroke-width="2"/>
     <path d="M15 2h7v14l-3.5-3L15 16z" fill="#EFFFFB"/>
 </svg>"##;
+
+pub(in crate::gallery) fn oauth_clients() -> TestHub {
+    saved_clients(ToolSignInStatus::Works)
+}
+
+pub(in crate::gallery) fn rejected_credentials() -> TestHub {
+    saved_clients(ToolSignInStatus::CantRenew)
+}
+
+fn saved_clients(office: ToolSignInStatus) -> TestHub {
+    use protocol::client::mcp_oauth::{Registration, Saved};
+
+    let hub = conversation();
+    let project = "repo-1".into();
+    let google = "https://accounts.google.com";
+    let slack = "https://mcp.slack.com";
+    let drive = "https://drivemcp.googleapis.com/mcp/v1";
+    let gmail = "https://gmailmcp.googleapis.com/mcp/v1";
+    let chat = "https://mcp.slack.com/mcp";
+    let add = |name: &str, issuer: &str, id: &str, uses: &[(&str, &str)]| {
+        let status = if name == "Office" { office } else { ToolSignInStatus::Works };
+        let servers = uses
+            .iter()
+            .map(|&(label, url)| {
+                let server = ToolServer { auth: ToolServerAuth::SignIn { status }, ..server(label, url) };
+                hub.tool_servers().add_to(&server, &project);
+                server.id
+            })
+            .collect();
+        let client = Saved {
+            registration: Registration { issuer: issuer.into(), client_id: id.into() },
+            name: name.into(),
+            has_secret: issuer == google,
+            servers,
+            revision: protocol::model::Rev::default(),
+        };
+        hub.hub().seed_oauth_client(&project, &client).unwrap();
+    };
+    add(
+        "Office",
+        google,
+        "472918630521-6d4m2r9n1q5c8k3s7v0b4j2f9h6p1ta8.apps.googleusercontent.com",
+        &[("Drive", drive), ("Gmail", gmail)],
+    );
+    add(
+        "Archive",
+        google,
+        "472918630521-1n8p5v7s4q6k9t3c2r0m8d4b6f7h5ja2.apps.googleusercontent.com",
+        &[("Drive Archive", drive)],
+    );
+    add("Internal", slack, "123456789012.786431092521", &[("Slack Team", chat), ("Slack Ops", chat)]);
+    add("External", slack, "123456789012.786431092528", &[("Slack Partners", chat)]);
+    add("Staging", slack, "123456789012.917605283714", &[]);
+    hub
+}

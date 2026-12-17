@@ -1,4 +1,4 @@
-use gpui_kit::component::{IconName, v_flex};
+use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, ParentElement as _, SharedString, Styled as _, TestSupportExt as _,
     Window, div,
@@ -19,7 +19,14 @@ pub(super) fn list(drawing: &Drawing<'_>, project_sidebar: bool, window: &mut Wi
         .icon(IconName::Plus)
         .off(!drawing.can_ask(cx) || kept.form.is_some() || kept.signing_in_here(cx).is_some())
         .on_click(move |_, window, cx| opening.update(cx, |kept: &mut Kept, cx| kept.open_add(window, cx)));
-    let mut header = v_flex().gap(Space::Small).child(layout::header("MCP servers", add, window));
+    let directory = (kept.has_oauth() && !kept.oauth.clients.is_empty()).then(|| {
+        let open = drawing.act(Kept::directory);
+        look::button("oauth-clients", look::ButtonKind::Outlined, look::ControlSize::Regular, "OAuth clients…")
+            .off(!drawing.can_ask(cx))
+            .on_click(move |_, window, cx| open(window, cx))
+    });
+    let actions = h_flex().gap(Space::Small).children(directory).child(add);
+    let mut header = v_flex().gap(Space::Small).child(layout::header("MCP servers", actions, window));
     let page = layout::page(layout::FORM);
     if !kept.supported() {
         return page.child(header).child(look::banner(look::BannerKind::Note)

@@ -12,24 +12,24 @@ use super::worlds::{
     tool_servers, tool_servers_to_edit, tool_sign_in_refused, tool_sign_in_waiting,
 };
 
-const SERVERS: Step = Step::Click("settings-page-mcp");
-const ADD: Step = Step::Click("mcp-add");
-const URL: Step = Step::Click("mcp-url");
-const PROJECT: Step = Step::Click("settings-page-project-repo-1");
+pub(super) const SERVERS: Step = Step::Click("settings-page-mcp");
+pub(super) const ADD: Step = Step::Click("mcp-add");
+pub(super) const URL: Step = Step::Click("mcp-url");
+pub(super) const PROJECT: Step = Step::Click("settings-page-project-repo-1");
 const METRICS: Step = Step::Click("mcp-more-metrics");
 const RUNBOOKS: Step = Step::Click("mcp-more-runbooks");
-const EDIT: Step = Step::ClickItem("Edit…");
+pub(super) const EDIT: Step = Step::ClickItem("Edit…");
 const ALL: Step = Step::Press("secondary-a");
 const GO: Step = Step::Click("mcp-panel-go");
 
 /// Move the pointer off the form.
-const AWAY: Step = Step::Point("settings-page-mcp");
+pub(super) const AWAY: Step = Step::Point("settings-page-mcp");
 
-const fn mcp(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
+pub(super) const fn mcp(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
-const fn dialog(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
+pub(super) const fn dialog(name: &'static str, hub: fn() -> TestHub, steps: &'static [Step]) -> Screen {
     Screen { name, hub: Some(hub), frame: Frame::Dialog, steps }
 }
 

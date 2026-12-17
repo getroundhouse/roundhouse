@@ -95,8 +95,10 @@ ids!(
     /// Such as `WDJB-MJHT`. No secret, since it's shown to the person, and good only for approving its own sign-in.
     GithubUserCode,
     /// A UUID chosen by the client that adds the server, so adding it again is the same server.
+    #[rrpc::message(transparent)]
     ToolServerId,
     /// A UUID chosen by the client that starts the sign-in, so starting it again is the same sign-in.
+    #[rrpc::message(transparent)]
     ToolSignInId,
     /// A UUID chosen by the client that sends the save, to cancel it by. No other client is told it.
     ToolServerSaveId,

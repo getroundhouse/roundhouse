@@ -14,6 +14,7 @@ pub(super) struct Kept {
     pub(super) project: Project,
     pub(super) records: Snapshot,
     pub(super) form: Option<Form>,
+    pub(super) oauth: super::oauth::OAuth,
     failed: Option<(ToolServerId, String)>,
 }
 
@@ -26,7 +27,15 @@ impl Kept {
     ) -> Self {
         cx.observe_in(&signing_in, window, |kept, _, window, cx| kept.follow_sign_in(window, cx)).detach();
         cx.defer_in(window, Self::follow_sign_in);
-        Self { signing_in, asking: None, project, records: Snapshot::default(), form: None, failed: None }
+        Self {
+            signing_in,
+            asking: None,
+            project,
+            records: Snapshot::default(),
+            form: None,
+            oauth: super::oauth::OAuth::default(),
+            failed: None,
+        }
     }
 
     pub(super) fn supported(&self) -> bool {
@@ -47,6 +56,7 @@ impl Kept {
 
     pub(super) fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.form.take().is_some() {
+            self.oauth.reset();
             look::close_dialog(window, cx);
             cx.notify();
         }

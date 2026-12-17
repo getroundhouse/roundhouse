@@ -5,6 +5,7 @@ mod dialog;
 mod form;
 mod going;
 mod kept;
+mod oauth;
 mod server_menu;
 mod servers_page;
 mod sign_in;

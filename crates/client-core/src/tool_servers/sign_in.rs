@@ -27,7 +27,7 @@ impl SignInFor {
             ToolServerAuth::SignIn { status } => match status {
                 ToolSignInStatus::NeedsSignIn => Some(SignInFor::Use),
                 ToolSignInStatus::NeedsMoreAccess => Some(SignInFor::MoreAccess),
-                ToolSignInStatus::Works | ToolSignInStatus::Unknown => None,
+                ToolSignInStatus::Works | ToolSignInStatus::CantRenew | ToolSignInStatus::Unknown => None,
             },
             ToolServerAuth::Key { .. } | ToolServerAuth::Neither | ToolServerAuth::Unknown => None,
         }

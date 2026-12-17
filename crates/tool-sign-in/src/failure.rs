@@ -75,7 +75,7 @@ impl OauthError {
     }
 
     pub fn is_invalid_client(&self) -> bool {
-        self.0 == INVALID_CLIENT
+        matches!(self.0.as_str(), INVALID_CLIENT | "invalid_client_id" | "bad_client_secret")
     }
 }
 

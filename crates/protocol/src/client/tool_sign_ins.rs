@@ -9,14 +9,15 @@ use serde::{Deserialize, Serialize};
 use crate::model::{ProjectId, ToolServerId, ToolSignInId};
 
 crate::tokens!(
+    #[rrpc::message(transparent)]
     ToolSignInPage,
     /// The whole query of the address the person was sent back to, whose code is good for tokens once.
+    #[rrpc::message(transparent)]
     ToolSignInReturned,
 );
 
-/// A client takes the first that's free. An authorization server may take only a redirect the client document lists, or
-/// that Roundhouse registered with it, port and all, so these can't change while a build that listens on them is in
-/// use.
+/// Reserve the first port for pre-registered clients with a fixed callback. Keep all three in
+/// the client document and dynamic registrations so existing registrations remain valid.
 pub const REDIRECT_PORTS: [u16; 3] = [17867, 17868, 17869];
 
 pub const REDIRECT_PATH: &str = "/callback";

@@ -72,6 +72,7 @@ mod tests;
 
 mod connection;
 mod frames;
+mod oauth;
 mod subscribing;
 pub(crate) use connection::Lasting;
 #[cfg(test)]

@@ -107,7 +107,7 @@ fn no_more_is_kept_than_a_sign_in_could_ask_for_and_nothing_of_a_server_that_nam
     }
     assert_eq!((files_in(dir.path()), status_of(&store, "t")), (before, ToolSignInStatus::Works));
 
-    wants(&servers, FIRST, &of(0..31)).change.unwrap();
+    wants(&servers, FIRST, &of(0..127)).change.unwrap();
     assert_eq!(wants(&servers, FIRST, "another more"), IN_VAIN, "with no room for all of it");
     wants(&servers, FIRST, &"x".repeat(200)).change.unwrap();
     let full = files_in(dir.path());

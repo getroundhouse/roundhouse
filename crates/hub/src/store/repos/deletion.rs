@@ -50,6 +50,10 @@ impl Store {
                 gone.records.push(RecordKey::ToolServer { id });
                 gone.server_files.extend(file);
             }
+            let secrets = "SELECT secret_file FROM oauth_clients WHERE project_id=? AND secret_file IS NOT NULL";
+            gone.server_files.extend(
+                ids(tx, secrets, id.as_str())?.iter().filter_map(|name| crate::login_files::LoginFile::parse(name)),
+            );
             tx.execute("DELETE FROM projects WHERE id = ?", [id.as_str()])?;
             gone.records.push(RecordKey::Project { id: id.clone() });
             let rev = current_rev(tx)?;

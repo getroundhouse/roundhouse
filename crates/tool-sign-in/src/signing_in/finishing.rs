@@ -1,6 +1,6 @@
 use super::{Pending, Returned};
-use crate::fetch::{json, url_of};
-use crate::token_endpoint::{Refusal, granted};
+use crate::fetch::url_of;
+use crate::token_endpoint::{Refusal, granted, refused};
 use crate::{AuthorizationCode, Failure, Granted, Registration, Renewable, ToolSignIn};
 
 #[derive(Debug)]
@@ -20,13 +20,13 @@ impl ToolSignIn {
             ("grant_type", "authorization_code"),
             ("code", code.as_str()),
             ("redirect_uri", redirect.as_str()),
-            ("client_id", client_id.as_str()),
             ("code_verifier", verifier.as_str()),
             ("resource", &way.resource),
         ];
         let calls = self.calls_for(&url_of(&way.server)?).await?;
-        let answer = calls.post_form(&way.token_endpoint, &form).await?;
-        if let Some(Refusal { error }) = json(&answer).filter(|_| answer.refused()) {
+        let (method, secret) = client.authentication();
+        let answer = method.exchange(&calls, &way.token_endpoint, client_id, secret, &form).await?;
+        if let Some(Refusal { error }) = refused(&answer) {
             return Err(Failure::NoTokens(error));
         }
         let renewable = Renewable {
@@ -35,6 +35,7 @@ impl ToolSignIn {
             issuer: way.issuer.clone(),
             token_endpoint: way.token_endpoint.clone().into(),
             client_id: client_id.clone(),
+            method,
             scopes: scopes.clone(),
         };
         Ok(SignedIn { renewable, granted: granted(answer)?, registration: client.registration().cloned() })

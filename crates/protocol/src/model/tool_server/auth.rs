@@ -31,6 +31,8 @@ pub enum ToolSignInStatus {
     NeedsSignIn,
     /// The server refused a call for want of more, so signing in again asks to be allowed that too.
     NeedsMoreAccess,
+    /// Renewal needs working client credentials. Keep the grant and retry.
+    CantRenew,
     /// One a newer peer sent, or a newer build's row holds, which this build doesn't know.
     #[serde(other)]
     Unknown,

@@ -200,6 +200,7 @@ pub(super) fn screens() -> impl Iterator<Item = &'static steps::Screen> {
         .chain(super::git_app_screens::SCREENS)
         .chain(super::provider_screens::SCREENS)
         .chain(super::tool_server_screens::SCREENS)
+        .chain(super::oauth_screens::SCREENS)
         .chain(dictation_screens::SCREENS)
         .chain(super::microphone_screens::SCREENS)
         .chain(component_screens::SCREENS)

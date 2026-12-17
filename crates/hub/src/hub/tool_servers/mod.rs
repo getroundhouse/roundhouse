@@ -3,6 +3,7 @@ mod tests;
 
 mod check_calls;
 mod in_doubt;
+mod oauth;
 mod projects;
 mod reconnecting;
 mod renewals;

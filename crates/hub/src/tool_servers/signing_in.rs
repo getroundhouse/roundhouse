@@ -10,23 +10,32 @@ pub(crate) struct SigningIn {
     pub(super) to: To,
     pub(super) url: ToolServerUrl,
     pub(super) before: Option<Before>,
+    pub(crate) reviewed: Option<super::Reviewed>,
 }
 
 #[derive(Debug)]
 pub(super) struct Before {
     issuer: Issuer,
     asks: ToolScopes,
+    wanted: ToolScopes,
+    selected: ToolScopes,
     registration: Option<Registration>,
 }
 
 impl Before {
     pub(super) fn of(kept: KeptSignIn) -> Self {
         let (issuer, asks) = (kept.renewable.issuer().clone(), kept.to_ask_for());
-        Self { issuer, asks, registration: kept.registration }
+        Self {
+            issuer,
+            asks,
+            selected: kept.renewable.scopes().clone(),
+            wanted: kept.wants,
+            registration: kept.registration,
+        }
     }
 
     pub(super) fn moved(self) -> Self {
-        Self { asks: ToolScopes::default(), ..self }
+        Self { asks: ToolScopes::default(), selected: ToolScopes::default(), wanted: ToolScopes::default(), ..self }
     }
 }
 
@@ -78,6 +87,13 @@ impl SigningIn {
     pub(crate) fn asked_before(&self, issuer: &Issuer) -> ToolScopes {
         let before = self.before.as_ref().filter(|before| before.issuer == *issuer);
         before.map_or_default(|before| before.asks.clone())
+    }
+
+    pub(crate) fn permissions(&self, way: &tool_sign_in::Way) -> (ToolScopes, ToolScopes) {
+        let before = self.before.as_ref().filter(|before| before.issuer == *way.issuer());
+        let required = before.map_or_else(|| way.required().clone(), |b| way.required().clone().and(&b.wanted));
+        let selected = before.map_or_else(|| required.clone(), |b| required.clone().and(&b.selected));
+        (required, selected)
     }
 
     pub(crate) fn registered(&self) -> Option<(&ToolServerId, &Registration)> {

@@ -2,10 +2,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// How many scopes a set has at most, and how long each can be: far more than a server was seen to name, and few enough
+/// How many scopes a set has at most, and how long each can be: enough for Slack and Atlassian, but few enough
 /// that one that names new ones at each call, or names many, can't have its file and its sign-in's page grow with each.
 /// *Unconfirmed.*
-const MOST: usize = 32;
+const MOST: usize = 128;
 const LONGEST: usize = 200;
 
 /// In the order said, each once. As what a sign-in is asked to allow, empty leaves it to the authorization server. On

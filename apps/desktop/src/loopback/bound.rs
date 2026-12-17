@@ -23,7 +23,7 @@ impl Bound {
         ports.iter().find_map(|port| Bound::on(*port).ok()).map_or_else(Bound::new, Ok)
     }
 
-    fn on(port: u16) -> io::Result<Bound> {
+    pub(crate) fn on(port: u16) -> io::Result<Bound> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         let address = listener.local_addr()?;
         Ok(Bound { listener, address })

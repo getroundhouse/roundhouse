@@ -15,6 +15,10 @@ What's built, and what's designed and not built. The order things are built in, 
 
 [Install](get-started/install.md) says what each preview needs, and how it differs from the Mac.
 
+## In testing
+
+[Your own OAuth clients for project MCP servers](guides/use-an-oauth-client.md) let you reuse a registered client across servers in a project and choose permissions separately for each server. This needs Client 7.
+
 ## Designed, and not built
 
 These are part of the design, and the app is built to take them. None is built.

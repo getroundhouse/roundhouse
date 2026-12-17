@@ -27,6 +27,15 @@ impl Hub {
         Ok(self.announce_tool_server(ToolServerChange { server: stored, changed: true, projects }))
     }
 
+    /// Seed after the servers, before connecting the first app.
+    pub fn seed_oauth_client(
+        &self,
+        project: &ProjectId,
+        client: &protocol::client::mcp_oauth::Saved,
+    ) -> Result<(), ApiError> {
+        self.tool_servers.seed_client(project, client)
+    }
+
     pub fn seed_project_tool_servers(
         &self,
         project_id: &ProjectId,

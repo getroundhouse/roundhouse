@@ -32,6 +32,8 @@ pub struct Script {
     /// Whether each renewal gives a new refresh token, with the last refused from then on.
     pub rotates: bool,
     pub refreshing: Refreshing,
+    /// Some token endpoints return errors in a 200 response.
+    pub token_answer: Option<Value>,
     pub server_after: Option<Gate>,
     pub metadata_after: Option<Gate>,
     /// Holds back each answer for tokens and for registering only after the authorization server has acted on it, so a
@@ -65,6 +67,7 @@ impl Default for Script {
             lasts: Some(3600),
             rotates: true,
             refreshing: Refreshing::Works,
+            token_answer: None,
             server_after: None,
             metadata_after: None,
             answers_after: None,

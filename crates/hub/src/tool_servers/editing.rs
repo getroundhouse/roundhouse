@@ -28,7 +28,7 @@ impl Changes {
         !self.url_of(server).is_same_server(&server.url)
     }
 
-    fn editing<'a>(&'a self, known_by: Option<KnownBy<'a>>) -> EditingToolServer<'a> {
+    pub(super) fn editing<'a>(&'a self, known_by: Option<KnownBy<'a>>) -> EditingToolServer<'a> {
         EditingToolServer { name: self.name.as_ref(), url: self.url.as_ref(), known_by }
     }
 }

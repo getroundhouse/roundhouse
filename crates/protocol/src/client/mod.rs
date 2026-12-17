@@ -22,6 +22,7 @@ pub mod hub;
 pub mod listed;
 pub mod log;
 pub mod machines;
+pub mod mcp_oauth;
 pub mod new_workspace;
 pub mod project_tool_servers;
 pub mod projects;

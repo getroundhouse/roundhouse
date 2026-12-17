@@ -11,6 +11,7 @@ use crate::{ClientId, Failure, RedirectUri, ToolSignIn, Way};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Client {
     Document,
+    Supplied(crate::Supplied),
     Registered(Registration),
 }
 
@@ -30,6 +31,7 @@ impl ToolSignIn {
         before: Option<&Registration>,
     ) -> Result<TakenAs, Failure> {
         let endpoint = match &way.takes {
+            Takes::Manual(reason) => return Ok(TakenAs::NoWay(reason.clone())),
             Takes::Documents => return Ok(TakenAs::Client(Client::Document)),
             Takes::Registered { endpoint } => endpoint,
         };
@@ -62,6 +64,7 @@ impl ToolSignIn {
     pub(crate) fn id_of<'a>(&'a self, client: &'a Client) -> &'a ClientId {
         match client {
             Client::Document => &self.document,
+            Client::Supplied(client) => &client.id,
             Client::Registered(registration) => &registration.client_id,
         }
     }
@@ -70,7 +73,7 @@ impl ToolSignIn {
 impl Client {
     pub fn registration(&self) -> Option<&Registration> {
         match self {
-            Client::Document => None,
+            Client::Document | Client::Supplied(_) => None,
             Client::Registered(registration) => Some(registration),
         }
     }

@@ -233,12 +233,12 @@ fn the_server_a_sign_in_made_is_found_by_it_until_its_signed_in_to_again() {
     signed_in(&servers, "other", "Docs");
     servers.add(with_key("key", "Figma", "made-up")).unwrap();
     let first = signed_in(&servers, "t", "Linear");
-    let by_first = servers.signed_in_by(&"t".into()).unwrap();
-    let by_none = servers.signed_in_by(&"never".into()).unwrap();
+    let by_first = servers.signed_in_by(&"t".into(), None).unwrap();
+    let by_none = servers.signed_in_by(&"never".into(), None).unwrap();
 
     let second = again(&servers, "t").unwrap().server;
 
     assert_eq!((by_first, by_none), (Some(first), None));
-    assert_eq!(servers.signed_in_by(&"t".into()).unwrap(), None);
-    assert_eq!(servers.signed_in_by(&"again".into()).unwrap(), Some(second));
+    assert_eq!(servers.signed_in_by(&"t".into(), None).unwrap(), None);
+    assert_eq!(servers.signed_in_by(&"again".into(), None).unwrap(), Some(second));
 }

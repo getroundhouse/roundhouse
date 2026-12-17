@@ -38,6 +38,19 @@ pub(crate) struct Refusal {
     pub(crate) error: OauthError,
 }
 
+/// Slack can report an OAuth error in a successful HTTP response. An unrelated extension on a
+/// successful grant must not discard tokens, especially a rotated refresh token.
+pub(crate) fn refused(answer: &Answer) -> Option<Refusal> {
+    #[derive(Deserialize)]
+    struct Status {
+        ok: bool,
+    }
+    if answer.refused() || (answer.succeeded() && json::<Status>(answer).is_some_and(|s| !s.ok)) {
+        return json(answer);
+    }
+    None
+}
+
 fn named<'de, D: Deserializer<'de>>(deserializer: D) -> Result<OauthError, D::Error> {
     Ok(OauthError::new(&String::deserialize(deserializer)?))
 }

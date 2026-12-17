@@ -6,6 +6,7 @@ mod chatgpt;
 mod connection;
 mod goal_questions;
 mod goals;
+mod mcp_oauth;
 mod performance;
 mod project_archive;
 mod project_providers;
@@ -21,6 +22,10 @@ pub use connection::RouteSample;
 pub use goal_questions::{Reminders, goal_and_questions};
 pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
+};
+pub use mcp_oauth::{
+    ClientExample, ClientScene, ClientTask, Example as OAuthExample, OAuthView, Permissions as OAuthPermissions,
+    mcp_oauth, oauth_clients,
 };
 pub use performance::{StatsArea, StatsTime, connection, performance_stats};
 pub use project_archive::{ArchivePrompt, archive_prompt};

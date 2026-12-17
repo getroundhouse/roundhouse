@@ -115,8 +115,20 @@ impl Caller<'_> {
 
     /// Follows no redirect, since the form has secrets in it.
     pub(crate) async fn post_form(&self, url: &Url, form: &[(&str, &str)]) -> Result<Answer, Failure> {
+        self.post_authenticated(url, form, None).await
+    }
+
+    pub(crate) async fn post_authenticated(
+        &self,
+        url: &Url,
+        form: &[(&str, &str)],
+        basic: Option<&str>,
+    ) -> Result<Answer, Failure> {
         let body = Serializer::new(String::new()).extend_pairs(form).finish().into();
-        let headers = [(ACCEPT.as_str(), JSON), (CONTENT_TYPE.as_str(), "application/x-www-form-urlencoded")];
+        let mut headers = vec![(ACCEPT.as_str(), JSON), (CONTENT_TYPE.as_str(), "application/x-www-form-urlencoded")];
+        if let Some(value) = basic {
+            headers.push((AUTHORIZATION.as_str(), value));
+        }
         let sent = Sent { method: Method::POST, headers: &headers, body, reading: Reading::Whole(LONGEST_ANSWER) };
         within(&host(url), self.ask(url, &sent)).await
     }
