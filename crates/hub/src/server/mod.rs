@@ -22,6 +22,7 @@ pub(crate) use connection::{PUMP_PAGE_EVENTS, serve_dialed, serve_local};
 mod activity;
 mod admin;
 mod agent_catalog;
+mod attachments;
 mod oauth;
 mod pairing;
 // Goes at client protocol 8 for application requests. Keep the three calls allowed before Hello.

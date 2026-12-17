@@ -69,6 +69,7 @@ ids!(
     ClientMessageId,
     /// A UUID chosen by whoever has the file first: a client before it adds the file, or the worker for an image a
     /// tool sent back. Unique within its session.
+    #[rrpc::message(transparent)]
     AttachmentId,
     ClientRequestId,
     /// One invocation across connections. Independent of the number used to deliver its reply.

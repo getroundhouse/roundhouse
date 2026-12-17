@@ -1,11 +1,35 @@
+use std::time::Instant;
+
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
-use protocol::client::{attachments, files};
+use protocol::client::attachments::{AttachmentsClient, Location};
+use protocol::client::{ApiError, ErrorCode, attachments, files};
+use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{
     AttachmentId, CommitId, FileContents, FileOpened, FilePages, FilePatched, FileRange, SessionId, TextHash,
     WorkspaceId, WorktreeFiles,
 };
 
-use super::{Connection, Result};
+use super::{Connection, Reply, Result};
+use crate::Hub;
+
+impl Hub {
+    /// The full path to open in the worktree, or `None` while the attachment awaits placement.
+    pub fn attachment_location(&self, chat: SessionId, id: AttachmentId) -> Reply<Option<String>> {
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        self.start_read(move |connection| {
+            let Some(client) = connection.application_client() else {
+                // Goes at client protocol 7. Only a connection on six needs the JSON lookup.
+                return Ok(connection.call(attachments::AttachmentLocate { session_id: chat, id })?.path);
+            };
+            let call = AttachmentsClient::new(client.clone()).location(chat, id.clone());
+            match call.until(deadline).enqueue()?.wait()? {
+                Location::Placed(path) => Ok(Some(path)),
+                Location::NotPlaced => Ok(None),
+                Location::NotFound => Err(ApiError::new(ErrorCode::NotFound, format!("no attachment {id}")).into()),
+            }
+        })
+    }
+}
 
 impl Connection {
     pub fn attachment_add(
@@ -114,5 +138,60 @@ impl Connection {
     ) -> Result<FilePages> {
         let (id, commit, path, pages) = (id.clone(), commit.clone(), path.to_string(), pages.to_vec());
         self.call(files::WorkspaceFilePages { id, commit, path, page_lines, pages })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use protocol::client::ClientRequest;
+    use protocol::client::v7::ClientToHub;
+    use rrpc::Error;
+
+    use super::*;
+    use crate::ClientError;
+    use crate::client::queries::{Peer, Query, control_pipe};
+
+    #[test]
+    fn a_failed_or_late_location_on_seven_never_asks_the_companion() {
+        let (connection, legacy) = control_pipe("phone");
+        let (send, requests) = flume::unbounded();
+        connection.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected watch")).unwrap();
+        let hub = Hub::caught_up_on(&connection);
+        let (chat, id) = (SessionId::from("s"), AttachmentId::from("log"));
+        let locate = |answer| {
+            let before = Instant::now();
+            let pending = hub.attachment_location(chat.clone(), id.clone());
+            let submitted = Instant::now();
+            let Query { request, respond } = requests.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(request.method.name, "Attachments.location");
+            assert_eq!(request.input, rrpc::encode((&chat, &id)).unwrap());
+            assert!((before + RPC_TIMEOUT..=submitted + RPC_TIMEOUT).contains(&request.deadline.unwrap()));
+            respond.send(answer).unwrap();
+            pending
+        };
+
+        assert!(locate(Err(Error::Unsupported)).wait().unwrap_err().is_unsupported());
+        assert!(locate(Err(Error::Unauthorized)).wait().unwrap_err().is_unauthorized());
+        assert!(
+            matches!(locate(Err(Error::Timeout)).wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut)
+        );
+        let reply = |location| rrpc::encode(rrpc::Reply::new(location));
+        assert!(locate(reply(Location::NotFound)).wait().unwrap_err().is_not_found());
+        let failed = locate(Err(Error::Internal)).wait().unwrap_err();
+        assert_eq!(
+            crate::refusals::couldnt("open build.log", &failed),
+            "Couldn't open build.log: the service could not complete the exchange"
+        );
+        assert!(matches!(failed, ClientError::Api(e) if e.code == ErrorCode::Internal));
+        let malformed = locate(Ok(Vec::new())).wait();
+        assert!(matches!(malformed, Err(ClientError::Api(e)) if e.code == ErrorCode::Internal));
+
+        let old = locate(reply(Location::Placed("/w/old.log".into())));
+        hub.commands().finished().recv_timeout(Duration::from_secs(5)).unwrap();
+        connection.disconnect();
+        assert!(matches!(old.wait(), Err(ClientError::Disconnected)));
+        assert!(!legacy.try_iter().any(|r| matches!(r, ClientRequest::AttachmentLocate(_))));
     }
 }

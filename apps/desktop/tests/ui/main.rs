@@ -13,6 +13,7 @@ mod add_project_creation;
 mod agent_restarts;
 mod agent_selection;
 mod all_files;
+mod attachment_links;
 mod attachments;
 mod back_and_forward;
 mod background;

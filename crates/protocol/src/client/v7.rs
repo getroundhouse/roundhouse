@@ -17,6 +17,7 @@ impl rrpc::Profile for ClientV7 {
 pub trait ClientToHub:
     crate::client::projects::Projects
     + crate::client::agent_catalog::AgentCatalog
+    + crate::client::attachments::Attachments
     + crate::client::hub::Hub
     + crate::client::updates::HubUpdates
     + crate::client::connection::Connection
@@ -35,11 +36,13 @@ mod tests {
     use super::ClientToHub;
 
     #[test]
-    fn the_catalog_is_an_independent_local_read() {
-        let method = ClientToHub::spec().method("AgentCatalog.agent_list").unwrap();
-        assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
-        assert_eq!(method.timeout, Some(Duration::from_secs(3)));
-        assert!(!method.ordered);
+    fn the_catalog_and_attachment_locations_are_independent_local_reads() {
+        for name in ["AgentCatalog.agent_list", "Attachments.location"] {
+            let method = ClientToHub::spec().method(name).unwrap();
+            assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+            assert_eq!(method.timeout, Some(Duration::from_secs(3)));
+            assert!(!method.ordered);
+        }
     }
 
     #[test]

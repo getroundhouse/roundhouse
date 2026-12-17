@@ -3,14 +3,13 @@
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
-use client_core::ClientError;
+use client_core::{ClientError, Reply};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString, Window};
 use look::IconSizing as _;
 use protocol::attachment::Attachment;
-use protocol::client::attachments::{AttachmentLocate, AttachmentLocation};
+use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFolderRead;
-use protocol::client::{ErrorCode, Request};
 use protocol::model::SessionId;
 use transcript::FileLink;
 
@@ -78,12 +77,12 @@ impl WorkspacePane {
         if !self.prepare_file_tab(cx) {
             return;
         }
-        let locate = AttachmentLocate { session_id: chat.clone(), id: file.id.clone() };
         let (name, round) = (file.name.clone(), self.linked.round());
+        let locate = self.linked.attachment_location(chat.clone(), file.id.clone());
         self.follow(locate, cx, move |pane, result, cx| {
             let path = match result {
-                Ok(AttachmentLocation { path: Some(path) }) => path,
-                Ok(AttachmentLocation { path: None }) => {
+                Ok(Some(path)) => path,
+                Ok(None) => {
                     return cx.emit(PaneEvent::Error(format!("{name} hasn't been saved in this workspace")));
                 }
                 Err(e) => {
@@ -120,7 +119,7 @@ impl WorkspacePane {
         }
         let folder = WorkspaceFolderRead { id: self.workspace().id.clone(), path: path.clone() };
         let (named, only_a_folder) = (link.path.clone(), link.path.ends_with('/'));
-        self.follow(folder, cx, move |pane, read, cx| match read {
+        self.follow(self.linked.ask(folder), cx, move |pane, read, cx| match read {
             Ok(_) => pane.reveal_folder(&path, cx),
             Err(ClientError::Api(e)) if matches!(e.code, ErrorCode::NotFound | ErrorCode::InvalidRequest) => {
                 if only_a_folder {
@@ -133,15 +132,15 @@ impl WorkspacePane {
         });
     }
 
-    fn follow<R: Request + Send + 'static>(
+    fn follow<T: 'static>(
         &mut self,
-        request: R,
+        reply: Reply<T>,
         cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, Result<R::Reply, ClientError>, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, Result<T, ClientError>, &mut Context<Self>) + 'static,
     ) {
         let Some(diff) = &mut self.diff else { return };
-        diff.following += 1;
-        let (ask, reply) = (diff.following, self.linked.ask(request));
+        diff.drop_pending_link();
+        let ask = diff.following;
         cx.spawn(async move |this, cx| {
             let read = reply.recv().await;
             let _ = this.update(cx, |pane, cx| {
@@ -157,7 +156,7 @@ impl WorkspacePane {
     fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         diff.leaving_for = None;
-        diff.following += 1;
+        diff.drop_pending_link();
         diff.all_files.update(cx, |all, cx| all.reveal_folder(path, cx));
         // Whether the sidebar shows is the app's, so it's opened only for the workspace on screen.
         if self.drawn() && !self.changes_open(cx) {
@@ -198,11 +197,10 @@ impl WorkspacePane {
             crate::sides::dismiss(cx);
         }
         let Some(diff) = &mut self.diff else { return };
-        let here = diff.tab.as_ref().map(|tab| (tab.opened, &tab.path));
-        // Asking to go anywhere replaces where a leave waiting was to go, or a link being followed, and asking for the
-        // file shown drops it.
+        // Asking for the file already shown also drops a pending leave or link.
         diff.leaving_for = None;
-        diff.following += 1;
+        diff.drop_pending_link();
+        let here = diff.tab.as_ref().map(|tab| (tab.opened, &tab.path));
         if here == to.tab() && here.is_some() {
             if let TabTo::File(_, Some(line)) = to {
                 diff.viewer.update(cx, |viewer, cx| viewer.show_linked_line(line, cx));
@@ -241,10 +239,14 @@ impl WorkspacePane {
     }
 
     /// The file is read for the summary of the workspace's changes only while its tab is in front, and while there's a
-    /// worktree to read it from.
+    /// worktree to read it from. Hiding the pane or losing the worktree also drops any pending link.
     pub(super) fn file_tab_follows(&mut self, cx: &mut Context<Self>) {
-        let in_front = self.in_front() && self.worktree_readable();
-        if let Some(diff) = &self.diff {
+        let available = self.drawn() && self.worktree_readable();
+        let in_front = available && self.showing() == Showing::File;
+        if let Some(diff) = &mut self.diff {
+            if !available {
+                diff.drop_pending_link();
+            }
             diff.viewer.update(cx, |v, cx| v.set_in_front(in_front, cx));
         }
     }
