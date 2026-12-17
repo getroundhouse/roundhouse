@@ -202,7 +202,7 @@ async fn in_memory_host_seams_gh_ssh_pairing_and_offline_tool_sign_in() {
     assert_eq!(logins.gh, Some(GhLogin::LoggedOut));
     assert_eq!(logins.ssh, SshLogin::Key { username: "ada".into() });
 
-    let access = crate::incoming::ClientAccess { key: "desktop".into(), revoked: tokio::sync::watch::channel(false).1 };
+    let (access, _connection) = crate::incoming::ClientAccess::for_test("desktop");
     let pairing = hub.pairing_start(&access).await.unwrap();
     assert_eq!(pairing.link.hub_name, "Studio Mac");
     assert_eq!(pairing.link.hub_key, "studio-key");

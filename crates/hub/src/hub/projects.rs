@@ -71,7 +71,7 @@ impl Hub {
         key: Option<&RenameKey>,
         deadline: Option<Instant>,
     ) -> Result<Renaming, ApiError> {
-        let result = self.store.rename_project(request, key, deadline, || access.authorize())?;
+        let result = self.store.rename_project(request, key, deadline, || access.authorize_registered())?;
         if let Renaming::Applied(project) = &result {
             self.notify(HubNotice::Project(project.as_ref().clone()));
         }

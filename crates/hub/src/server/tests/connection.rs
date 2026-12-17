@@ -112,32 +112,28 @@ pub(in crate::server) fn unread_greeting(operation_id: Option<&str>) -> crate::s
     crate::server::hello::Greeting { operation_id: operation_id.map(Into::into), device }
 }
 
-pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
+pub(in crate::server) fn unread_connection() -> (Arc<crate::server::Connection>, watch::Sender<bool>) {
     use std::collections::HashMap;
 
     use parking_lot::Mutex;
     use tokio::sync::mpsc;
 
-    Arc::new(crate::server::Connection {
+    let (access, revoke) = ClientAccess::for_test("key");
+    let connection = Arc::new(crate::server::Connection {
         id: 0,
-        access: ClientAccess { key: "key".into(), revoked: watch::channel(false).1 },
+        access,
         feeds: std::sync::OnceLock::new(),
         frames: mpsc::channel(1).0,
         subscriptions: Mutex::new(HashMap::new()),
         closed: Arc::new(watch::Sender::new(false)),
         closer: crate::server::Closer::default(),
         in_use: crate::hub::ClientsInUse::default().connection(),
-    })
+    });
+    (connection, revoke)
 }
 
 pub(in crate::server) fn revocable_service(hub: Arc<Hub>, client: &InUse) -> (Service, watch::Sender<bool>) {
-    let (revoke, revoked) = watch::channel(false);
-    let service = Service {
-        hub,
-        access: ClientAccess { key: "phone".into(), revoked },
-        limits: Limits::default(),
-        activity: client.reports.clone(),
-        paired: None,
-    };
+    let (access, revoke) = ClientAccess::for_test("phone");
+    let service = Service { hub, access, limits: Limits::default(), activity: client.reports.clone(), paired: None };
     (service, revoke)
 }

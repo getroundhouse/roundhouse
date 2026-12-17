@@ -33,6 +33,7 @@ impl List for UpdateStatus {
 async fn a_revoked_client_cannot_read_updates_even_before_the_connection_closes() {
     let dir = tempfile::tempdir().unwrap();
     let hub = crate::hub::tests::hub_in(dir.path());
-    let access = ClientAccess { key: "phone".into(), revoked: tokio::sync::watch::channel(true).1 };
+    let (access, revoke) = ClientAccess::for_test("phone");
+    revoke.send_replace(true);
     assert_eq!(UpdateStatus::read(&hub, &access).await, Err(Error::Unauthorized));
 }
