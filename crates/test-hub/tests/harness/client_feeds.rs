@@ -271,3 +271,38 @@ fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
     waiting::thread::until(TIMEOUT, "the subagent to be let go of", || held(&feed) == 0);
     assert_eq!(while_the_tab_follows, 1);
 }
+
+#[test]
+fn the_app_gets_the_catalog_on_seven_even_when_six_refuses_it() {
+    use client_core::OnHub;
+    use protocol::capability::Claimed;
+    use protocol::client::{ApiError, ClientRequest, ErrorCode};
+    use protocol::model::{AgentDescription, AgentKind, AgentSignIn};
+
+    let claude = protocol::fixtures::claude();
+    let mut codex = AgentDescription {
+        kind: AgentKind::Codex,
+        name: "Codex".into(),
+        usage_heading: "Codex usage".into(),
+        sign_in: Some(AgentSignIn::ChatGpt),
+        ..claude.clone()
+    };
+    codex.capabilities.asking.chat_questions = Some(Claimed {});
+    let agents = vec![codex, claude];
+    let hub = TestHub::builder().agents(agents.clone()).build();
+    let project = hub.project("App");
+    hub.wire().refuse(
+        |request| matches!(request, ClientRequest::AgentList),
+        ApiError::new(ErrorCode::Unsupported, "no legacy catalog"),
+    );
+
+    let connect = hub.connector_with_seven();
+    let window = OnHub::connect(move || connect(&"desktop".into()));
+    waiting::thread::until(TIMEOUT, "the app to be ready", || window.hub().caught_up());
+
+    let snapshot = window.hub().records().unwrap().snapshot();
+    assert!(snapshot.project(&project).is_some());
+    assert_eq!(hub.asked().count("agent_list"), 0);
+    assert_eq!(snapshot.agents().described(), agents);
+    assert_eq!(snapshot.agents().for_new_chat(), agents[0].kind);
+}

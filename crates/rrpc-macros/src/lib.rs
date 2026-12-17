@@ -2,6 +2,7 @@
 
 mod declare;
 mod generate;
+mod open;
 mod protocol;
 
 use proc_macro::TokenStream;
@@ -23,6 +24,8 @@ pub fn protocol(args: TokenStream, input: TokenStream) -> TokenStream {
 }
 
 /// Use a numbered CBOR map at every nesting level. Transparent IDs encode as their inner value.
+/// `message(open)` decodes new variant numbers as `Self::Unknown` or the value in `message(open = ...)`.
+/// This keeps a new value in an optional field distinct from a missing field.
 #[proc_macro_attribute]
 pub fn message(args: TokenStream, input: TokenStream) -> TokenStream {
     let mode = if args.is_empty() {
@@ -30,12 +33,20 @@ pub fn message(args: TokenStream, input: TokenStream) -> TokenStream {
     } else if args.to_string() == "transparent" {
         quote!(transparent)
     } else {
-        return syn::Error::new_spanned(
-            proc_macro2::TokenStream::from(args),
-            "expected message or message(transparent)",
-        )
-        .into_compile_error()
-        .into();
+        let option = syn::parse_macro_input!(args as syn::Meta);
+        let unknown = match option {
+            syn::Meta::Path(path) if path.is_ident("open") => quote!(Self::Unknown),
+            syn::Meta::NameValue(pair) if pair.path.is_ident("open") => {
+                let value = pair.value;
+                quote!(#value)
+            }
+            syn::Meta::Path(_) | syn::Meta::List(_) | syn::Meta::NameValue(_) => {
+                return syn::Error::new_spanned(option, "expected message, message(open) or message(transparent)")
+                    .into_compile_error()
+                    .into();
+            }
+        };
+        return open::expand(input.into(), &unknown).unwrap_or_else(syn::Error::into_compile_error).into();
     };
     let input = proc_macro2::TokenStream::from(input);
     quote! {

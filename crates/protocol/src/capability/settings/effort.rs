@@ -1,3 +1,4 @@
+use rrpc::minicbor::{Decode, Decoder, Encode, Encoder, decode, encode};
 use serde::{Deserialize, Serialize};
 
 /// It reads from any string, so a level this build can't take reads as `Unknown` rather than failing the frame or the
@@ -20,6 +21,22 @@ pub enum Effort {
     Unknown,
     #[serde(untagged)]
     Named(super::EffortId),
+}
+
+// A CLI can introduce a name before the adapter has a variant for it. Keep its spelling
+// across that change in either direction, including the empty string for an unset level.
+impl<C> Encode<C> for Effort {
+    fn encode<W: encode::Write>(&self, e: &mut Encoder<W>, _: &mut C) -> Result<(), encode::Error<W::Error>> {
+        let name = if *self == Self::Unset { "" } else { self.as_str().unwrap_or("unknown") };
+        e.str(name)?;
+        Ok(())
+    }
+}
+
+impl<'a, C> Decode<'a, C> for Effort {
+    fn decode(d: &mut Decoder<'a>, _: &mut C) -> Result<Self, decode::Error> {
+        Ok(Self::from(d.str()?.to_owned()))
+    }
 }
 
 impl Effort {
@@ -101,6 +118,8 @@ mod tests {
 
             assert_eq!(serde_json::to_string(&effort).unwrap(), format!("\"{name}\""));
             assert_eq!(serde_json::from_str::<Effort>(&format!("\"{name}\"")).unwrap(), effort);
+            assert_eq!(rrpc::encode(&effort), rrpc::encode(name));
+            assert_eq!(rrpc::decode(&rrpc::encode(name).unwrap()), Ok(effort.clone()));
             assert_eq!(Effort::parse(name), Some(effort));
         }
     }
@@ -111,6 +130,7 @@ mod tests {
 
         assert_eq!(newer.as_str(), Some("future"));
         assert_eq!(serde_json::to_string(&newer).unwrap(), r#""future""#);
+        assert_eq!(rrpc::encode(&newer), rrpc::encode("future"));
         assert_eq!(Effort::parse("future"), Some(newer));
         assert_eq!(Effort::parse("unknown"), None);
     }
@@ -122,6 +142,9 @@ mod tests {
         }
         assert_eq!(serde_json::from_str::<Effort>("\"\"").unwrap(), Effort::Unset);
         assert_eq!(Effort::parse("with space"), None);
+        for (name, level) in [("with space", Effort::Unknown), ("unknown", Effort::Unknown), ("", Effort::Unset)] {
+            assert_eq!(rrpc::decode(&rrpc::encode(name).unwrap()), Ok(level));
+        }
     }
 
     #[test]

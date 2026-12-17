@@ -6,6 +6,7 @@ pub mod accounts;
 pub mod admin;
 pub mod admin_v1;
 pub mod agent;
+pub mod agent_catalog;
 pub mod attachments;
 pub mod comments;
 pub mod connection;

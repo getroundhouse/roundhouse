@@ -69,7 +69,7 @@ impl ConfiguredProvider {
 }
 
 /// The hub's connection to the provider. Even a connected provider can fail to start an instance.
-#[rrpc::message]
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderStatus {

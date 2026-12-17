@@ -79,7 +79,6 @@ mod tests {
     use protocol::model::{ProviderSettings, ProviderStatus};
     use providers::WorkerReach;
     use rrpc::Reply;
-    use rrpc_runtime::Limits;
     use test_worker::{InMemoryProvider, ProviderAsked, WorkerRegistry};
     use tokio::sync::watch;
 
@@ -87,8 +86,7 @@ mod tests {
     use crate::clock::Clock;
     use crate::hub::Hub;
     use crate::hub::doubles::in_memory_hub;
-    use crate::incoming::ClientAccess;
-    use crate::server::tests::WAIT;
+    use crate::server::tests::{WAIT, revocable_service};
 
     async fn service(name: &str) -> (Service, Arc<ProviderAsked>, watch::Sender<bool>) {
         let mut config = in_memory_hub(Clock::fixed(10_000));
@@ -106,15 +104,8 @@ mod tests {
     }
 
     fn admitted(hub: Arc<Hub>) -> (Service, watch::Sender<bool>) {
-        let (revoke, revoked) = watch::channel(false);
-        let service = Service {
-            paired: None,
-            activity: hub.updates.clients.connection().reports.clone(),
-            hub,
-            access: ClientAccess { key: "phone".into(), revoked },
-            limits: Limits::default(),
-        };
-        (service, revoke)
+        let client = hub.updates.clients.connection();
+        revocable_service(hub, &client)
     }
 
     async fn probe(service: &Service, name: &str, deadline: Instant) -> rrpc::Result<TestOutcome> {

@@ -30,35 +30,12 @@ mod tests {
 
     use protocol::client::ClientRequest;
     use protocol::client::v7::ClientToHub;
-    use rrpc::{Error, Pending, Result};
+    use rrpc::Error;
 
     use super::*;
     use crate::Connection;
+    use crate::client::queries::{Peer, Query};
     use crate::stand_in_hub::{self, Does};
-
-    struct Check {
-        request: rrpc::Request,
-        respond: flume::Sender<Result<Vec<u8>>>,
-    }
-
-    struct Peer(flume::Sender<Check>);
-
-    impl rrpc::Link for Peer {
-        fn identity(&self, _: Option<Vec<u8>>) -> Result<rrpc::OperationId> {
-            panic!("a provider check is a query")
-        }
-
-        fn enqueue(&self, request: rrpc::Request) -> Result<Pending<Vec<u8>>> {
-            let deadline = request.deadline.unwrap();
-            let (respond, response) = flume::bounded(1);
-            self.0.send(Check { request, respond }).unwrap();
-            Ok(Pending::new(deadline, Box::pin(async move { response.recv_async().await.unwrap() })))
-        }
-
-        fn exchange(&self, _: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
-            panic!("unexpected subscription")
-        }
-    }
 
     #[test]
     fn a_timeout_is_unknown_and_a_late_success_cannot_follow_a_reconnect() {
@@ -73,7 +50,7 @@ mod tests {
         let before = Instant::now();
         let pending = hub.test_provider(key.clone());
         let submitted = Instant::now();
-        let Check { request, respond } = next();
+        let Query { request, respond } = next();
         assert_eq!(request.method.name, "Providers.test");
         assert!(request.id.is_none() && request.order.is_none());
         assert_eq!(request.input, rrpc::encode((&key,)).unwrap());

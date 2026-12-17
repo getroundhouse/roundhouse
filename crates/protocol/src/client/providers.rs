@@ -117,6 +117,23 @@ mod tests {
     use crate::model::ProviderStatus;
 
     #[test]
+    fn a_new_provider_status_stays_unknown_and_a_malformed_one_cannot_say_connected() {
+        #[rrpc::message]
+        enum FutureStatus {
+            #[n(6)]
+            New,
+        }
+        let encoded = rrpc::encode(FutureStatus::New).unwrap();
+        assert_eq!(rrpc::decode::<ProviderStatus>(&encoded), Ok(ProviderStatus::Unknown));
+        assert_eq!(serde_json::from_str::<ProviderStatus>(r#""new""#).unwrap(), ProviderStatus::Unknown);
+        assert_eq!(rrpc::encode(ProviderStatus::Connected).unwrap(), [0x82, 2, 0xa0]);
+        assert_eq!(rrpc::decode(&[0x82, 2, 0xa1, 1, 0xf5]), Ok(ProviderStatus::Connected));
+        for invalid in [&[0x81, 2][..], &[0x82, 2], &[0x82, 2, 0x80], &[0x82, 2, 0xa1, 1]] {
+            assert_eq!(rrpc::decode::<ProviderStatus>(invalid), Err(rrpc::Error::Malformed));
+        }
+    }
+
+    #[test]
     fn a_bad_replacement_leaves_the_complete_picker_intact() {
         let row = |name: &str| ConfiguredProvider {
             name: name.into(),

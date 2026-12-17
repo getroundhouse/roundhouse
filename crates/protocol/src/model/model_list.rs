@@ -3,11 +3,14 @@ use serde::{Deserialize, Serialize};
 use super::{AccountId, AgentKind, ProjectId, ProviderName, RepositoryId, Rev};
 
 /// The service whose catalog an adapter understands. How the account signs in is a separate choice.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelService {
+    #[n(1)]
     OpenAi,
     #[serde(other)]
+    #[n(2)]
     Unknown,
 }
 

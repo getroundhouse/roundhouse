@@ -10,39 +10,45 @@ area! { "a turn";
     /// The agent stops what it's running, drops each prompt it hadn't taken, resolves each open request as cancelled,
     /// ends the turn once, as cancelled, and takes the next prompt, in the same process where it can. It reports each
     /// background task the cancel stopped, as [`Cancel::stops`] says.
-    Cancel => cancel: Cancel,
-    Endings => endings: Claimed,
+    Cancel => 1 cancel: Cancel,
+    Endings => 2 endings: Claimed,
     /// A turn's end says how many tokens its own requests took, its subagents' left out.
-    Tokens => tokens: Claimed,
+    Tokens => 3 tokens: Claimed,
     /// A turn's end says what the conversation has cost so far, in US dollars, across every launch, as the agent works
     /// it out from its model's prices. The hub works out a turn's own cost from the total before it.
-    Cost => cost: Claimed,
+    Cost => 4 cost: Claimed,
     /// The agent starts turns by itself, with no prompt, and says why as one starts, when it can tell then.
-    OwnTurns => own_turns: Claimed,
+    OwnTurns => 5 own_turns: Claimed,
     /// The agent works toward a chat's goal across turns, starting them by itself, and reports the goal whenever it
     /// changes. It accepts a new goal, pause, resume, a change of token budget and clearing the goal.
-    Goals => goals: Claimed,
+    Goals => 6 goals: Claimed,
     /// A turn can review changes rather than make them. The hub records the request before it's sent, and the agent
     /// takes or drops it, as it does a prompt. The review is the turn's reply.
-    Reviews => reviews: Claimed,
+    Reviews => 7 reviews: Claimed,
     /// A review's findings are reported beside its reply.
-    ReviewFindings => review_findings: Claimed,
+    ReviewFindings => 8 review_findings: Claimed,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cancel {
+    #[n(1)]
     pub stops: CancelStops,
 }
 
 /// A client says it before the person cancels.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CancelStops {
     /// Background tasks carry on, and the adapter stops them one at a time when asked.
+    #[n(1)]
     Nothing,
     /// Every background task too, subagents' included.
+    #[n(2)]
     Tasks,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 

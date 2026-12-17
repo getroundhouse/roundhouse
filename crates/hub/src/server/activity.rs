@@ -22,27 +22,17 @@ mod tests {
     use std::time::Instant;
 
     use protocol::client::v7::ClientToHub;
-    use rrpc_runtime::Limits;
-    use tokio::sync::watch;
 
     use super::*;
     use crate::hub::tests::hub_in;
-    use crate::incoming::ClientAccess;
-    use crate::server::tests::WAIT;
+    use crate::server::tests::{WAIT, revocable_service};
 
     #[tokio::test]
     async fn a_late_report_cannot_revive_a_retired_connection_or_clear_its_replacement() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let first = hub.updates.clients.connection();
-        let (revoke, revoked) = watch::channel(false);
-        let service = Service {
-            hub: hub.clone(),
-            access: ClientAccess { key: "phone".into(), revoked },
-            limits: Limits::default(),
-            activity: first.reports.clone(),
-            paired: None,
-        };
+        let (service, revoke) = revocable_service(hub.clone(), &first);
         let method = ClientToHub::spec().method("Connection.set_activity").unwrap();
         let report = async |value| {
             let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, false).unwrap();

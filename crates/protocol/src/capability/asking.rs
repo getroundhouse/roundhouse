@@ -13,20 +13,20 @@ area! { "asking the person";
     /// The adapter handles native question requests in every mode, even when the model's ordinary question tool
     /// is disabled. They wait for an answer by position or a skip. If a native request asks for a secret, only
     /// the agent receives it. The hub records that it was answered and keeps no draft.
-    Questions => questions: Claimed,
+    Questions => 1 questions: Claimed,
     /// Ordinary questions go through Roundhouse. Only the main agent can open one. It gets a receipt
     /// immediately and the chat receives the answer as a prompt, even after the asking turn ends.
     /// Native approvals, secret input and server forms keep their own contracts.
-    ChatQuestions => chat_questions: Claimed,
+    ChatQuestions => 2 chat_questions: Claimed,
     /// In plan mode, the agent asks to have its plan approved before it changes anything, and starts on it in the same
     /// turn once it's approved. Not approving it keeps it planning. A turn ends only once its plan is decided, so an
     /// adapter whose agent ends its turn on a plan, as Codex does, holds that end back.
-    PlanApproval => plan_approval: Claimed,
+    PlanApproval => 3 plan_approval: Claimed,
     /// An approved plan can start in a fresh conversation, which holds only the plan. Its ID comes in an `AgentInit`,
     /// as at a launch.
-    FreshPlan => fresh_plan: Claimed,
+    FreshPlan => 4 fresh_plan: Claimed,
     /// A tool server asks the person, through the agent, to fill in a form or open a page, and gets the answer back.
-    ServerRequests => server_requests: Claimed,
+    ServerRequests => 5 server_requests: Claimed,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

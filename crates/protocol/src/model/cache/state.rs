@@ -10,12 +10,16 @@ const WARN_AT_LEAST_MS: i64 = 2 * 60 * 1000;
 /// again costs little. About 15k tokens, which every chat shares, stay cached anyway.
 pub const CACHE_WORTH_TELLING_TOKENS: u64 = 50_000;
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CacheTtl {
+    #[n(1)]
     FiveMinutes,
+    #[n(2)]
     OneHour,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
 

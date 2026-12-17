@@ -33,6 +33,8 @@ pub use lists::{ListWatch, ProjectWatch};
 pub use projects::{PreparedRename, ProjectLink, Scheduled, Work};
 mod prompts;
 mod providers;
+#[cfg(test)]
+pub(crate) mod queries;
 mod queueing;
 mod rrpc_error;
 mod sent_call;

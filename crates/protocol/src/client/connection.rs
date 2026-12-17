@@ -1,6 +1,6 @@
 //! Each connection delays automatic updates until it reports Idle or ends.
 
-use std::time::Duration;
+pub use crate::client_to_hub::RPC_TIMEOUT;
 
 #[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,9 +26,6 @@ impl rrpc::Domain for ActivityUpdates {
 
     const NAME: &'static str = "activity";
 }
-
-// The hub only changes a local count.
-pub const RPC_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[rrpc::service]
 pub trait Connection {

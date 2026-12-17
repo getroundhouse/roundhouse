@@ -8,13 +8,18 @@ use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::{Effort, Settings};
 use crate::event::{AgentTask, TaskKind, TurnOutcome};
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentKind {
+    #[n(1)]
     Claude,
+    #[n(2)]
     Codex,
+    #[n(3)]
     Antigravity,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 

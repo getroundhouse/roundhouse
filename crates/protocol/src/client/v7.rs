@@ -16,6 +16,7 @@ impl rrpc::Profile for ClientV7 {
 )]
 pub trait ClientToHub:
     crate::client::projects::Projects
+    + crate::client::agent_catalog::AgentCatalog
     + crate::client::hub::Hub
     + crate::client::connection::Connection
     + crate::client::mcp_oauth::McpOAuth
@@ -28,6 +29,14 @@ mod tests {
     use std::time::Duration;
 
     use super::ClientToHub;
+
+    #[test]
+    fn the_catalog_is_an_independent_local_read() {
+        let method = ClientToHub::spec().method("AgentCatalog.agent_list").unwrap();
+        assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+        assert_eq!(method.timeout, Some(Duration::from_secs(3)));
+        assert!(!method.ordered);
+    }
 
     #[test]
     fn activity_is_ordered_and_never_replayed() {

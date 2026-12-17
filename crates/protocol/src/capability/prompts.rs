@@ -8,31 +8,31 @@ use crate::model::ids;
 
 area! { "a prompt";
     /// A prompt's images reach the model as images, in order, as well as paths in the worktree.
-    Images => images: Claimed,
-    Audio => audio: Claimed,
+    Images => 1 images: Claimed,
+    Audio => 2 audio: Claimed,
     /// A prompt's documents, such as a PDF, reach the model whole.
-    Documents => documents: Claimed,
+    Documents => 3 documents: Claimed,
     /// A prompt sent while a turn runs is taken into that turn at the agent's next chance, such as once a running tool
     /// finishes. Its `PromptTaken` comes as it enters the conversation, and a cancel before then drops it. When the
     /// agent won't take one, as Codex won't during a review, the worker answers
     /// [`AfterTheTurn`](crate::worker::Delivery::AfterTheTurn), and the hub sends it again under the same `seq` once
     /// the turn ends.
-    Steer => steer: Claimed,
+    Steer => 4 steer: Claimed,
     /// A prompt can be added to the conversation without starting a turn, for the agent to read with the next prompt
     /// that does. It's taken at once.
-    Notes => notes: Claimed,
+    Notes => 5 notes: Claimed,
     /// A question can be answered from the conversation as it stands, without adding to it, and while a turn runs. The
     /// hub records the question and the answer, and the agent's next turn knows nothing of either.
-    Asides => asides: Claimed,
+    Asides => 6 asides: Claimed,
     /// The agent's own commands are listed whole whenever they change. A prompt that starts with one runs it.
-    Commands => commands: Claimed,
+    Commands => 7 commands: Claimed,
     /// The agent's skills are listed whole whenever they change. A prompt can name one for the agent to use.
-    Skills => skills: Claimed,
+    Skills => 8 skills: Claimed,
     /// A prompt can ask for its turn's last reply to be JSON that matches a schema. The reply is then reported as JSON
     /// before the turn ends, or the turn ends saying it didn't match.
-    StructuredReply => structured_reply: Claimed,
+    StructuredReply => 9 structured_reply: Claimed,
     /// A prompt can carry context for the model that the person didn't write, which never shows as the person's words.
-    HiddenContext => hidden_context: Claimed,
+    HiddenContext => 10 hidden_context: Claimed,
 }
 
 ids!(

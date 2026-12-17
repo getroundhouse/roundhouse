@@ -7,16 +7,16 @@ use crate::model::{LimitWindow, LoginDescription, ModelLabel, UsageLimit};
 area! { "the account";
     /// Who the agent runs as, from a one-off call that starts no conversation. The account's ID is the same in every
     /// build.
-    Account => account: Claimed,
+    Account => 1 account: Claimed,
     /// How much of each of the account's limits is used, when the agent hears, or else when the adapter asks, at most
     /// every five minutes while the agent works.
-    Limits => limits: Claimed,
+    Limits => 2 limits: Claimed,
     /// What the account can spend past its limits, and whether the agent goes on into it. The hub drops the report.
-    Credits => credits: Claimed,
+    Credits => 3 credits: Claimed,
     /// The hub can hold a login for the account and hand it to the agent, so its machine needs no login.
-    HeldLogin => held_login: LoginDescription,
+    HeldLogin => 4 held_login: LoginDescription,
     /// The agent runs models from several providers, each signed in to apart, and each model says whose it is.
-    ModelProviders => model_providers: Claimed,
+    ModelProviders => 5 model_providers: Claimed,
 }
 
 /// Its window isn't one of a fixed set, since each agent counts over its own windows, such as Codex's in minutes.

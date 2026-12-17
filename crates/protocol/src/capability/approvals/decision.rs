@@ -6,17 +6,24 @@ use crate::capability::{Capabilities, Capability as Any};
 
 /// What a decision can do besides allowing a use once or refusing it, which every request takes. A request takes a
 /// decision only when it takes every part the decision has.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionPart {
     /// The same use isn't asked about again in this conversation.
+    #[n(1)]
     ForConversation,
+    #[n(2)]
     KeepAllow,
     /// The refusal carries the person's words, which the agent reads before it carries on.
+    #[n(3)]
     Words,
+    #[n(4)]
     Stop,
+    #[n(5)]
     KeepDeny,
     #[serde(other)]
+    #[n(6)]
     Unknown,
 }
 
