@@ -43,13 +43,16 @@ fn a_new_chat_runs_the_first_kind_the_hub_describes_that_this_build_can_name() {
 }
 
 #[test]
-fn only_losing_the_connection_fails_asking() {
+fn a_refusal_leaves_an_empty_list_but_losing_access_or_the_connection_fails_the_read() {
     let refused = ReplyOutcome::Error(ApiError::new(ErrorCode::Internal, "something else"));
     let agents = read_from(refused).unwrap();
     assert_eq!(agents, Agents::default());
     assert_eq!((agents.new_chat(), agents.for_new_chat()), (None, AgentKind::Claude), "a new chat runs Claude");
 
     let dir = tempfile::tempdir().unwrap();
+    let denied = ReplyOutcome::Error(ApiError::new(ErrorCode::Unauthorized, "revoked"));
+    assert!(read_from(denied).unwrap_err().is_unauthorized());
+
     let client = stand_in_hub::connect(&dir.path().join("hub.sock"), |_| Does::HangsUp);
 
     assert!(Agents::read(&client).is_err());

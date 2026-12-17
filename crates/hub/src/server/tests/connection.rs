@@ -5,12 +5,15 @@ use std::time::Duration;
 
 use protocol::client::{ClientRequest, ClientResponse, Hello, HubFrame, ReplyOutcome};
 use protocol::frame;
+use rrpc_runtime::Limits;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf};
+use tokio::sync::watch;
 use tokio::time::timeout;
 
 use super::revised;
-use crate::hub::Hub;
+use crate::hub::{Hub, InUse};
 use crate::incoming::{AdmittedClient, ClientAccess};
+use crate::server::rpc::Service;
 
 /// Long enough for anything here on a busy machine.
 pub(in crate::server) const WAIT: Duration = Duration::from_secs(10);
@@ -113,7 +116,7 @@ pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
     use std::collections::HashMap;
 
     use parking_lot::Mutex;
-    use tokio::sync::{mpsc, watch};
+    use tokio::sync::mpsc;
 
     Arc::new(crate::server::Connection {
         id: 0,
@@ -125,4 +128,16 @@ pub(in crate::server) fn unread_connection() -> Arc<crate::server::Connection> {
         closer: crate::server::Closer::default(),
         in_use: crate::hub::ClientsInUse::default().connection(),
     })
+}
+
+pub(in crate::server) fn revocable_service(hub: Arc<Hub>, client: &InUse) -> (Service, watch::Sender<bool>) {
+    let (revoke, revoked) = watch::channel(false);
+    let service = Service {
+        hub,
+        access: ClientAccess { key: "phone".into(), revoked },
+        limits: Limits::default(),
+        activity: client.reports.clone(),
+        paired: None,
+    };
+    (service, revoke)
 }

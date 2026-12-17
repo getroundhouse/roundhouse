@@ -9,13 +9,14 @@ pub struct Agents {
 }
 
 impl Agents {
-    /// Reads the agents the hub describes, once a connection, since a hub says the same while it runs. Only losing the
-    /// connection fails: a refusal, or an answer that can't be read, describes none.
+    /// An unavailable or unreadable catalog leaves the records usable. A timeout, lost connection or
+    /// revoked access fails startup.
     pub fn read(connection: &Connection) -> Result<Agents> {
         match connection.agent_list() {
             Ok(described) => Ok(Agents { described }),
-            Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => Ok(Agents::default()),
-            Err(e @ (ClientError::Io(_) | ClientError::Disconnected)) => Err(e),
+            Err(error) if error.is_unauthorized() => Err(error),
+            Err(ClientError::Api(_) | ClientError::Unexpected(_)) => Ok(Agents::default()),
+            Err(error) => Err(error),
         }
     }
 

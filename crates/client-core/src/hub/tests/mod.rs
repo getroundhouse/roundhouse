@@ -1,4 +1,5 @@
 mod activity;
+mod agent_catalog;
 #[cfg(unix)]
 mod asking;
 mod in_use;

@@ -37,31 +37,42 @@ impl CliSource {
 
 /// The hub serves one for each kind it runs, so a client offers what the agent takes rather than holding its own
 /// list.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentDescription {
+    #[n(1)]
     pub kind: AgentKind,
     /// What the kind's runs can do, unless a run says otherwise as it launches.
+    #[n(2)]
     pub capabilities: Capabilities,
     /// The name at the head of a turn’s card, such as "Claude Code".
+    #[n(3)]
     pub name: String,
     /// What the heading over the limits of the account it runs under says, such as "Claude usage".
+    #[n(4)]
     pub usage_heading: String,
     /// The release supplied by this hub for new managed installations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
     pub managed_version: Option<String>,
     /// A browser sign-in is separate so an older client never asks the person to paste a token for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
     pub sign_in: Option<AgentSignIn>,
-    /// A token the person pastes into Agents. The hub refuses `account_connect` for other logins.
+    /// Instructions for making a token to paste into Agents. The hub refuses `account_connect` for other logins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(7)]
     pub login: Option<LoginDescription>,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentSignIn {
+    #[n(1)]
     ChatGpt,
     #[serde(other)]
+    #[n(2)]
     Unknown,
 }
 
@@ -71,16 +82,19 @@ impl AgentDescription {
     }
 }
 
-/// A token the agent's own CLI makes to last, which the person makes themselves and gives the hub.
+/// How to make a long-lived token with the agent’s CLI.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LoginDescription {
     /// The command the person runs to make the token, as they'd type it, such as `claude setup-token`.
+    #[n(1)]
     pub made_with: String,
     /// If the CLI says. [`HeldLogin::ends_at_ms`] is worked out from it, since the CLI doesn't say when a given token
     /// ends.
     ///
     /// [`HeldLogin::ends_at_ms`]: super::super::HeldLogin::ends_at_ms
     #[serde(default)]
+    #[n(2)]
     pub lasts_ms: Option<i64>,
 }
 

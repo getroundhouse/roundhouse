@@ -11,50 +11,57 @@ use crate::model::{ToolServerId, ids};
 area! { "the agent's setup";
     /// Roundhouse's instructions reach the agent's system prompt at every launch, a resumed one included, and each of
     /// its subagents' too.
-    Instructions => instructions: Claimed,
+    Instructions => 1 instructions: Claimed,
     /// The worker's tools reach the agent over MCP, with a token in a header of every request. The token is never where
     /// the agent's commands or git can read it, such as the worktree or a command's environment.
-    ToolServer => tool_server: Claimed,
+    ToolServer => 2 tool_server: Claimed,
     /// The instruction files the agent loaded are reported as it starts, and again as it loads more.
-    InstructionFiles => instruction_files: Claimed,
+    InstructionFiles => 3 instruction_files: Claimed,
     /// The agent's tool servers are reported whole whenever it says one changed. The hub keeps the newest report as an
     /// observation of only that run. The worker identifies the servers it gave the agent, and can fill in
     /// descriptions and icons as it learns them from those servers.
-    ToolServers => tool_servers: Claimed,
+    ToolServers => 4 tool_servers: Claimed,
     /// A tool server the agent isn't connected to can be connected to again as the agent runs. It's reported as
     /// starting, and then as what it comes to. One it's connected to is left as it is.
-    ToolServerReconnect => tool_server_reconnect: Claimed,
+    ToolServerReconnect => 5 tool_server_reconnect: Claimed,
     /// A tool server the agent is connected to can be connected to again, and its tools listed again. It ends the calls
     /// to it that are running, and one that fails is lost until it's connected to again.
-    ToolServerReload => tool_server_reload: Claimed,
+    ToolServerReload => 6 tool_server_reload: Claimed,
     /// The agent can be given the hub's tool servers again as it runs, with any added or removed since, when
     /// [`ToolServerChanges::taken`] says. Its report of them follows.
-    ToolServerChanges => tool_server_changes: ToolServerChanges,
+    ToolServerChanges => 7 tool_server_changes: ToolServerChanges,
     /// A tool server can be signed in to from a client: the page to open comes as the server's request, and the
     /// server's state says once it's done.
-    ToolServerSignIn => tool_server_sign_in: Claimed,
+    ToolServerSignIn => 8 tool_server_sign_in: Claimed,
     /// The agent's hooks are reported as they run.
-    Hooks => hooks: Claimed,
+    Hooks => 9 hooks: Claimed,
     /// A one-off call answers a prompt with only the reply, on a cheap model, with no tools, instructions or hooks.
-    OneOff => one_off: Claimed,
+    OneOff => 10 one_off: Claimed,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToolServerChanges {
+    #[n(1)]
     pub taken: Taken,
 }
 
 /// When an agent can be given a changed list of tool servers without stopping anything it does.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Taken {
     /// Mid-turn too, as a call to another server goes on.
+    #[n(1)]
     AtOnce,
     /// Once its turn has ended, since taking it would end the turn. Its background work goes on.
+    #[n(2)]
     BetweenTurns,
     /// Once its turn has ended and nothing runs in the background, since taking it would end either.
+    #[n(3)]
     WhenIdle,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 

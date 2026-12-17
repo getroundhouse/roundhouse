@@ -1,12 +1,18 @@
 use std::borrow::Cow;
 
+use rrpc::minicbor::{Decoder, decode};
 use serde::{Deserialize, Serialize};
 
 /// An alias such as `opus`, or a full ID, as the CLI takes it. Never `default`, the Claude CLI's name for whatever it
 /// picks for the account, so a session always says which model it runs.
+#[rrpc::message(transparent)]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]
-pub struct ModelName(Cow<'static, str>);
+pub struct ModelName(#[cbor(decode_with = "validated")] Cow<'static, str>);
+
+fn validated<C>(decoder: &mut Decoder<'_>, _: &mut C) -> Result<Cow<'static, str>, decode::Error> {
+    ModelName::try_from(decoder.str()?.to_owned()).map(|value| value.0).map_err(decode::Error::message)
+}
 
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelNameError {

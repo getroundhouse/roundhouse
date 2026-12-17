@@ -6,4 +6,6 @@ pub use rrpc_macros::{message, protocol, service};
 
 extern crate self as rrpc;
 mod release;
+#[cfg(test)]
+mod tests;
 pub use release::{Retention, RetentionClient, RetentionService};

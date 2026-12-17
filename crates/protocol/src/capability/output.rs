@@ -6,39 +6,42 @@ use crate::model::{MessageId, ModelName, ToolUseId, ids};
 
 area! { "the agent's output";
     /// The agent's words stream as it writes them, and the event that records them holds exactly what streamed.
-    StreamText => stream_text: Claimed,
+    StreamText => 1 stream_text: Claimed,
     /// The model's reasoning is recorded beside its words, in the form a chat chooses of those [`Thinking`] offers.
-    Thinking => thinking: Thinking,
-    StreamThinking => stream_thinking: Claimed,
+    Thinking => 2 thinking: Thinking,
+    StreamThinking => 3 stream_thinking: Claimed,
     /// While the reasoning isn't shown, the agent reports how many tokens of it there are so far, each count replacing
     /// the last.
-    ThinkingProgress => thinking_progress: Claimed,
+    ThinkingProgress => 4 thinking_progress: Claimed,
     /// The agent marks what it says along the way apart from its answer.
-    Commentary => commentary: Claimed,
+    Commentary => 5 commentary: Claimed,
     /// The todo list is reported whole each time it changes.
-    Todos => todos: Claimed,
+    Todos => 6 todos: Claimed,
     /// A turn's changes to files are reported file by file, as they stand after each change.
-    TurnChanges => turn_changes: Claimed,
+    TurnChanges => 7 turn_changes: Claimed,
     /// A reply from another model than the one chosen says so, with both models and why.
-    Rerouting => rerouting: Claimed,
+    Rerouting => 8 rerouting: Claimed,
     /// A request the agent retries by itself is reported as it waits.
-    Retries => retries: Claimed,
+    Retries => 9 retries: Claimed,
     /// Words the agent takes back after showing them are reported by message, and a client stops showing them.
-    Retractions => retractions: Claimed,
+    Retractions => 10 retractions: Claimed,
     /// After a turn, the agent suggests what the person might send next, which is kept until the next prompt.
-    Suggestions => suggestions: Claimed,
+    Suggestions => 11 suggestions: Claimed,
     /// The agent sums up a run of its calls in a line, which a client can show in place of the calls.
-    CallSummaries => call_summaries: Claimed,
+    CallSummaries => 12 call_summaries: Claimed,
     /// The agent can ask for the person's attention in its own words.
-    Notifications => notifications: Claimed,
+    Notifications => 13 notifications: Claimed,
     /// While the agent can't answer what was said out loud, the adapter says what it's doing, as [`CoverLine`] says.
-    CoverLines => cover_lines: Claimed,
+    CoverLines => 14 cover_lines: Claimed,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Thinking {
+    #[n(1)]
     pub default: ThinkingForm,
     #[serde(default)]
+    #[n(2)]
     pub others: Vec<ThinkingForm>,
 }
 
@@ -49,15 +52,21 @@ impl Thinking {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum ThinkingForm {
+    #[n(1)]
     Full,
+    #[n(2)]
     Summary,
+    #[n(3)]
     Highlights,
     /// None of it: the model still reasons, and only [`Capability::ThinkingProgress`] says how much.
+    #[n(4)]
     Hidden,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 

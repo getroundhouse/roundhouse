@@ -2,6 +2,8 @@
 
 Declare wire values with `#[rrpc::message]`. A field or variant keeps its number when renamed. Give each nested value its own declaration. `#[rrpc::message(transparent)]` encodes a single field directly.
 
+Use `#[rrpc::message(open)]` on a data enum when readers can safely handle new variants. A new number then reads as `Self::Unknown`, even inside a list. An optional restriction stays `Some(Unknown)` so a caller can distinguish it from no restriction. Use `#[rrpc::message(open = Self::Id(Id::Unknown))]` when a nested value already represents the unknown case. Each variant still requires a numbered map, and known variants must carry their required fields.
+
 [The print shop](examples/print-shop/src/catalog.rs) declares two services and combines them into a direction. The generated client, handler trait, dispatcher and method list share one declaration. Build the wire package with `rrpc` alone. Add `rrpc-runtime` and a transport where connections run.
 
 ## Connections

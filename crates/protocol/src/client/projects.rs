@@ -1,10 +1,10 @@
 //! The project names a client can read without opening a settings or repository list.
 
 use std::collections::HashMap;
-use std::time::Duration;
 
 use rrpc::{Error, Result};
 
+pub use crate::client_to_hub::RPC_TIMEOUT;
 use crate::model::{ProjectId, Rev};
 
 #[rrpc::message]
@@ -122,9 +122,6 @@ impl rrpc::Apply<Change> for ProjectList {
         Ok(())
     }
 }
-
-// A rename needs only the local writer and a short reply.
-pub const RPC_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[rrpc::service]
 pub trait Projects {

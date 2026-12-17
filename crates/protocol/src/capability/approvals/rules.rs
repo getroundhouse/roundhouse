@@ -2,16 +2,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::capability::calls::CallKind;
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Kept {
+    #[n(1)]
     Conversation,
     /// For this worktree, in a file git doesn't track.
+    #[n(2)]
     Worktree,
     /// In a file the repository tracks, which shows in the workspace's changes.
+    #[n(3)]
     Project,
+    #[n(4)]
     User,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 

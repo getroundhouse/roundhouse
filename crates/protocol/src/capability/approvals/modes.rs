@@ -39,10 +39,13 @@ impl ModeChoice {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Modes {
+    #[n(1)]
     pub default: ApprovalMode,
     #[serde(default)]
+    #[n(2)]
     pub others: Vec<ApprovalMode>,
 }
 
@@ -53,16 +56,21 @@ impl Modes {
     }
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ApprovalMode {
+    #[n(1)]
     pub unasked: Unasked,
+    #[n(2)]
     pub beyond: Beyond,
     /// `None` unless the agent's commands run in a sandbox the OS enforces, since the agent's own checks of a command
     /// can be got around.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(3)]
     pub sandbox: Option<Sandbox>,
     /// It changes nothing until its plan is approved.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[n(4)]
     pub plan: bool,
 }
 
@@ -81,42 +89,57 @@ impl ApprovalMode {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Unasked {
     /// Only reads go unasked, as in Claude's `default` and Codex's `untrusted`.
+    #[n(1)]
     Reads,
     /// A command is beyond it.
+    #[n(2)]
     Edits,
     /// Everything goes unasked within its sandbox where it has one. Without a sandbox, that's full access, but for what
     /// [`AlwaysAsks`] covers.
     ///
     /// [`AlwaysAsks`]: super::Capability::AlwaysAsks
+    #[n(3)]
     Everything,
     #[serde(other)]
+    #[n(4)]
     Unknown,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Beyond {
+    #[n(1)]
     Asks,
     /// Refused without asking, as Claude's `dontAsk` and Codex's `never` do.
+    #[n(2)]
     Refused,
     /// Safe uses go through silently and the person is asked before risky ones, with no verdict recorded for each.
+    #[n(3)]
     Classifier,
     /// A reviewer decides in the person's place, as [`ReviewVerdicts`](super::Capability::ReviewVerdicts) says.
+    #[n(4)]
     Reviewer,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Sandbox {
+    #[n(1)]
     ReadOnly,
     /// Only the worktree and the temporary directory can be written.
+    #[n(2)]
     Worktree,
     #[serde(other)]
+    #[n(3)]
     Unknown,
 }
