@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use agents::AgentProcess;
@@ -31,13 +31,22 @@ pub(crate) struct Computers {
     chats: Mutex<HashMap<SessionId, Arc<Launch>>>,
     /// Numbers each helper's record, since one ended at its limit can still be ending as the next starts.
     started: AtomicU64,
+    #[cfg(any(test, feature = "testing"))]
+    pub(in crate::tools) queued: tokio::sync::Notify,
+    #[cfg(any(test, feature = "testing"))]
+    pub(in crate::tools) pause: Mutex<Option<Pause>>,
 }
+
+#[cfg(any(test, feature = "testing"))]
+type Pause = (tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>);
 
 /// Why an action has no answer, which the agent is told.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Unanswered {
     #[error("This chat's agent isn't running on this worker, so it can't use apps.")]
     NotRunning,
+    #[error("Nothing was done, since the worker lost its hub.")]
+    Disconnected,
     #[error(transparent)]
     Failed(#[from] Failed),
 }
@@ -47,7 +56,13 @@ struct Launch {
     token: ToolsToken,
     run: RunId,
     process: OnceLock<Arc<dyn AgentProcess>>,
-    helper: tokio::sync::Mutex<Option<Arc<Helper>>>,
+    helper: tokio::sync::Mutex<Option<Arc<Running>>>,
+}
+
+struct Running {
+    helper: Helper,
+    // A refusal can retire the helper while its earlier actions still hold handles.
+    retired: AtomicBool,
 }
 
 /// A request waiting for its body or the hub holds only the caller, so it cannot keep a helper running.
@@ -57,6 +72,11 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
+    #[cfg(test)]
+    pub(super) async fn hold_slot(&self) -> impl Drop + '_ {
+        self.launch.helper.lock().await
+    }
+
     pub(crate) fn token(&self) -> ToolsToken {
         self.launch.token.clone()
     }
@@ -70,7 +90,18 @@ impl Lease {
 impl Computers {
     pub(crate) fn new(helper: ComputerHelper, machine: Environment, records: PathBuf, limits: Limits) -> Self {
         let (chats, started) = (Mutex::new(HashMap::new()), AtomicU64::new(0));
-        Self { helper, machine, records, limits, chats, started }
+        Self {
+            helper,
+            machine,
+            records,
+            limits,
+            chats,
+            started,
+            #[cfg(any(test, feature = "testing"))]
+            queued: tokio::sync::Notify::new(),
+            #[cfg(any(test, feature = "testing"))]
+            pause: Mutex::default(),
+        }
     }
 
     pub(crate) fn lease(self: &Arc<Self>, caller: Arc<Caller>, run: RunId) -> Lease {
@@ -97,33 +128,74 @@ impl Computers {
         (std::ptr::eq(launch.caller.as_ref(), caller) && !launch.process.get()?.is_gone()).then_some(launch)
     }
 
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) async fn before_acting(&self) {
+        let pause = self.pause.lock().take();
+        if let Some((decided, resume)) = pause {
+            let _ = decided.send(());
+            let _ = resume.await;
+        }
+    }
+
     pub(super) fn run(&self, caller: &Caller) -> Option<RunId> {
         self.launch(caller).map(|launch| launch.run)
     }
 
     pub(in crate::tools) async fn act(&self, caller: &Caller, action: Action) -> Result<Answer, Unanswered> {
-        let helper = self.helper_of(caller).await?;
-        Ok(helper.act(action).await?)
+        let running = self.helper_of(caller, || true).await?;
+        Ok(running.helper.act(action).await?)
     }
 
-    pub(in crate::tools) async fn end(&self, caller: &Caller) {
+    /// Worker 7 must keep the original connection through dispatch to the helper.
+    pub(super) async fn act_on(
+        self: &Arc<Self>,
+        caller: &Caller,
+        action: Action,
+        current: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Result<Answer, Unanswered> {
+        let running = self.helper_of(caller, &current).await?;
+        let caller = self.launch(caller).ok_or(Unanswered::NotRunning)?.caller.clone();
+        let computers = Arc::downgrade(self);
+        let original = Arc::downgrade(&running);
+        // Another call can hold the slot while this one reaches the front of the queue.
+        let answer = running.helper.enqueue(action, move || {
+            current()
+                && computers.upgrade().is_some_and(|c| c.run(&caller).is_some())
+                && original.upgrade().is_some_and(|h| !h.retired.load(Ordering::SeqCst))
+        });
+        #[cfg(any(test, feature = "testing"))]
+        self.queued.notify_waiters();
+        Ok(answer.await?)
+    }
+
+    pub(in crate::tools) async fn end(&self, caller: &Caller, current: impl FnOnce() -> bool) {
         if let Some(launch) = self.launch(caller) {
-            launch.helper.lock().await.take();
+            let mut slot = launch.helper.lock().await;
+            if current()
+                && let Some(running) = slot.take()
+            {
+                running.retired.store(true, Ordering::SeqCst);
+            }
         }
     }
 
     /// Serialize starts. The helper itself serializes actions, so a refusal can still end it during an action.
-    async fn helper_of(&self, caller: &Caller) -> Result<Arc<Helper>, Unanswered> {
+    async fn helper_of(&self, caller: &Caller, current: impl Fn() -> bool) -> Result<Arc<Running>, Unanswered> {
         let launch = self.launch(caller).ok_or(Unanswered::NotRunning)?;
+        let check = || {
+            self.run(caller).ok_or(Unanswered::NotRunning)?;
+            current().then_some(()).ok_or(Unanswered::Disconnected)
+        };
         let mut helper = launch.helper.lock().await;
-        self.run(caller).ok_or(Unanswered::NotRunning)?;
-        if let Some(running) = helper.as_ref().filter(|running| !running.is_gone()) {
+        check()?;
+        if let Some(running) = helper.as_ref().filter(|running| !running.helper.is_gone()) {
             return Ok(running.clone());
         }
-        let started = Arc::new(self.start(&caller.session_id).await?);
-        self.run(caller).ok_or(Unanswered::NotRunning)?;
-        *helper = Some(started.clone());
-        Ok(started)
+        let started = self.start(&caller.session_id).await?;
+        check()?;
+        let running = Arc::new(Running { helper: started, retired: AtomicBool::new(false) });
+        *helper = Some(running.clone());
+        Ok(running)
     }
 
     async fn start(&self, session_id: &SessionId) -> Result<Helper, Failed> {

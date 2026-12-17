@@ -20,7 +20,7 @@ use worker::Timers;
 use crate::worker_seven::{BUILD, WITHIN, listen};
 
 // Keep the identity but omit the saved port so the test need not wait out the hub's retry timer.
-async fn rebind(dir: &Path) -> HubEndpoint {
+pub(super) async fn rebind(dir: &Path) -> HubEndpoint {
     let file = dir.join("hub.key");
     let mut kept: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
     kept["port"] = serde_json::Value::Null;

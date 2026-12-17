@@ -15,6 +15,7 @@ use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::task::{AbortHandle, JoinSet};
 use tracing::{info, warn};
 
+use super::hub::ToolHub;
 use super::proxy::Proxy;
 use super::{Computers, http};
 use crate::asks::Asks;
@@ -67,8 +68,8 @@ pub(crate) struct Addresses {
     pub(crate) servers: Vec<HubToolServer>,
 }
 
-pub(crate) struct Tools {
-    pub(super) asks: Arc<Asks>,
+pub(crate) struct Tools<H = Arc<Asks>> {
+    pub(super) asks: H,
     pub(super) build: Build,
     /// Kept while the worker runs, since a session's token doesn't change.
     pub(super) tokens: Mutex<HashMap<ToolsToken, Arc<Caller>>>,
@@ -90,24 +91,30 @@ pub(super) enum Serving {
     Stopped,
 }
 
-impl Tools {
-    pub(crate) fn new(asks: Arc<Asks>, build: Build, computers: Computers) -> Self {
+impl<H: ToolHub> Tools<H> {
+    pub(crate) fn new(asks: H, build: Build, computers: Computers) -> Self {
         let (tokens, serving) = (Mutex::new(HashMap::new()), tokio::sync::Mutex::new(Serving::NotYet));
         let computers = Arc::new(computers);
         Self { asks, build, tokens, proxy: Proxy::default(), computers, serving }
-    }
-
-    /// Its chats' helpers are stand-ins, which record their PIDs nowhere a test reads.
-    #[cfg(test)]
-    pub(crate) fn for_a_test(asks: Arc<Asks>) -> Self {
-        let computers = Computers::stand_in(PathBuf::from("/no/records"));
-        Self::new(asks, Build::UNSTAMPED, computers)
     }
 
     pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) -> Arc<Caller> {
         let caller = Arc::new(caller);
         self.tokens.lock().insert(token, caller.clone());
         caller
+    }
+
+    pub(super) fn caller_for(&self, token: &ToolsToken) -> Option<Arc<Caller>> {
+        self.tokens.lock().get(token).cloned()
+    }
+}
+
+impl Tools {
+    /// Its chats' helpers are stand-ins, which record their PIDs nowhere a test reads.
+    #[cfg(test)]
+    pub(crate) fn for_a_test(asks: Arc<Asks>) -> Self {
+        let computers = Computers::stand_in(PathBuf::from("/no/records"));
+        Self::new(asks, Build::UNSTAMPED, computers)
     }
 
     /// `None` unless serving.
@@ -120,10 +127,6 @@ impl Tools {
         let servers = self.proxy.paths().into_iter();
         let servers = servers.map(|(id, name, path)| HubToolServer { id, name, url: at(&path) }).collect();
         Some(Addresses { tools: at(PATH), browser: at(BROWSER_PATH), computer: at(COMPUTER_PATH), servers })
-    }
-
-    pub(super) fn caller_for(&self, token: &ToolsToken) -> Option<Arc<Caller>> {
-        self.tokens.lock().get(token).cloned()
     }
 
     /// Serves on `port` if it's free, and otherwise on one the system chooses, and returns the port.

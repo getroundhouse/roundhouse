@@ -41,11 +41,16 @@ impl Links {
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
+type Pause = (tokio::sync::oneshot::Sender<bool>, tokio::sync::oneshot::Receiver<()>);
+
 struct Peer {
     hub: Arc<Hub>,
     instance: InstanceId,
     key: String,
     id: WorkerLinkId,
+    #[cfg(any(test, feature = "testing"))]
+    pause: Mutex<Option<Pause>>,
 }
 
 pub struct WorkerLinkV7 {
@@ -91,7 +96,14 @@ impl Hub {
             })
             .await?;
         let Some((instance, _, _)) = admitted else { return Ok(None) };
-        let peer = Arc::new(Peer { hub: self.clone(), instance, key: remote_key(&wire), id });
+        let peer = Arc::new(Peer {
+            hub: self.clone(),
+            instance,
+            key: remote_key(&wire),
+            id,
+            #[cfg(any(test, feature = "testing"))]
+            pause: Mutex::default(),
+        });
         let mut links = self.worker_v7.0.lock();
         // A newer dial may have committed while this one was sending its reply.
         let Some(last) = links.get_mut(&peer.instance).filter(|last| {
@@ -135,11 +147,29 @@ struct Service(Arc<Peer>);
 impl Computer for Service {
     async fn allowed(&self, cx: Context, chat: SessionId, run: RunId) -> HandlerResult<Permission> {
         let (_, scope) = self.0.current(cx.deadline(), Some(chat.clone())).await?;
-        cx.reply(self.0.hub.computer_permission(scope, self.0.id, &chat, run))
+        let permission = self.0.hub.computer_permission(scope, self.0.id, &chat, run);
+        #[cfg(any(test, feature = "testing"))]
+        {
+            let pause = self.0.pause.lock().take();
+            if let Some((decided, resume)) = pause {
+                let _ = decided.send(permission == Permission::Allowed);
+                let _ = resume.await;
+            }
+        }
+        cx.reply(permission)
     }
 }
 
 impl WorkerLinkV7 {
+    /// Hold the decision before sending it so a test can lose the reply or replace the agent.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn pause_computer_reply(&self) -> (tokio::sync::oneshot::Receiver<bool>, tokio::sync::oneshot::Sender<()>) {
+        let (decided, decision) = tokio::sync::oneshot::channel();
+        let (resume, resumed) = tokio::sync::oneshot::channel();
+        *self.peer.pause.lock() = Some((decided, resumed));
+        (decision, resume)
+    }
+
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn id(&self) -> WorkerLinkId {
         self.peer.id

@@ -40,6 +40,9 @@ pub enum Failed {
     /// It was ended, since it didn't answer within the limit.
     #[error("the app didn't answer within {} seconds, so Roundhouse ended the chat's helper", .0.as_secs())]
     Unanswered(Duration),
+    /// The caller withdrew the action before its turn.
+    #[error("the queued action was withdrawn before it reached the helper")]
+    Withdrawn,
     /// It had ended, or ended without answering.
     #[error("the chat's helper had ended")]
     Gone,
@@ -56,6 +59,7 @@ pub struct Helper {
 
 struct Call {
     action: Action,
+    valid: Box<dyn FnOnce() -> bool + Send>,
     answer: oneshot::Sender<Result<Answer, Failed>>,
 }
 
@@ -94,9 +98,20 @@ impl Helper {
     /// Waits for the actions asked before it to be answered, and for this one up to [`Limits::action`]. Dropping it
     /// before the helper is given it means it's never given, and after, that the answer goes unread.
     pub async fn act(&self, action: Action) -> Result<Answer, Failed> {
+        self.enqueue(action, || true).await
+    }
+
+    /// Queue an action now. Check it after earlier actions finish, just before writing to the
+    /// helper. Once written, it can take effect even if the caller goes away.
+    pub fn enqueue(
+        &self,
+        action: Action,
+        valid: impl FnOnce() -> bool + Send + 'static,
+    ) -> impl Future<Output = Result<Answer, Failed>> {
         let (answer, answered) = oneshot::channel();
-        self.calls.send(Call { action, answer }).map_err(|_| Failed::Gone)?;
-        answered.await.unwrap_or(Err(Failed::Gone))
+        // Dropping the sender on a failed send also wakes the receiver.
+        drop(self.calls.send(Call { action, valid: Box::new(valid), answer }));
+        async move { answered.await.unwrap_or(Err(Failed::Gone)) }
     }
 
     /// It has exited or been ended, so each action from now on fails with [`Failed::Gone`], and the chat needs another.
@@ -135,6 +150,10 @@ impl Running {
             };
             // Its caller gave up while it waited its turn, so the app isn't asked to do what the agent was told failed.
             if call.answer.is_closed() {
+                continue;
+            }
+            if !(call.valid)() {
+                drop(call.answer.send(Err(Failed::Withdrawn)));
                 continue;
             }
             match tokio::time::timeout(limits.action, self.exchange(&call.action)).await {
