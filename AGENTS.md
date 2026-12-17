@@ -2,6 +2,16 @@
 
 An open source app for running coding agents in parallel, each in its own workspace. `docs/README.md` indexes the docs.
 
+## Golden rules
+
+### Treat complexity as a design signal
+
+**When a solution introduces complexity, question the design and the requirement.** Is something missing from the model? Could a different representation, ownership boundary or abstraction make the problem disappear? Does the user need the guarantee we're trying to provide? If relaxing a requirement would yield a better tradeoff, prefer that option.
+
+### Prefer the simplest safe recovery
+
+**Is this actually a failure? If so, what are the consequences of doing nothing? Do they justify addressing it?** A failure doesn't inherently warrant a solution. If it does, consider whether the design can prevent it or make it harmless. What's the cheapest safe recovery? Is there a compelling reason to do more?
+
 ## Rules
 
 - **Commit only when the user asks,** and add a PR to the merge queue only when the owner asks.
