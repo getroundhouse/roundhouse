@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use protocol::event::{AgentRunState, EventBody, NoticeLevel, TurnOutcome};
-use protocol::tail::DeltaChange;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
@@ -187,12 +186,8 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
 async fn delta(shared: &Shared, method: &str, params: &Value, scope: &subagents::Scope) {
     let Some(id) = params["itemId"].as_str() else { return };
     let Some(text) = params["delta"].as_str() else { return };
-    let change = if method.starts_with("item/reasoning/") {
-        DeltaChange::Thinking { index: 0, text: text.into() }
-    } else {
-        DeltaChange::Text { index: 0, text: text.into() }
-    };
-    streaming::write(shared, scope, id.into(), change).await;
+    let kind = if method.starts_with("item/reasoning/") { streaming::Kind::Thinking } else { streaming::Kind::Text };
+    streaming::write(shared, scope, id.into(), kind, Some(text)).await;
 }
 
 async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), AgentError> {

@@ -4,13 +4,13 @@ use protocol::capability::calls::output::{CommandOutput, Ended, McpContent};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{CompactedBy, CompactionOutcome, ContentBlock, Denied, EventBody};
 use protocol::model::{Seq, ToolUseId};
-use protocol::tail::{BlockKind, DeltaChange};
 use serde_json::Value;
 
 use super::native::{Item, Status};
 use super::{images, patches};
 use crate::codex::running::Shared;
 use crate::codex::state::Terminal;
+use crate::codex::streaming::Kind;
 use crate::codex::{streaming, tasks};
 use crate::sent_images::{self, Taken};
 use crate::{AgentError, AgentOutput, browser_summary};
@@ -35,7 +35,7 @@ impl Reader<'_> {
             Item::AgentMessage { id, text } => self.reply(id, text, params, completed, raw).await,
             Item::Plan { id, text } => self.plan(id, text, params, completed, raw).await,
             Item::Reasoning { id, summary } => {
-                self.message(id, summary.join("\n\n"), true, completed, raw).await;
+                self.message(id, summary.join("\n\n"), Kind::Thinking, completed, raw).await;
             }
             Item::CommandExecution(command) => self.command_item(command, completed, raw).await,
             Item::SubAgentActivity(activity) => {
@@ -123,7 +123,7 @@ impl Reader<'_> {
                 state.plan = Some(text.clone());
             }
         }
-        self.message(id, text, false, completed, raw).await;
+        self.message(id, text, Kind::Text, completed, raw).await;
     }
 
     async fn reply(&self, id: String, text: String, params: &Value, completed: bool, raw: String) {
@@ -144,7 +144,15 @@ impl Reader<'_> {
                 .then(|| id.as_str().into());
             }
         }
-        self.message(id, text, false, completed, raw).await;
+        let kind = if !completed
+            && params["item"]["phase"] == "final_answer"
+            && self.shared.state.lock().is_current_turn(self.scope.parent.as_ref(), params)
+        {
+            Kind::FinalAnswer
+        } else {
+            Kind::Text
+        };
+        self.message(id, text, kind, completed, raw).await;
     }
 
     async fn command_item(&self, command: super::native::CommandExecution, completed: bool, raw: String) {
@@ -179,10 +187,10 @@ impl Reader<'_> {
         self.started(id, call, raw).await;
     }
 
-    async fn message(&self, id: String, text: String, thinking: bool, completed: bool, raw: String) {
+    async fn message(&self, id: String, text: String, kind: Kind, completed: bool, raw: String) {
         if completed {
-            self.shared.state.lock().work(self.scope.parent.as_ref()).writing.retain(|open| open.as_str() != id);
-            let block = if thinking {
+            self.shared.state.lock().work(self.scope.parent.as_ref()).writing.retain(|(open, _)| open.as_str() != id);
+            let block = if kind == Kind::Thinking {
                 ContentBlock::Thinking { text }
             } else {
                 ContentBlock::Text { text, images: Vec::new() }
@@ -201,9 +209,7 @@ impl Reader<'_> {
                 )
                 .await;
         } else {
-            let kind = if thinking { BlockKind::Thinking } else { BlockKind::Text };
-            let start = DeltaChange::BlockStart { index: 0, kind, tool_name: None };
-            streaming::write(self.shared, self.scope, id.into(), start).await;
+            streaming::write(self.shared, self.scope, id.into(), kind, None).await;
         }
     }
 

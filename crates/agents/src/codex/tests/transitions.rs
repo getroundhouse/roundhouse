@@ -1,12 +1,10 @@
 #![cfg(test)]
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{RunId, Seq};
+use protocol::model::Seq;
 use protocol::prompt::Prompt;
-use protocol::tail::Tail;
 use serde_json::json;
 
 use super::harness::Harness;
-use super::script::item;
 use crate::testing::Asking;
 use crate::{AgentError, AgentOutput, AgentProcess};
 
@@ -35,64 +33,6 @@ async fn a_late_start_reply_cannot_reopen_a_turn_after_another_has_finished() {
     let active = agent.shared.state.lock().turn.clone();
     agent.stop().await;
     assert_eq!(active, None, "a prompt now would steer the finished turn");
-}
-
-#[tokio::test]
-async fn steering_while_codex_writes_removes_the_unfinished_text_before_the_next_reply() {
-    let mut start = turn("first", false);
-    let text = |id: &str, words: &str| {
-        json!({"method":"item/agentMessage/delta","params":{"threadId":"thread","turnId":"first",
-            "itemId":id,"delta":words}})
-    };
-    start.push(item("thread", "first", json!({"type":"agentMessage","id":"old","text":""}), false));
-    start.push(text("old", "Half a sentence"));
-    let answer = json!({"type":"agentMessage","id":"new","text":"New answer"});
-    let mut h = Harness::new(&json!([
-        {"on":"turn/start","actions":start},
-        {"on":"turn/steer","actions":[
-            {"result":{"turnId":"first"}},
-            item("thread", "first", json!({"type":"userMessage"}), true),
-            text("new", "New answer"),
-            item("thread", "first", answer, true)
-        ]}
-    ]));
-    let agent = h.started().await;
-    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
-    let mut tail = Tail::default();
-    loop {
-        if let AgentOutput::Delta(delta) = h.next().await {
-            tail.apply(&delta);
-            if tail.messages[0].blocks[0].text == "Half a sentence" {
-                break;
-            }
-        }
-    }
-
-    agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
-
-    let mut taken = false;
-    loop {
-        match h.next().await {
-            AgentOutput::Delta(delta) => tail.apply(&delta),
-            AgentOutput::Event { body: EventBody::PromptTaken { prompt }, .. } => {
-                assert_eq!(prompt, Seq::new(2));
-                assert!(tail.is_empty(), "{tail:?}");
-                taken = true;
-            }
-            AgentOutput::Event { body: body @ EventBody::Assistant { .. }, .. } => {
-                assert!(taken);
-                assert_eq!(tail.messages[0].blocks[0].text, "New answer");
-                tail.on_agent_event(RunId::new(1), &body);
-                assert!(tail.is_empty(), "{tail:?}");
-                break;
-            }
-            AgentOutput::Event { .. }
-            | AgentOutput::Retrying(_)
-            | AgentOutput::Report(_)
-            | AgentOutput::Exited { .. } => {}
-        }
-    }
-    agent.stop().await;
 }
 
 #[tokio::test]

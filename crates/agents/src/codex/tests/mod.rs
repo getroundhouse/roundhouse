@@ -14,6 +14,7 @@ mod plans;
 mod reports;
 mod retries;
 mod script;
+mod streaming;
 mod subagents;
 mod thinking;
 mod told;
