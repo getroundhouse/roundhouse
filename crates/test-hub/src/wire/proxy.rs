@@ -161,6 +161,9 @@ fn handle_hub_line(
     let Ok(mut frame) = frame::decode::<HubFrame>(line.as_bytes()) else {
         return out_tx.send(format!("{line}\n").into_bytes()).is_ok();
     };
+    if rules.omit_providers.load(Ordering::Relaxed) && omit_provider(&mut frame) {
+        return true;
+    }
     if let HubFrame::Listed { listed: Listed::Hub(records), .. } = &mut frame
         && rules.older_tool_servers.load(std::sync::atomic::Ordering::Relaxed)
         && let Some(settings) = &mut records.hub_settings
@@ -199,6 +202,26 @@ fn handle_hub_line(
     }
 
     out_tx.send(encoded).is_ok()
+}
+
+fn omit_provider(frame: &mut HubFrame) -> bool {
+    use protocol::client::HubNotice;
+    use protocol::model::{Observation, ObservationKey, RecordKey};
+
+    if let HubFrame::Listed { listed: Listed::Hub(records), .. } = frame {
+        records.providers.clear();
+        records.observations.retain(|o| !matches!(o, Observation::ProviderDeclared { .. }));
+    }
+    matches!(
+        frame,
+        HubFrame::Notice {
+            notice: HubNotice::Provider(_)
+                | HubNotice::Removed { record: RecordKey::Provider { .. }, .. }
+                | HubNotice::Observation(Observation::ProviderDeclared { .. })
+                | HubNotice::ObservationRemoved { observation: ObservationKey::ProviderDeclared { .. }, .. },
+            ..
+        }
+    )
 }
 
 fn frame_subscription(frame: &HubFrame) -> Option<u64> {

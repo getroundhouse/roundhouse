@@ -37,13 +37,14 @@ impl Editor {
         let error = state.error.clone();
         let view = Connections {
             records: &self.records,
+            providers: &self.providers,
             selected: &selected,
             hub: &hub_name,
             installations: &installations,
             disabled: self.disabled(cx) || (state.saving && info.is_some()),
             handle: Rc::new(move |action, window, cx| {
                 let change = |name, change, cx: &mut App| {
-                    if let Some(p) = editor.records.providers().iter().find(|p| p.name == name) {
+                    if let Some(p) = editor.providers.items.iter().find(|p| p.name == name) {
                         editor.change(p, change, cx);
                     }
                 };

@@ -1,6 +1,6 @@
 //! Picker entries retain the connection ID even when two display names match.
-use client_core::records::Snapshot;
 use gpui_kit::{App, Window};
+use protocol::client::providers::Configurations;
 use protocol::model::{ConfiguredProvider, ProviderName};
 
 use super::super::provider_rows;
@@ -16,7 +16,7 @@ pub(super) struct Choices(Vec<Entry>);
 
 impl Choices {
     pub(super) fn new<'a>(
-        records: &Snapshot,
+        list: &Configurations,
         providers: impl Iterator<Item = &'a ConfiguredProvider>,
         selected: Option<&ProviderName>,
     ) -> Self {
@@ -25,7 +25,7 @@ impl Choices {
                 .map(|p| Entry {
                     id: p.name.clone(),
                     label: p.label().to_owned(),
-                    details: provider_rows::details(records, p, false),
+                    details: provider_rows::details(list, p, false),
                     selected: Some(&p.name) == selected,
                 })
                 .collect(),

@@ -12,24 +12,26 @@ use super::screens::{SaveScripts, ScriptContext, ScriptDraft, WorkspaceScripts};
 use super::{Body, OfHub, Page, PageId};
 
 pub(super) fn page(project: &Project, hub: &OfHub) -> Page {
-    let host = Scripts {
-        project: project.clone(),
-        records: hub.records.clone(),
-        hub: hub.asking.as_ref().map(|a| a.hub.clone()),
-    };
+    let project = project.clone();
+    let records = hub.records.clone();
+    let hub = hub.asking.as_ref().map(|a| a.hub.clone());
     Page {
         id: PageId::WorkspaceScripts(project.id.clone()),
         name: project.name.clone().into(),
         icon: IconName::SquareTerminal,
         body: Body::Own {
             about: "Workspace scripts Setup Archive Script variables",
-            draw: Box::new(move |_| host.clone().into_any_element()),
+            draw: Box::new(move |within| {
+                Scripts { within: within.clone(), project: project.clone(), records: records.clone(), hub: hub.clone() }
+                    .into_any_element()
+            }),
         },
     }
 }
 
-#[derive(Clone, IntoElement)]
+#[derive(IntoElement)]
 struct Scripts {
+    within: super::Within,
     project: Project,
     records: Snapshot,
     hub: Option<Hub>,
@@ -79,14 +81,18 @@ impl RenderOnce for Scripts {
                 });
             }) as SaveScripts
         });
-        let context = ScriptContext {
+        let providers = draft
+            .read(cx)
+            .expanded
+            .then(|| self.within.configurations(&self.records, window, cx).map(|(list, _)| list));
+        let context = providers.as_ref().map(|providers| ScriptContext {
             project_id: &project.id,
             project_name: &project.name,
             preferred: project.preferred_provider(),
-            records: &self.records,
+            providers: providers.as_deref().map_err(String::as_str),
             hub_id: &info.hub,
             hub_name: &info.name,
-        };
+        });
         WorkspaceScripts { context, draft: &draft, saved, save, error }.draw(window, cx)
     }
 }

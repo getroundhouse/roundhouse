@@ -21,21 +21,21 @@ use super::{Endpoint, clients};
 use crate::hub::Hub;
 use crate::hub::tests::hub_in;
 
-const WITHIN: Duration = Duration::from_secs(10);
+pub(super) const WITHIN: Duration = Duration::from_secs(10);
 
-struct Listener {
-    hub: Arc<Hub>,
+pub(super) struct Listener {
+    pub(super) hub: Arc<Hub>,
     endpoint: HubEndpoint,
     address: PairedHub,
-    key: ClientKey,
+    pub(super) key: ClientKey,
 }
 
 impl Listener {
-    async fn new(dir: &Path, protocols: &'static [ClientProtocol]) -> Self {
+    pub(super) async fn new(dir: &Path, protocols: &'static [ClientProtocol]) -> Self {
         Self::with_hub(dir, protocols, hub_in(dir)).await
     }
 
-    async fn with_hub(dir: &Path, protocols: &'static [ClientProtocol], hub: Arc<Hub>) -> Self {
+    pub(super) async fn with_hub(dir: &Path, protocols: &'static [ClientProtocol], hub: Arc<Hub>) -> Self {
         let key = ClientKey::make();
         let clients = Clients { protocols, list: dir.join(AUTHORIZED_CLIENTS_FILE), pairing: false };
         hub_endpoint::client_list::add(&clients.list, &key.public(), "phone").unwrap();
@@ -58,7 +58,7 @@ impl Listener {
         (link, connections)
     }
 
-    fn dial(&self) -> tokio::task::JoinHandle<client_core::Result<Connection>> {
+    pub(super) fn dial(&self) -> tokio::task::JoinHandle<client_core::Result<Connection>> {
         let (address, key) = (self.address.clone(), self.key.clone());
         tokio::task::spawn_blocking(move || client_dial::connect(&address, &key, Route::Any, "phone"))
     }
@@ -76,11 +76,11 @@ impl Listener {
         wire
     }
 
-    async fn pair(&self) -> [Wire; 2] {
+    pub(super) async fn pair(&self) -> [Wire; 2] {
         [self.serve(V7).await, self.serve(V6).await]
     }
 
-    async fn empty(&self) {
+    pub(super) async fn empty(&self) {
         waiting::task::until(WITHIN, "a connection outlived the window", || {
             self.hub.status().clients == 0
                 && self.hub.updates.clients.none()
@@ -175,6 +175,11 @@ async fn a_six_only_hub_gets_one_dial_and_its_negotiated_projects_and_records_st
     let client = ready(&window, &mut connections).await;
     assert_eq!(window.hub().status().err(), Some(rrpc::Error::Unsupported));
     assert!(!window.hub().has_mcp_oauth());
+    let providers = window.hub().watch_providers();
+    waiting::task::until(WITHIN, "providers need Client 7", || {
+        providers.current().err() == Some(rrpc::Error::Unsupported)
+    })
+    .await;
     assert!(window.hub().test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
     assert!(window.hub().oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
     let projects = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await.unwrap();

@@ -10,7 +10,7 @@ use protocol::client_to_hub::{ClientToHub, INITIAL_READ};
 use protocol::model::{DeviceId, HubKey, ProjectId, Rev};
 use rrpc::{Error, Pending, Prepared, Reply, Result};
 
-use super::watch::Watches;
+use crate::client::lists::Watches;
 use crate::{ClientError, Connection, Hub};
 
 /// The dialer runs these futures on its existing runtime. Dropping the handle cancels the wait.
@@ -19,14 +19,14 @@ pub type Scheduled = Box<dyn Send + Sync>;
 
 /// Every admitted device sees all projects. Only keys proved by the transport identify that scope.
 #[derive(PartialEq, Eq)]
-pub(super) struct Scope {
+pub(in crate::client) struct Scope {
     hub: HubKey,
     caller: DeviceId,
 }
 
 pub struct ProjectLink {
-    pub(super) scope: Arc<Scope>,
-    pub(super) watches: Watches,
+    pub(in crate::client) scope: Arc<Scope>,
+    pub(in crate::client) watches: Watches,
     client: rrpc::Client,
     start: fn(Work) -> std::io::Result<Scheduled>,
 }
@@ -51,16 +51,16 @@ impl ProjectLink {
         Self { scope: Arc::new(Scope { hub, caller }), watches: Watches::default(), client, start }
     }
 
-    pub(super) fn client(&self, deadline: Instant) -> ProjectsClient {
-        ProjectsClient::new(self.client.clone().until(deadline))
+    pub(in crate::client) fn client(&self, deadline: Instant) -> rrpc::Client {
+        self.client.clone().until(deadline)
     }
 
-    pub(super) fn schedule(&self, work: Work) -> Result<Scheduled> {
+    pub(in crate::client) fn schedule(&self, work: Work) -> Result<Scheduled> {
         (self.start)(work).map_err(|_| Error::Internal)
     }
 
     fn snapshot(&self, through: Rev, until: Instant) -> Result<ProjectList> {
-        let read = self.client(until).summaries().at_least(through.get());
+        let read = ProjectsClient::new(self.client(until)).summaries().at_least(through.get());
         let (send, recv) = flume::bounded(1);
         let _running = self.schedule(Box::pin(async move {
             let _ = send.try_send(read.snapshot().await);

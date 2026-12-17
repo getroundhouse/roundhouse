@@ -16,6 +16,8 @@ mod dual_client;
 #[cfg(test)]
 mod nearby;
 #[cfg(test)]
+mod provider_reads;
+#[cfg(test)]
 mod tests;
 
 pub use clients::serve_stream;

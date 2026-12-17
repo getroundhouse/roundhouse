@@ -103,6 +103,7 @@ impl Hub {
             self.notify(HubNotice::Project(project));
         }
         self.refresh_connections(&mut records, &name, removing, saved.rev);
+        self.provider_changes.send_replace(());
         drop(records);
         if adding && let Some(program) = providers.program(&name) {
             self.watch_provider(&name, program).await;

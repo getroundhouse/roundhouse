@@ -184,3 +184,52 @@ fn a_delayed_workspace_count_does_not_block_the_save_or_follow_the_person_to_ano
     assert!(!ui.has("provider-github"));
     assert!(!ui.has("apply-github-now"));
 }
+
+#[gpui_kit::test]
+fn the_script_picker_and_both_machine_pages_work_without_provider_records(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().with_image_provider().build();
+    let project = hub.project("roundhouse");
+    hub.prepare_preview_providers(&project);
+    hub.wire().omit_provider_records();
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    open_settings(&mut ui);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(1000.0)));
+    assert!(ui.view().records().providers().is_empty());
+    ui.click(format!("settings-page-project-{project}"));
+    ui.click("project-scripts");
+    ui.wait("script variables", |ui| ui.on("show-variables"));
+    ui.click("show-variables");
+    ui.wait("the shared default", |ui| ui.on("preview-provider") && ui.texts_shown().contains("Linux sandbox"));
+    assert!(ui.has("ROUNDHOUSE_PROVIDER_ID"));
+    assert!(ui.has("ROUNDHOUSE_PROVIDER_NAME"));
+    assert!(ui.has("ROUNDHOUSE_PROVIDER_TYPE"));
+    assert!(!ui.has("size") && !ui.has("size-Large"));
+    ui.pick_item("preview-provider", "Release builds, Build Studio");
+    ui.wait("the project provider", |ui| ui.texts_shown().contains("Release builds"));
+    ui.click("project-providers");
+    ui.wait("project machines", |ui| ui.on("provider-remote"));
+    ui.click("provider-remote");
+    ui.wait("the size and image options", |ui| ui.has("rebuild") && ui.on("size"));
+    ui.pick_item("size", "Large, 8 CPUs  ·  16 GiB");
+    ui.wait("the project uses the shared preset", |_| {
+        hub.projects()[0].machines.get(&"remote".into()).is_some_and(|m| m.preset.as_deref() == Some("Large"))
+    });
+
+    ui.click("settings-page-providers");
+    ui.wait("hub providers", |ui| ui.on("provider-remote"));
+    ui.click("provider-remote");
+    let before = hub.asked().count("change_provider");
+    ui.click("test-provider");
+    ui.wait("the saved connection passed", |ui| ui.has("provider-test-passed"));
+    assert_eq!(hub.asked().count("change_provider"), before + 1, "Provider 1 still needs the control call");
+    ui.click("Machine sizes");
+    assert!(ui.has("size-Large"));
+    ui.click("preferences");
+    ui.pick_item("hub-default", "Local");
+    ui.wait("the default switched", |ui| ui.texts_shown().contains("Default · Local"));
+    ui.click("provider-remote");
+    ui.click("General");
+    ui.wait("the old default can now be restricted", |ui| ui.has("provider-access"));
+    assert!(ui.view().records().providers().is_empty());
+}

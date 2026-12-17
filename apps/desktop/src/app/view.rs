@@ -40,8 +40,8 @@ impl Render for AppView {
             let (hub, width) = (self.settings_of_hub(cx), Side::Left.width(cx));
             let switcher = crate::sidebar::switcher(self, window, cx).into_any_element();
             let name = self.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
-            let page =
-                crate::settings::page(&self.settings_focus, width, back, hub, chosen).on_hub(switcher, name.to_owned());
+            let page = crate::settings::page(&self.settings_focus, width, back, hub, self.linked.clone(), chosen)
+                .on_hub(switcher, name.to_owned());
             return self
                 .root(div(), window, cx)
                 .child(page)

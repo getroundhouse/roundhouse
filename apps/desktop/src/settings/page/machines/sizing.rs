@@ -13,6 +13,7 @@ use super::Machine;
 impl Machine {
     pub(super) fn size(&self, provider: &ConfiguredProvider, window: &Window, cx: &App) -> Div {
         let machine = self.clone();
+        let name = provider.label().to_owned();
         let profile = provider.settings.clone().unwrap_or_default();
         let current = self.saved.preset.as_ref().or(profile.default_size.as_ref());
         let resolved = profile.size(self.saved.preset.as_deref());
@@ -63,8 +64,10 @@ impl Machine {
                     );
                 }
                 let machine = machine.clone();
-                menu.separator()
-                    .row(look::menu_row("Custom size…").on_choose(move |window, cx| machine.add_size(window, cx)))
+                let name = name.clone();
+                menu.separator().row(
+                    look::menu_row("Custom size…").on_choose(move |window, cx| machine.add_size(&name, window, cx)),
+                )
             },
         );
         provider_rows::setting("Workspace size", note, button, window, cx)
@@ -85,18 +88,11 @@ impl Machine {
         self.change(MachineChange::Save { settings }, cx);
     }
 
-    fn add_size(&self, window: &mut Window, cx: &mut App) {
+    fn add_size(&self, name: &str, window: &mut Window, cx: &mut App) {
         let cpus = cx.new(|cx| InputState::new(window, cx));
         let memory = cx.new(|cx| InputState::new(window, cx));
         let focus = cpus.clone();
         let machine = self.clone();
-        let name = self
-            .host
-            .records
-            .providers()
-            .iter()
-            .find(|p| p.name == self.name)
-            .map_or(self.name.as_str(), ConfiguredProvider::label);
         let lead = format!(
             "Only new {} workspaces on {name} will use this size. Existing workspaces keep their size.",
             self.host.project.name

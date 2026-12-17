@@ -134,7 +134,7 @@ impl<C: Connect> Linker<C> {
             Err(refused) => {
                 // A revoked key can be refused before another connection reaches the view.
                 if refused.unauthorized {
-                    self.shared.kept.forget_projects();
+                    self.shared.kept.forget_lists();
                 }
                 self.failed(refused)
             }

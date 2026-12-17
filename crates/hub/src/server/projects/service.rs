@@ -1,16 +1,15 @@
 use std::sync::Arc;
 
-use protocol::client::ErrorCode;
 use protocol::client::projects::{Change, ProjectList, Projects, Rename, RenameOutcome};
 use protocol::client_to_hub::ClientToHub;
 use rrpc::{Context, Error, Feed, HandlerResult, Reply, Result};
 use rrpc_runtime::{Limits, Server};
-use tokio::sync::{Mutex, watch};
 
 use crate::hub::projects::changes;
 use crate::hub::{Counted, Hub, off_thread};
 use crate::incoming::ClientAccess;
 use crate::server::Connection;
+use crate::server::lists::{List, failure};
 use crate::server::rpc::Service;
 use crate::store::{Renaming, SavedRename};
 
@@ -59,66 +58,22 @@ impl Projects for Service {
     }
 
     async fn summaries(&self, cx: Context) -> Result<Feed<ProjectList, Change>> {
-        let _count = Counted::request(&self.hub);
-        let waiting = self.hub.project_changes();
-        let list = self.hub.project_summaries(&self.access).await.map_err(|e| failure(e.code))?;
-        let through = list.through.get();
-        if !cx.watching() {
-            return Ok(Feed::new(list, through));
-        }
-        let feed = Feed::new(list.clone(), through);
-        let following = Arc::new(Mutex::new(Following {
-            hub: self.hub.clone(),
-            access: self.access.clone(),
-            previous: list,
-            waiting,
-        }));
-        Ok(feed.follow(move || {
-            let following = following.clone();
-            async move { following.lock().await.next().await }
-        }))
+        self.list(cx, self.hub.project_changes()).await
     }
 }
 
-struct Following {
-    hub: Arc<Hub>,
-    access: ClientAccess,
-    previous: ProjectList,
-    waiting: watch::Receiver<()>,
-}
+impl List for ProjectList {
+    type Change = Change;
 
-impl Following {
-    async fn next(&mut self) -> Result<rrpc::Change<Change>> {
-        loop {
-            self.waiting.changed().await.map_err(|_| Error::Disconnected)?;
-            let list = self.hub.project_summaries(&self.access).await.map_err(|e| failure(e.code))?;
-            if list.through <= self.previous.through {
-                continue;
-            }
-            let through = list.through.get();
-            let change = changes(&self.previous, &list);
-            self.previous = list;
-            return Ok(match change {
-                Some(value) => rrpc::Change::Value { value, through },
-                None => rrpc::Change::Progress(through),
-            });
-        }
+    async fn read(hub: &Hub, access: &ClientAccess) -> Result<Self> {
+        hub.project_summaries(access).await.map_err(|e| failure(e.code))
     }
-}
 
-fn failure(code: ErrorCode) -> Error {
-    match code {
-        ErrorCode::Conflict => Error::Conflict,
-        ErrorCode::Unauthorized => Error::Unauthorized,
-        ErrorCode::Unavailable => Error::Unavailable,
-        ErrorCode::InvalidRequest => Error::Malformed,
-        ErrorCode::Internal
-        | ErrorCode::Unknown
-        | ErrorCode::NotFound
-        | ErrorCode::NameTaken
-        | ErrorCode::Worker
-        | ErrorCode::NeedsForce
-        | ErrorCode::VersionMismatch
-        | ErrorCode::Unsupported => Error::Internal,
+    fn through(&self) -> u64 {
+        self.through.get()
+    }
+
+    fn changes(&self, next: &Self) -> Option<Change> {
+        changes(self, next)
     }
 }

@@ -1,10 +1,12 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use parking_lot::Mutex;
+use protocol::client::projects::ProjectList;
+use protocol::client::providers::Configurations;
 use protocol::model::DeviceId;
 
 use super::in_use::InUse;
-use crate::client::{Carried, Lasting, ProjectViews};
+use crate::client::{Carried, Lasting, Views};
 use crate::{Connection, Drafts, RecordsFeed};
 
 pub(crate) struct Kept {
@@ -29,8 +31,17 @@ pub(crate) struct Kept {
 struct Opened {
     /// Caught up or not, since what's followed starts again from where it stands on it.
     connection: Option<Connection>,
-    projects: ProjectViews,
+    projects: Views<ProjectList>,
+    providers: Views<Configurations>,
     each: Vec<Box<dyn Carried>>,
+}
+
+impl Opened {
+    /// A refused dial cannot leave any list showing data from an earlier connection.
+    fn reconnect_lists(&self, connection: Option<&Connection>) {
+        self.projects.reconnect(connection);
+        self.providers.reconnect(connection);
+    }
 }
 
 impl Kept {
@@ -132,7 +143,7 @@ impl Kept {
         self.in_use.connected(connection);
         let mut opened = self.opened.lock();
         opened.connection = Some(connection.clone());
-        opened.projects.reconnect(connection);
+        opened.reconnect_lists(Some(connection));
         if feed.is_some() {
             opened.each.retain(|open| open.carry_on(connection));
         }
@@ -145,8 +156,14 @@ impl Kept {
         projects.watch(connection.as_ref())
     }
 
-    pub(crate) fn forget_projects(&self) {
-        self.opened.lock().projects.forget();
+    pub(crate) fn watch_providers(&self) -> crate::ListWatch<Configurations> {
+        let mut opened = self.opened.lock();
+        let Opened { connection, providers, .. } = &mut *opened;
+        providers.watch(connection.as_ref())
+    }
+
+    pub(crate) fn forget_lists(&self) {
+        self.opened.lock().reconnect_lists(None);
     }
 
     pub(crate) fn set_ready(&self, ready: Option<Connection>) {

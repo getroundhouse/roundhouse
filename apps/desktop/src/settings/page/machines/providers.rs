@@ -5,10 +5,8 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Entity, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window, div};
 use look::{ButtonKind, ControlSize, Space, TabWidth, Type, Typeset as _};
 use protocol::client::machines::{ChangeMachine, MachineChange};
-use protocol::model::{
-    ConfiguredProvider, ImageBuild, ImageState, InstanceId, MachineSettings, Observed, Project, ProviderName,
-};
-use protocol::provider::Feature;
+use protocol::client::providers::Configurations;
+use protocol::model::{ConfiguredProvider, ImageBuild, ImageState, InstanceId, MachineSettings, Project, ProviderName};
 
 use super::super::{Body, OfHub, Page, PageId, Within, layout, provider_rows};
 use super::{builds, scripts};
@@ -27,8 +25,7 @@ pub(in super::super) fn page(project: &Project, hub: &OfHub) -> Page {
         body: Body::Own {
             about: "Machines Machine providers Workspace size Base image Build history",
             draw: Box::new(move |within| {
-                let history = client_ui::build_history::Layout::for_width(within.width);
-                ProviderPage { host: host.clone(), history, within: within.clone() }.into_any_element()
+                ProviderPage { host: host.clone(), within: within.clone() }.into_any_element()
             }),
         },
     }
@@ -40,7 +37,6 @@ pub(crate) type Opened = std::rc::Rc<dyn Fn(protocol::client::new_workspace::New
 struct ProviderPage {
     within: Within,
     host: Providers,
-    history: client_ui::build_history::Layout,
 }
 
 #[derive(Clone)]
@@ -77,32 +73,26 @@ pub(super) struct Machine {
     pub(super) host: Providers,
 }
 
-impl Providers {
-    pub(super) fn offers(&self, name: &ProviderName, feature: Feature) -> bool {
-        match self.records.provider_declaration(name) {
-            Observed::Current { value } | Observed::AsOf { value, .. } => value.capabilities.has(feature),
-            Observed::NotKnown | Observed::Unknown => false,
-        }
-    }
-}
-
 impl RenderOnce for ProviderPage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let selected =
-            window.use_keyed_state(format!("machine-{}", self.host.project.id), cx, |_, _| None::<ProviderName>);
+        let (providers, fresh) = match self.within.configurations(&self.host.records, window, cx) {
+            Ok(list) => list,
+            Err(message) => return div().child(message),
+        };
+        let mut host = self.host;
+        if !fresh {
+            host.hub = None;
+        }
+        let selected = window.use_keyed_state(format!("machine-{}", host.project.id), cx, |_, _| None::<ProviderName>);
         let chosen = selected.read(cx).clone();
-        let provider = self
-            .host
-            .records
-            .providers()
-            .iter()
-            .find(|p| p.available_to(&self.host.project.id) && Some(&p.name) == chosen.as_ref());
+        let provider =
+            providers.items.iter().find(|p| p.available_to(&host.project.id) && Some(&p.name) == chosen.as_ref());
         let body = if let Some(provider) = provider {
             let name = provider.name.clone();
-            let view = window
-                .use_keyed_state(format!("machine-{}-{name}", self.host.project.id), cx, |_, _| Detail::default());
-            let saved = self.host.project.machines.get(&name).cloned().unwrap_or_default();
-            let machine = Machine { name, view, saved, host: self.host.clone() };
+            let view =
+                window.use_keyed_state(format!("machine-{}-{name}", host.project.id), cx, |_, _| Detail::default());
+            let saved = host.project.machines.get(&name).cloned().unwrap_or_default();
+            let machine = Machine { name, saved, view, host };
             let back = look::button("all-providers", ButtonKind::Quiet, ControlSize::Regular, "Machines")
                 .icon(Lucide::ArrowLeft)
                 .on_click(move |_, _, cx| {
@@ -113,13 +103,13 @@ impl RenderOnce for ProviderPage {
                 });
             v_flex().gap(Space::Large).child(h_flex().child(back)).child(machine.detail(
                 provider,
-                self.history,
+                &providers,
                 &self.within,
                 window,
                 cx,
             ))
         } else {
-            self.host.list(&selected, &self.within, window, cx)
+            host.list(&providers, &selected, &self.within, window, cx)
         };
         v_flex()
             .w_full()
@@ -177,14 +167,15 @@ impl Machine {
     fn detail(
         &self,
         provider: &ConfiguredProvider,
-        history: client_ui::build_history::Layout,
+        providers: &Configurations,
         within: &Within,
         window: &mut Window,
         cx: &mut App,
     ) -> Div {
-        let images = self.host.offers(&self.name, Feature::BaseImages);
-        let sizes = self.host.offers(&self.name, Feature::Sizes);
-        let (title, kind) = provider_rows::identity(&self.host.records, provider, true);
+        let display = providers.display.get(&self.name);
+        let images = display.is_some_and(|d| d.base_images);
+        let sizes = display.is_some_and(|d| d.sizes);
+        let (title, kind) = provider_rows::identity(providers, provider, true);
         let label = v_flex()
             .flex_1()
             .min_w_0()
@@ -198,7 +189,7 @@ impl Machine {
         let tab = self.view.read(cx).tab;
         let body = images.then(|| match tab {
             Tab::Image => self.image(window, cx),
-            Tab::History => self.history(history, window, cx),
+            Tab::History => self.history(client_ui::build_history::Layout::for_width(within.width), window, cx),
         });
         let content = v_flex()
             .gap(if tab == Tab::History { Space::Small } else { Space::XLarge })

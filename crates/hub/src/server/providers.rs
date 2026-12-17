@@ -1,14 +1,40 @@
-use protocol::client::providers::{Providers, TestOutcome};
+use protocol::client::providers::{Configurations, Providers, TestOutcome};
 use protocol::model::ProviderName;
 use providers::ProviderError;
-use rrpc::{Context, Error, HandlerResult};
+use rrpc::{Context, Error, Feed, HandlerResult, Result};
 use tokio::time::{Instant, timeout_at};
 
+use super::lists::{List, failure};
 use super::rpc::Service;
-use crate::hub::Counted;
+use crate::hub::{Counted, Hub};
+use crate::incoming::ClientAccess;
 use crate::provider_link::ProbeError;
 
+impl List for Configurations {
+    type Change = Self;
+
+    async fn read(hub: &Hub, access: &ClientAccess) -> Result<Self> {
+        access.authorize().map_err(|_| Error::Unauthorized)?;
+        let list = hub.provider_configurations().await.map_err(|e| failure(e.code))?;
+        access.authorize().map_err(|_| Error::Unauthorized)?;
+        Ok(list)
+    }
+
+    fn through(&self) -> u64 {
+        self.through.get()
+    }
+
+    fn changes(&self, next: &Self) -> Option<Self> {
+        // One small list replaces the previous one, including removals and default switches.
+        (self.items != next.items || self.display != next.display).then(|| next.clone())
+    }
+}
+
 impl Providers for Service {
+    async fn configurations(&self, cx: Context) -> Result<Feed<Configurations, Configurations>> {
+        self.list(cx, self.hub.provider_changes()).await
+    }
+
     async fn test(&self, cx: Context, provider: ProviderName) -> HandlerResult<TestOutcome> {
         let _count = Counted::request(&self.hub);
         self.access.authorize().map_err(|_| Error::Unauthorized)?;
@@ -50,7 +76,7 @@ mod tests {
     use protocol::client::ErrorCode;
     use protocol::client::machines::{ChangeProvider, ProviderChange};
     use protocol::client::v7::ClientToHub;
-    use protocol::model::ProviderStatus;
+    use protocol::model::{ProviderSettings, ProviderStatus};
     use providers::WorkerReach;
     use rrpc::Reply;
     use rrpc_runtime::Limits;
@@ -75,6 +101,11 @@ mod tests {
         let asked = provider.asked();
         config.provider = Arc::new(provider);
         let hub = Hub::in_memory(config).await.unwrap();
+        let (service, revoke) = admitted(hub);
+        (service, asked, revoke)
+    }
+
+    fn admitted(hub: Arc<Hub>) -> (Service, watch::Sender<bool>) {
         let (revoke, revoked) = watch::channel(false);
         let service = Service {
             paired: None,
@@ -83,7 +114,7 @@ mod tests {
             access: ClientAccess { key: "phone".into(), revoked },
             limits: Limits::default(),
         };
-        (service, asked, revoke)
+        (service, revoke)
     }
 
     async fn probe(service: &Service, name: &str, deadline: Instant) -> rrpc::Result<TestOutcome> {
@@ -157,5 +188,103 @@ mod tests {
         assert_eq!(probe(&service, ProviderName::LOCAL, Instant::now() + left).await, Err(Error::Timeout));
         assert!(held.send(()).is_err());
         assert_eq!(probe(&service, ProviderName::LOCAL, Instant::now() + WAIT).await, Ok(TestOutcome::Reachable));
+    }
+
+    async fn open(service: &Service, watching: bool) -> (Configurations, Option<rrpc::Source>) {
+        use rrpc::Apply as _;
+        let method = ClientToHub::spec().method("Providers.configurations").unwrap();
+        let deadline = (Instant::now() + WAIT).into_std();
+        let cx = Context::incoming(method, deadline, None, &rrpc::encode(()).unwrap(), None, watching).unwrap();
+        let rrpc::Response::Feed { initial, through, next } =
+            service.configurations(cx).await.unwrap().response().unwrap()
+        else {
+            panic!("expected a provider list")
+        };
+        let list: Configurations = rrpc::decode(&initial).unwrap();
+        list.validate(through).unwrap();
+        (list, next)
+    }
+
+    async fn replace(list: &mut Configurations, next: &mut rrpc::Source) {
+        use rrpc::Apply as _;
+        let rrpc::Delivery::Value(bytes, through) = tokio::time::timeout(WAIT, next()).await.unwrap().unwrap() else {
+            panic!("expected a replacement")
+        };
+        list.apply(rrpc::decode(&bytes).unwrap(), through).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_relist_during_a_default_switch_and_the_watch_see_both_rows_at_one_revision() {
+        use rusqlite::functions::FunctionFlags;
+        use tokio::sync::Notify;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = serde_json::json!({"providers":[{"name":"cloud","program":"unused"}]});
+        let (service, _revoke) = admitted(Hub::with_saved_providers(dir.path(), file).await);
+        let (mut list, next) = open(&service, true).await;
+        let [cloud, local] = list.items.as_slice() else { panic!() };
+        assert!(!cloud.is_default && local.is_default);
+        let request =
+            ChangeProvider { name: cloud.name.clone(), expected: Some(cloud.rev), change: ProviderChange::MakeDefault };
+
+        let entered = Arc::new(Notify::new());
+        let trigger = entered.clone();
+        let (release, held) = std::sync::mpsc::channel();
+        {
+            let writer = service.hub.store().holding_writes();
+            writer
+                .create_scalar_function("pause_switch", 0, FunctionFlags::SQLITE_INNOCUOUS, move |_| {
+                    trigger.notify_one();
+                    held.recv_timeout(WAIT).unwrap();
+                    Ok(0)
+                })
+                .unwrap();
+            writer
+                .execute_batch(
+                    "CREATE TEMP TRIGGER changing BEFORE UPDATE OF default_id ON provider_configuration
+                BEGIN SELECT pause_switch(); END",
+                )
+                .unwrap();
+        }
+        let hub = service.hub.clone();
+        let change = tokio::spawn(async move { hub.change_provider(request).await });
+        tokio::time::timeout(WAIT, entered.notified()).await.unwrap();
+        let ((after, _), ()) = tokio::time::timeout(WAIT, async {
+            tokio::join!(biased; open(&service, false), async {
+                release.send(()).unwrap();
+                change.await.unwrap().unwrap();
+            })
+        })
+        .await
+        .unwrap();
+        replace(&mut list, &mut next.unwrap()).await;
+        let [cloud, local] = list.items.as_slice() else { panic!() };
+        assert!(cloud.is_default && !local.is_default);
+        assert_eq!(cloud.rev, local.rev);
+        assert_eq!(cloud.rev, list.through);
+        assert_eq!(list, after);
+    }
+
+    #[tokio::test]
+    async fn removing_the_newest_entry_advances_even_when_no_remaining_row_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = serde_json::json!({"providers":[{"name":"cloud","program":r"C:\private\tool", "args":["private-argument"]}]});
+        let (service, _revoke) = admitted(Hub::with_saved_providers(dir.path(), file).await);
+        let (mut list, next) = open(&service, true).await;
+        let encoded = rrpc::encode(&list).unwrap();
+        assert!(!encoded.windows(7).any(|part| part == b"private"));
+        let mut next = next.unwrap();
+        let edit = |expected, change| {
+            service.hub.change_provider(ChangeProvider { name: "cloud".into(), expected: Some(expected), change })
+        };
+        edit(list.items[0].rev, ProviderChange::Save { settings: ProviderSettings::default() }).await.unwrap();
+        replace(&mut list, &mut next).await;
+        let newest = list.through;
+        edit(newest, ProviderChange::Remove).await.unwrap();
+        replace(&mut list, &mut next).await;
+        assert!(list.through > newest);
+        assert_eq!(list.items.len(), 1);
+        assert!(list.items[0].name.is_local());
+        assert_eq!(list, open(&service, false).await.0);
     }
 }

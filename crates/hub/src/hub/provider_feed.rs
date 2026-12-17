@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use protocol::client::providers::{Configurations, Display};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{ConfiguredProvider, ProviderDeclaration, ProviderName, ProviderStatus, Rev};
 use tracing::warn;
@@ -10,6 +11,28 @@ use crate::provider_link::ProgramState;
 use crate::store::Store;
 
 impl Hub {
+    pub(crate) fn provider_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.provider_changes.subscribe()
+    }
+
+    pub(crate) async fn provider_configurations(&self) -> Result<Configurations, ApiError> {
+        // Writers hold this lock from allocating the revision through both sides of a default switch.
+        // A removal or a declaration can be newer than every remaining configuration.
+        let records = self.provider_records.lock().await;
+        let through = self.blocking(Store::current_rev).await?;
+        let display = records
+            .iter()
+            .filter_map(|row| {
+                let last = self.observation_value::<ProviderDeclared>(&row.name)?;
+                Some((row.name.clone(), Display::from(&last)))
+            })
+            .collect();
+        let mut items = records.clone();
+        drop(records);
+        items.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(Configurations { through, items, display })
+    }
+
     /// Before serving clients. The local provider already knows its environment. Providers report independently
     /// as their connections open and close, so a slow hello holds up neither startup nor a subscription.
     pub(crate) async fn publish_providers(self: &Arc<Self>) {
@@ -68,6 +91,8 @@ impl Hub {
         if let Err(error) = self.record_provider(name, program, state).await {
             warn!(name: "provider.unrecorded", provider = %name, error = error.message, "Couldn't record the provider's state");
         }
+        // A hello can change display details even if recording the status fails.
+        self.provider_changes.send_replace(());
     }
 
     async fn record_provider(
@@ -130,5 +155,15 @@ impl Hub {
             records.push(record.clone());
         }
         self.notify(HubNotice::Provider(record));
+    }
+}
+
+#[cfg(test)]
+impl Hub {
+    pub(crate) async fn with_saved_providers(dir: &std::path::Path, file: serde_json::Value) -> Arc<Self> {
+        let hub = super::tests::hub_in(dir);
+        *hub.providers.write() = Arc::new(crate::provider_set::tests::loaded(dir, Some(file.to_string())));
+        hub.publish_providers().await;
+        hub
     }
 }

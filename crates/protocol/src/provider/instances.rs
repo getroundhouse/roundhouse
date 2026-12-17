@@ -109,9 +109,12 @@ impl Reply for BaseImageMade {
 }
 
 /// What an instance is given. A provider takes the nearest it offers.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
+    #[n(1)]
     pub cpus: u32,
+    #[n(2)]
     pub memory_mib: u32,
 }
 

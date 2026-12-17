@@ -32,6 +32,7 @@ impl Render for Settings {
         match &self.view {
             View::Providers(selected) => {
                 let page = Connections {
+                    providers: &records.provider_configurations(),
                     records,
                     hub,
                     installations: &self.installations,
@@ -42,7 +43,13 @@ impl Render for Settings {
                 page.draw(width, window, cx, |_, _, _| panic!("the general page is drawn in the provider gallery"))
             }
             View::Machines => {
-                let machines = Machines { records, project, hub, disabled: false, handle: Rc::new(|_, _, _| {}) };
+                let machines = Machines {
+                    providers: &records.provider_configurations(),
+                    project,
+                    hub,
+                    disabled: false,
+                    handle: Rc::new(|_, _, _| {}),
+                };
                 machines.draw(width, window, cx, |provider| {
                     let size =
                         if provider.name.as_str() == "remote" { "4 CPUs  ·  8 GiB" } else { "Provider default" };
@@ -69,14 +76,15 @@ impl Settings {
             draft
         });
         let context = ScriptContext {
-            records: &self.records,
+            providers: Ok(&self.records.provider_configurations()),
             project_id: &project.id,
             project_name: &project.name,
             hub_id: &HubId::from("7049e843ca594a5d835fe8c0095d8aca"),
             hub_name: "Mac Studio",
             preferred: project.preferred_provider(),
         };
-        WorkspaceScripts { draft: &draft, context, saved: &saved, save: None, error: None }.draw(window, cx)
+        WorkspaceScripts { draft: &draft, context: expanded.then_some(context), saved: &saved, save: None, error: None }
+            .draw(window, cx)
     }
 }
 

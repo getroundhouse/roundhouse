@@ -5,8 +5,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Entity, ParentElement as _, Styled as _, Task, Window, div};
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::client::machines::{ChangeProvider, ProviderChange};
-use protocol::model::{ConfiguredProvider, Observed, ProviderSettings};
-use protocol::provider::Feature;
+use protocol::model::{ConfiguredProvider, ProviderSettings};
 
 use super::feedback::Feedback;
 use super::{Asking, provider_rows};
@@ -24,6 +23,7 @@ pub(super) struct State {
 pub(super) struct Editor {
     pub(super) hub_name: String,
     pub(super) records: Snapshot,
+    pub(super) providers: std::sync::Arc<protocol::client::providers::Configurations>,
     pub(super) asking: Option<Asking>,
     pub(super) selection: Entity<super::super::screens::ProviderPage>,
     pub(super) state: Entity<State>,
@@ -95,7 +95,7 @@ impl Editor {
     }
 
     pub(super) fn detail(&self, p: &ConfiguredProvider, window: &mut Window, cx: &mut App) -> Div {
-        let (title, kind) = provider_rows::identity(&self.records, p, true);
+        let (title, kind) = provider_rows::identity(&self.providers, p, true);
         let (editor, provider) = (self.clone(), p.clone());
         let header = h_flex()
             .gap(Space::Large)
@@ -106,10 +106,7 @@ impl Editor {
                     .off(self.disabled(cx) || p.settings.is_none())
                     .on_click(move |_, _, cx| editor.change(&provider, ProviderChange::Test, cx)),
             );
-        let offers = match self.records.provider_declaration(&p.name) {
-            Observed::Current { value } | Observed::AsOf { value, .. } => value.capabilities.has(Feature::Sizes),
-            Observed::Unknown | Observed::NotKnown => false,
-        };
+        let offers = self.providers.display.get(&p.name).is_some_and(|d| d.sizes);
         let mut body = v_flex()
             .gap(Space::XLarge)
             .child(

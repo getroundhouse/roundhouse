@@ -76,10 +76,12 @@ impl Entry {
     }
 
     fn kind(&self) -> Option<String> {
-        self.provider.clone().or_else(|| {
+        let kind = self.provider.clone().or_else(|| {
             let stem = Path::new(self.program.as_ref()?).file_stem()?.to_str()?;
             Some(stem.trim_start_matches("roundhouse-provider-").to_owned())
-        })
+        })?;
+        // A program imported from another platform can still have a directory in its stem.
+        (!kind.contains(['/', '\\']) && !kind.contains(char::is_control)).then_some(kind)
     }
 
     /// The provider it names, whose program starts when first needed. `None` for an entry that names both a published
@@ -304,5 +306,21 @@ impl ProviderSet {
             ending.spawn(async move { provider.shut_down(PROGRAM_GRACE).await });
         }
         ending.join_all().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Entry;
+
+    #[test]
+    fn the_provider_kind_never_displays_an_imported_directory_or_control_characters() {
+        let kind = |program: &str| {
+            let entry: Entry = serde_json::from_value(serde_json::json!({"name":"lab","program":program})).unwrap();
+            entry.kind()
+        };
+        assert_eq!(kind("/private/roundhouse-provider-studio").as_deref(), Some("studio"));
+        assert_eq!(kind(r"C:\private\roundhouse-provider-studio.exe").as_deref(), cfg!(windows).then_some("studio"));
+        assert_eq!(kind("studio\nlab"), None);
     }
 }

@@ -103,6 +103,15 @@ impl Connection {
         self.inner.application.as_ref()?.failure.lock().take()
     }
 
+    /// In-memory hubs attach their generated services after greeting the control pipe.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn use_client_seven(&self, client: Client, schedule: fn(Work) -> std::io::Result<Scheduled>) -> Result<()> {
+        let device = self.closer.client_key().ok_or(Error::Unauthorized)?;
+        let link = ProjectLink::on("in-memory".into(), device.into(), client.clone(), schedule);
+        self.inner.projects.set(link).map_err(|_| Error::Conflict)?;
+        self.inner.seven.set(client).map_err(|_| Error::Conflict)
+    }
+
     pub fn application_client(&self) -> Option<&Client> {
         self.inner.seven.get()
     }

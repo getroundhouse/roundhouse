@@ -1,6 +1,6 @@
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::{App, IntoElement, RenderOnce, Window};
+use gpui_kit::{App, IntoElement, ParentElement as _, RenderOnce, Window, div};
 
 use super::super::{Asking, Body, OfHub, Page, PageId, Within};
 use super::management;
@@ -28,13 +28,18 @@ struct ProvidersPage {
 
 impl RenderOnce for ProvidersPage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (providers, fresh) = match self.within.configurations(&self.records, window, cx) {
+            Ok(list) => list,
+            Err(message) => return div().child(message),
+        };
         let width = self.within.width;
         let key = format!("providers-panel-{}", self.within.chosen.entity_id());
         let state = window.use_keyed_state(key, cx, |_, _| management::State::default());
         let editor = management::Editor {
             hub_name: self.within.hub_name,
             records: self.records,
-            asking: self.asking,
+            providers,
+            asking: self.asking.filter(|_| fresh),
             selection: self.within.provider,
             state,
         };

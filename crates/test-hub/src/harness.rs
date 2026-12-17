@@ -131,11 +131,11 @@ impl TestHub {
     pub fn connector_with_seven(
         &self,
     ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
-        let connect = self.connector();
-        let hub = self.hub.clone();
+        let (connect, hub) = (self.connector(), self.hub.clone());
         move |intro| {
             let connection = connect(intro)?;
-            connection.use_client_seven(hub.seven_for_test(CLIENT_KEY, runtime::handle().clone()))?;
+            let client = hub.seven_for_test(CLIENT_KEY, runtime::handle());
+            connection.use_client_seven(client, |work| Ok(runtime::schedule(work)))?;
             Ok(connection)
         }
     }

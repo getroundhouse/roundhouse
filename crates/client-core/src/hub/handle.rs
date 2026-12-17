@@ -28,6 +28,10 @@ impl Hub {
         self.kept.watch_projects()
     }
 
+    pub fn watch_providers(&self) -> crate::ListWatch<protocol::client::providers::Configurations> {
+        self.kept.watch_providers()
+    }
+
     pub(crate) fn of(kept: Arc<Kept>) -> Hub {
         Hub { kept }
     }

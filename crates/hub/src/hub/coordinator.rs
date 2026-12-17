@@ -76,6 +76,7 @@ pub struct Hub {
     pub(super) links: super::repo_links::Passes,
     pub(super) repositories_seen: super::repo_links::SeenLately,
     pub(super) providers: parking_lot::RwLock<Arc<ProviderSet>>,
+    pub(super) provider_changes: watch::Sender<()>,
     pub(super) provider_records: AsyncMutex<Vec<protocol::model::ConfiguredProvider>>,
     pub(super) agents: Vec<AgentDescription>,
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
