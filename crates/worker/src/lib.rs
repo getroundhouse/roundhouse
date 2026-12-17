@@ -35,7 +35,7 @@ pub use attach::attach;
 pub use claim::{ClaimError, InstanceClaim, claim_instance, claim_to_serve};
 pub use deleting::{Deleter, delete_trees};
 pub use git_environment::{CredentialHelper, answer_credential_request};
-pub use serve::{Config, DialFailed, HubLinkV7, serve, serve_dialing, serve_dialing_v7};
+pub use serve::{Config, DialFailed, HubLinkV7, WorkerToolsV7, serve, serve_dialing, serve_dialing_v7};
 pub use timers::Timers;
 pub use tools::ComputerHelper;
 #[cfg(any(test, feature = "testing"))]

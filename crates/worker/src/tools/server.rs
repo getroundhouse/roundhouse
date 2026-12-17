@@ -12,7 +12,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::SessionId;
 use protocol::worker::ToolsToken;
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
-use tokio::task::{AbortHandle, JoinSet};
+use tokio::task::{JoinHandle, JoinSet};
 use tracing::{info, warn};
 
 use super::hub::ToolHub;
@@ -70,32 +70,46 @@ pub(crate) struct Addresses {
 
 pub(crate) struct Tools<H = Arc<Asks>> {
     pub(super) asks: H,
-    pub(super) build: Build,
+    pub(crate) build: Build,
     /// Kept while the worker runs, since a session's token doesn't change.
     pub(super) tokens: Mutex<HashMap<ToolsToken, Arc<Caller>>>,
     pub(crate) proxy: Proxy,
     /// Each chat's helper for using apps, which the `computer` server's tools act through.
     pub(crate) computers: Arc<Computers>,
-    /// Held while it starts serving, so two agents starting at once can't start two servers, and one can't start once
-    /// the worker is stopping.
-    pub(super) serving: tokio::sync::Mutex<Serving>,
+    // Starts and address lookups wait for the port probe. Shutdown must work even from Drop.
+    starting: tokio::sync::Mutex<()>,
+    pub(super) serving: Mutex<Serving>,
 }
 
 pub(super) enum Serving {
     NotYet,
     On {
         port: u16,
-        accepting: AbortHandle,
+        accepting: JoinHandle<()>,
     },
     /// The worker is stopping, so nothing may serve again, or it would keep the worker running.
     Stopped,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ServeError {
+    #[error("the worker is stopping")]
+    Stopping,
+    #[error("couldn't serve the worker's tools: {0}")]
+    Bind(#[from] io::Error),
+}
+
+impl From<ServeError> for ApiError {
+    fn from(error: ServeError) -> Self {
+        Self::new(ErrorCode::Worker, error.to_string())
+    }
+}
+
 impl<H: ToolHub> Tools<H> {
     pub(crate) fn new(asks: H, build: Build, computers: Computers) -> Self {
-        let (tokens, serving) = (Mutex::new(HashMap::new()), tokio::sync::Mutex::new(Serving::NotYet));
+        let (tokens, serving) = (Mutex::new(HashMap::new()), Mutex::new(Serving::NotYet));
         let computers = Arc::new(computers);
-        Self { asks, build, tokens, proxy: Proxy::default(), computers, serving }
+        Self { asks, build, tokens, proxy: Proxy::default(), computers, serving, starting: tokio::sync::Mutex::new(()) }
     }
 
     pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) -> Arc<Caller> {
@@ -119,7 +133,8 @@ impl Tools {
 
     /// `None` unless serving.
     pub(crate) async fn addresses(&self) -> Option<Addresses> {
-        let port = match *self.serving.lock().await {
+        let _started = self.starting.lock().await;
+        let port = match *self.serving.lock() {
             Serving::On { port, .. } => port,
             Serving::NotYet | Serving::Stopped => return None,
         };
@@ -128,43 +143,65 @@ impl Tools {
         let servers = servers.map(|(id, name, path)| HubToolServer { id, name, url: at(&path) }).collect();
         Some(Addresses { tools: at(PATH), browser: at(BROWSER_PATH), computer: at(COMPUTER_PATH), servers })
     }
+}
 
-    /// Serves on `port` if it's free, and otherwise on one the system chooses, and returns the port.
-    pub(crate) async fn serve(self: &Arc<Self>, port: Option<u16>) -> Result<u16, ApiError> {
-        let mut serving = self.serving.lock().await;
-        match *serving {
+impl<H: ToolHub> Tools<H> {
+    /// Prefer the last port on first bind. Once serving, every caller gets the same port.
+    pub(crate) async fn serve(self: &Arc<Self>, port: Option<u16>) -> Result<u16, ServeError> {
+        self.start(bind(port)).await
+    }
+
+    pub(super) async fn start(
+        self: &Arc<Self>,
+        bind: impl Future<Output = io::Result<TcpListener>>,
+    ) -> Result<u16, ServeError> {
+        let _starting = self.starting.lock().await;
+        match *self.serving.lock() {
             Serving::On { port, .. } => return Ok(port),
-            Serving::Stopped => return Err(ApiError::new(ErrorCode::Worker, "the worker is stopping")),
+            Serving::Stopped => return Err(ServeError::Stopping),
             Serving::NotYet => {}
         }
-        let bound = match port {
-            Some(port) => match listen_again(port).await {
-                Ok(listener) => Ok(listener),
-                Err(e) => {
-                    info!(
-                        name: "tools.port_moved",
-                        port,
-                        error = %e,
-                        "The worker's tools go on another port, since they can't have theirs again"
-                    );
-                    listen(0, false)
-                }
-            },
-            None => listen(0, false),
-        };
-        let couldnt =
-            |e: io::Error| ApiError::new(ErrorCode::Worker, format!("couldn't serve the worker's tools: {e}"));
-        let listener = bound.map_err(couldnt)?;
-        let port = listener.local_addr().map_err(couldnt)?.port();
-        let accepting = tokio::spawn(accept(listener, self.clone(), port)).abort_handle();
+        let listener = bind.await?;
+        let port = listener.local_addr()?.port();
+        let mut serving = self.serving.lock();
+        if matches!(*serving, Serving::Stopped) {
+            return Err(ServeError::Stopping);
+        }
+        let accepting = tokio::spawn(accept(listener, self.clone(), port));
         *serving = Serving::On { port, accepting };
         Ok(port)
     }
 
+    pub(crate) fn stop_accepting(&self) -> Option<JoinHandle<()>> {
+        let Serving::On { accepting, .. } = std::mem::replace(&mut *self.serving.lock(), Serving::Stopped) else {
+            return None;
+        };
+        accepting.abort();
+        Some(accepting)
+    }
+
     pub(crate) async fn stop(&self) {
-        if let Serving::On { accepting, .. } = std::mem::replace(&mut *self.serving.lock().await, Serving::Stopped) {
-            accepting.abort();
+        if let Some(accepting) = self.stop_accepting() {
+            let _cancelled = accepting.await;
         }
+    }
+}
+
+async fn bind(port: Option<u16>) -> io::Result<TcpListener> {
+    match port {
+        Some(port) => match listen_again(port).await {
+            Ok(listener) => Ok(listener),
+            Err(e) => {
+                info!(
+                    name: "tools.port_moved",
+                    port,
+                    error = %e,
+                    "The worker's tools go on another port, since they can't have theirs again"
+                );
+                listen(0, false)
+            }
+        },
+        None => listen(0, false),
     }
 }
 
@@ -197,7 +234,7 @@ pub(super) async fn answered(port: u16) -> bool {
     clippy::disallowed_methods,
     reason = "the pause after a connection that couldn't be taken, for what it needed to come free"
 )]
-async fn accept(listener: TcpListener, tools: Arc<Tools>, port: u16) {
+async fn accept(listener: TcpListener, tools: Arc<Tools<impl ToolHub>>, port: u16) {
     // Dropped when serving stops, which ends every connection with it.
     let mut connections = JoinSet::new();
     loop {

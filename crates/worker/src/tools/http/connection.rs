@@ -37,7 +37,7 @@ pub(super) const VERSION_HEADER: HeaderName = HeaderName::from_static("mcp-proto
 pub(super) const METHOD_HEADER: HeaderName = HeaderName::from_static("mcp-method");
 const NAME_HEADER: HeaderName = HeaderName::from_static("mcp-name");
 
-pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Tools>, port: u16) {
+pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Tools<impl ToolHub>>, port: u16) {
     let service = service_fn(move |request: Request<Incoming>| {
         let tools = tools.clone();
         async move {
@@ -110,28 +110,35 @@ where
         return refused;
     };
     let link = tools.asks.for_request();
-    let body = match Limited::new(body, route.max_body_bytes()).collect().await {
-        Ok(body) => body.to_bytes(),
-        Err(e) if e.is::<LengthLimitError>() => return empty(StatusCode::PAYLOAD_TOO_LARGE),
-        Err(_) => return empty(StatusCode::BAD_REQUEST),
+    let limited = Limited::new(body, route.max_body_bytes());
+    let read = async {
+        match limited.collect().await {
+            Ok(body) => Ok(body.to_bytes()),
+            Err(e) if e.is::<LengthLimitError>() => Err(StatusCode::PAYLOAD_TOO_LARGE),
+            Err(_) => Err(StatusCode::BAD_REQUEST),
+        }
     };
-    match (route, link) {
-        (Route::Roundhouse, Link::Six(asks)) => {
-            let reply = mcp::forward(asks, &caller, headers_of(headers), &body).await;
-            built_in(&caller, protocol::worker::TOOLS_SERVER, reply)
-        }
-        (Route::Roundhouse | Route::Server(_) | Route::Local(Served::Browser), Link::Seven(_)) => {
-            empty(StatusCode::NOT_FOUND)
-        }
-        (Route::Local(served), link) => {
-            let reply = mcp::local(served, tools, link, &caller, &headers_of(headers), &body).await;
-            built_in(&caller, served.name(), reply.into())
-        }
-        (Route::Server(id), Link::Six(asks)) => {
-            let asked = proxy::Asked { method, headers, body, caller: &caller, asks };
-            tools.proxy.forward(&id, asked).await
-        }
+    async {
+        Ok(match (route, link) {
+            (Route::Roundhouse, Link::Six(asks)) => {
+                let reply = mcp::forward(asks, &caller, headers_of(headers), &read.await?).await;
+                built_in(&caller, protocol::worker::TOOLS_SERVER, reply)
+            }
+            (Route::Roundhouse | Route::Server(_) | Route::Local(Served::Browser), Link::Seven(_)) => {
+                return Err(StatusCode::NOT_FOUND);
+            }
+            (Route::Local(served), link) => {
+                let reply = mcp::local(served, tools, link, &caller, &headers_of(headers), &read.await?).await;
+                built_in(&caller, served.name(), reply.into())
+            }
+            (Route::Server(id), Link::Six(asks)) => {
+                let asked = proxy::Asked { method, headers, body: read.await?, caller: &caller, asks };
+                tools.proxy.forward(&id, asked).await
+            }
+        })
     }
+    .await
+    .unwrap_or_else(empty)
 }
 
 fn built_in(caller: &Caller, server: &str, response: protocol::mcp::Response) -> Response<AnswerBody> {

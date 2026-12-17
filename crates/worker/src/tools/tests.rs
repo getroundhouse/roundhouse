@@ -46,8 +46,8 @@ async fn once_stopped_it_wont_serve_again() {
     tools.stop().await;
     let refused = tools.serve(None).await;
 
-    assert!(refused.is_err());
-    assert!(matches!(*tools.serving.lock().await, Serving::Stopped));
+    assert!(matches!(refused, Err(ServeError::Stopping)));
+    assert!(matches!(*tools.serving.lock(), Serving::Stopped));
 }
 
 #[tokio::test]
@@ -115,4 +115,43 @@ async fn a_port_is_chosen_when_there_was_none_before_and_freed_once_it_stops() {
 
     assert_ne!(port, 0);
     until_nothing_answers(port).await;
+}
+
+#[tokio::test]
+async fn stopping_during_a_bind_discards_the_socket_and_refuses_waiters() {
+    let tools = tools();
+    let socket = listen(0, false).unwrap();
+    let port = socket.local_addr().unwrap().port();
+    let starting = tools.start(async {
+        tokio::task::yield_now().await;
+        tools.stop().await;
+        Ok(socket)
+    });
+    let (started, waiting) = tokio::join!(biased; starting, tools.serve(None));
+    assert!(matches!(started, Err(ServeError::Stopping)));
+    assert!(matches!(waiting, Err(ServeError::Stopping)));
+    until_nothing_answers(port).await;
+}
+
+#[tokio::test]
+async fn a_failed_or_cancelled_bind_leaves_the_next_start_free_to_choose_one_port() {
+    let tools = tools();
+    let failure = tools.start(async { Err(std::io::ErrorKind::AddrInUse.into()) }).await;
+    assert!(matches!(failure, Err(ServeError::Bind(e)) if e.kind() == std::io::ErrorKind::AddrInUse));
+    tokio::select! {
+        biased;
+        answer = tools.start(std::future::pending()) => panic!("unexpected bind: {answer:?}"),
+        () = std::future::ready(()) => {}
+    }
+
+    let first = listen(0, false).unwrap();
+    let port = first.local_addr().unwrap().port();
+    let other = free_port().await;
+    let (bound, waiter) = tokio::join!(biased; tools.start(async {
+        tokio::task::yield_now().await;
+        Ok(first)
+    }), tools.serve(Some(other)));
+    assert_eq!((bound.unwrap(), waiter.unwrap()), (port, port));
+    assert!(!answered(other).await);
+    tools.stop().await;
 }

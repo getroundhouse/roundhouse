@@ -15,10 +15,10 @@ use protocol::worker::ToolsToken;
 use protocol::worker::connection::StopOutcome;
 use serde_json::{Value, json};
 use test_hub::TestHub;
-use worker::{ComputerHelper, TestToolsV7};
+use worker::TestToolsV7;
 
 use crate::worker_reconnect::rebind;
-use crate::worker_seven::{BUILD, Running, WITHIN, accept, listen, next, start, ticket, within};
+use crate::worker_seven::{BUILD, Running, WITHIN, accept, listen, next, start_with_helper, ticket, within};
 
 const STAND_IN: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
 const RUN: RunId = RunId::new(41);
@@ -52,21 +52,16 @@ impl Example {
         let dir = self.dir.path();
         let listener = listen(dir).await;
         let given = ticket(self.hub(), &listener, &self.instance).await;
-        let mut worker = start(given, dir, BUILD).await;
+        let mut worker = start_with_helper(given, dir, BUILD, helper).await;
         let link = accept(self.hub(), &listener).await.unwrap();
         next(&mut worker.connected).await;
-        let tools = TestToolsV7::new(
-            worker.connected.clone(),
-            ComputerHelper(helper),
-            process::testing::git_environment().given(),
-            self.records.clone(),
-        );
+        let tools = worker.tools.clone();
         self.hub().seed_worker_v7_run(&self.chat, &link, RUN).await.unwrap();
         (worker, listener, link, tools)
     }
 
     fn launch(&self, tools: &TestToolsV7, run: RunId) -> (ToolsToken, impl Drop + use<>) {
-        tools.launch(self.chat.clone(), run, Arc::new(Process::default()))
+        tools.launch(ToolsToken::new("session"), self.chat.clone(), run, Arc::new(Process::default()))
     }
 
     async fn helpers_gone(&self) {

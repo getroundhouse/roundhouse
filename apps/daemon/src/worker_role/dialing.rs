@@ -71,8 +71,8 @@ pub(crate) fn dial(
             #[cfg(any(test, feature = "testing"))]
             crate::WorkerProtocol::Seven => {
                 let dial = || hub.dial(|| endpoint.dial_admitted_v7(&ticket.secret));
-                let connected = tokio::sync::watch::Sender::new(None);
-                worker::serve_dialing_v7(dial, &claim, config.build, timers.without_a_hub, stops_with, connected).await
+                let tools = worker::WorkerToolsV7::new(&config);
+                worker::serve_dialing_v7(dial, &claim, tools, timers.without_a_hub, stops_with).await
             }
         };
         endpoint.close().await;

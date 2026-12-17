@@ -17,7 +17,7 @@ use test_hub::TestHub;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
-use worker::{HubLinkV7, Timers};
+use worker::{ComputerHelper, HubLinkV7, TestToolsV7, Timers, WorkerToolsV7};
 use worker_endpoint::{DialError, WorkerEndpoint};
 
 pub(super) const WITHIN: Duration = Duration::from_secs(5);
@@ -46,21 +46,33 @@ async fn endpoint(ticket: &Ticket) -> WorkerEndpoint {
 }
 
 pub(super) struct Running {
+    pub(super) tools: TestToolsV7,
     pub(super) connected: watch::Receiver<Option<HubLinkV7>>,
     pub(super) task: JoinHandle<std::io::Result<()>>,
     pub(super) endpoint: Arc<WorkerEndpoint>,
 }
 
 pub(super) async fn start(given: Ticket, dir: &Path, build: Build) -> Running {
+    let helper = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
+    start_with_helper(given, dir, build, process::Program::new(helper, ["ready"])).await
+}
+
+pub(super) async fn start_with_helper(given: Ticket, dir: &Path, build: Build, helper: process::Program) -> Running {
     let endpoint = Arc::new(endpoint(&given).await);
     let worker = endpoint.clone();
-    let (tx, connected) = watch::channel(None);
+    let (owner, tools) = WorkerToolsV7::for_test(
+        build,
+        ComputerHelper(helper),
+        process::testing::git_environment().given(),
+        dir.join("helpers"),
+    );
+    let connected = owner.subscribe();
     let claim = worker::claim_instance(&dir.join("state")).unwrap();
     let task = tokio::spawn(async move {
         let dial = || async { worker.dial_admitted_v7(&given.secret).await.map_err(Into::into) };
-        worker::serve_dialing_v7(dial, &claim, build, WITHIN, std::future::pending(), tx).await
+        worker::serve_dialing_v7(dial, &claim, owner, WITHIN, std::future::pending()).await
     });
-    Running { connected, task, endpoint }
+    Running { tools, connected, task, endpoint }
 }
 
 pub(super) async fn next(connected: &mut watch::Receiver<Option<HubLinkV7>>) -> HubLinkV7 {
@@ -180,6 +192,7 @@ fn an_instance_without_a_workspace_cannot_grant_access_and_losing_its_key_revoke
         let check = || caller.computer_permission("chat".into(), RunId::new(1));
         assert_eq!(link.build().await.unwrap(), BUILD.version());
         assert_eq!(check().await, Ok(Permission::Unsupported));
+        assert_eq!(link.tools_for(&"w".into(), &"chat".into()).await, Err(rrpc::Error::Unauthorized));
 
         hub.store().forget_dialing_worker(&instance).unwrap();
         assert_eq!(check().await, Err(rrpc::Error::Unauthorized));

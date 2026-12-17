@@ -14,6 +14,7 @@ pub mod reads;
 mod repo_source;
 mod repo_url;
 mod terminals;
+pub mod tool_proxy;
 mod tool_servers;
 mod tools;
 pub mod v7;

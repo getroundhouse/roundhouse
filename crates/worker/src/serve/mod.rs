@@ -21,7 +21,7 @@ mod worktrees;
 
 pub use dialing::{DialFailed, serve_dialing};
 pub(crate) use outbox::{HubConnection, Outbox, Outgoing};
-pub use v7::{HubLinkV7, serve_dialing_v7};
+pub use v7::{HubLinkV7, WorkerToolsV7, serve_dialing_v7};
 
 mod worker;
 
