@@ -104,9 +104,12 @@ pub struct SessionFind {
     pub query: String,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TranscriptScope {
+    #[n(1)]
     pub project_id: Option<ProjectId>,
+    #[n(2)]
     pub archive: ArchiveFilter,
 }
 
@@ -125,10 +128,14 @@ pub struct TranscriptGroups {
     pub groups: Vec<TranscriptGroup>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct TranscriptGroup {
+    #[n(1)]
     pub workspace: crate::model::WorkspaceId,
+    #[n(2)]
     pub count: u64,
+    #[n(3)]
     pub newest_ms: i64,
 }
 
@@ -149,17 +156,26 @@ pub struct Preview {
     pub exchange: Option<Exchange>,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Exchange {
+    #[n(1)]
     pub chat: SessionId,
     /// The prompt or assistant event to show. A prompt keeps its identity when the agent takes it.
+    #[n(2)]
     pub seq: Seq,
     /// Where to load that event. A queued prompt can be drawn on a different page.
+    #[n(3)]
     pub place: Place,
+    #[n(4)]
     pub at_ms: i64,
+    #[n(5)]
     pub prompt: Option<String>,
+    #[n(6)]
     pub from_agent: bool,
+    #[n(7)]
     pub reply: Option<String>,
+    #[n(8)]
     pub matched_reply: bool,
 }
 

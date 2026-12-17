@@ -12,6 +12,7 @@ mod streams;
 mod subscribe;
 mod subscribing;
 mod terminals;
+mod transcripts;
 mod updates;
 
 mod connection;

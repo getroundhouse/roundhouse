@@ -341,7 +341,11 @@ fn changing_archive_filter_gets_one_new_result_list_and_uses_its_spelling_in_the
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("an active workspace", |ui| ui.pane().is_some());
     ui.press("secondary-shift-k");
+    let held = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::TranscriptSearch(_)));
     ui.input("sidebar");
+    ui.wait("the pending search", |_| held.held() == 1);
+    ui.press("down");
+    held.let_go();
     ui.wait("the preview across all three workspaces", |ui| ui.has("go-to-message"));
     assert_eq!(hub.asked().last("transcript_preview").unwrap()["mode"], "as_typed");
     ui.click(("palette-choice", 1_usize));
@@ -364,4 +368,31 @@ fn changing_archive_filter_gets_one_new_result_list_and_uses_its_spelling_in_the
         hub.asked().count("transcript_preview") >= 4 && ui.has("go-to-message")
     });
     assert_ne!(hub.asked().last("transcript_preview").unwrap()["workspace"], selected["workspace"]);
+}
+
+#[gpui_kit::test]
+fn seven_wraps_to_the_older_prompt_and_jumps_without_either_legacy_request(cx: &mut TestAppContext) {
+    use protocol::client::ClientRequest;
+
+    let hub = TestHub::new();
+    let (_, other) = two_matching_chats(&hub);
+    let held =
+        hub.wire().hold(|r| matches!(r, ClientRequest::TranscriptSearch(_) | ClientRequest::TranscriptPreview(_)));
+    let (_dir, source) = crate::support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    ui.wait("the current chat", |ui| ui.transcript().is_some());
+    ui.press("secondary-shift-k");
+    ui.input("siedbar teh");
+    ui.wait("the first preview", |ui| ui.has("go-to-message"));
+    ui.click(("palette-choice", 1_usize));
+    ui.wait("the other workspace", |ui| ui.has("go-to-message"));
+    ui.press("secondary-shift-g");
+    ui.wait("its last match", |ui| ui.has("go-to-message"));
+    ui.click("go-to-message");
+    ui.wait("the older prompt in the other chat", |ui| {
+        ui.transcript()
+            .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &other && t.found_row() == Some(1)))
+    });
+    assert_eq!(held.held(), 0);
+    assert_eq!(hub.asked().count("session_find"), 0);
 }

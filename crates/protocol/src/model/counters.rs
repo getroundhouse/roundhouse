@@ -37,9 +37,11 @@ counters!(
     /// An event's position in its session's log, from 1 with no gaps. A bound that reaches no event yet is 0 rather
     /// than `None`, and any other seq that may name no event is an `Option`.
     #[derive(Default)]
+    #[rrpc::message(transparent)]
     Seq,
     /// An event's place among the events from the same agent or subagent in its session, from 1 with no gaps.
     #[derive(Default)]
+    #[rrpc::message(transparent)]
     Place,
 );
 

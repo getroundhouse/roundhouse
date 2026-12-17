@@ -1,25 +1,18 @@
-use std::sync::Arc;
 use std::time::Instant;
 
 use protocol::client::providers::{EXTERNAL_TIMEOUT, ProvidersClient, TestOutcome};
 use protocol::model::ProviderName;
 
-use crate::{ClientError, Hub, Reply};
+use crate::{Hub, Reply};
 
 impl Hub {
     /// Tests the saved connection selected in Settings. A failed wait gives no verdict about the provider.
     pub fn test_provider(&self, provider: ProviderName) -> Reply<TestOutcome> {
         let deadline = Instant::now() + EXTERNAL_TIMEOUT;
-        let hub = self.clone();
-        self.start(move |connection| {
+        self.start_read(move |connection| {
             let client = connection.application_client().ok_or(rrpc::Error::Unsupported)?;
             let test = ProvidersClient::new(client.clone()).test(provider).until(deadline);
-            let answer = test.enqueue()?.wait()?;
-            // Settings may have moved to a replacement connection while this check was in flight.
-            if connection.is_disconnected() || !Arc::ptr_eq(&connection.inner, &hub.ready()?.inner) {
-                return Err(ClientError::Disconnected);
-            }
-            Ok(answer)
+            Ok(test.enqueue()?.wait()?)
         })
     }
 }
@@ -33,9 +26,9 @@ mod tests {
     use rrpc::Error;
 
     use super::*;
-    use crate::Connection;
     use crate::client::queries::{Peer, Query};
     use crate::stand_in_hub::{self, Does};
+    use crate::{ClientError, Connection};
 
     #[test]
     fn a_timeout_is_unknown_and_a_late_success_cannot_follow_a_reconnect() {

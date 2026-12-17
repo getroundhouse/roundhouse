@@ -8,6 +8,8 @@ use crate::error::JsonProblem;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    #[error("The transcript search exceeded its time or memory limit.")]
+    SearchLimit,
     #[error("The chosen provider is no longer available to this project.")]
     ProviderUnavailable,
     #[error("no {kind} {id}")]
@@ -67,6 +69,7 @@ impl From<StoreError> for ApiError {
     fn from(failure: StoreError) -> Self {
         let message = error_chain(&failure);
         match failure {
+            StoreError::SearchLimit => ApiError::new(ErrorCode::Unavailable, message),
             StoreError::NotFound { .. } => ApiError::new(ErrorCode::NotFound, message),
             StoreError::Question(_) => ApiError::new(ErrorCode::InvalidRequest, message),
             StoreError::QuestionAnswered

@@ -21,11 +21,14 @@ pub struct Needle {
 /// escapes.
 pub const MARKS: [char; 5] = ['*', '_', '`', '~', '\\'];
 
+#[rrpc::message]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NeedleError {
     #[error("there's nothing to look for")]
+    #[n(1)]
     Empty,
     #[error("that's longer than can be looked for")]
+    #[n(2)]
     TooLong,
 }
 
