@@ -48,6 +48,7 @@ pub(crate) enum Saved {
     Prepared(protocol::client::records::ProjectAddition),
     Workspace(WorkspaceId),
     Session(SessionId),
+    Title(super::SavedTitle),
     Draft,
     Sent(protocol::model::Seq),
     Queued(SessionId),
@@ -116,7 +117,43 @@ pub(crate) fn on_writer<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
     }
 }
 
+/// One Client 7 edit, admitted on the writer while its original device is still registered.
+pub(crate) struct Edit<'a> {
+    pub operation: Operation,
+    pub deadline: Instant,
+    pub authorize: &'a dyn Fn() -> Result<(), ApiError>,
+}
+
 impl Store {
+    /// Check access before both replay and mutation. Only a new commit can publish, outside the writer lock.
+    pub(super) fn edit<R: Copy, P>(
+        &self,
+        edit: &Edit<'_>,
+        save: fn(R) -> Saved,
+        replay: impl FnOnce(&Transaction<'_>, Saved) -> Result<R, ApiError>,
+        apply: impl FnOnce(&Transaction<'_>) -> Result<(R, Option<P>), ApiError>,
+        publish: impl FnOnce(P),
+    ) -> Result<Option<R>, ApiError> {
+        let &Edit { operation, deadline, authorize } = edit;
+        let Some(mut writer) = self.writer_until(Some(deadline)) else { return Ok(None) };
+        let tx = writer.transaction().map_err(StoreError::from)?;
+        authorize()?;
+        match self.previous_on(&tx, operation)? {
+            Previous::Same(saved) => return replay(&tx, saved).map(Some),
+            Previous::Conflict => {
+                return Err(ApiError::new(ErrorCode::Conflict, "That operation ID is already in use."));
+            }
+            Previous::New => self.check_expiry(operation)?,
+        }
+        let (result, change) = apply(&tx)?;
+        self.commit_operation(tx, Some(operation), || save(result))?;
+        drop(writer);
+        if let Some(change) = change {
+            publish(change);
+        }
+        Ok(Some(result))
+    }
+
     /// A free writer can still be acquired after the blocking pool used up the budget.
     pub(super) fn writer_until(&self, deadline: Option<Instant>) -> Option<MutexGuard<'_, rusqlite::Connection>> {
         match deadline {

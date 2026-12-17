@@ -34,16 +34,14 @@ pub(super) const WORK_SO_FAR: &str = "The task is what all of these messages add
 impl Hub {
     pub(crate) async fn workspace_rename(&self, id: WorkspaceId, title: &str) -> Result<Workspace, ApiError> {
         let title = Title::typed(title)?;
-        let renamed = self.committing(move |store| store.retitle_workspace(&id, &title, Retitle::ByHand)).await?.record;
-        self.notify(HubNotice::Workspace(renamed.clone()));
-        Ok(renamed)
+        let edit = self.committing(move |store| store.retitle_workspace(&id, &title, Retitle::ByHand)).await?;
+        Ok(self.publish_title(edit, HubNotice::Workspace))
     }
 
     pub(crate) async fn session_rename(&self, id: SessionId, title: &str) -> Result<Session, ApiError> {
         let title = Title::typed(title)?;
-        let renamed = self.committing(move |store| store.retitle_session(&id, &title, Retitle::ByHand)).await?.record;
-        self.notify(HubNotice::Session(renamed.clone()));
-        Ok(renamed)
+        let edit = self.committing(move |store| store.retitle_session(&id, &title, Retitle::ByHand)).await?;
+        Ok(self.publish_title(edit, HubNotice::Session))
     }
 
     /// Waits for the title, so whoever asked hears why there's none. Only for a workspace that's ready, so asking never

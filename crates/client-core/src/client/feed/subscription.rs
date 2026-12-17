@@ -27,7 +27,11 @@ impl RecordsFeed {
 
     /// With no `connection`, it waits for one given to [`RecordsFeed::reconnect`].
     pub(crate) fn started(connection: Option<&Connection>) -> RecordsFeed {
-        let records = Following::unstarted(HubRecords::default());
+        let mut initial = HubRecords::default();
+        if let Some(connection) = connection {
+            connection.inner.folding.attach(&mut initial);
+        }
+        let records = Following::unstarted(initial);
         let chips = ChipFeed::start(connection, records.reach());
         let workspaces = Workspaces::start(connection, records.reach());
         let follow = records.start(connection, || RecordsSource);
@@ -53,7 +57,10 @@ impl RecordsFeed {
     /// before anything that follows a session carries on on `connection`, since what that takes in goes into the same
     /// copy.
     pub(crate) fn reconnect(&self, connection: &Connection) {
-        self.follow.quietly(HubRecords::connected_again);
+        self.follow.quietly(|records| {
+            records.connected_again();
+            connection.inner.folding.attach(records);
+        });
         connection.inner.folding.reach(&self.follow);
         self.follow.reconnect(connection);
         self.chips.reconnect(connection);
@@ -104,7 +111,13 @@ impl Source for RecordsSource {
         // Asked for on each connection, since it may be to another hub, and taken in with the records, so a view that
         // has a chat's record has what its agent offers.
         let agents = Agents::read(connection).inspect_err(refused)?;
-        held.lock().set_agents(agents);
+        {
+            let mut records = held.lock();
+            if !connection.inner.folding.owns(&records) {
+                return Err(ClientError::Disconnected);
+            }
+            records.set_agents(agents);
+        }
         for item in &subscription.items {
             if let SubscriptionItem::Listed(listed) = &item
                 && let Listed::Hub(_) = **listed
@@ -119,47 +132,54 @@ impl Source for RecordsSource {
     }
 
     fn apply(&mut self, connection: &Connection, held: &Mutex<HubRecords>, item: SubscriptionItem) -> Result<bool> {
-        Ok(match item {
-            SubscriptionItem::Listed(listed) => match *listed {
-                Listed::Hub(mut records) => {
-                    // Goes at client protocol 7. AgentCatalog.current is the only
-                    // source for these entries, even when the optional read failed.
-                    if connection.application_client().is_some() {
-                        records.model_lists.clear();
-                        records.observations.retain(|o| !matches!(o, Observation::ModelCatalog { .. }));
-                    }
-                    held.lock().apply_list(*records)
-                }
-                Listed::Session(_)
-                | Listed::Workspace(_)
-                | Listed::Reference(_)
-                | Listed::Proposal(_)
-                | Listed::Unknown => false,
-            },
-            SubscriptionItem::Notice(notice) => {
-                if connection.application_client().is_some()
-                    && matches!(
-                        &*notice,
-                        HubNotice::ModelList(_)
-                            | HubNotice::Removed { record: RecordKey::ModelList(_), .. }
-                            | HubNotice::Observation(Observation::ModelCatalog { .. })
-                            | HubNotice::ObservationRemoved { observation: ObservationKey::ModelCatalog { .. }, .. }
-                    )
-                {
-                    return Ok(false);
-                }
-                held.lock().apply_notice(*notice)
-            }
-            SubscriptionItem::Event(_)
-            | SubscriptionItem::Tail(_)
-            | SubscriptionItem::Delta(_)
-            | SubscriptionItem::Terminal(_)
-            | SubscriptionItem::TerminalPicture(_) => false,
-        })
+        receive(connection, &mut held.lock(), item)
     }
 
     /// Everything it holds comes from the hub's level, which needs nothing asked.
     fn asked(&mut self, _: Option<&Connection>, _: &Mutex<HubRecords>, _: &dyn Fn()) -> Result<bool> {
         Ok(false)
     }
+}
+
+pub(super) fn receive(connection: &Connection, held: &mut HubRecords, item: SubscriptionItem) -> Result<bool> {
+    if !connection.inner.folding.owns(held) {
+        return Err(ClientError::Disconnected);
+    }
+    Ok(match item {
+        SubscriptionItem::Listed(listed) => match *listed {
+            Listed::Hub(mut records) => {
+                // Goes at client protocol 7. AgentCatalog.current is the only
+                // source for these entries, even when the optional read failed.
+                if connection.application_client().is_some() {
+                    records.model_lists.clear();
+                    records.observations.retain(|o| !matches!(o, Observation::ModelCatalog { .. }));
+                }
+                held.apply_list(*records)
+            }
+            Listed::Session(_)
+            | Listed::Workspace(_)
+            | Listed::Reference(_)
+            | Listed::Proposal(_)
+            | Listed::Unknown => false,
+        },
+        SubscriptionItem::Notice(notice) => {
+            if connection.application_client().is_some()
+                && matches!(
+                    &*notice,
+                    HubNotice::ModelList(_)
+                        | HubNotice::Removed { record: RecordKey::ModelList(_), .. }
+                        | HubNotice::Observation(Observation::ModelCatalog { .. })
+                        | HubNotice::ObservationRemoved { observation: ObservationKey::ModelCatalog { .. }, .. }
+                )
+            {
+                return Ok(false);
+            }
+            held.apply_notice(*notice)
+        }
+        SubscriptionItem::Event(_)
+        | SubscriptionItem::Tail(_)
+        | SubscriptionItem::Delta(_)
+        | SubscriptionItem::Terminal(_)
+        | SubscriptionItem::TerminalPicture(_) => false,
+    })
 }

@@ -6,7 +6,7 @@ use protocol::client::ErrorCode;
 use protocol::model::{Session, TitleSource, WorkspaceId};
 use protocol::prompt::Prompt;
 
-use super::titling::{Named, held, images, no_title, png, within};
+use super::titling::{Named, held, images, no_title, png};
 
 /// Its first chat's prompt carried an image, and both chats are titled `Fix the login redirect`.
 async fn worked_in(named: &Named, title: &Arc<Mutex<String>>) -> Session {
@@ -58,13 +58,18 @@ async fn a_title_typed_while_a_new_one_is_asked_for_stays() {
     let asking = tokio::spawn(async move { hub.workspace_regenerate_title(made).await });
     named.asked_for(3).await;
 
-    let renamed = within(named.hub.workspace_rename(named.made.id.clone(), "Login bug")).await.unwrap();
+    let before = named.workspace();
+    let typed = before.title.as_deref().unwrap();
+    named.rename_workspace(typed).await;
+    let renamed = named.workspace();
     let_go.now();
 
-    assert_eq!((renamed.title.as_deref(), renamed.title_source), (Some("Login bug"), TitleSource::ByHand));
+    assert_eq!(before.title_source, TitleSource::Generated);
+    assert!(renamed.rev > before.rev);
+    assert_eq!((renamed.title.as_deref(), renamed.title_source), (Some(typed), TitleSource::ByHand));
     let answered = asking.await.unwrap().unwrap();
-    assert_eq!((answered.title.as_deref(), answered.title_source), (Some("Login bug"), TitleSource::ByHand));
-    assert_eq!(named.workspace().title.as_deref(), Some("Login bug"));
+    assert_eq!((answered.title.as_deref(), answered.title_source), (Some(typed), TitleSource::ByHand));
+    assert_eq!(named.workspace().title.as_deref(), Some(typed));
 }
 
 #[tokio::test]

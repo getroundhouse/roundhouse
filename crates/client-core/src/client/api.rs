@@ -71,10 +71,6 @@ impl Connection {
         self.call(workspaces::WorkspaceRestore { id: id.clone() })
     }
 
-    pub fn workspace_rename(&self, id: &WorkspaceId, title: &str) -> Result<Workspace> {
-        self.call(workspaces::WorkspaceRename { id: id.clone(), title: title.to_string() })
-    }
-
     /// Waits on a model, usually for a second or two.
     pub fn workspace_regenerate_title(&self, id: &WorkspaceId) -> Result<Workspace> {
         self.call(workspaces::WorkspaceRegenerateTitle { id: id.clone() })
@@ -238,10 +234,6 @@ impl Connection {
 
     pub fn session_mark_unread(&self, id: &SessionId) -> Result<Session> {
         self.call(sessions::SessionMarkUnread { id: id.clone() })
-    }
-
-    pub fn session_rename(&self, id: &SessionId, title: &str) -> Result<Session> {
-        self.call(sessions::SessionRename { id: id.clone(), title: title.to_string() })
     }
 
     pub fn session_cancel(&self, id: &SessionId) -> Result<()> {

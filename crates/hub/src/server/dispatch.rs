@@ -147,9 +147,7 @@ async fn perform<T: protocol::client::Respond>(
             reply(hub.workspace_archive(id, force).await?)
         }
         R::WorkspaceRestore(workspaces::WorkspaceRestore { id }, reply) => reply(hub.workspace_restore(id).await?),
-        R::WorkspaceRename(workspaces::WorkspaceRename { id, title }, reply) => {
-            reply(hub.workspace_rename(id, &title).await?)
-        }
+        R::WorkspaceRename(asked, reply) => reply(hub.rename_workspace_on(connection.access.clone(), asked).await?),
         R::WorkspaceCommentDraft(drafts::WorkspaceCommentDraft { id, draft }, reply) => {
             reply(hub.workspace_comment_draft(id, draft).await?)
         }
@@ -379,7 +377,7 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionDecisionDraft(drafts::SessionDecisionDraft { id, draft }, reply) => {
             reply(hub.session_decision_draft(id, draft).await?)
         }
-        R::SessionRename(sessions::SessionRename { id, title }, reply) => reply(hub.session_rename(id, &title).await?),
+        R::SessionRename(asked, reply) => reply(hub.rename_chat_on(connection.access.clone(), asked).await?),
         R::SessionCancel(agent::SessionCancel { id }, reply) => {
             hub.session_cancel(id).await?;
             reply(())

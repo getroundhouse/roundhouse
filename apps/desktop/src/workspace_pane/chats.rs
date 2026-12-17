@@ -3,7 +3,7 @@ use std::time::Duration;
 use client_core::ClientError;
 use client_core::records::{InWorkspace, Snapshot};
 use gpui_kit::{AppContext, Context, Result, Window};
-use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionRename, SessionReopen};
+use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionReopen};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Session, SessionId};
 use transcript::{Transcript, TranscriptEvent};
@@ -282,7 +282,7 @@ impl WorkspacePane {
     }
 
     fn rename_chat(&mut self, id: SessionId, title: String, cx: &mut Context<Self>) {
-        let renaming = self.linked.ask(SessionRename { id, title });
+        let renaming = self.linked.rename_chat(id, title);
         cx.spawn(async move |this, cx| {
             let renamed = renaming.recv().await;
             if let Err(e) = renamed {

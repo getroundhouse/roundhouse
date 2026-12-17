@@ -71,6 +71,7 @@ pub(super) fn feed(inner: &Inner, frame: HubFrame) -> bool {
 
 pub(super) fn end_connection(inner: &Inner) {
     *inner.disconnected.lock() = true;
+    inner.folding.disconnected();
     if let Some(link) = inner.projects.get() {
         link.ended(false);
     }

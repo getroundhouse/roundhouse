@@ -9,4 +9,5 @@ mod outline;
 mod proposals;
 mod scripted_agent;
 mod terminal_reads;
+mod titles;
 mod whole;

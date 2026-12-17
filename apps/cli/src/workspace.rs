@@ -85,7 +85,7 @@ pub(crate) fn workspace_command(client: &Connection, command: WorkspaceCmd) -> a
         WorkspaceCmd::Rename { workspace, title } => {
             let found = find_workspace(client, &workspace)?;
             let renamed = client.workspace_rename(&found.id, &title)?;
-            println!("renamed {} to {}", renamed.name, renamed.label());
+            println!("renamed {} to {}", found.name, renamed.title);
         }
         WorkspaceCmd::Status { workspace } => {
             let found = find_workspace(client, &workspace)?;

@@ -2,7 +2,7 @@ use client_core::records::Snapshot;
 use gpui_kit::{AppContext as _, Context, Window};
 use in_view::InView;
 use protocol::client::new_workspace::NewWorkspaceCreate;
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore};
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRestore};
 use protocol::model::{Project, ProjectId, WorkspaceId, WorkspaceStatus};
 
 use super::super::AppView;
@@ -184,7 +184,7 @@ impl AppView {
     }
 
     pub(super) fn rename(&mut self, id: WorkspaceId, title: String, cx: &mut Context<Self>) {
-        let renaming = self.linked.ask(WorkspaceRename { id, title });
+        let renaming = self.linked.rename_workspace(id, title);
         cx.spawn(async move |this, cx| {
             if let Err(e) = renaming.recv().await {
                 let _ = this.update(cx, |t, cx| t.show_error(Renaming::Workspace.failed(&e), cx));

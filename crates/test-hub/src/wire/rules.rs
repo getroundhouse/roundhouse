@@ -31,6 +31,7 @@ pub struct WireRules {
     pub(super) omit_models: Arc<std::sync::atomic::AtomicBool>,
     pub held_list: HeldList,
     pub held_replies: HeldList,
+    pub held_workspaces: HeldList,
     pub hangs_up_reading: HangsUp,
     pub following: Following,
     pub(crate) rules: Arc<Mutex<Vec<WireRule>>>,
@@ -116,6 +117,7 @@ impl WireRules {
     /// Lets go of every reply, list and request held back, so nothing waits on one once the hub has gone.
     pub(crate) fn let_go_of_all(&self) {
         self.held_replies.let_go();
+        self.held_workspaces.let_go();
         self.held_list.let_go();
         for gate in self.held_requests.lock().drain(..) {
             gate.let_go();

@@ -181,8 +181,13 @@ fn handle_hub_line(
     }
     let Ok(encoded) = frame::encode(&frame) else { return true };
 
-    if matches!(frame, HubFrame::Reply { .. }) && rules.held_replies.holds_back() {
-        let (out_tx, held) = (out_tx.clone(), rules.held_replies.clone());
+    let gate = match &frame {
+        HubFrame::Reply { .. } => Some(&rules.held_replies),
+        HubFrame::Notice { notice: protocol::client::HubNotice::Workspace(_), .. } => Some(&rules.held_workspaces),
+        _ => None,
+    };
+    if let Some(held) = gate.filter(|gate| gate.holds_back()) {
+        let (out_tx, held) = (out_tx.clone(), held.clone());
         tokio::spawn(async move {
             held.wait().await;
             let _ = out_tx.send(encoded);

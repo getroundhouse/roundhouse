@@ -53,14 +53,13 @@ mod tests {
     use protocol::client::v7::ClientToHub;
     use protocol::model::HubSettingsChange;
     use rrpc::{OperationId, Reply, Update};
-    use rusqlite::functions::FunctionFlags;
-    use tokio::sync::{Notify, watch};
+    use tokio::sync::watch;
     use tokio::time::timeout;
 
     use super::*;
     use crate::UpdateFeed;
     use crate::hub::tests::{hub_in, hub_in_again, hub_running_no_browser};
-    use crate::server::tests::{WAIT, revocable_service};
+    use crate::server::tests::{WAIT, pause_edit, revocable_service};
 
     fn client(hub: &Arc<Hub>) -> HubSwitchesClient {
         HubSwitchesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()))
@@ -247,25 +246,7 @@ mod tests {
     async fn an_admitted_edit_applies_and_publishes_even_after_revocation_and_a_lost_reply() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
-        let entered = Arc::new(Notify::new());
-        let paused = entered.clone();
-        let (release, resume) = std::sync::mpsc::channel();
-        {
-            let writer = hub.store().holding_writes();
-            writer
-                .create_scalar_function("pause", 0, FunctionFlags::SQLITE_INNOCUOUS, move |_| {
-                    paused.notify_one();
-                    resume.recv_timeout(WAIT).unwrap();
-                    Ok(0)
-                })
-                .unwrap();
-            writer
-                .execute_batch(
-                    "CREATE TEMP TRIGGER pause BEFORE UPDATE OF computer_on ON hub_settings
-                WHEN NEW.computer_on = 1 BEGIN SELECT pause(); END",
-                )
-                .unwrap();
-        }
+        let (entered, release) = pause_edit(&hub, "computer_on ON hub_settings WHEN NEW.computer_on = 1");
         let mut feed = hub.subscribe_feed();
         let mut changes = hub.switch_changes.subscribe();
         let (caller, revoke) = service(&hub);

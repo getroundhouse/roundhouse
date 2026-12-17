@@ -9,6 +9,7 @@ use protocol::model::{PromptLine, SessionId};
 #[cfg(test)]
 mod tests;
 
+mod manual;
 mod naming;
 #[cfg(test)]
 use naming::{MOST_IMAGE_BYTES, MOST_IMAGES, MOST_PROMPT_CHARS, WORK_SO_FAR, chosen_images, work_so_far};

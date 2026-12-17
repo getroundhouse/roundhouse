@@ -146,6 +146,17 @@ impl<T: Revised> ByRevision<T> {
         self.connected = taken.next();
     }
 
+    pub(in super::super) fn covers(&self, key: &T::Key, revision: Rev) -> bool {
+        let Some(list) = T::level(key).and_then(|level| self.listed.get(&level)) else { return false };
+        if list.taken < self.connected {
+            return false;
+        }
+        if let Some(row) = self.held.get(key) {
+            return row.copy.rev() >= revision;
+        }
+        list.copy >= revision || self.removed.get(key).is_some_and(|gone| gone.copy >= revision)
+    }
+
     fn listed_already(&self, key: &T::Key, rev: Rev) -> bool {
         let listed = T::level(key).and_then(|level| self.listed.get(&level).map(|listed| listed.copy));
         listed.is_some_and(|listed| rev <= listed)
