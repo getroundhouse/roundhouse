@@ -4,6 +4,8 @@ Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https:
 
 [`github.tf`](github.tf) sets the repository's Actions environments, secrets and variables. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. A secret's value is in `secrets.enc.yaml`, as "Secrets" says.
 
+One setting isn't in Terraform, since the GitHub provider has no resource for it: the repository's Actions policy that lets `.github/workflows/agent-update.yml` run on `pull_request_target`, which GitHub blocks in a public repository by default. It's under **Settings → Actions → Policies**, and allows that event for that workflow alone.
+
 `relay.tf` and `relay/` are the relay Roundhouse runs, on machines outside this account, which `relay/README.md` describes.
 
 | File | What it holds |

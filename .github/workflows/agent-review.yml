@@ -1,0 +1,84 @@
+name: Collect agent updates to review
+
+on:
+  push:
+    branches: [main]
+    paths: ['crates/agents/src/*/package.json']
+
+permissions:
+  contents: read
+
+# Two merges close together would otherwise both open an issue.
+concurrency:
+  group: agent-review
+  cancel-in-progress: false
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # Keeps one open issue listing each agent CLI's versions since the last review, rebuilt from main's pins on every
+      # run, so a rerun, a batch of commits or a refresh that changes only hashes leaves it right.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const marker = '<!-- roundhouse-agent-updates';
+            const notes = {
+              claude: ['Claude Code', 'https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md'],
+              codex: ['Codex', 'https://github.com/openai/codex/releases'],
+              antigravity: ['Antigravity', 'https://github.com/google-antigravity/antigravity-cli/releases'],
+            };
+            async function pin(agent, ref) {
+              const path = `crates/agents/src/${agent}/package.json`;
+              try {
+                const { data } = await github.rest.repos.getContent({ owner, repo, path, ref });
+                return JSON.parse(Buffer.from(data.content, 'base64').toString()).version;
+              } catch (error) {
+                if (error.status === 404) return undefined;
+                throw error;
+              }
+            }
+
+            // Only the workflow's own issues count, since anyone can open one that starts with the marker.
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'open', creator: 'github-actions[bot]', per_page: 100,
+            });
+            const current = open.find(i => !i.pull_request && i.body?.startsWith(marker));
+            const reviewed = current ? JSON.parse(current.body.slice(marker.length, current.body.indexOf('-->'))) : {};
+
+            const { data: folders } = await github.rest.repos.getContent({
+              owner, repo, path: 'crates/agents/src', ref: context.sha,
+            });
+            const since = {};
+            const lines = [];
+            for (const { name, type } of folders) {
+              if (type !== 'dir') continue;
+              const now = await pin(name, context.sha);
+              const start = reviewed[name] ?? await pin(name, context.payload.before);
+              if (now === undefined || start === undefined || start === now) continue;
+              since[name] = start;
+              const [label, link] = notes[name] ?? [name];
+              lines.push(`- **${label}** ${start} → ${now}${link ? `: [what's new](${link})` : ''}`);
+            }
+            if (!lines.length) return;
+
+            const body = [
+              `${marker} ${JSON.stringify(since)} -->`,
+              'Read what changed in each agent CLI below, and file an issue for anything Roundhouse should use or adapt '
+                + 'to, such as a feature an adapter could offer or a change in what the CLI reports. Then close this '
+                + 'issue, even if there was nothing to file. The next update opens a new one that starts where this '
+                + 'one ends.',
+              '',
+              ...lines,
+            ].join('\n');
+            if (!current) {
+              const title = 'Review what changed in the agent CLIs';
+              await github.rest.issues.create({ owner, repo, title, body, labels: ['kind/task', 'area/agents'] });
+            } else if (current.body !== body) {
+              await github.rest.issues.update({ owner, repo, issue_number: current.number, body });
+            }
