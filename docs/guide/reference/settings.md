@@ -75,7 +75,7 @@ A chat needs you when it has a reply you haven't read, when it's waiting on you 
 
 - **A notification says why:** `Finished`, `Stopped short` or `Waiting on you`, with the workspace and the chat. Clicking it shows the chat.
 - **The chat you're looking at never notifies,** unless another app is in front.
-- **A notification lasts as long as its chat needs you.**
+- **A notification lasts as long as its chat needs you,** even when Roundhouse restarts in between, such as for an update. Clicking it still shows the chat.
 - **The sound plays at most once in two seconds,** so several chats coming to need you together sound once.
 - **The app plays the sound itself,** so a Mac's Focus doesn't silence it.
 - **Only what happens while the app is open is told of.**

@@ -167,6 +167,9 @@ pub fn open_main_window(
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<app::AppView>)>> {
     // Before any notification, which Windows shows only for an app that has said what it's called.
     cx.set_app_identity(notifications::APP_ID, "Roundhouse");
+    gpui_kit::component::notification::on_application_response(cx, |response, cx| {
+        app::notification_clicked(&response, cx);
+    });
     settings::load(&hub.paths.data_dir, cx);
     preferences::load(opens, &hub.paths.data_dir, cx);
     accessibility_focus::install();

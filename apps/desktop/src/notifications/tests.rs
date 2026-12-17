@@ -37,6 +37,18 @@ fn the_first_look_tells_of_nothing_already_waiting() {
     assert_eq!(changes, Changes::default());
 }
 
+/// An earlier run of the app may have told of them, and the system keeps its notifications.
+#[test]
+fn chats_already_waiting_at_the_first_look_are_taken_back_once_read() {
+    let mut watch =
+        having_seen(&[chat("a", SessionStatus::Idle, 5, 0), chat("b", SessionStatus::WaitingApproval, 0, 0)]);
+
+    let changes =
+        watch.look(&[chat("a", SessionStatus::Idle, 5, 5), chat("b", SessionStatus::WaitingApproval, 0, 0)], None);
+
+    assert_eq!(changes.went, [SessionId::from("a")]);
+}
+
 #[test]
 fn the_workspaces_with_a_chat_that_needs_the_person_are_counted_from_the_first_look() {
     let mut watch = Watch::default();

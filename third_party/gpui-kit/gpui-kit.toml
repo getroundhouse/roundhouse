@@ -69,4 +69,5 @@ patches = [
     "switch-disabled-cursor",
     "popup-flip",
     "editor-scroll-to-line",
+    "application-notification-responses",
 ]
