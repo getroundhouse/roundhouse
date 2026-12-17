@@ -34,6 +34,10 @@ impl Listing {
 }
 
 impl Outline {
+    pub(in super::super) fn emptied(&self) -> Self {
+        Self { changes: self.changes + 1, ..Self::default() }
+    }
+
     pub(in super::super) fn saw(&mut self, event: &SessionEvent) {
         if let Some(line) = PromptLine::of(event) {
             self.add(line);
