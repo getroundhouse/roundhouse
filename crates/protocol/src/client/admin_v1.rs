@@ -5,8 +5,13 @@ use std::time::Duration;
 
 use crate::client::HubStatus;
 
-/// Bound a partial request or reply. Even a complete status fits in a small frame.
-pub const FRAME_BYTES: usize = 16 * 1024;
+/// Recovery has one direction. Its identifier and plain framing survive application version changes.
+pub struct RecoveryV1;
+
+impl rrpc::Profile for RecoveryV1 {
+    // Bound a partial request or reply. Even a complete status fits in a small frame.
+    const WIRE: rrpc::Wire = rrpc::Wire::new("roundhouse/admin/1", 16 * 1024);
+}
 
 // Allow a round trip on a slow relay. Waiting for the process to exit is separate.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -23,7 +28,7 @@ pub trait Admin {
     fn shutdown() -> Command<()>;
 }
 
-#[rrpc::protocol]
+#[rrpc::protocol(profile = RecoveryV1, caller = rrpc::Side::Initiator)]
 pub trait AdminV1: Admin {}
 
 #[cfg(test)]
@@ -36,6 +41,8 @@ mod tests {
     #[test]
     fn the_recovery_methods_and_retry_rules_stay_fixed() {
         let spec = AdminV1::spec();
+        assert_eq!(spec.profile, Some(rrpc::Wire::new("roundhouse/admin/1", 16 * 1024)));
+        assert_eq!(spec.caller, Some(rrpc::Side::Initiator));
         assert_eq!(spec.direction, "AdminV1");
         assert_eq!(
             spec.methods.iter().map(|method| (method.name, method.kind)).collect::<Vec<_>>(),

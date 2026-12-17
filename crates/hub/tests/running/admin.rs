@@ -75,7 +75,7 @@ async fn a_versioned_client_cannot_select_another_version_in_hello() {
 /// Pin the original framing and refusal independently of the generated client. A request to stop
 /// only if idle must never become unconditional shutdown, including across a protocol break.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_admin_one_hub_refuses_conditional_shutdown_on_the_original_wire() {
+async fn admin_one_refuses_conditional_shutdown_and_out_of_profile_frames_on_the_original_wire() {
     let running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
@@ -83,15 +83,24 @@ async fn an_admin_one_hub_refuses_conditional_shutdown_on_the_original_wire() {
     let Negotiated::Admin(connection) = device.endpoint.negotiate(&device.hub, Offer::Admin).await.unwrap() else {
         panic!("expected admin v1");
     };
-    let (mut send, mut recv) = connection.open_bi().await.unwrap();
     // A Start with a unit argument, no watch and five seconds remaining.
     let request = b"\xa5\x01\x67AdminV1\x02\x76Admin.shutdown_if_idle\x03\x41\x80\x06\xf4\x07\x82\x05\x00";
-    send.write_all(b"rrp\x01").await.unwrap();
-    send.write_all(&u32::try_from(request.len()).unwrap().to_be_bytes()).await.unwrap();
-    send.write_all(request).await.unwrap();
-    send.finish().unwrap();
-    let reply = tokio::time::timeout(WITHIN, recv.read_to_end(100)).await.unwrap().unwrap();
-    assert_eq!(reply, [0, 0, 0, 5, 0x82, 1, 0xa1, 1, 3], "Failed(Unsupported)");
+    let length = u32::try_from(request.len()).unwrap();
+    // Admin 1 treats all 32 bits as a plain length. Both an oversized frame and the Zstd tag
+    // must be refused from the header alone, even if the peer never sends the promised body.
+    for (header, body, error) in [
+        (length, request.as_slice(), 3), // Unsupported
+        (16 * 1024 + 1, &[][..], 9),     // TooLarge
+        (0x8000_0000 | length, &[][..], 9),
+    ] {
+        let (mut send, mut recv) = connection.open_bi().await.unwrap();
+        send.write_all(b"rrp\x01").await.unwrap();
+        send.write_all(&header.to_be_bytes()).await.unwrap();
+        send.write_all(body).await.unwrap();
+        send.finish().unwrap();
+        let reply = tokio::time::timeout(WITHIN, recv.read_to_end(100)).await.unwrap().unwrap();
+        assert_eq!(reply, [0, 0, 0, 5, 0x82, 1, 0xa1, 1, error], "header {header:#x}");
+    }
     assert!(running.local.hub_status().is_ok());
 }
 

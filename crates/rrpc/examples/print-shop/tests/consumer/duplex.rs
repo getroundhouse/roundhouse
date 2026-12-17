@@ -73,6 +73,20 @@ async fn iroh_accepts_calls_in_both_directions_while_a_stream_has_only_a_partial
 }
 
 #[tokio::test]
+async fn the_host_can_still_read_the_peers_close_code_after_the_accept_loop_ends() {
+    let (caller, owner) = tokio::join!(endpoint(), endpoint());
+    let (a, b) = peers(&caller, &owner).await;
+    let link = Connection::<PrintShop>::builder(Iroh::new(a.clone())).start().unwrap();
+    b.close(42u32.into(), b"refused");
+    assert_eq!(timeout(WITHIN, link.closed()).await.unwrap(), Error::Disconnected);
+    drop(link);
+    assert!(matches!(
+        a.close_reason(),
+        Some(iroh::endpoint::ConnectionError::ApplicationClosed(closed)) if closed.error_code == 42u32.into()
+    ));
+}
+
+#[tokio::test]
 async fn stdio_serves_the_same_profile_with_independent_send_policies() {
     let (a, b) = pipes::<PrintShop>().await;
     timeout(WITHIN, exchange(a, b)).await.unwrap();

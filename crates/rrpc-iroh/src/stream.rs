@@ -1,6 +1,7 @@
 use iroh::endpoint::{Connection, RecvStream, SendStream};
+use parking_lot::Mutex;
 use rrpc_core::{Error, Result, Task};
-use rrpc_runtime::{Compression, Pipe, Server, Transport};
+use rrpc_runtime::{Compression, IncomingPipe, Pipe, Server, Transport};
 use tokio::io::AsyncWriteExt;
 
 /// Sent only after explicit agreement. The connection owner reads this discriminator.
@@ -9,11 +10,19 @@ pub const PREFIX: [u8; 4] = *b"rrp\x01";
 pub struct Iroh {
     connection: Connection,
     compression: Compression,
+    accepted: Mutex<Option<IncomingPipe>>,
 }
 
 impl Iroh {
     pub fn new(connection: Connection) -> Self {
-        Self { connection, compression: Compression::Plain }
+        Self { connection, compression: Compression::Plain, accepted: Mutex::new(None) }
+    }
+
+    /// The host waited for a stream before admitting this peer. Its prefix is still unread.
+    #[must_use]
+    pub fn with_accepted(mut self, stream: (SendStream, RecvStream)) -> Self {
+        *self.accepted.get_mut() = Some(incoming(stream));
+        self
     }
 
     /// Use the framing negotiated for this connection on every stream it opens.
@@ -52,23 +61,31 @@ impl rrpc_runtime::Duplex for Iroh {
         if self.connection.side().is_client() { rrpc_core::Side::Initiator } else { rrpc_core::Side::Responder }
     }
 
-    fn accept(&self) -> Task<'_, rrpc_runtime::IncomingPipe> {
+    fn accept(&self) -> Task<'_, IncomingPipe> {
         Box::pin(async {
-            let (send, mut recv) = self.connection.accept_bi().await.map_err(|_| Error::Disconnected)?;
-            // Checking the prefix belongs to this stream. The next stream may already have a complete request.
-            let incoming: rrpc_runtime::IncomingPipe = Box::pin(async move {
-                let mut prefix = [0; PREFIX.len()];
-                recv.read_exact(&mut prefix).await.map_err(|_| Error::Disconnected)?;
-                if prefix != PREFIX {
-                    return Err(Error::Incompatible);
-                }
-                Ok(Pipe::new(send, recv))
-            });
-            Ok(incoming)
+            if let Some(stream) = self.accepted.lock().take() {
+                return Ok(stream);
+            }
+            self.connection.accept_bi().await.map(incoming).map_err(|_| Error::Disconnected)
         })
     }
 
     fn close(&self) {
-        self.connection.close(0u32.into(), b"closed");
+        // A local close can mask the peer's application close code, such as a revoked key.
+        if self.connection.close_reason().is_none() {
+            self.connection.close(0u32.into(), b"closed");
+        }
     }
+}
+
+// Checking the prefix belongs to this stream. The next stream may already have a complete request.
+fn incoming((send, mut recv): (SendStream, RecvStream)) -> IncomingPipe {
+    Box::pin(async move {
+        let mut prefix = [0; PREFIX.len()];
+        recv.read_exact(&mut prefix).await.map_err(|_| Error::Disconnected)?;
+        if prefix != PREFIX {
+            return Err(Error::Incompatible);
+        }
+        Ok(Pipe::new(send, recv))
+    })
 }
