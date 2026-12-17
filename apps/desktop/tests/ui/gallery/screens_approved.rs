@@ -136,6 +136,7 @@ fn every_screen_looks_as_approved() {
             banner_kinds::NAME,
             field_states::NAME,
         ])
+        .chain(super::agent_picker::NAMES)
         .collect();
     problems.extend(DESKTOP.without_a_screen(&names).into_iter().map(|name| format!("{name}.png has no screen")));
     report(&problems);

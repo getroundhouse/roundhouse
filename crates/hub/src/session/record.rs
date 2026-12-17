@@ -71,7 +71,7 @@ impl LiveSession {
     ) -> Result<(SessionEvent, bool), ApiError> {
         let hub = self.hub()?;
         let run = origin.run();
-        let (Step { body, mut change, next, waits }, still_current, admitted, mode_held) = {
+        let (Step { mut body, mut change, next, waits }, still_current, admitted, mode_held) = {
             let state = self.state.lock();
             let admitted = admit(&state)?;
             // The current agent saying it, which only a running one can, or the hub with one running.
@@ -79,25 +79,12 @@ impl LiveSession {
             let still_current = run.is_some() && state.agent.map(|agent| agent.run) == run;
             (state.progress.step(origin, body, agent), still_current, admitted, state.settings.mode)
         };
-        if admitted.interaction.is_some() {
-            change.interaction = admitted.interaction;
-        }
-        note_recorded(origin, &mut change);
-        if origin.speaks_for_session() {
-            if let EventBody::AgentInit { agent_session_id, .. } = &body {
-                change.initialized = Some(crate::store::Initialized { conversation: agent_session_id.clone() });
-            }
-            // Only while its run is still the session's, as of now, so a run whose exit was taken in since has no
-            // claims on the record for its exit to take off. From then the record holds the mode it says.
-            if still_current {
-                change.claims = claims_of(run, &body);
-                let said = mode_said(&body).filter(|said| *said != mode_held);
-                change.settings = said.map(|mode| Settings { mode: Some(mode), ..Settings::default() });
-            }
-        }
-        if admitted.settings.is_some() {
-            change.settings = admitted.settings;
-            change.title = admitted.title;
+        admitted.apply(&mut change, origin, &body, still_current, mode_held);
+        // A replaced run's late opening cannot make the next launch start over.
+        if change.initialized.is_none()
+            && let EventBody::AgentInit { recovered, .. } = &mut body
+        {
+            *recovered = false;
         }
         let made = Made::of(&change, waits);
         let id = self.id.clone();
@@ -114,7 +101,7 @@ impl LiveSession {
             info!(
                 name: "session.request_failed",
                 session_id = %self.id,
-                agent = self.agent.as_str(),
+                agent = self.agent().as_str(),
                 run = run.get(),
                 seq = appended.event.seq.get(),
                 recorded_at_ms = appended.event.ts_ms,
@@ -171,6 +158,9 @@ impl LiveSession {
             let asked = !state.progress.approvals.is_empty();
             let (had, was) = (state.interaction.device().map(|had| had.id.clone()), state.interaction.mode());
             take_all(&mut state, recorded);
+            if let Some((kind, conversation)) = made.switched {
+                state.switched(kind, conversation);
+            }
             for item in &appended {
                 if let EventBody::ApprovalResolved { approval_id, decision: None, .. } = &item.event.body {
                     state.project_changes.remove(approval_id);
@@ -252,6 +242,7 @@ impl LiveSession {
 }
 
 struct Made {
+    switched: Option<Switch>,
     changed: bool,
     /// The settings the next launch starts with.
     settings: Option<Settings>,
@@ -262,7 +253,13 @@ struct Made {
 impl Made {
     fn of(change: &SessionChange, waits: bool) -> Self {
         let turn_ended = change.status.as_ref().is_some_and(|status| matches!(status.turn, TurnEdge::Ends(_)));
-        Self { changed: !change.is_none(), settings: change.settings.clone(), waits, turn_ended }
+        Self {
+            switched: change.switched.clone(),
+            changed: !change.is_none(),
+            settings: change.settings.clone(),
+            waits,
+            turn_ended,
+        }
     }
 }
 
@@ -271,13 +268,52 @@ fn claims_of(run: Option<RunId>, body: &EventBody) -> Option<RunCapabilities> {
     run.zip(body.claims()).map(|(run, claims)| RunCapabilities::new(run, claims.clone()))
 }
 
+type Switch = (protocol::model::AgentKind, Option<protocol::model::AgentSessionId>);
+
 /// Commits with the event.
 #[derive(Default)]
 pub(super) struct Admitted {
+    pub(super) switched: Option<Switch>,
     /// When the event changes it, as a prompt they type does.
     pub(super) interaction: Option<Interaction>,
     pub(super) settings: Option<Settings>,
     pub(super) title: Option<Title>,
+}
+
+impl Admitted {
+    fn apply(
+        self,
+        change: &mut SessionChange,
+        origin: Origin,
+        body: &EventBody,
+        still_current: bool,
+        mode_held: ApprovalMode,
+    ) {
+        let run = origin.run();
+        change.switched = self.switched;
+        if self.interaction.is_some() {
+            change.interaction = self.interaction;
+        }
+        note_recorded(origin, change);
+        if origin.speaks_for_session() {
+            if (run.is_none() || still_current)
+                && let EventBody::AgentInit { agent_session_id, .. } = body
+            {
+                change.initialized = Some(crate::store::Initialized { conversation: agent_session_id.clone() });
+            }
+            // Only while its run is still the session's, as of now, so a run whose exit was taken in since has no
+            // claims on the record for its exit to take off. From then the record holds the mode it says.
+            if still_current {
+                change.claims = claims_of(run, body);
+                let said = mode_said(body).filter(|said| *said != mode_held);
+                change.settings = said.map(|mode| Settings { mode: Some(mode), ..Settings::default() });
+            }
+        }
+        if self.settings.is_some() {
+            change.settings = self.settings;
+            change.title = self.title;
+        }
+    }
 }
 
 /// If it's the agent saying it changed mode, or confirming a change.
@@ -326,7 +362,9 @@ fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) 
         (_, InteractionMode::Conversation | InteractionMode::Unknown) => {}
     }
     if origin.speaks_for_session() {
-        if let EventBody::AgentInit { agent_session_id, .. } = body {
+        if origin.run().is_none_or(|run| state.agent.is_some_and(|a| a.run == run))
+            && let EventBody::AgentInit { agent_session_id, .. } = body
+        {
             state.agent_opened = true;
             if let Some(id) = agent_session_id {
                 state.agent_session_id = Some(id.clone());

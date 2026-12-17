@@ -148,6 +148,7 @@ pub fn github_sign_in(id: &str) -> GithubSignIn {
 
 pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
     SessionEvent {
+        answered_by: None,
         session_id: "s".into(),
         seq,
         ts_ms: 0,
@@ -163,6 +164,7 @@ pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
 pub fn conversation_opened(id: AgentSessionId) -> EventBody {
     EventBody::AgentInit {
         launch_only: true,
+        recovered: false,
         agent_session_id: Some(id),
         model: None,
         cwd: None,
@@ -174,6 +176,7 @@ pub fn conversation_opened(id: AgentSessionId) -> EventBody {
 pub fn turn_init(mode: Option<ApprovalMode>) -> EventBody {
     EventBody::AgentInit {
         launch_only: false,
+        recovered: false,
         agent_session_id: None,
         model: None,
         cwd: None,

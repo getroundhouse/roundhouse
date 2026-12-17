@@ -68,3 +68,14 @@ fn a_refused_login_can_only_be_renewed_for_a_run_and_tokens_stay_out_of_logs() {
     super::keeps_its_form(&reply, r#"{"result":"agent_login","token":"new-secret"}"#);
     assert!(!format!("{ask:?} {reply:?}").contains("secret"));
 }
+
+#[test]
+fn a_worker_can_ask_for_recent_history_for_a_run_whose_conversation_is_missing() {
+    use protocol::capability::conversation::HistoryItem;
+    use protocol::worker::{Ask as _, AskReply, RecentHistory, RecoverHistory};
+    let ask = RecoverHistory { run: protocol::model::RunId::new(7) }.into_ask();
+    super::keeps_its_form(&ask, r#"{"method":"recover_history","run":7}"#);
+    let items = vec![HistoryItem::User { text: "check".into() }];
+    let reply = AskReply::RecentHistory(RecentHistory { items });
+    super::keeps_its_form(&reply, r#"{"result":"recent_history","items":[{"kind":"user","text":"check"}]}"#);
+}

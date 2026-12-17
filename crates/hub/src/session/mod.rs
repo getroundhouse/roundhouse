@@ -40,6 +40,7 @@ mod reloading;
 mod reports;
 mod starting;
 mod status;
+mod switching;
 #[cfg(test)]
 mod tests;
 

@@ -141,3 +141,25 @@ fn the_chat_last_worked_in_is_the_one_last_sent_something_or_of_two_at_once_the_
     assert_eq!(Session::last_worked_in(&at_once).map(|c| &c.id), Some(&at_once[1].id));
     assert!(Session::last_worked_in(&[]).is_none());
 }
+
+#[test]
+fn switching_requires_all_work_to_have_stopped_even_after_an_interruption() {
+    use SwitchBlock::{Background, Queue, Turn, Unavailable};
+
+    for status in ["idle", "interrupted"] {
+        let chat = session(status);
+        assert_eq!(chat.switch_block(), None);
+        let approval = OpenApproval { seq: Seq::FIRST, approval_id: "a".into() };
+        assert_eq!(Session { open_approvals: vec![approval], ..chat.clone() }.switch_block(), Some(Turn));
+        let follow = crate::fixtures::pull_request_wait("f");
+        assert_eq!(Session { follows: vec![follow], ..chat.clone() }.switch_block(), Some(Background));
+        let task = AgentTask::new("t", TaskKind::Command);
+        assert_eq!(Session { background_tasks: vec![task], ..chat.clone() }.switch_block(), Some(Background));
+        assert_eq!(Session { untaken: Some(vec![Seq::FIRST]), ..chat.clone() }.switch_block(), Some(Queue));
+        assert_eq!(Session { closed_at_ms: Some(1), ..chat }.switch_block(), Some(Unavailable));
+    }
+    assert_eq!(session("running").switch_block(), Some(Turn));
+    assert_eq!(session("waiting_approval").switch_block(), Some(Turn));
+    assert_eq!(session("background").switch_block(), Some(Background));
+    assert_eq!(session("unknown").switch_block(), Some(Unavailable));
+}

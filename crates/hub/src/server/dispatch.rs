@@ -331,6 +331,7 @@ async fn perform<T: protocol::client::Respond>(
             hub.session_decide(id, approval_id, decision).await?;
             reply(())
         }
+        R::SessionSwitchAgent(asked, reply) => reply(hub.live_session(&asked.id).await?.switch_agent(asked).await?),
         R::SessionConfigure(sessions::SessionConfigure { id, settings }, reply) => {
             reply(hub.session_configure(id, settings).await?)
         }

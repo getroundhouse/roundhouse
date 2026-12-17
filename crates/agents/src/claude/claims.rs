@@ -3,6 +3,7 @@ use protocol::model::CacheTtl;
 
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
+    claims.conversation.handoff = Some(conversation::HistoryFormat::Messages);
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Given });
     claims.prompts.images = Some(Claimed {});
     claims.prompts.steer = Some(Claimed {});

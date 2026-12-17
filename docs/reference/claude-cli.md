@@ -76,6 +76,16 @@ All of the following was observed on CLI 2.1.319 with Haiku, except where a row 
 | A one-off call started ahead | At `--effort low`, started and left waiting, it answers in 0.6 to 0.9 s, against 1.6 s when started on demand. Closing its stdin unasked ends it within a second, asking the model nothing. Haiku promised the agent's next step, such as "I'll check the docs right after", until told to end by asking them to wait. Read on 2.1.329 | How the cover line is written, in `agents::claude::process::covering`. Each line comes from a CLI started ahead and asked once, so what it's told never piles up. One is kept ready only while conversation mode is on. A worker that dies leaves none behind, since its stdin closes |
 | Resources | An idle `claude` process used about 305 MB, against 11 MB for the hub and 8 MB for a worker (debug builds) | An idle agent costs far more memory than the hub and worker together |
 
+## Starting from a transcript file
+
+Claude Code 2.1.351 accepted `--resume <path>.jsonl --fork-session --session-id <new-uuid>` with a synthetic transcript. Each line held a message in Claude's local transcript format, linked to the previous line by `parentUuid`. The first line had a null parent.
+
+The scripted model received the earlier user prompt and assistant reply in their original roles before the new prompt. A second trial also preserved an assistant `tool_use` and a user `tool_result` with the matching ID. After the turn, deleting the source file and resuming by the new UUID kept all four messages.
+
+In a text-only comparison, the scripted endpoint received identical user and assistant messages for an uninterrupted conversation and a reconstructed one. The CLI supplied the environment details after the first prompt in the uninterrupted conversation and after the new prompt when loading the synthetic file.
+
+In live trials at Low effort, `claude-haiku-5-5` accepted a short exchange from Luna, including a file read translated into a tool call and its result. Haiku used a value from that result in code after the file was removed. It also recalled a separate value after a restart with the transcript file removed. The trials didn't cover signed thinking blocks.
+
 ## Listing models before a prompt
 
 On macOS, Claude Code 2.1.346 answered the `initialize` control request with five entries in `models`, including `default`. Each named a picker value, the resolved model ID, a display name and the supported effort levels. The default and `opus` resolved to the same ID.

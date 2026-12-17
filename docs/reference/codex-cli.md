@@ -122,6 +122,16 @@ Closing the response stream after the same delta with one retry enabled produced
 
 For the yielded-command checks, the shell wrote its OS PID and a start marker before waiting. Its existence was checked after the interrupted outcome, while app-server stayed open, and again after app-server closed. These were foreground shell commands exposed as tool sessions, not detached daemons. Other ways of starting child processes weren't checked.
 
+## Adding history before a turn
+
+On Codex 0.178.0, `thread/inject_items` took a `threadId` and an ordered `items` array immediately after `thread/start`, with experimental APIs off. It returned `{}` without starting a turn. The items were Responses API messages with `input_text` for the user and `output_text` for the assistant. A second trial included a `function_call` and a `function_call_output` with the same `call_id` between those messages.
+
+The scripted model received the items in order, ahead of the new prompt, with their roles intact. After that turn, a fresh app-server resumed the thread by ID and sent the same history with the next prompt.
+
+In a text-only comparison, the scripted endpoint received the same instructions, tool definitions, message roles and text in the same order for an uninterrupted thread and a reconstructed one. The injected assistant message omitted the original's `status` and empty `annotations`. Item IDs, client metadata and the prompt cache key also differed.
+
+In live trials at Low effort, `gpt-6-luna` accepted a short exchange from Haiku, including a file read translated into a function call and its result. Luna used a value from that result in code after the file was removed. Luna sometimes omitted requested values even in an uninterrupted thread, including one in the current prompt. In a separate trial, resuming Luna's original thread and injecting just the exchange it missed let it use a decision Haiku made in the interim.
+
 ## Resume and shutdown
 
 | What | Observed behavior | What an adapter needs to account for |

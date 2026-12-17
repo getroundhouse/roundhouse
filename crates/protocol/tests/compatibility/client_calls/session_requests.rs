@@ -15,6 +15,20 @@ use protocol::{fixtures, frame};
 use super::asked;
 
 #[test]
+fn a_switch_names_the_agent_and_reply_the_person_saw() {
+    let request = sessions::SessionSwitchAgent {
+        id: "s".into(),
+        from: AgentKind::Claude,
+        to: AgentKind::Codex,
+        reply_seq: Seq::new(9),
+    };
+    asked(
+        ClientRequest::SessionSwitchAgent(request),
+        r#"{"method":"session_switch_agent","id":"s","from":"claude","to":"codex","reply_seq":9}"#,
+    );
+}
+
+#[test]
 fn every_request_about_a_session_keeps_its_form() {
     let settings =
         Settings { model: Some(ModelName::named("opus")), mode: Some(fixtures::plan_mode()), ..Settings::default() };

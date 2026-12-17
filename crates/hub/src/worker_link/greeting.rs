@@ -83,7 +83,14 @@ impl WorkerLink {
             return Err(ApiError::new(ErrorCode::Worker, format!("the worker didn't answer within {within:?}")));
         };
         let (
-            HelloReply { durable_retries_v1: _, streams, protocol_version, build, reports_what_it_holds },
+            HelloReply {
+                durable_retries_v1: _,
+                streams,
+                protocol_version,
+                build,
+                reports_what_it_holds,
+                takes_history,
+            },
             credential,
             tool_servers,
         ) = greeted?;
@@ -95,6 +102,7 @@ impl WorkerLink {
         let _ = self.build.set(build);
         let _ = self.version.set(protocol_version);
         let _ = self.reports.set(reports_what_it_holds);
+        let _ = self.takes_history.set(takes_history);
         let Followings { credential: following, tool_servers: servers } = &mut followings;
         // The worker handles these in order. A stalled credential also holds up the tool servers, so take the
         // answers in that order against the same deadline.
@@ -129,6 +137,7 @@ mod tests {
                         protocol_version: versions::WORKERS.newest,
                         build: None,
                         reports_what_it_holds: false,
+                        takes_history: Vec::new(),
                     })));
                 }
                 if matches!(request, WorkerRequest::ToolServersSet(_)) {

@@ -35,7 +35,8 @@ pub(super) async fn launch(
     recovery: &mut Recovery,
 ) -> Result<Launched, AgentError> {
     loop {
-        let raw = super::launch::launch(bin, spec, resume, options, tap)?;
+        let seed = recovery.seed.as_ref().map(tempfile::NamedTempFile::path);
+        let raw = super::launch::launch(bin, spec, resume, options, tap, seed)?;
         let mut stderr = JoinSet::new();
         stderr.spawn(crate::stdio::read_stderr(raw.stderr).in_current_span());
         let mut launched = Launched {
@@ -62,7 +63,7 @@ pub(super) async fn launch(
         drop(launched.group);
         let _ = launched.child.wait().await;
         let stderr = super::supervise::drain_errors(launched.stderr, options.drain_grace).await;
-        if let Some(corrected) = recovery.correct(&stderr, output).await {
+        if let Some(corrected) = recovery.correct(spec, options, &stderr, output).await? {
             resume = corrected;
             continue;
         }

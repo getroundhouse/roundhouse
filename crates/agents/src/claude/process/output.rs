@@ -21,6 +21,7 @@ pub(super) async fn read_stdout(
     mut normalizer: Normalizer,
     shared: Arc<Shared>,
     output: mpsc::Sender<AgentOutput>,
+    recovered: bool,
 ) {
     let mut buffer = Vec::new();
     let mut answering = Answering::default();
@@ -70,7 +71,7 @@ pub(super) async fn read_stdout(
                 let kind = format!("control_request/{subtype}");
                 AgentOutput::event(EventBody::AgentOther { kind, subagent: None }, Some(line))
             }
-            Parsed::Event(body) => match event_item(&shared, &output, &mut answering, body, line).await {
+            Parsed::Event(body) => match event_item(&shared, &output, &mut answering, body, line, recovered).await {
                 Some(item) => item,
                 None => continue,
             },
@@ -87,9 +88,15 @@ async fn event_item(
     answering: &mut Answering,
     mut body: EventBody,
     line: String,
+    recovering: bool,
 ) -> Option<AgentOutput> {
     if !plan::passed_on(shared, output, &body).await {
         return None;
+    }
+    // Claude can acknowledge the first prompt before its init. Only an earlier opening
+    // still needs the history if the process stops.
+    if let EventBody::AgentInit { recovered, .. } = &mut body {
+        *recovered = recovering && !shared.confirmed.load(Ordering::SeqCst);
     }
     note(shared, &mut body, &line);
     answering.note(&body);

@@ -149,6 +149,7 @@ pub(super) async fn start_conversation(
         let conversation = match &spec.start {
             protocol::capability::conversation::Start::Resume { conversation } => Some(conversation),
             protocol::capability::conversation::Start::New { .. }
+            | protocol::capability::conversation::Start::Handoff { .. }
             | protocol::capability::conversation::Start::Fork { .. }
             | protocol::capability::conversation::Start::Import { .. } => None,
         };

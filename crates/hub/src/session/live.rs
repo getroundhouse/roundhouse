@@ -88,6 +88,7 @@ impl CarriedOver {
 }
 
 pub(super) struct LiveState {
+    pub(super) kind: AgentKind,
     pub(super) last_seq: Seq,
     /// The session's progress as its record has it, which only recording an event changes.
     pub(super) progress: Progress,
@@ -136,7 +137,6 @@ pub(super) struct LiveState {
 pub(crate) struct LiveSession {
     pub id: SessionId,
     pub workspace_id: WorkspaceId,
-    pub(super) agent: AgentKind,
     /// Whether a failed setup has been mentioned, so it's mentioned once rather than on every prompt.
     pub(super) warned_about_setup: std::sync::atomic::AtomicBool,
     pub(super) hub: Weak<Hub>,
@@ -229,7 +229,6 @@ impl LiveSession {
         let session = Arc::new(LiveSession {
             id: stored.session.id.clone(),
             workspace_id: stored.session.workspace_id.clone(),
-            agent: stored.session.agent,
             warned_about_setup: std::sync::atomic::AtomicBool::new(false),
             hub: Arc::downgrade(hub),
             picks_up_within: hub.timers.picks_up_within,
@@ -240,6 +239,7 @@ impl LiveSession {
             handing: tokio::sync::Mutex::new(()),
             ingest: ingest_tx,
             state: Mutex::new(LiveState {
+                kind: stored.session.agent,
                 last_seq: stored.session.last_seq,
                 progress,
                 tail: Tail::default(),
@@ -338,7 +338,7 @@ impl LiveSession {
     }
 
     pub(crate) fn agent(&self) -> AgentKind {
-        self.agent
+        self.state.lock().kind
     }
 
     pub(crate) fn agent_running(&self) -> bool {

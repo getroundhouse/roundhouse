@@ -276,7 +276,7 @@ fn only_the_hub_can_issue_or_resolve_a_project_approval() {
 }
 
 #[test]
-fn a_worker_event_cannot_open_or_answer_a_chat_question() {
+fn a_worker_event_cannot_open_or_answer_a_chat_question_or_switch_agents() {
     use protocol::event::EventBody;
     use protocol::model::QuestionReply;
     use protocol::prompt::{Prompt, PromptFrom};
@@ -293,7 +293,14 @@ fn a_worker_event_cannot_open_or_answer_a_chat_question() {
         reply,
     };
     let answer = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Skipped"), from };
-    for event in [ask, answer] {
+    let switch = EventBody::AgentChanged {
+        from: protocol::model::AgentKind::Claude,
+        to: protocol::model::AgentKind::Codex,
+        from_name: "First".into(),
+        to_name: "Second".into(),
+        history: protocol::capability::conversation::HistoryFormat::Messages,
+    };
+    for event in [ask, answer, switch] {
         assert!(matches!(from_worker(event), EventBody::Notice { .. }));
     }
 }

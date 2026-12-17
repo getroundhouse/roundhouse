@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use protocol::capability::approvals::ApprovalMode;
+use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
 use protocol::worker::AgentSpec;
 use tokio::process::{Child, ChildStdin};
@@ -37,7 +38,8 @@ pub(super) async fn supervise(
 ) {
     let (status, stderr_tail) = loop {
         let normalizer = Normalizer::launched_with(options.tools.as_ref());
-        let reading = read_stdout(stdout, normalizer, shared.clone(), output.clone());
+        let recovered = matches!(spec.start, Start::Resume { .. }) && recovery.seed.is_some();
+        let reading = read_stdout(stdout, normalizer, shared.clone(), output.clone(), recovered);
         let out_task = tokio::spawn(reading.in_current_span());
         let err_task = stderr;
         let status = child.wait().await;
@@ -57,7 +59,11 @@ pub(super) async fn supervise(
         if shared.confirmed.load(Ordering::SeqCst) || shared.run.requested() {
             break (status, stderr_tail);
         }
-        let Some(resume) = recovery.correct(&stderr_tail, &output).await else { break (status, stderr_tail) };
+        let resume = match recovery.correct(&spec, &options, &stderr_tail, &output).await {
+            Ok(Some(resume)) => resume,
+            Ok(None) => break (status, stderr_tail),
+            Err(error) => break (status, vec![error.to_string()]),
+        };
         forget_the_launch(&shared, &mut options);
         if let Some(tap) = &shared.tap {
             let (code, signal) = status.as_ref().map_or((None, None), |s| (s.code(), signal_of(*s)));

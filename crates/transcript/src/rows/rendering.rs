@@ -299,6 +299,9 @@ pub(super) fn render_event(
         EventBody::AgentStarted { build: Some(build), previous_build: Some(from), .. } => {
             update_rule::line(seq, from, build, window, cx)
         }
+        EventBody::AgentChanged { from_name, to_name, .. } => {
+            super::agent_change::agent_change(from_name, to_name, around.pending_switch, window, cx).into_any_element()
+        }
         EventBody::ConversationStarted { .. } => conversation_rule::line(seq, event.ts_ms, window, cx),
         EventBody::UserPrompt { client_msg_id, prompt, from } => {
             prompted((seq, client_msg_id.as_ref(), prompt, from), around, prompt_at, shared, find, window, cx)

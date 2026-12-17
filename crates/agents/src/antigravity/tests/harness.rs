@@ -33,12 +33,19 @@ impl Harness {
     }
 
     pub(super) fn with_tools(rules: &Value, mode: ApprovalMode, start: Start, tools: Option<ToolServers>) -> Self {
-        Self::launching(rules, mode, start, tools, |_| {}, None)
+        Self::launching(rules, mode, start, AgentOptions { tools, ..Default::default() }, |_| {}, None)
     }
 
     pub(super) fn on_model(rules: &Value, model: &'static str) -> Self {
         let start = Start::New { conversation: None };
-        Self::launching(rules, super::super::claims::full_access(), start, None, |_| {}, Some(ModelName::named(model)))
+        Self::launching(
+            rules,
+            super::super::claims::full_access(),
+            start,
+            AgentOptions::default(),
+            |_| {},
+            Some(ModelName::named(model)),
+        )
     }
 
     /// A harness with `conversation`'s file already in the home, as `agy` keeps it.
@@ -51,14 +58,19 @@ impl Harness {
     }
 
     pub(super) fn seeded(rules: &Value, mode: ApprovalMode, start: Start, seed: impl FnOnce(&std::path::Path)) -> Self {
-        Self::launching(rules, mode, start, None, seed, None)
+        Self::launching(rules, mode, start, AgentOptions::default(), seed, None)
+    }
+
+    pub(super) fn with_history(rules: &Value, start: Start, history: crate::HistoryRequest) -> Self {
+        let options = AgentOptions { history: Some(history), ..Default::default() };
+        Self::launching(rules, super::super::claims::full_access(), start, options, |_| {}, None)
     }
 
     fn launching(
         rules: &Value,
         mode: ApprovalMode,
         start: Start,
-        tools: Option<ToolServers>,
+        options: AgentOptions,
         seed: impl FnOnce(&std::path::Path),
         model: Option<ModelName>,
     ) -> Self {
@@ -92,12 +104,11 @@ impl Harness {
             // `agy` keeps its conversations under the home, which the room stands in for.
             binary: BinaryLookup { home: Some(room.path().to_owned()), ..BinaryLookup::default() },
             pid_file: Some(room.path().join("pid")),
-            tools,
             instructions: Some(crate::Instructions {
                 text: "Roundhouse instructions".into(),
                 file: room.path().join("instructions.md"),
             }),
-            ..Default::default()
+            ..options
         };
         let (tx, rx) = mpsc::channel(1024);
         let launch =

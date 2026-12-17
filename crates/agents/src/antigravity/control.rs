@@ -2,13 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use protocol::attachment::AttachmentFile;
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::prompts::Extras;
 use protocol::capability::{Control, settings};
 use protocol::event::{EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{AgentSessionId, ModelName, Seq};
-use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
 use super::running::{AntigravityProcess, Shared, effort_str, ensure_model_offers_effort, ensure_sign_in_offers_model};
@@ -39,7 +36,9 @@ impl AgentProcess for AntigravityProcess {
         }
         let _ordered = self.shared.controls.lock().await;
         match control {
-            Control::Prompt { seq, prompt, extras } => prompt_to(&self.shared, *seq, prompt, extras).await,
+            Control::Prompt { seq, prompt, extras } => {
+                super::prompting::prompt_to(&self.shared, *seq, prompt, extras).await
+            }
             Control::Cancel => cancel(&self.shared).await,
             Control::Decide { approval, decision } => approvals::decide(&self.shared, approval, decision).await,
             Control::Change(settings) => change(&self.shared, settings).await,
@@ -81,22 +80,6 @@ impl AgentProcess for AntigravityProcess {
     async fn stop(&self) {
         self.shared.run.stop().await;
     }
-}
-
-async fn prompt_to(
-    shared: &Arc<Shared>,
-    seq: Seq,
-    prompt: &Prompt<AttachmentFile>,
-    extras: &Extras,
-) -> Result<(), AgentError> {
-    let blocks = if prompt.files.is_empty() {
-        acp::prompt_blocks(prompt, extras.context.as_deref())
-    } else {
-        let (owned, context) = (prompt.clone(), extras.context.clone());
-        let blocks = move || acp::prompt_blocks(&owned, context.as_deref());
-        tokio::task::spawn_blocking(blocks).await.map_err(|_| AgentError::Exited)?
-    };
-    send_prompt_rpc(shared, Some(seq), blocks).await
 }
 
 fn ensure_prompt_ready(state: &Conversation, seq: Option<Seq>) -> Result<(), AgentError> {

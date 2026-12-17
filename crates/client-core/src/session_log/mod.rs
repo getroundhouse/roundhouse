@@ -31,6 +31,9 @@ mod laws;
 mod tests;
 
 #[cfg(test)]
+mod switching;
+
+#[cfg(test)]
 mod retention;
 
 mod log;

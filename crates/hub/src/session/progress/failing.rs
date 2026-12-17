@@ -111,6 +111,7 @@ pub(super) fn keeps(body: &EventBody) -> bool {
         | EventBody::GoalMet(_)
         | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
+        | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
         | EventBody::Unknown => false,
     }

@@ -292,13 +292,18 @@ fn failed_to_read(conversation: &str) -> serde_json::Value {
 
 #[tokio::test]
 async fn resuming_a_conversation_whose_file_is_gone_falls_back_to_session_new() {
-    let mut h = Harness::new(
+    let history = crate::HistoryRequest::new(async {
+        let items = vec![protocol::capability::conversation::HistoryItem::User { text: "plan".into() }];
+        Ok(protocol::worker::RecentHistory { items })
+    });
+    let mut h = Harness::with_history(
         &json!([
             {"on": "session/resume", "actions": [{"error": failed_to_read("missing-id")}]},
+            {"on": "session/prompt", "actions": [{"result": {"stopReason": "end_turn"}}]},
             {"on": "session/new", "actions": [{"result": {"sessionId": "fresh-session", "configOptions": []}}]}
         ]),
-        super::super::claims::full_access(),
         Start::Resume { conversation: AgentSessionId::from("missing-id") },
+        history,
     );
     let agent = h.started().await;
     let resume = h.request("session/resume").await;
@@ -306,11 +311,19 @@ async fn resuming_a_conversation_whose_file_is_gone_falls_back_to_session_new() 
     let fresh = h.request("session/new").await;
     assert_eq!(fresh["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], "Roundhouse instructions");
     loop {
-        if let AgentOutput::Event { body: EventBody::AgentInit { agent_session_id, .. }, .. } = h.next().await {
+        if let AgentOutput::Event { body: EventBody::AgentInit { agent_session_id, recovered, .. }, .. } =
+            h.next().await
+        {
+            assert!(recovered);
             assert_eq!(agent_session_id, Some(AgentSessionId::from("fresh-session")));
             break;
         }
     }
+    agent.prompt(Seq::FIRST, &Prompt::new("implement")).await.unwrap();
+    let first = h.request("session/prompt").await;
+    let blocks = &first["params"]["prompt"];
+    assert!(blocks[0]["text"].as_str().unwrap().contains("User: plan\nEnd of history."));
+    assert_eq!(blocks[1]["text"], "implement");
     agent.stop().await;
 }
 

@@ -27,6 +27,7 @@ impl EventBody {
             EventBody::ApprovalResolved { .. } => "approval_resolved",
             EventBody::AgentExited { .. } => "agent_exited",
             EventBody::Notice { .. } => "notice",
+            EventBody::AgentChanged { .. } => "agent_changed",
             EventBody::AgentMode { .. } => "agent_mode",
             EventBody::AgentOther { .. } => "agent_other",
             EventBody::CompactionAsked { .. } => "compaction_asked",
@@ -86,6 +87,7 @@ impl EventBody {
             | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
+            | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => None,
         }

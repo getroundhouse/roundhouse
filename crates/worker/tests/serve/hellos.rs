@@ -70,6 +70,7 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
         protocol_version: ours,
         build,
         reports_what_it_holds: true,
+        takes_history: protocol::model::AgentKind::ALL.to_vec(),
     }));
     assert_eq!(answered[&0], chosen, "a newer hub that still speaks this worker's version");
     assert!(matches!(&answered[&1], WorkerOutcome::Error(e) if e.code == ErrorCode::VersionMismatch), "{answered:?}");

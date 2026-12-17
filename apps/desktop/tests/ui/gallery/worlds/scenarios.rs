@@ -65,6 +65,12 @@ pub(super) fn conversation_on(hub: &TestHub) {
     converse(hub, &focus);
 }
 
+pub(in super::super) fn with_all_agents() -> TestHub {
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    conversation_on(&hub);
+    hub
+}
+
 pub(in super::super) fn conversation() -> TestHub {
     let hub = TestHub::new();
     conversation_on(&hub);

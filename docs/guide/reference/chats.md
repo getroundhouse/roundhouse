@@ -1,6 +1,6 @@
 # Chats
 
-A chat is one conversation with one agent, in a workspace's worktree. This page says what a chat is made of, and the pages under it have every rule.
+A chat keeps your conversation in a workspace's worktree. On desktop you can [switch agents between turns](../guides/switch-agents.md). This page says what a chat is made of, and the pages under it have every rule.
 
 ![A finished turn in a chat](../../spec/screens/conversation.png)
 
@@ -42,7 +42,7 @@ Where you type. Its bottom row has:
 | Part | What it does |
 |---|---|
 | `+` | Attaches files, and turns plan mode on and off |
-| The model picker | Chooses the model and its effort |
+| The model picker | Chooses the agent, model and effort |
 | The plug | The chat's MCP servers and the tools each offers |
 | The limits' bars | What's left of your account's limits, when the agent reports them |
 | The context's ring | How full the context is, when the agent reports it |

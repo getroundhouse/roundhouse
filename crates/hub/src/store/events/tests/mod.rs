@@ -1,3 +1,4 @@
+mod history;
 mod replies;
 
 pub(in crate::store) mod plans;

@@ -20,14 +20,17 @@ impl LiveSession {
     pub(crate) async fn configure(&self, mut change: Settings, title: Option<Title>) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         // Before the lock, which a launch takes, since the agent may be asked what it offers, which can take a while.
-        let discovered =
-            if hub.agent(self.agent)?.discovers_models() && (change.model.is_some() || change.effort.is_some()) {
-                let target = protocol::client::admin::ModelTarget::Session(self.id.clone());
-                Some(hub.agent_for(self.agent, target).await?)
-            } else {
-                None
-            };
+        let kind = self.agent();
+        let discovered = if hub.agent(kind)?.discovers_models() && (change.model.is_some() || change.effort.is_some()) {
+            let target = protocol::client::admin::ModelTarget::Session(self.id.clone());
+            Some(hub.agent_for(kind, target).await?)
+        } else {
+            None
+        };
         let _one_at_a_time = self.configuring.lock().await;
+        if self.agent() != kind {
+            return Err(ApiError::new(ErrorCode::Conflict, "the agent changed while choosing settings"));
+        }
         let current = self.state.lock().settings.clone();
         match discovered {
             Some(description) => {
@@ -46,7 +49,7 @@ impl LiveSession {
                     .takes(&current.changed(&change).settings())
                     .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))?;
             }
-            None => hub.offered(self.agent, &current.changed(&change).settings())?,
+            None => hub.offered(kind, &current.changed(&change).settings())?,
         }
         let mut agent_took_it = false;
         let mut operation = Operation::current();

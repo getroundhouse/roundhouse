@@ -41,6 +41,10 @@ pub struct SessionEvent {
     /// As the session's record said once the event had changed it. Typing in older events.
     #[serde(default, skip_serializing_if = "InteractionMode::is_typing")]
     pub interaction: InteractionMode,
+    /// The agent at this point in the chat. The hub supplies it on turn endings and model reroutes on
+    /// both live subscriptions and page reads. Older hubs omit it and keep one agent per chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<crate::model::AgentKind>,
     pub body: EventBody,
     /// Only sent when a read asks for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,6 +71,14 @@ pub enum EventBody {
     PromptDropped {
         prompt: Seq,
     },
+    /// The hub committed a new agent and its settings between turns.
+    AgentChanged {
+        from: crate::model::AgentKind,
+        to: crate::model::AgentKind,
+        from_name: String,
+        to_name: String,
+        history: crate::capability::conversation::HistoryFormat,
+    },
     AgentStarted {
         pid: u32,
         resumed: bool,
@@ -85,6 +97,10 @@ pub enum EventBody {
         /// turn, which can be the only sign it started one by itself. Older workers always implied a turn.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         launch_only: bool,
+        /// A missing conversation was replaced with recent history. Until the first prompt is taken the
+        /// replacement can still be empty on disk.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        recovered: bool,
         agent_session_id: Option<AgentSessionId>,
         /// Untrusted, so not a [`ModelName`], which refuses some names as it's read and would fail every read of the
         /// log that reached this event.

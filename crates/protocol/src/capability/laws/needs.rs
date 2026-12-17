@@ -36,6 +36,7 @@ pub fn needs(body: &EventBody) -> Vec<Capability> {
         EventBody::CompactionAsked { .. }
         | EventBody::QuestionAsked { .. }
         | EventBody::CacheExpired { .. }
+        | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
         | EventBody::UserPrompt { .. }
         | EventBody::PromptTaken { .. }

@@ -127,3 +127,63 @@ async fn a_plan_login_pins_the_provider_without_putting_a_credential_in_the_laun
     assert!(crate::codex::launch::check_provider(&opened, &wrong).is_err());
     agent.stop().await;
 }
+
+#[tokio::test]
+async fn recovering_history_injects_only_into_a_new_thread_after_a_missing_rollout() {
+    use protocol::capability::conversation::{HistoryItem, Start};
+    use protocol::event::EventBody;
+
+    for (method, message) in [("thread/goal/get", "thread not found"), ("thread/resume", "no rollout found")] {
+        let failure = json!({"error":{"code":-32600, "message":message}});
+        let goal = if method == "thread/goal/get" { failure.clone() } else { json!({"result":{"goal":null}}) };
+        let script = json!([
+            {"on":"thread/goal/get","actions":[goal]},
+            {"on":"thread/resume","actions":[failure]},
+            {"on":"thread/start","actions":[{"result":{"thread":{"id":"replacement"}}}]},
+            {"on":"thread/inject_items","actions":[{"result":{}}]}
+        ]);
+        let history = crate::HistoryRequest::new(async {
+            let items = vec![HistoryItem::User { text: "plan".into() }];
+            Ok(protocol::worker::RecentHistory { items })
+        });
+        let options = AgentOptions { history: Some(history), ..Default::default() };
+        let mut h = Harness::starting(&script, options, Start::Resume { conversation: "missing".into() });
+        let agent = h.started().await;
+        h.request(method).await;
+        let notice = loop {
+            if let AgentOutput::Event { body: EventBody::Notice { message, .. }, .. } = h.next().await {
+                break message;
+            }
+        };
+        assert!(notice.contains("with recent chat history"));
+        let injection = h.request("thread/inject_items").await;
+        assert_eq!(injection["params"]["threadId"], "replacement");
+        assert_eq!(injection["params"]["items"][0]["content"][0]["text"], "plan");
+        loop {
+            if let AgentOutput::Event { body: EventBody::AgentInit { recovered, .. }, .. } = h.next().await {
+                assert!(recovered);
+                break;
+            }
+        }
+        agent.stop().await;
+    }
+}
+
+#[tokio::test]
+async fn a_successful_resume_never_requests_or_injects_history() {
+    use protocol::capability::conversation::Start;
+    let script = json!([
+        {"on":"thread/goal/get","actions":[{"result":{"goal":null}}]},
+        {"on":"thread/resume","actions":[{"result":{"thread":{"id":"native"}}}]}
+    ]);
+    let history = crate::HistoryRequest::new(async { panic!("the conversation was found") });
+    let options = AgentOptions { history: Some(history), ..Default::default() };
+    let mut h = Harness::starting(&script, options, Start::Resume { conversation: "native".into() });
+    let agent = h.started().await;
+    let requests = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
+    let sent = requests.lines().map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap());
+    let methods: Vec<_> = sent.filter_map(|request| request["method"].as_str().map(str::to_owned)).collect();
+    let threads: Vec<_> = methods.iter().filter(|name| name.starts_with("thread/")).map(String::as_str).collect();
+    assert_eq!(threads, ["thread/goal/get", "thread/resume"]);
+    agent.stop().await;
+}

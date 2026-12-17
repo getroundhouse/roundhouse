@@ -125,7 +125,8 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
     let pane = ui.pane().unwrap();
     ui.wait("the chat model catalog", |ui| ui.has("model-picker"));
     ui.click("model-picker");
-    ui.click_menu_item(picked.item);
+    ui.click_label(picked.item);
+    ui.press("escape");
     ui.wait(&format!("{agent:?}: {} shown", picked.item), |ui| {
         ui.cx.read_entity(&pane, |p, _| {
             p.session().is_some_and(|s| {
@@ -231,4 +232,41 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     let session = client.session_get(&ui.active_chat()).unwrap();
     assert_eq!(session.model.as_str(), "orchard");
     assert_eq!(session.effort.as_str(), Some("deep"));
+}
+
+#[gpui_kit::test]
+fn switching_in_the_picker_keeps_the_chat_draft_files_and_plan_mode(cx: &mut TestAppContext) {
+    let hub = codex_hub();
+    let project = hub.project("signals");
+    hub.offer_models(AgentKind::Codex, &codex_models());
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the workspace", |ui| ui.transcript().is_some());
+    ui.paste_text("Review the plan");
+    ui.attach_a_file("notes.txt", "Keep the timeout.");
+    ui.press("shift-tab");
+    ui.wait("plan mode", |ui| ui.chat_mode().is_some_and(|mode| mode.plan));
+    ui.click("model-picker");
+    ui.click_label("Codex");
+    ui.wait_saying(
+        "Codex's choices",
+        |ui| ui.shows_label("agent-picker-panel", "Meadow"),
+        |ui| format!("{:?} {}", ui.view().error.clone(), ui.texts_shown()),
+    );
+    assert_eq!(ui.active_chat(), chat);
+    assert_eq!(ui.composer_text(), "Review the plan");
+    assert_eq!(ui.attached(), ["notes.txt"]);
+    let switched = hub.session(&chat).unwrap();
+    assert_eq!(on(&switched), (AgentKind::Codex, "orchard", Effort::Low));
+    assert!(switched.mode.plan && switched.mode.sandbox == Some(Sandbox::ReadOnly));
+    assert_eq!(switched.status, SessionStatus::Idle);
+    ui.click_label("Meadow");
+    ui.wait("the selected model", |_| hub.session(&chat).unwrap().model == ModelName::named("meadow"));
+    ui.click_label("Claude Code");
+    ui.wait("Claude's choices", |ui| ui.shows_label("agent-picker-panel", "Sonnet"));
+    ui.press("escape");
+    assert_eq!(ui.composer_text(), "Review the plan");
+    assert_eq!(ui.attached(), ["notes.txt"]);
+    assert_eq!(ui.chat_mode(), Some(protocol::fixtures::plan_mode()));
 }

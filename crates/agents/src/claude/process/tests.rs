@@ -175,3 +175,38 @@ fn only_a_refusal_of_a_request_the_cli_doesnt_know_says_asking_again_is_pointles
     assert!(matches!(unknown, AgentError::UnknownRequest(_)), "{unknown:?}");
     assert!(matches!(other, AgentError::Refused(_)), "any other refusal may not come twice: {other:?}");
 }
+
+#[tokio::test]
+async fn a_handoff_launches_with_a_readable_seed_then_resumes_only_by_id() {
+    use protocol::capability::conversation::{HistoryItem, Start};
+
+    use crate::conformance::capture::Entry;
+
+    let room = tempfile::tempdir().unwrap();
+    std::fs::write(room.path().join("native-script.json"), "[]").unwrap();
+    let bin = PathBuf::from(env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin"));
+    let history = vec![HistoryItem::User { text: "plan".into() }];
+    let first = Start::Handoff { conversation: Some("abc".into()), history };
+    for start in [first, Start::Resume { conversation: "abc".into() }] {
+        let mut launch = spec(None, crate::claude::claims::full_access());
+        launch.cwd = room.path().to_string_lossy().into_owned();
+        let resuming = matches!(start, Start::Resume { .. });
+        launch.start = start;
+        let (tap, mut seen) = Tap::new();
+        let (output, _lines) = tokio::sync::mpsc::channel(64);
+        let agent = spawn_tapped(bin.clone(), launch, output, crate::AgentOptions::default(), tap).await.unwrap();
+        let Entry::Launch { args, resume, .. } = seen.try_recv().unwrap() else { panic!("missing launch") };
+        assert_eq!(resume, resuming);
+        assert_eq!(args.iter().any(|arg| arg == "--fork-session"), !resuming);
+        let source = flag_value(&args, "--resume").unwrap();
+        if resuming {
+            assert_eq!(source, "abc");
+            assert!(flag_value(&args, "--session-id").is_none());
+        } else {
+            assert_eq!(flag_value(&args, "--session-id").as_deref(), Some("abc"));
+            let row: serde_json::Value = serde_json::from_slice(&std::fs::read(source).unwrap()).unwrap();
+            assert_eq!(row["message"]["content"][0]["text"], "plan");
+        }
+        agent.stop().await;
+    }
+}

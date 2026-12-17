@@ -13,6 +13,7 @@ mod project_providers;
 mod request_icons;
 mod settings_rows;
 mod stations;
+mod switching_agents;
 mod workspace_popover;
 
 pub use active_goal::{TrayContents, active_goal};
@@ -37,6 +38,7 @@ pub use protocol::model::ImageState as HistoryImage;
 pub use request_icons::request_icons;
 pub use settings_rows::{build_rows, image_actions};
 pub use stations::{StationView, station_view};
+pub use switching_agents::{AgentMenu, agent_picker};
 pub use workspace_popover::{OverWorkspace, WorkspaceView, over_workspace, workspace_link_hover, workspace_popover};
 
 pub use crate::{Response, TranscriptCard};

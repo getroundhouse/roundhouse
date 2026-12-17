@@ -15,6 +15,7 @@ mod compact;
 mod context;
 mod covering;
 mod given;
+mod history;
 mod instructions;
 mod launch;
 mod output;

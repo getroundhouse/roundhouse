@@ -32,6 +32,7 @@ pub(super) fn record(log: &mut Vec<SessionEvent>, run: Option<RunId>, body: Even
     let (seq, place) = (Seq::new(log.len() as u64 + 1), Place::default());
     let interaction = protocol::model::InteractionMode::Typing;
     log.push(SessionEvent {
+        answered_by: None,
         session_id: "trial".into(),
         seq,
         ts_ms: 0,

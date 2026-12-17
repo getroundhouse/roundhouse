@@ -43,6 +43,7 @@ pub struct SessionLog {
     pub(super) received: Position,
     pub(super) events: BTreeMap<Position, Arc<SessionEvent>>,
     pub(super) positions: HashMap<Seq, Position>,
+    pub(super) last_prompt_or_switch: Seq,
     pub(super) pages: BTreeSet<usize>,
     /// To be fetched again, and drawn until then.
     pub(super) stale: BTreeSet<usize>,
@@ -96,8 +97,19 @@ impl SessionLog {
     /// A position only ever has the one event, so one put in again replaces itself.
     pub(super) fn insert(&mut self, event: SessionEvent) {
         let position = Position::of(&event);
+        if matches!(event.body, EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. }) {
+            self.last_prompt_or_switch = self.last_prompt_or_switch.max(event.seq);
+        }
         self.positions.insert(event.seq, position);
         self.events.insert(position, Arc::new(event));
+    }
+
+    pub fn pending_switch(&self, seq: Seq) -> bool {
+        seq == self.last_prompt_or_switch && self.row_of(seq).is_some_and(|row| self.holds(row..self.row_count()))
+    }
+
+    pub fn answered_by(&self, seq: Seq) -> Option<protocol::model::AgentKind> {
+        self.event_of(seq)?.answered_by
     }
 
     pub fn tail(&self) -> &Tail {
@@ -141,6 +153,12 @@ impl SessionLog {
         {
             *outcome = Some(*resolution);
             self.touched(index..index + 1);
+        }
+        if matches!(event.body, EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. })
+            && let Some(previous) = self.row_of(self.last_prompt_or_switch)
+            && matches!(self.row(previous), Row::Event(e) if matches!(e.body, EventBody::AgentChanged { .. }))
+        {
+            self.touched(previous..previous + 1);
         }
         let waited = self.at_the_end();
         Arc::make_mut(&mut self.tail).on_event(event.seq, event.run, &event.body);

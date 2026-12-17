@@ -2,7 +2,7 @@ use std::path::Path;
 
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::conversation::Start;
-use protocol::event::{EventBody, NoticeLevel};
+use protocol::event::EventBody;
 use protocol::model::AgentSessionId;
 use protocol::worker::AgentSpec;
 use serde_json::{Value, json};
@@ -44,6 +44,9 @@ pub(super) async fn conversation(
     purpose: Purpose,
     agent_version: Option<String>,
 ) -> Result<(), AgentError> {
+    if let Start::Handoff { history, .. } = &spec.start {
+        shared.state.lock().history = Some(super::prompting::history_text(history));
+    }
     let servers = session_servers(shared);
     let told = session_instructions(purpose, options);
     let home = effective_home(&spec.env, options);
@@ -69,15 +72,17 @@ pub(super) async fn conversation(
         state.config_options = parsed.config_options;
     }
     apply_initial_settings(shared, &id, matches!(purpose, Purpose::Agent)).await?;
-    let (model, mode) = {
+    let (model, mode, recovered) = {
         let state = shared.state.lock();
-        (state.model.as_str().to_owned(), state.mode)
+        let recovered = matches!(spec.start, Start::Resume { .. }) && state.history.is_some();
+        (state.model.as_str().to_owned(), state.mode, recovered)
     };
     shared
         .run
         .event(
             EventBody::AgentInit {
                 launch_only: true,
+                recovered,
                 agent_session_id: Some(id),
                 model: Some(model),
                 cwd: Some(spec.cwd.clone()),
@@ -154,7 +159,9 @@ async fn open_session(
     let rpc = shared.rpc();
     let cwd = Path::new(&spec.cwd);
     match &spec.start {
-        Start::New { conversation: None } => new_session(shared, cwd, servers, told).await,
+        Start::New { conversation: None } | Start::Handoff { conversation: None, .. } => {
+            new_session(shared, cwd, servers, told).await
+        }
         Start::Resume { conversation } => {
             let mut params = session_params(cwd, servers, told);
             params["sessionId"] = json!(conversation);
@@ -162,26 +169,19 @@ async fn open_session(
             if let Err(error) = &resumed
                 && conversation_gone(error, conversation, home).await
             {
-                shared
-                    .run
-                    .event(
-                        EventBody::Notice {
-                            level: NoticeLevel::Warning,
-                            message: "Antigravity could not find this conversation. Starting a new one without its \
-                                previous context."
-                                .into(),
-                            subagent: None,
-                        },
-                        None,
-                    )
-                    .await;
+                let (history, notice) = shared.context.options.recover("Antigravity").await?;
+                if !history.is_empty() {
+                    shared.state.lock().history = Some(super::prompting::history_text(&history));
+                }
+                shared.run.event(notice, None).await;
                 return new_session(shared, cwd, servers, told).await;
             }
             resumed
         }
-        Start::New { conversation: Some(_) } | Start::Fork { .. } | Start::Import { .. } => {
-            Err(AgentError::Refused("Antigravity cannot start that conversation".into()))
-        }
+        Start::New { conversation: Some(_) }
+        | Start::Handoff { conversation: Some(_), .. }
+        | Start::Fork { .. }
+        | Start::Import { .. } => Err(AgentError::Refused("Antigravity cannot start that conversation".into())),
     }
 }
 

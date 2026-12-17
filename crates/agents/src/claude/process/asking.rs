@@ -46,6 +46,7 @@ pub(super) fn work(body: &EventBody) -> Work {
 | EventBody::GoalMet(_)
         | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
+        | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
         // Not sent by this adapter, which says the account's limits in a report.
         | EventBody::AgentLimits { .. }

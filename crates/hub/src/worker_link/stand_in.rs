@@ -86,6 +86,7 @@ impl WorkerLink {
             version: OnceLock::from(version),
             streams: OnceLock::new(),
             reports: OnceLock::new(),
+            takes_history: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         });
         let gone = Gone(Arc::downgrade(&link));

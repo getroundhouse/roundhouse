@@ -245,6 +245,7 @@ impl HintCollector {
             | EventBody::GoalMet(_)
             | EventBody::ModelRerouted(_)
             | EventBody::CacheExpired { .. }
+            | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
             | EventBody::Unknown => {}
         }

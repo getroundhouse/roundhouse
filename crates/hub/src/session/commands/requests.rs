@@ -386,7 +386,7 @@ impl LiveSession {
         self.control_agent(&link, Control::Cancel).await.map(drop)
     }
 
-    pub(super) async fn handle_stop_now(&self) -> Result<(), ApiError> {
+    pub(in super::super) async fn handle_stop_now(&self) -> Result<(), ApiError> {
         let hub = self.hub()?;
         let Some(link) = hub.existing_worker(&self.workspace_id) else {
             return Ok(());

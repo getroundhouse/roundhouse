@@ -97,6 +97,17 @@ pub trait Answer: Sized + serde::Serialize + serde::de::DeserializeOwned + Send 
     fn read(reply: AskReply) -> Result<Self, AskReply>;
 }
 
+/// Asked only after the CLI says the conversation it was to resume is missing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RecoverHistory {
+    pub run: crate::model::RunId,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RecentHistory {
+    pub items: Vec<crate::capability::conversation::HistoryItem>,
+}
+
 #[protocol(asks)]
 pub trait Worker {
     #[call(stream = control, retry = keyed(key))]
@@ -104,6 +115,8 @@ pub trait Worker {
 
     #[call(stream = control, retry = safe)]
     fn renew_agent_login(request: super::RenewAgentLogin) -> crate::model::AgentLogin;
+    #[call(stream = control, retry = safe)]
+    fn recover_history(request: RecoverHistory) -> RecentHistory;
     #[call(stream = control, retry = keyed(key))]
     fn create_worktree(request: CreateWorktree) -> WorktreeCreated;
     #[call(stream = control, retry = never)]
@@ -183,6 +196,7 @@ crate::rpc::shared_responses! {
     WorkspaceDiffRead(WorkspaceDiffRead),
     ProjectRead(ProjectRead),
     AgentLogin(crate::model::AgentLogin),
+    RecentHistory(RecentHistory),
     ToolServer(ProxiedServer),
     ToolAccess(ToolAccess),
     Browser(BrowserAnswer),
@@ -213,6 +227,7 @@ impl AskReply {
             AskReply::WorkspaceDiffRead(_) => "workspace_diff_read",
             AskReply::ProjectRead(_) => "project_read",
             AskReply::AgentLogin(_) => "agent_login",
+            AskReply::RecentHistory(_) => "recent_history",
             AskReply::ToolServer(_) => "tool_server",
             AskReply::ToolAccess(_) => "tool_access",
             AskReply::Browser(_) => "browser",

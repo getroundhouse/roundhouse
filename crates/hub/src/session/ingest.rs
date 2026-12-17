@@ -81,8 +81,16 @@ async fn ingest_event(
     }
 }
 
-/// Keep the worker's event number in the log. Only the hub can record a chat question or its answer.
+/// Only the hub can change agents or record a chat question or its answer. A notice keeps the worker's
+/// event number in the log.
 pub(super) fn from_worker(body: EventBody) -> EventBody {
+    if matches!(body, EventBody::AgentChanged { .. }) {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker request to change agents.".into(),
+            subagent: None,
+        };
+    }
     if matches!(
         body,
         EventBody::QuestionAsked { .. }
@@ -108,9 +116,9 @@ pub(super) fn from_worker(body: EventBody) -> EventBody {
 
 fn allowed_by_the_hub(session: &LiveSession, body: &EventBody) -> Option<ApprovalId> {
     let EventBody::ApprovalRequested { approval_id, request, .. } = body else { return None };
-    let mode = session.state.lock().settings.mode;
     let set_to = session.hub().is_ok_and(|hub| hub.allows_asked_in_full_access());
-    the_hub_allows(session.agent, mode, request, set_to).then(|| approval_id.clone())
+    let state = session.state.lock();
+    the_hub_allows(state.kind, state.settings.mode, request, set_to).then(|| approval_id.clone())
 }
 
 /// A call asked about with full access, which comes whatever the mode, as Claude's CLI asks before a command it can't
@@ -215,6 +223,7 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::GoalMet(_)
         | EventBody::ModelRerouted(_)
         | EventBody::CacheExpired { .. }
+        | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
         | EventBody::Unknown => {}
     }

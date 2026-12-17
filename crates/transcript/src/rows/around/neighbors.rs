@@ -44,6 +44,7 @@ pub(in super::super) struct Around {
     pub(in super::super) news: Option<(NewsWords, String)>,
     /// For a turn's end, which its card names, if the hub has said.
     pub(in super::super) agent: Option<SharedString>,
+    pub(in super::super) pending_switch: Option<crate::Sharing>,
     /// For the newest turn's end. An older turn's say nothing of it, since only the newest can still be warm.
     pub(in super::super) cache: Option<IdleCache>,
     pub(in super::super) mode_before: Option<ApprovalMode>,
@@ -175,7 +176,11 @@ impl Around {
             prompt_chip: None,
             stopped_by: None,
             news: None,
-            agent: m.agent.clone(),
+            agent: log.answered_by(seq).map_or_else(
+                || m.agent.clone(),
+                |kind| m.records.agents().of(kind).map(|agent| SharedString::from(agent.name.clone())),
+            ),
+            pending_switch: crate::Sharing::pending(body, log.pending_switch(seq)),
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
             mode_before: None,
             open: false,

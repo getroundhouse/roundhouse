@@ -27,6 +27,9 @@ pub(super) async fn begin(
 ) -> Result<Arc<dyn AgentProcess>, AgentError> {
     let files = RunFiles::of(&options);
     let mut recovery = super::recovery::Recovery::default();
+    if let protocol::capability::conversation::Start::Handoff { history, .. } = &spec.start {
+        recovery.seed = Some(super::history::seed(history, &spec.cwd)?);
+    }
     let launched = launch(
         &bin,
         &spec,

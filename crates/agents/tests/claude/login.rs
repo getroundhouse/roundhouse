@@ -4,6 +4,7 @@ use std::time::Duration;
 use agents::conformance::capture::Tap;
 use agents::testing::Asking;
 use agents::{AgentOptions, AgentOutput, BinaryLookup};
+use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{AgentKind, AgentLogin, LoginToken, RunId, Seq};
 use protocol::prompt::Prompt;
@@ -22,7 +23,7 @@ fn spec(dir: &Path) -> AgentSpec {
         run: RunId::new(1),
         agent: AgentKind::Claude,
         cwd: dir.to_string_lossy().into_owned(),
-        start: protocol::capability::conversation::Start::New { conversation: Some("s".into()) },
+        start: Start::New { conversation: Some("s".into()) },
         settings: agents::claude::description().defaults(),
         env: vec![],
         tools_token: None,
@@ -114,8 +115,13 @@ async fn titles_use_the_same_checked_login() {
     assert_eq!(title.as_str(), "Checked login");
 }
 
-fn mode(dir: &Path, mode: &str) {
+fn scripted_spec(dir: &Path, mode: &str) -> AgentSpec {
     std::fs::write(dir.join("login-script.json"), json!({"settings":settings(), "mode":mode}).to_string()).unwrap();
+    let mut spec = spec(dir);
+    if matches!(mode, "retry-before" | "retry-stop") {
+        spec.start = Start::Resume { conversation: "s".into() };
+    }
+    spec
 }
 
 async fn ready(path: &Path) {
@@ -127,9 +133,9 @@ async fn a_corrected_launch_is_checked_again_and_startup_output_survives_the_che
     for scenario in ["retry-before", "startup-output"] {
         let dir = tempfile::tempdir().unwrap();
         let options = options(dir.path(), &settings());
-        mode(dir.path(), scenario);
+        let spec = scripted_spec(dir.path(), scenario);
         let (output, mut received) = mpsc::channel(32);
-        let agent = agents::claude::spawn(spec(dir.path()), output, options).await.unwrap();
+        let agent = agents::claude::spawn(spec, output, options).await.unwrap();
         agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
         let mut seen = Vec::new();
         tokio::time::timeout(Duration::from_secs(5), async {
@@ -157,9 +163,9 @@ async fn a_corrected_launch_is_checked_again_and_startup_output_survives_the_che
 async fn stopping_during_replacement_verification_cancels_it_without_replaying_the_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path(), &settings());
-    mode(dir.path(), "retry-stop");
+    let spec = scripted_spec(dir.path(), "retry-stop");
     let (output, _received) = mpsc::channel(32);
-    let agent = agents::claude::spawn(spec(dir.path()), output, options).await.unwrap();
+    let agent = agents::claude::spawn(spec, output, options).await.unwrap();
     agent.prompt(Seq::new(1), &Prompt::new("hello")).await.unwrap();
     ready(&dir.path().join("guard-ready")).await;
     tokio::time::timeout(Duration::from_secs(5), agent.stop()).await.expect("stop reaches the unverified replacement");
@@ -174,9 +180,8 @@ async fn cancelling_startup_stops_the_unverified_process_and_removes_its_record(
     let mut options = options(dir.path(), &settings());
     let record = dir.path().join("pid");
     options.pid_file = Some(record.clone());
-    mode(dir.path(), "hold-start");
+    let spec = scripted_spec(dir.path(), "hold-start");
     let (output, _received) = mpsc::channel(32);
-    let spec = spec(dir.path());
     let starting = tokio::spawn(async move { agents::claude::spawn(spec, output, options).await });
     ready(&dir.path().join("guard-ready")).await;
     let process = process::ProcessRecord::read(&record).unwrap();

@@ -139,6 +139,9 @@ impl Printer {
             EventBody::CacheExpired { idle_ms, written_tokens, .. } => {
                 self.line(event.seq, &cache_expired(*idle_ms, *written_tokens));
             }
+            EventBody::AgentChanged { from_name, to_name, .. } => {
+                self.line(event.seq, &format!("Switched from {from_name} to {to_name}"));
+            }
             EventBody::ConversationStarted { device } => {
                 self.line(event.seq, &format!("conversation mode turned on, on {}", device.name));
             }

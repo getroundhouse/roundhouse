@@ -139,6 +139,7 @@ fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) 
     let (untaken, told) = note_prompts(tx, session_id, (seq, ts_ms), body)?;
     let approvals = note_approvals(tx, session_id, seq, body)?;
     let event = SessionEvent {
+        answered_by: None,
         session_id: session_id.clone(),
         seq,
         ts_ms,
@@ -204,7 +205,7 @@ impl Store {
             self.commit_rpc(tx, || super::super::Saved::Sent(appended.event.seq))?;
         } else if let EventBody::QuestionAsked { question_id, .. } = body {
             self.commit_rpc(tx, || super::super::Saved::Question(question_id.clone()))?;
-        } else if matches!(body, EventBody::AgentMode { .. }) {
+        } else if matches!(body, EventBody::AgentMode { .. } | EventBody::AgentChanged { .. }) {
             self.commit_rpc(tx, || super::super::Saved::Session(session_id.clone()))?;
         } else {
             tx.commit()?;
@@ -247,7 +248,9 @@ impl Store {
             EventColumns::ROW
         ))?;
         let rows = statement.query(params![session_id.as_str(), seq_column(from_seq), limit])?;
-        events_in(session_id, rows, limit, max_bytes)
+        let mut events = events_in(session_id, rows, limit, max_bytes)?;
+        super::history::show_agents(&conn, session_id, &mut events)?;
+        Ok(events)
     }
 
     /// Reads the events of one agent or subagent, with the place of the newest from the same agent or subagent,
@@ -282,6 +285,7 @@ impl Store {
             ])?;
             events_in(session_id, rows, limit, max_bytes)?
         };
+        super::history::show_agents(&tx, session_id, &mut events)?;
         super::goals::show_resolutions(&tx, session_id, &mut events, through)?;
         super::super::questions::show_replies(&tx, session_id, &mut events, through)?;
         let last = last_place(&tx, session_id, subagent)?;
@@ -367,6 +371,7 @@ pub(super) fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Resul
     let raw: Option<String> = row.at(c.raw)?;
     let size = (body.len() + raw.as_ref().map_or(0, String::len)) as u64;
     let event = SessionEvent {
+        answered_by: None,
         session_id: session_id.clone(),
         seq: seq_of(row, c.seq)?,
         ts_ms: row.at(c.ts_ms)?,

@@ -5,6 +5,7 @@ use protocol::model::ModelService;
 
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
+    claims.conversation.handoff = Some(conversation::HistoryFormat::Messages);
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Chosen });
     claims.prompts.images = Some(Claimed {});
     claims.prompts.steer = Some(Claimed {});

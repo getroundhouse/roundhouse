@@ -126,7 +126,8 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
             streams: false,
             protocol_version: 3,
             build: None,
-            reports_what_it_holds: false
+            reports_what_it_holds: false,
+            takes_history: Vec::new(),
         })
     );
     let named: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"build":"0.1.9"}"#).unwrap();
@@ -137,7 +138,8 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
             streams: false,
             protocol_version: 3,
             build: Some("0.1.9".into()),
-            reports_what_it_holds: false
+            reports_what_it_holds: false,
+            takes_history: Vec::new(),
         })
     );
 }
@@ -151,12 +153,15 @@ fn a_workers_hello_says_whether_it_reports_what_it_holds_and_reads_as_not_from_o
         protocol_version: 3,
         build: Some("0.1.9".into()),
         reports_what_it_holds: true,
+        takes_history: protocol::model::AgentKind::ALL.to_vec(),
     });
-    let line = br#"{"result":"hello","protocol_version":3,"build":"0.1.9","reports_what_it_holds":true}"#;
+    let line =
+        br#"{"result":"hello","protocol_version":3,"build":"0.1.9","reports_what_it_holds":true,"takes_history":["claude","codex","antigravity"]}"#;
     assert_eq!(frame::encode(&says).unwrap(), [&line[..], b"\n"].concat());
     let read: WorkerResponse = frame::decode(line).unwrap();
     assert_eq!(read, says);
     let older: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"build":"0.1.9"}"#).unwrap();
     let WorkerResponse::Hello(older) = older else { panic!("{older:?}") };
     assert!(!older.reports_what_it_holds);
+    assert!(older.takes_history.is_empty());
 }
