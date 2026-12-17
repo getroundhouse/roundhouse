@@ -146,6 +146,8 @@ pub(crate) enum Step {
     },
     /// Names of paired remote hubs written to `settings.json` before the window opens.
     SavedHubs(&'static [&'static str]),
+    /// A local build with the note given at launch.
+    Checkout(&'static str),
 }
 
 pub(crate) enum DictateWith {

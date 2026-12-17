@@ -3,11 +3,18 @@
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, HighlightStyle, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, StyledText, TestSupportExt as _, Window, div,
 };
 use look::{IconSizing as _, Shaped as _, Typeset as _};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Settings,
+    Popup,
+}
 
 pub struct StatusBox {
     pub id: &'static str,
@@ -52,9 +59,18 @@ impl StatusBox {
     }
 
     pub fn draw(self, window: &Window, cx: &App) -> AnyElement {
+        self.placed(Place::Settings, window, cx)
+    }
+
+    /// A popup or sheet dedicated to the status already groups its contents.
+    pub fn in_popup(self, window: &Window, cx: &App) -> AnyElement {
+        self.placed(Place::Popup, window, cx)
+    }
+
+    fn placed(self, place: Place, window: &Window, cx: &App) -> AnyElement {
         match look::Reach::of(window) {
-            look::Reach::Desk => self.on_a_desk(window, cx),
-            look::Reach::Handheld => self.in_the_hand(window, cx),
+            look::Reach::Desk => self.on_a_desk(place, window, cx),
+            look::Reach::Handheld => self.in_the_hand(place, window, cx),
         }
     }
 
@@ -78,14 +94,14 @@ impl StatusBox {
         })
     }
 
-    fn in_the_hand(self, window: &Window, cx: &App) -> AnyElement {
+    fn in_the_hand(self, place: Place, window: &Window, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
         let said = self.said();
         let lead = self.lead.clone().map(|lead| div().text_color(colors.text).child(lead));
         let detail = (!self.detail.is_empty()).then(|| div().text_color(colors.text_muted).child(self.detail.clone()));
         let words = v_flex().children(lead).children(detail);
         let says = v_flex().flex_1().min_w_0().gap(look::Space::Small).child(words).children(self.bar(&said, cx));
-        let boxed = h_flex()
+        let status = h_flex()
             .id(self.id)
             .role(Role::Status)
             .aria_label(said)
@@ -93,9 +109,9 @@ impl StatusBox {
             .w_full()
             .items_start()
             .gap(look::Space::Medium)
-            .p(look::Space::Medium)
-            .corners(look::Corner::Control)
-            .bg(colors.inset)
+            .when(place == Place::Settings, |row| {
+                row.p(look::Space::Medium).corners(look::Corner::Control).bg(colors.inset)
+            })
             .child(self.icon(window, cx))
             .child(says);
         let action = self.action.map(|action| {
@@ -109,12 +125,12 @@ impl StatusBox {
             .w_full()
             .gap(look::Space::Medium)
             .typeset(look::Type::Body, window)
-            .child(boxed)
+            .child(status)
             .children(action)
             .into_any_element()
     }
 
-    fn on_a_desk(self, window: &Window, cx: &App) -> AnyElement {
+    fn on_a_desk(self, place: Place, window: &Window, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
         let icon = self.icon(window, cx);
         let said = self.said();
@@ -141,17 +157,19 @@ impl StatusBox {
             .aria_label(said)
             .test_support()
             .w_full()
-            .min_h_11()
-            .justify_center()
             .gap(look::Space::Small)
-            // Less at the end, where a button stands in the room.
-            .pl(look::Space::Medium)
-            .pr(look::Space::Small)
-            .py(look::Space::Small)
-            .corners(look::Corner::Card)
-            .border(look::EDGE)
-            .border_color(colors.edge)
-            .bg(colors.inset)
+            .when(place == Place::Settings, |row| {
+                row.min_h_11()
+                    .justify_center()
+                    // Less at the end, where a button stands in the room.
+                    .pl(look::Space::Medium)
+                    .pr(look::Space::Small)
+                    .py(look::Space::Small)
+                    .corners(look::Corner::Card)
+                    .border(look::EDGE)
+                    .border_color(look::surfaces(cx).status_edge)
+                    .bg(colors.inset)
+            })
             .typeset(look::Type::Body, window)
             .child(h_flex().w_full().gap(look::Space::Medium).child(line).children(action))
             .children(bar)

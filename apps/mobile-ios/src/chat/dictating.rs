@@ -201,7 +201,7 @@ impl ChatView {
             );
             let keep_open =
                 downloading.then(|| div().typeset(Type::Detail, window).text_color(colors.text_faint).child(KEEP_OPEN));
-            holds.children(dictating::status_box(cx).map(|status| status.draw(window, cx))).children(keep_open)
+            holds.children(dictating::status_box(cx).map(|status| status.in_popup(window, cx))).children(keep_open)
         };
         let sheet = look::sheet()
             .id("dictation-sheet")

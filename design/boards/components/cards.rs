@@ -4,7 +4,7 @@ use board::prelude::*;
 fn update(_: Reach) -> Part {
     stack().width(300).of([frame(
         "update",
-        look::card(CardKind::InPlace, CardWidth::Fills)
+        look::card(CardKind::SidebarStatus, CardWidth::Fills)
             .heading(look::card_heading("Update ready"))
             .child(look::button("restart", ButtonKind::Main, ControlSize::Regular, "Restart to update").full_width()),
     )])
@@ -64,13 +64,18 @@ pub fn cards() -> Board {
         says("Use a thin edge to keep a panel apart from what surrounds it. Only a card that overlaps the work casts a shadow."),
         section("On the page").id("panels").of([stack().of([
             explained(
-                "A panel stays in place",
-                "A warm grey ground separates Update ready from the sidebar. The full-width action carries the stronger colour. Keep its lettering steady through hover and press.",
+                "A status in the sidebar",
+                "Place Update ready two steps above the sidebar on the grey ramp. Keep its border softer than the divider above it. The full-width action keeps the same lettering through hover and press.",
             )
             .of([each(Reach::ALL).draws(update)]),
             explained(
+                "A panel stays in place",
+                "Use the panel fill for a checkout note or a proposal choice. Blend the soft border over that fill. Only the controls inside need a stronger edge.",
+            )
+            .of([screen("checkout-note").id("checkout").cut(0, 650, 290, 210)]),
+            explained(
                 "An inset groups a form",
-                "Give related fields a shared inset. Room around the heading and answers takes the place of another divider.",
+                "Use an inset when the surrounding rows make it hard to see where a form ends. When a divider, alignment and space already group the fields, let the form share the page.",
             )
             .of([each(Reach::ALL).draws(form)]),
         ])]),

@@ -41,9 +41,12 @@ fn of_kind(kind: CardKind, window: &Window, cx: &App) -> look::Card {
             .under_heading(detail("Built from ~/dev/roundhouse/plum", window, cx))
             .under_heading(detail("Its hub keeps its data in .context/dev", window, cx)),
         CardKind::InPlace => look::card(kind, CardWidth::Fills)
-            .heading(look::card_heading("Roundhouse 1.0.0 is ready"))
-            .under_heading(muted("Restart to use it. What you haven't sent stays where it is.", cx))
-            .child(h_flex().child(answer("restart", ButtonKind::Outlined, ControlSize::Regular, "Restart"))),
+            .heading(look::card_heading("plum"))
+            .under_heading(detail("Check the split diff with both sidebars open.", window, cx)),
+        CardKind::SidebarStatus => look::card(kind, CardWidth::Fills)
+            .heading(look::card_heading("Update ready"))
+            .under_heading(detail("Roundhouse 1.0.1", window, cx))
+            .child(answer("restart", ButtonKind::Main, ControlSize::Regular, "Restart to update").full_width()),
         CardKind::Inset => look::card(kind, CardWidth::Fills)
             .roomy()
             .heading(look::card_heading("Finish signing in with ChatGPT"))
@@ -132,6 +135,7 @@ impl Render for Sheet {
                 column(300.0)
                     .child(kind(CardKind::Over, cx))
                     .child(kind(CardKind::InPlace, cx))
+                    .child(kind(CardKind::SidebarStatus, cx))
                     .child(kind(CardKind::Inset, cx)),
             )
             .child(
@@ -155,7 +159,7 @@ pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Place
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = CardKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
     let widths: Vec<String> = CardWidth::ALL.iter().map(|each| each.written()[0].clone()).collect();
-    let size = size(px(MARGIN * 2.0 + 300.0 + COLUMN * 2.0 + BETWEEN * 2.0), px(560.0));
+    let size = size(px(MARGIN * 2.0 + 300.0 + COLUMN * 2.0 + BETWEEN * 2.0), px(648.0));
     headless::draw_and_measure(
         &mut cx,
         size,

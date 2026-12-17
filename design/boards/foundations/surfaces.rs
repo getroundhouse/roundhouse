@@ -24,7 +24,7 @@ fn samples(_: Reach) -> Part {
         ),
         frame(
             "panel",
-            look::card(CardKind::InPlace, CardWidth::Small)
+            look::card(CardKind::SidebarStatus, CardWidth::Small)
                 .heading(look::card_heading("Update ready"))
                 .child(look::button("restart", ButtonKind::Main, ControlSize::Regular, "Restart to update").full_width()),
         ),
@@ -69,7 +69,7 @@ pub fn surfaces() -> Board {
             .of([each(Reach::ALL).draws(hierarchy)]),
             explained(
                 "A large area needs less colour",
-                "Set a prompt in body text on a trace of copper. Let the wash end at the corners. A stationary panel has a warm grey fill. Surface composition shows the softer border for the panel pictured here.",
+                "Set a prompt in body text on a trace of copper. Let the wash end at the corners. A stationary panel has a warm grey fill and a softer border than the divider above it.",
             )
             .of([each(Reach::ALL).draws(samples)]),
             explained(
@@ -120,11 +120,11 @@ pub fn surfaces() -> Board {
         section("How the colours are made").id("recipes").of([stack().of([
             explained(
                 "Start with the greys on Colours",
-                "The pane is the ground. The sidebar sits one step up. An inset holds writing and an overlay opens over the page. For a stationary panel, blend inset at XStrong over raised. Keep raised for small pieces such as a pill or a file header.",
+                "The pane is the ground. The sidebar sits one step up. An inset holds writing and an overlay opens over the page. Set a status two grey steps above its surroundings. Use inset on a page and sidebar_status in the sidebar. For a separate panel such as a proposal choice, blend inset at XStrong over raised. Keep raised for small pieces such as a pill or a file header.",
             ),
             explained(
                 "The edge of a stationary panel",
-                "Blend edge at XStrong over panel. Keep the line the same width as a pane divider. Keep the divider, the controls inside the panel and any popup above it at their usual contrast.",
+                "Blend edge at XStrong over the resting fill. Use the fill of each group for its own edge, including a status on the page or in the sidebar. Keep the line the same width as a pane divider. The divider, controls and popups keep their usual contrast.",
             ),
             explained(
                 "Two amounts of copper",

@@ -42,7 +42,7 @@ impl RenderOnce for UpdateCard {
         let shown = window.use_keyed_state("update-details-shown", cx, |_, _| Shown::default());
         let details = self.details.shown(shown.read(cx), window, cx);
         let mark = Details::mark(&shown, window, cx);
-        let card = look::card(look::CardKind::InPlace, look::CardWidth::Fills)
+        let card = look::card(look::CardKind::SidebarStatus, look::CardWidth::Fills)
             .id("update-card")
             .child(
                 h_flex()
