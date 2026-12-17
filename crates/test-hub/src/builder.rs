@@ -1,7 +1,7 @@
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
+use hub::store::{Store, StoreError};
 use hub::{
     BrowserBuilds, Clock, FilesInMemory, GithubConfig, GithubScript, GithubStandIn, Hub, HubChrome, InMemoryDial,
     InMemoryHub, Timers, UpdateFeed,
@@ -164,7 +164,7 @@ impl TestHubBuilder {
         let browser = browser_dir.as_ref().and_then(|dir| BrowserBuilds::from_env(|_| None).kept_in(dir.path().into()));
         let config = build_hub_config(
             self.build,
-            clock.clone(),
+            Store::in_memory(clock.clone(), hub::store::migrated_for_memory()).unwrap(),
             agents,
             github_config,
             (registry.clone(), self.image_provider),
@@ -198,10 +198,25 @@ impl TestHubBuilder {
     }
 }
 
+/// A hub that can be dropped and reopened on the same store. The full harness stops workers
+/// and forgets their keys on drop, which would turn a restart into a shutdown.
+pub async fn hub_on_store(store: Store) -> Result<Arc<Hub>, StoreError> {
+    Hub::in_memory(build_hub_config(
+        HubBuild::default(),
+        store,
+        vec![],
+        None,
+        (WorkerRegistry::default(), false),
+        &StandIns::new(),
+        None,
+    ))
+    .await
+}
+
 #[expect(clippy::unwrap_used, reason = "test harness panics loudly on invalid build labels")]
 fn build_hub_config(
     hub_build: HubBuild,
-    clock: Clock,
+    store: Store,
     agents: Vec<AgentDescription>,
     github: Option<GithubConfig>,
     (registry, image_provider): (WorkerRegistry, bool),
@@ -222,8 +237,7 @@ fn build_hub_config(
     let remote = Arc::new(if image_provider { remote.keeping_base_images() } else { remote });
     InMemoryHub {
         build,
-        clock,
-        database: hub::store::migrated_for_memory().map(Path::to_path_buf),
+        store,
         agents,
         start: hub_build.start,
         keeps_workers: hub_build.keeps_workers,

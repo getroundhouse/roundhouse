@@ -15,6 +15,8 @@ pub struct Timers {
     /// connection takes the shorter of its two ends' limits, so it's also how the hub finds a killed worker gone.
     /// iroh's own 30 s is for a path across networks, which can go quiet and come back.
     pub hub_silent_within: Duration,
+    /// Long enough for a hub restart including migrations. Bounds work with no hub to record it.
+    pub without_a_hub: Duration,
 }
 
 impl Timers {
@@ -26,6 +28,7 @@ impl Timers {
         look_in_front_every: Duration::from_secs(1),
         agent_drain: agents::DrainGrace::DEFAULT.0,
         hub_silent_within: Duration::from_secs(3),
+        without_a_hub: Duration::from_mins(10),
     };
 }
 
@@ -77,12 +80,14 @@ mod tests {
             (look_secs, look_nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (drain_secs, drain_nanos) in (any::<u64>(), 0..1_000_000_000u32),
             (silent_secs, silent_nanos) in (any::<u64>(), 0..1_000_000_000u32),
+            without in any::<Duration>(),
         ) {
             let given = Timers {
                 terminal_stop_grace: Duration::new(grace_secs, grace_nanos),
                 look_in_front_every: Duration::new(look_secs, look_nanos),
                 agent_drain: Duration::new(drain_secs, drain_nanos),
                 hub_silent_within: Duration::new(silent_secs, silent_nanos),
+                without_a_hub: without,
             };
             let (name, value) = given.env();
 

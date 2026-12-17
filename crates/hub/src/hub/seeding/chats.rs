@@ -116,9 +116,32 @@ impl Hub {
             }
             None => None,
         };
+        self.seed_on_link(starting, carried, tail)
+    }
+
+    /// Supplies just the live run for a permission check. No inventory or input is delivered on this link.
+    pub async fn seed_worker_v7_run(
+        self: &Arc<Self>,
+        session_id: &SessionId,
+        link: &crate::WorkerLinkV7,
+        run: RunId,
+    ) -> Result<(), ApiError> {
+        let id = session_id.clone();
+        let starting = self.blocking(move |store| Starting::read(store, &id)).await?;
+        let carried = CarriedOver { link: link.id(), run, recorded: None, untaken: Vec::new() };
+        self.seed_on_link(starting, Some(carried), None)
+    }
+
+    fn seed_on_link(
+        self: &Arc<Self>,
+        starting: Starting,
+        carried: Option<CarriedOver>,
+        tail: Option<Tail>,
+    ) -> Result<(), ApiError> {
+        let id = starting.stored.session.id.clone();
         let mut sessions = self.sessions.lock();
-        sessions.live.remove(session_id);
-        sessions.keep(session_id, || LiveSession::seed_started(self, starting, carried, tail))?;
+        sessions.live.remove(&id);
+        sessions.keep(&id, || LiveSession::seed_started(self, starting, carried, tail))?;
         Ok(())
     }
 

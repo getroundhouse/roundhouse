@@ -3,7 +3,6 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -15,10 +14,6 @@ use worker_endpoint::{Admitted, DialError, WorkerEndpoint};
 
 use crate::runtime::run_to_end;
 use crate::worker_role::{Given, config};
-
-/// A worker this long without its hub stops its agents, so nothing runs for good with no hub to record it, as
-/// `docs/principles/failure.md` says. Longer than a hub takes to restart, a migration included.
-const WITHOUT_A_HUB: Duration = Duration::from_mins(10);
 
 /// The longest one dial may take, so a hub that's gone doesn't hold the worker in one attempt.
 const DIAL_WITHIN: Duration = Duration::from_secs(10);
@@ -50,52 +45,64 @@ pub(crate) fn dial(
         return start_detached(on_stdin.then_some(&ticket), &log);
     }
     let ticket = read;
-    std::fs::create_dir_all(&given.state_dir).with_context(|| format!("creating {}", given.state_dir.display()))?;
-    let Some(_claim) = worker::claim_to_serve(&given.state_dir)? else {
+    let Some(claim) = worker::claim_to_serve(&given.state_dir)? else {
         info!(name: "worker.instance_taken", "Another worker has the instance");
         return Ok(());
     };
     let stops_with = std::mem::replace(&mut given.config.stops_with, Box::pin(std::future::pending()));
-    let silent_within = given.config.worker_timers.hub_silent_within;
+    let timers = given.config.worker_timers;
+    let protocol = given.config.worker_protocol;
     let config = config(given, None)?;
-    run_to_end(async move {
-        let endpoint = Arc::new(WorkerEndpoint::bind(&ticket.hub, port, advertise, silent_within).await?);
+    let served = run_to_end(async {
+        let endpoint = WorkerEndpoint::bind(&ticket.hub, port, advertise, timers.hub_silent_within).await?;
         info!(name: "hub.dialing", key = endpoint.key(), port = ?port, advertise = ?advertise, "Dialing the hub");
-        let looking_up = Arc::new(LookingUp { file: hub_address_file, told_of_another: AtomicBool::new(false) });
-        let dial = || {
-            let (endpoint, secret, looking_up) = (endpoint.clone(), ticket.secret.clone(), looking_up.clone());
-            async move {
-                let dial_once = || tokio::time::timeout(DIAL_WITHIN, endpoint.dial_admitted(&secret));
-                let mut admitted = dial_once().await;
-                // Where the hub is now, at once, rather than after the pause before the next dial.
-                if !matches!(admitted, Ok(Ok(_) | Err(DialError::Refused(_)))) && looking_up.again(&endpoint) {
-                    admitted = dial_once().await;
-                }
-                match admitted {
-                    Ok(Ok(Admitted { connection, send, recv, instance_id })) => {
-                        info!(name: "hub.admitted", %instance_id, "The hub admitted this worker");
-                        // The connection closes once it's dropped, so it goes with the stream the hub writes on.
-                        Ok((recv, Holding::new(send, connection.clone()), Some(connection)))
-                    }
-                    Ok(Err(DialError::Refused(why))) => Err(DialFailed::Refused(why)),
-                    Ok(Err(e)) => Err(DialFailed::Unreachable(e.to_string())),
-                    Err(_) => Err(DialFailed::Unreachable(format!("no answer within {DIAL_WITHIN:?}"))),
-                }
+        let hub = LookingUp { endpoint: &endpoint, file: hub_address_file, told_of_another: AtomicBool::new(false) };
+        let served = match protocol {
+            crate::WorkerProtocol::Current => {
+                let dial = || async {
+                    let Admitted { connection, send, recv, instance_id } =
+                        hub.dial(|| endpoint.dial_admitted(&ticket.secret)).await?;
+                    info!(name: "hub.admitted", %instance_id, "The hub admitted this worker");
+                    // The connection closes once it's dropped, so it goes with the stream the hub writes on.
+                    Ok((recv, Holding::new(send, connection.clone()), Some(connection)))
+                };
+                worker::serve_dialing(dial, config, timers.without_a_hub, stops_with).await
+            }
+            #[cfg(any(test, feature = "testing"))]
+            crate::WorkerProtocol::Seven => {
+                let dial = || hub.dial(|| endpoint.dial_admitted_v7(&ticket.secret));
+                let connected = tokio::sync::watch::Sender::new(None);
+                worker::serve_dialing_v7(dial, &claim, config.build, timers.without_a_hub, stops_with, connected).await
             }
         };
-        let served = worker::serve_dialing(dial, config, WITHOUT_A_HUB, stops_with).await;
         endpoint.close().await;
         served.map_err(anyhow::Error::from)
-    })?
+    })?;
+    drop(claim);
+    served
 }
 
-struct LookingUp {
+struct LookingUp<'a> {
+    endpoint: &'a WorkerEndpoint,
     file: Option<PathBuf>,
     told_of_another: AtomicBool,
 }
 
-impl LookingUp {
-    fn again(&self, endpoint: &WorkerEndpoint) -> bool {
+impl LookingUp<'_> {
+    async fn dial<T, F: Future<Output = Result<T, DialError>>>(
+        &self,
+        attempt: impl Fn() -> F,
+    ) -> Result<T, DialFailed> {
+        let once = || tokio::time::timeout(DIAL_WITHIN, attempt());
+        let mut admitted = once().await;
+        // Where the hub is now, at once, before the pause between dials. A refusal is final.
+        if !matches!(admitted, Ok(Ok(_) | Err(DialError::Refused(_)))) && self.again() {
+            admitted = once().await;
+        }
+        admitted.map_err(|_| DialFailed::Unreachable(format!("no answer within {DIAL_WITHIN:?}")))?.map_err(Into::into)
+    }
+
+    fn again(&self) -> bool {
         let Some(file) = &self.file else { return false };
         let address = match connection_iroh::address_file::read(file) {
             Ok(address) => address,
@@ -104,7 +111,7 @@ impl LookingUp {
                 return false;
             }
         };
-        match endpoint.moved_to(&address) {
+        match self.endpoint.moved_to(&address) {
             Ok(moved) => {
                 if moved {
                     info!(name: "hub.moved", direct = ?address.direct, "The hub is somewhere else now, where it's dialed from now on");

@@ -71,6 +71,7 @@ mod tool_servers;
 mod tools;
 mod updates;
 mod wall_clock;
+mod worker_v7;
 mod workers;
 mod workspace_lines;
 mod workspace_scripts;
@@ -103,6 +104,7 @@ pub(crate) use observations::{
     Keeper, Kind, Observations, RepositoryReach, RepositoryUnlinked, SessionCache, SessionContext, SessionGoal,
     SessionKey, SessionTodos, SessionToolServers,
 };
+pub use worker_v7::WorkerLinkV7;
 
 mod devices;
 mod dirs;

@@ -10,6 +10,10 @@ license.workspace = true
 name = "roundhoused"
 path = "src/main.rs"
 
+[features]
+# Only daemon_for_tests can select the incomplete worker profile.
+testing = []
+
 [dependencies]
 agents.workspace = true
 agents-managed.workspace = true
@@ -38,6 +42,7 @@ libc.workspace = true
 windows-resources.workspace = true
 
 [dev-dependencies]
+test-hub.workspace = true
 rrpc.workspace = true
 rrpc-iroh.workspace = true
 rrpc-runtime.workspace = true

@@ -83,3 +83,21 @@ impl RunningAgent {
 pub struct Received {
     pub through: u64,
 }
+
+/// The worker will stop when the hub closes this link. Only its provider can confirm exit.
+#[rrpc::message]
+#[derive(Debug, PartialEq, Eq)]
+#[must_use]
+pub enum StopOutcome {
+    #[n(1)]
+    Stopping,
+}
+
+#[rrpc::service]
+pub trait Worker {
+    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = safe)]
+    fn build() -> Query<String>;
+
+    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = never)]
+    fn shutdown() -> Command<StopOutcome>;
+}

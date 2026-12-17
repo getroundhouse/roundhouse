@@ -1,6 +1,5 @@
 //! What the hub's own tests give an in-memory hub.
 
-use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -40,8 +39,7 @@ pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
         InMemoryProvider::new(ProviderName::LOCAL, WorkerReach::Loopback, connect, WorkerRegistry::default());
     InMemoryHub {
         build: Build::UNSTAMPED,
-        clock,
-        database: migrated_for_memory().map(Path::to_path_buf),
+        store: crate::store::Store::in_memory(clock, migrated_for_memory()).unwrap(),
         agents: Vec::new(),
         start: HubStart::ByHand,
         keeps_workers: true,

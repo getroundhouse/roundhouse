@@ -32,6 +32,7 @@ counters!(
     #[rrpc::message(transparent)]
     Rev,
     /// One launch of an agent. It never repeats, even across hub restarts, and a later launch has a higher one.
+    #[rrpc::message(transparent)]
     RunId,
     /// An event's position in its session's log, from 1 with no gaps. A bound that reaches no event yet is 0 rather
     /// than `None`, and any other seq that may name no event is an `Option`.

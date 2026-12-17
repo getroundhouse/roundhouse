@@ -63,7 +63,7 @@ pub use crate::browser_sessions::{BrowserBuilds, HubChrome};
 pub use crate::clock::Clock;
 pub use crate::error::HubError;
 pub use crate::gh::{Gh, GhRead, GhTokens, GhUnread};
-pub use crate::hub::{FilesInMemory, Hub, InMemoryHub, ModelPreflight, UpdateFeed};
+pub use crate::hub::{FilesInMemory, Hub, InMemoryHub, ModelPreflight, UpdateFeed, WorkerLinkV7};
 pub use crate::incoming::{EndpointPorts, InMemoryDial, serve_stream};
 pub use crate::login_files::SecretsInMemory;
 pub use crate::published_workers::ReleasedHubs;

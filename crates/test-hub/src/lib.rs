@@ -26,7 +26,7 @@ pub mod wire;
 
 pub use agent::ask_about_call;
 pub use attachments::AttachmentsHandle;
-pub use builder::{BUILD, BUILD_NUMBER, HOUR_MS, HubBuild, NOW_MS, TestHubBuilder};
+pub use builder::{BUILD, BUILD_NUMBER, HOUR_MS, HubBuild, NOW_MS, TestHubBuilder, hub_on_store};
 pub use harness::TestHub;
 pub use hub::{
     GhRead, GithubAnswer, GithubGate, GithubInstalled, GithubPullRequestState, GithubPullRequests, GithubRepositories,

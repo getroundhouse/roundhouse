@@ -8,6 +8,7 @@ use iroh::{Endpoint, EndpointAddr, RelayMode};
 use parking_lot::Mutex;
 use protocol::dialing::{HubAddress, TicketSecret, WORKER_ALPN};
 use protocol::model::InstanceId;
+use protocol::worker::v7::WorkerV7;
 
 use crate::DialError;
 
@@ -67,9 +68,17 @@ impl WorkerEndpoint {
     }
 
     pub async fn dial(&self) -> Result<Connection, DialError> {
+        self.connect(WORKER_ALPN).await
+    }
+
+    pub async fn dial_v7(&self) -> Result<Connection, DialError> {
+        self.connect(WorkerV7::ALPN).await
+    }
+
+    async fn connect(&self, alpn: &'static [u8]) -> Result<Connection, DialError> {
         let hub = self.hub.lock().clone();
         let direct = hub.relay_urls().next().is_none();
-        let connecting = self.endpoint.connect(hub, WORKER_ALPN);
+        let connecting = self.endpoint.connect(hub, alpn);
         let connected = if direct {
             tokio::time::timeout(NO_RELAY_HANDSHAKE_WITHIN, connecting)
                 .await
@@ -105,7 +114,16 @@ impl WorkerEndpoint {
 
     /// The hub admits it by `secret`, or by the key it admitted this worker by before.
     pub async fn dial_admitted(&self, secret: &TicketSecret) -> Result<Admitted, DialError> {
-        let connection = self.dial().await?;
+        Self::admit(self.dial().await?, secret).await
+    }
+
+    /// The first stream carries only ticket admission. Both directions use fresh streams on this connection.
+    pub async fn dial_admitted_v7(&self, secret: &TicketSecret) -> Result<(InstanceId, Connection), DialError> {
+        let Admitted { instance_id, connection, .. } = Self::admit(self.dial_v7().await?, secret).await?;
+        Ok((instance_id, connection))
+    }
+
+    async fn admit(connection: Connection, secret: &TicketSecret) -> Result<Admitted, DialError> {
         let (mut send, mut recv) = connection.open_bi().await.map_err(|e| TransportError::Dial(e.to_string()))?;
         let admitted = crate::admission::say(&mut send, &mut recv, secret.clone()).await?;
         Ok(Admitted { connection, send, recv, instance_id: admitted.instance_id })

@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use protocol::dialing::TicketSecret;
 use protocol::model::{InstanceId, ProviderName};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -56,6 +58,12 @@ pub(in super::super) fn record_instance(
     Ok(())
 }
 
+pub(crate) enum WorkerAdmission {
+    Admitted(InstanceId),
+    Invalid,
+    Cancelled,
+}
+
 impl Store {
     /// Records the instance again as being made, once it's been destroyed, before its provider is asked to make it
     /// again. One still recorded fails.
@@ -91,11 +99,32 @@ impl Store {
         Ok(changed == 1)
     }
 
-    /// The one it was admitted to before, or else the one whose unused ticket's secret is `secret`, whose ticket is
-    /// then used, and whose worker it is from then on. `None` for neither, and for an instance being destroyed.
-    pub fn admit_worker(&self, secret: &TicketSecret, key: &str) -> Result<Option<InstanceId>, StoreError> {
+    /// A known key keeps its instance and leaves any replacement ticket untouched.
+    pub(crate) fn admit_worker(
+        &self,
+        secret: &TicketSecret,
+        key: &str,
+        deadline: Instant,
+    ) -> Result<WorkerAdmission, StoreError> {
+        self.admit_worker_if(secret, key, deadline, |_| true, |_| {})
+    }
+
+    /// Decide whether to accept the dial and publish a successful admission under the same
+    /// writer, in commit order. Neither callback may do I/O or call back into the store.
+    pub(crate) fn admit_worker_if(
+        &self,
+        secret: &TicketSecret,
+        key: &str,
+        deadline: Instant,
+        accept: impl FnOnce(&InstanceId) -> bool,
+        committed: impl FnOnce(&InstanceId),
+    ) -> Result<WorkerAdmission, StoreError> {
         let destroying = text_of(&InstanceStage::Destroying);
-        let mut conn = lock(&self.writer);
+        // The blocking task itself can start late, even if the writer is now free.
+        let Some(mut conn) = self.writer.try_lock_until(deadline) else { return Ok(WorkerAdmission::Cancelled) };
+        if Instant::now() >= deadline {
+            return Ok(WorkerAdmission::Cancelled);
+        }
         let tx = conn.transaction()?;
         let again: Option<String> = tx
             .query_row(
@@ -114,8 +143,13 @@ impl Store {
                 )
                 .optional()?,
         };
+        let Some(instance) = admitted.map(InstanceId::from) else { return Ok(WorkerAdmission::Invalid) };
+        if !accept(&instance) || Instant::now() >= deadline {
+            return Ok(WorkerAdmission::Cancelled);
+        }
         tx.commit()?;
-        Ok(admitted.map(InstanceId::from))
+        committed(&instance);
+        Ok(WorkerAdmission::Admitted(instance))
     }
 
     /// Those whose worker the hub admitted, which may still be running, and dial it again.
