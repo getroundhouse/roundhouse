@@ -23,6 +23,7 @@ testing = [
     "dep:anyhow",
     "dep:connection-iroh",
     "dep:daemon",
+    "daemon/testing",
     "dep:hub",
     "hub/testing",
     "dep:process",

@@ -3167,6 +3167,7 @@ dependencies = [
  "rrpc-runtime",
  "serde_json",
  "tempfile",
+ "test-hub",
  "tokio",
  "tracing",
  "update-feed",
@@ -18371,6 +18372,9 @@ dependencies = [
  "process",
  "proptest",
  "protocol",
+ "rrpc",
+ "rrpc-iroh",
+ "rrpc-runtime",
  "same-file",
  "serde",
  "serde_json",
@@ -18385,6 +18389,7 @@ dependencies = [
  "uuid",
  "waiting",
  "worker",
+ "worker-endpoint",
 ]
 
 [[package]]

@@ -2,11 +2,13 @@
 //! `docs/decisions/workers-dial-the-hub.md` says.
 
 use std::io;
+use std::ops::ControlFlow;
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 use tracing::{info, warn};
+use worker_endpoint::DialError;
 
 use super::connection::{self, Ended};
 use super::{Config, Worker};
@@ -23,11 +25,19 @@ pub enum DialFailed {
     Refused(String),
 }
 
+impl From<DialError> for DialFailed {
+    fn from(error: DialError) -> Self {
+        match error {
+            DialError::Refused(why) => Self::Refused(why),
+            DialError::Transport(_) | DialError::OtherHub { .. } => Self::Unreachable(error.to_string()),
+        }
+    }
+}
+
 /// Dials again whenever a connection drops without the hub asking the worker to stop, until it's refused, or has had
 /// no hub for `idle_limit`, or `stops_with` returns while it has none. The caller holds the instance's claim.
-#[expect(clippy::disallowed_methods, reason = "the pause between dials that failed, which grows")]
 pub async fn serve_dialing<D, F, R, W>(
-    mut dial: D,
+    dial: D,
     config: Config,
     idle_limit: Duration,
     stops_with: impl Future<Output = ()>,
@@ -38,36 +48,64 @@ where
     R: AsyncRead + Send + Unpin + 'static,
     W: AsyncWrite + Send + Unpin + 'static,
 {
+    let worker = &Worker::new(config);
+    let serve = |(reader, writer, dialed)| async move {
+        let closing = connection::serve(worker, reader, writer, None, dialed).await;
+        if closing.ended == Ended::Stop {
+            return Ok(ControlFlow::Break(closing));
+        }
+        without_hub(worker).await;
+        closing.abandon();
+        Ok(ControlFlow::Continue(()))
+    };
+    let (last, result) = match run(dial, idle_limit, stops_with, serve).await {
+        Ok(last) => (last, Ok(())),
+        Err(error) => (None, Err(error)),
+    };
+    worker.stop(last).await;
+    result
+}
+
+#[expect(clippy::disallowed_methods, reason = "the pause between dials that failed, which grows")]
+pub(super) async fn run<L, F, S, T>(
+    mut dial: impl FnMut() -> F,
+    idle_limit: Duration,
+    stops_with: impl Future<Output = ()>,
+    mut serve: impl FnMut(L) -> S,
+) -> io::Result<Option<T>>
+where
+    F: Future<Output = Result<L, DialFailed>>,
+    S: Future<Output = io::Result<ControlFlow<T>>>,
+{
     let mut stops_with = std::pin::pin!(stops_with);
-    let worker = Worker::new(config);
     let (mut alone_since, mut pause) = (Instant::now(), FIRST_PAUSE);
-    let (last, refused) = loop {
+    loop {
         let remaining = idle_limit.saturating_sub(alone_since.elapsed());
         if remaining.is_zero() {
             info!(name: "hub.none_reached", idle_limit = ?idle_limit, "No hub has been reached in a while, so agents are stopped");
-            break (None, None);
+            return Ok(None);
         }
         let dialed = tokio::select! {
             dialed = tokio::time::timeout(remaining, dial()) => dialed,
             // A hub that's connected stops with the same, and stops the worker as it does.
             () = &mut stops_with => {
                 info!(name: "worker.stops_with_gone", "What this worker stops with has gone, so agents are stopped");
-                break (None, None);
+                return Ok(None);
             }
         };
         match dialed {
-            Ok(Ok((reader, writer, dialed))) => {
+            Ok(Ok(link)) => {
                 pause = FIRST_PAUSE;
-                let closing = connection::serve(&worker, reader, writer, None, dialed).await;
-                if closing.ended == Ended::Stop {
-                    break (Some(closing), None);
+                if let ControlFlow::Break(last) = serve(link).await? {
+                    return Ok(Some(last));
                 }
                 info!(name: "hub.dropped", "The connection to the hub dropped, so the worker dials it again");
-                without_hub(&worker).await;
-                closing.abandon();
                 alone_since = Instant::now();
             }
-            Ok(Err(DialFailed::Refused(why))) => break (None, Some(why)),
+            Ok(Err(DialFailed::Refused(why))) => {
+                let why = format!("the hub refused this worker: {why}");
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
+            }
             Ok(Err(DialFailed::Unreachable(why))) => {
                 warn!(name: "hub.unreachable", error = why, "Couldn't reach the hub, so the worker dials it again");
                 tokio::time::sleep(pause).await;
@@ -75,13 +113,6 @@ where
             }
             Err(_) => {}
         }
-    };
-    worker.stop(last).await;
-    match refused {
-        Some(why) => {
-            Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("the hub refused this worker: {why}")))
-        }
-        None => Ok(()),
     }
 }
 

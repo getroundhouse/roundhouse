@@ -5,7 +5,7 @@ mod archived;
 mod ask;
 mod base_images;
 mod children;
-mod connection;
+pub mod connection;
 mod frames;
 mod git_credential;
 mod one_off;
@@ -16,6 +16,7 @@ mod repo_url;
 mod terminals;
 mod tool_servers;
 mod tools;
+pub mod v7;
 mod workspaces;
 mod worktree;
 
@@ -29,7 +30,7 @@ pub use ask::{
     ReadDiffComments, ReadProject, ReadProposal, ReadPullRequest, ReadPullRequests, ReadWait, RemoveWorktree,
     RenewAgentLogin, RenewToolServer, RepositoryRead, Revise, ScrollDirection, StartFollow, StartPullRequestWait,
     StartWorkspace, StopFollow, ToWorker, ToolAccess, UseBrowser, UseComputer, WaitAnswer, Withdraw, WorkerAsk,
-    WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose,
+    WorkspaceStarted, WorktreeCreated, WorktreeRemoval, WorktreeRemoved, Worktrees, WouldLose, computer,
 };
 pub use base_images::{BaseImagePrepared, PrepareBaseImage, RunImageScript};
 pub use children::{AddChildWorktree, ChildBranch, ChildWorktreeAdded, WatchChildBranches};

@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use github::Github;
@@ -260,7 +261,8 @@ async fn a_starting_hub_carries_on_only_where_a_worker_dialed_it() {
     for (instance_id, key) in [("birch-vm", "birch-worker"), ("dogwood-vm", "dogwood-worker")] {
         let secret = protocol::dialing::TicketSecret::from(format!("{instance_id}-secret"));
         hub.store.instance_ticket(&instance_id.into(), &secret).unwrap();
-        hub.store.admit_worker(&secret, key).unwrap();
+        let admitted = hub.store.admit_worker(&secret, key, Instant::now() + Duration::from_secs(5)).unwrap();
+        assert!(matches!(admitted, crate::store::WorkerAdmission::Admitted(id) if id.as_str() == instance_id));
     }
     hub.store.forget_dialing_worker(&"dogwood-vm".into()).unwrap();
 

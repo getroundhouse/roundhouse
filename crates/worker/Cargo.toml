@@ -10,6 +10,10 @@ license.workspace = true
 testing = ["protocol/testing"]
 
 [dependencies]
+rrpc.workspace = true
+rrpc-iroh.workspace = true
+rrpc-runtime.workspace = true
+worker-endpoint.workspace = true
 process.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
