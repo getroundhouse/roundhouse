@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
+use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use protocol::model::AccountId;
 use test_hub::TestHub;
 
@@ -83,7 +83,7 @@ fn escape_dismisses_the_active_form_before_closing_settings(cx: &mut TestAppCont
 #[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn a_page_pulled_past_its_top_stretches_as_a_macs_does(cx: &mut TestAppContext) {
-    use gpui_kit::{InputEvent as _, ScrollEvent, TouchPhase};
+    use gpui_kit::{AppContext as _, InputEvent as _, ScrollEvent, TouchPhase};
 
     let (hub, accounts) = more_than_fit();
     let first = &accounts[0];

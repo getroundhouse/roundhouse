@@ -223,7 +223,7 @@ pub(crate) fn command_line(pid: u32) -> String {
 
 /// The code in a workspace can be another build of Roundhouse, whose commands would otherwise reach this hub.
 #[test]
-fn nothing_in_a_workspace_inherits_which_hub_this_is() {
+fn setup_gets_only_the_declared_roundhouse_variables_and_agents_and_hooks_get_none() {
     let daemon = TestDaemon::start();
     commit_settings(&daemon, "[scripts]\nsetup = \"env > setup-env.txt\"\n");
     // Git runs this while the worker adds a worktree, and any command the worker runs can do the same.
@@ -236,12 +236,28 @@ fn nothing_in_a_workspace_inherits_which_hub_this_is() {
     client.session_prompt(&session.id, "tool:env > agent-env.txt", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
+    let script_variables = [
+        "ROUNDHOUSE_HUB_ID",
+        "ROUNDHOUSE_HUB_NAME",
+        "ROUNDHOUSE_PROJECT_ID",
+        "ROUNDHOUSE_PROJECT_NAME",
+        "ROUNDHOUSE_PROVIDER_ID",
+        "ROUNDHOUSE_PROVIDER_NAME",
+        "ROUNDHOUSE_PROVIDER_TYPE",
+    ];
     let worktree = PathBuf::from(workspace.path.unwrap());
     for file in ["setup-env.txt", "agent-env.txt", "hook-env.txt"] {
         let env = std::fs::read_to_string(worktree.join(file)).unwrap();
         assert!(env.lines().any(|line| line.starts_with("PATH=")), "{file} isn't an environment: {env}");
-        let leaked: Vec<_> = env.lines().filter(|line| line.starts_with("ROUNDHOUSE_")).collect();
-        assert!(leaked.is_empty(), "{file}: {leaked:?}");
+        let mut names: Vec<_> = env
+            .lines()
+            .filter_map(|line| line.split_once('='))
+            .map(|(name, _)| name)
+            .filter(|name| name.starts_with("ROUNDHOUSE_"))
+            .collect();
+        names.sort_unstable();
+        let expected = if file == "setup-env.txt" { script_variables.as_slice() } else { &[] };
+        assert_eq!(names, expected, "{file}");
     }
 }
 
