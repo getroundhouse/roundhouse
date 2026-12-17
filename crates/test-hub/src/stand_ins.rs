@@ -109,6 +109,7 @@ impl ModelPreflight for Scripted<Option<PreflightHook>> {
         project: RepoOrigin,
         agent: AgentKind,
         _: Option<AgentLogin>,
+        _: protocol::model::CliSource,
     ) -> Result<ModelCatalog, ApiError> {
         let Some(hook) = self.said() else {
             return Err(ApiError::new(ErrorCode::Worker, "model preflight isn't configured in this test hub"));

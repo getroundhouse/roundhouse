@@ -9,7 +9,6 @@ impl View {
         let page = self.page;
         let (right, top) = match page {
             P::Availability => (155.0, 353.0),
-            P::HubDefault => (155.0, 161.0),
             P::Default => (45.0, 161.0),
             P::Size => (45.0, 259.0),
             P::Remove | P::Custom | P::SaveSize => {
@@ -25,9 +24,7 @@ impl View {
                         .child((self.dialog)(form, window, cx)),
                 );
             }
-            P::Hub
-            | P::Shared
-            | P::Connection
+            P::Connection
             | P::Sizes
             | P::Saved
             | P::Kind
@@ -41,9 +38,7 @@ impl View {
             | P::Image
             | P::Larger
             | P::Resized
-            | P::History
-            | P::Scripts
-            | P::Local => return None,
+            | P::History => return None,
         };
         let popup = (self.menu)(window, cx, Box::new(move |menu, _, _| options(page, menu)));
         Some(div().absolute().right(px(right)).top(px(top)).child(popup))
@@ -58,14 +53,12 @@ fn options(page: P, menu: Menu) -> Menu {
             .row(menu_row("roundhouse"))
             .row(menu_row("timetable"))
             .row(menu_row("dispatch"))
-    } else if page == P::HubDefault {
-        menu.row(menu_row("Linux sandbox").chosen(true)).row(menu_row("Local")).row(menu_row("Build farm"))
     } else if page == P::Default {
         menu.row(menu_row("Use hub default").chosen(true).note("Linux sandbox", NoteKind::Detail))
             .separator()
-            .row(menu_row("Linux sandbox"))
             .row(menu_row("Local"))
             .row(menu_row("Build farm"))
+            .row(menu_row("Linux sandbox"))
             .row(menu_row("Release builds"))
     } else {
         menu.row(menu_row("Use provider default").chosen(true).note("Standard", NoteKind::Detail))
@@ -81,7 +74,7 @@ fn options(page: P, menu: Menu) -> Menu {
 
 fn remove() -> Dialog {
     look::dialog("Remove Release builds?")
-        .lead("This deletes the scripts and size settings saved for this connection across all projects. Projects that use it as their default will use the hub default.")
+        .lead("This deletes the image scripts and size settings saved for this connection across all projects. Projects that use it as their default will use the hub default.")
         .closes(button("cancel", ButtonKind::Quiet, "Cancel"))
         .confirms(button("confirm", ButtonKind::Removes, "Remove provider"))
 }

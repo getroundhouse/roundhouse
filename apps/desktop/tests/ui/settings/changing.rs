@@ -218,7 +218,7 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
 
 pub(super) const KEEP_AWAKE: &str = "Keep computer awake while agents are working";
 
-const SKIP_SAFETY_CHECKS: &str = "Skip Claude's safety checks";
+const SKIP_SAFETY_CHECKS: &str = "Skip Claude’s safety checks";
 
 const BROWSER: &str = "Let agents use a browser";
 
@@ -244,13 +244,12 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     open_settings(&mut ui);
     ui.click("settings-page-hub-general");
     ui.wait("Keep awake to show what was chosen before the app opened", |ui| keep_awake_switch(ui) == (false, true));
-    ui.wait("Skip safety checks to show the hub asks the person", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
+    assert!(ui.labelled(SKIP_SAFETY_CHECKS).is_empty());
     let configured = |field: &str| asked.last("hub_configure")?.get(field)?.as_bool();
 
     ui.click_label(KEEP_AWAKE);
     ui.wait("the hub to be told to keep the computer awake", |_| configured("keep_awake") == Some(true));
     ui.wait("Keep awake to show on", |ui| keep_awake_switch(ui) == (true, true));
-    assert_eq!(switch(&mut ui, SKIP_SAFETY_CHECKS), (false, true), "Skip safety checks is left as it was");
     let saved = std::fs::read_to_string(ui.settings_file()).unwrap_or_default();
     assert!(!saved.contains("keep_awake"), "it's the hub's to keep, not the app's: {saved}");
 
@@ -258,15 +257,20 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     ui.wait("the hub to be told to let the computer sleep again", |_| configured("keep_awake") == Some(false));
     ui.wait("Keep awake to show off again", |ui| keep_awake_switch(ui) == (false, true));
 
+    ui.click("settings-page-agents");
+    ui.wait("Claude settings", |ui| ui.has("preferences"));
+    ui.click("preferences");
+    assert_eq!(switch(&mut ui, SKIP_SAFETY_CHECKS), (false, true));
     ui.click_label(SKIP_SAFETY_CHECKS);
     ui.wait("the hub to be told to skip the safety checks", |_| configured("allow_asked_in_full_access") == Some(true));
     ui.wait("Skip safety checks to show on", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (true, true));
-    assert_eq!(keep_awake_switch(&mut ui), (false, true), "Keep awake is left as it was");
 
     ui.click_label(SKIP_SAFETY_CHECKS);
     ui.wait("the hub to be told to ask again", |_| configured("allow_asked_in_full_access") == Some(false));
     ui.wait("Skip safety checks to show off again", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
 
+    ui.click("settings-page-hub-general");
+    assert_eq!(keep_awake_switch(&mut ui), (false, true));
     assert_eq!(switch(&mut ui, BROWSER), (false, true), "the browser is off until someone turns it on");
     ui.click_label(BROWSER);
     ui.wait("the hub to be told to turn the browser on", |_| configured("browser_on") == Some(true));
@@ -280,6 +284,37 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     hub.update_hub_settings(|settings| settings.keep_awake = true);
 
     ui.wait("Keep awake to show what another client chose", |ui| keep_awake_switch(ui) == (true, true));
+}
+
+#[gpui_kit::test]
+fn both_workspace_scripts_can_be_saved_after_the_hub_reconnects(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().build();
+    let project = hub.project("roundhouse");
+    let mut ui = Ui::open_on(cx, &hub);
+    open_settings(&mut ui);
+    ui.click(format!("settings-page-project-{project}"));
+    ui.click("project-scripts");
+    ui.wait("workspace scripts", |ui| ui.has("Setup script"));
+    ui.click("Setup script");
+    ui.input("make setup");
+    ui.click("Archive script");
+    ui.input("make clean");
+    ui.wait("unsaved scripts", |ui| ui.on("save"));
+
+    let held = hub.wire().held_list.clone();
+    held.hold();
+    crate::catching_up::connect_again(&mut ui);
+    ui.wait("waiting for the new connection", |ui| held.held() > 0 && !ui.on("save"));
+    held.let_go();
+    ui.wait("the scripts to come back", |ui| ui.has("Setup script"));
+    assert!(ui.on("save"), "both edits should survive reconnecting");
+    ui.click("save");
+    ui.wait("both saved scripts", |ui| {
+        ui.view().records().projects().iter().any(|p| {
+            p.id == project
+                && p.workspace_scripts.as_ref().is_some_and(|s| s.setup == "make setup" && s.archive == "make clean")
+        })
+    });
 }
 
 #[gpui_kit::test]

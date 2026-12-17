@@ -25,6 +25,7 @@ pub(crate) fn script(dir: &Path, body: &str) -> PathBuf {
 
 pub(crate) fn spec(dir: &Path) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "s".into(),
         run: RunId::new(1),
         agent: AgentKind::Claude,

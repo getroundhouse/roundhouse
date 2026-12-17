@@ -63,6 +63,7 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
                         .into_any_element()
                     }),
                 ),
+                super::workspace_scripts::page(project, hub),
                 super::machines::page(project, hub),
                 super::tool_servers::page(project, hub),
             ]

@@ -120,6 +120,9 @@ impl ProviderSet {
         let default = ProviderName::from(default_provider.name());
         let mut by_name = HashMap::from([(default.clone(), default_provider)]);
         let mut kinds = HashMap::new();
+        if default.is_local() {
+            kinds.insert(default.clone(), "local".to_owned());
+        }
         for (provider, kind) in extras {
             let name = ProviderName::from(provider.name());
             if let Some(kind) = kind {

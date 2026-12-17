@@ -51,7 +51,7 @@ pub(crate) use labels::first_labelled_in;
 pub(crate) use labels::menu_item;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use labels::open_menu_item;
-pub(crate) use labels::{MENU, click_menu_item, labelled};
+pub(crate) use labels::{MENU, labelled};
 pub(crate) use order::{
     MORE_THAN_FIT, after_every_workspace, archive_elsewhere, order, three_workspaces_on_a_hub, top, wait_out_setup,
     worked_in,

@@ -22,7 +22,11 @@ pub struct Asked {
 #[serde(tag = "question", rename_all = "snake_case")]
 pub enum Question {
     /// Replies with [`crate::client::Outcome`] of [`crate::capability::settings::ModelCatalog`].
-    Models { login: Option<AgentLogin> },
+    Models {
+        login: Option<AgentLogin>,
+        #[serde(default, skip_serializing_if = "crate::model::CliSource::is_managed")]
+        cli_source: crate::model::CliSource,
+    },
     /// A newer hub's question, answered with [`crate::client::ErrorCode::Unsupported`].
     #[serde(other)]
     Unknown,

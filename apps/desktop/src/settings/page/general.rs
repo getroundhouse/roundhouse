@@ -44,16 +44,6 @@ pub(super) fn hub(hub: &OfHub) -> Page {
         ),
         status_box: None,
     };
-    let allow_asked = Setting {
-        name: "Skip Claude's safety checks",
-        does: "With full access, Claude only stops to ask about commands it flags as possibly destructive, like rm -rf on a path it can't see. This lets those run without asking.",
-        control: hub_switch(
-            hub,
-            |settings| settings.allow_asked_in_full_access,
-            |on| HubSettingsChange { allow_asked_in_full_access: Some(on), ..HubSettingsChange::default() },
-        ),
-        status_box: None,
-    };
     // Only where the hub says whether it's on, which a hub that can't run a browser doesn't.
     let browser = hub.records.hub_settings().is_some_and(|settings| settings.browser_on.is_some()).then(|| Setting {
         name: "Let agents use a browser",
@@ -79,7 +69,7 @@ pub(super) fn hub(hub: &OfHub) -> Page {
             status_box: None,
         }
     });
-    let settings = [keep_awake, allow_asked].into_iter().chain(browser).chain(updates_itself).collect();
+    let settings = [keep_awake].into_iter().chain(browser).chain(updates_itself).collect();
     Page { id: PageId::HubGeneral, name: "General".into(), icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 

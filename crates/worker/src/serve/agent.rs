@@ -26,10 +26,11 @@ use crate::instructions::instructions;
 pub(crate) async fn title_for(
     state: &State,
     agent: AgentKind,
+    cli_source: protocol::model::CliSource,
     prompt: &Prompt<NewAttachment>,
     login: Option<AgentLogin>,
 ) -> Result<TitleReply, ApiError> {
-    let options = one_off(state, agent, "title", login).await?;
+    let options = one_off(state, agent, cli_source, "title", login).await?;
     let title = agents::title_for(agent, prompt, &options, &state.config.scratch_dir);
     let title = until_stopping(state, title).await?;
     Ok(TitleReply { title: title?.to_string() })
@@ -39,10 +40,12 @@ pub(crate) async fn title_for(
 async fn one_off(
     state: &State,
     agent: AgentKind,
+    cli_source: protocol::model::CliSource,
     what: &str,
     login: Option<AgentLogin>,
 ) -> Result<AgentOptions, ApiError> {
-    let cli = until_stopping(state, state.config.clis.prepare(agent)).await??;
+    let cli = until_stopping(state, state.config.clis.prepare_selected(agent, cli_source, &process::Environment::NONE))
+        .await??;
     let call = state.calls.fetch_add(1, Ordering::Relaxed);
     let given = state.git_environment.current();
     Ok(AgentOptions {
@@ -68,9 +71,10 @@ async fn until_stopping<T>(state: &State, call: impl Future<Output = T>) -> Resu
 pub(crate) async fn account_for(
     state: &State,
     agent: AgentKind,
+    cli_source: protocol::model::CliSource,
     login: Option<AgentLogin>,
 ) -> Result<protocol::model::AgentAccount, ApiError> {
-    let options = one_off(state, agent, "account", login).await?;
+    let options = one_off(state, agent, cli_source, "account", login).await?;
     let account = agents::account(agent, &options, &state.config.scratch_dir);
     Ok(until_stopping(state, account).await??)
 }
@@ -93,7 +97,11 @@ pub(crate) async fn start_agent(
     mut spec: AgentSpec,
 ) -> Result<AgentStarted, ApiError> {
     // A first download can take minutes. Allow other starts and shutdown meanwhile.
-    let cli = until_stopping(state, state.config.clis.prepare(spec.agent)).await??;
+    let cli = until_stopping(
+        state,
+        state.config.clis.prepare_selected(spec.agent, spec.cli_source, &process::Environment::NONE),
+    )
+    .await??;
     let _guard = state.start_lock.lock().await;
     if state.shutting_down.load(Ordering::SeqCst) {
         return Err(ApiError::new(ErrorCode::Worker, "the worker is shutting down"));

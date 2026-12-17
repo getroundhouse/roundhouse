@@ -7,6 +7,7 @@ use protocol::model::{Account, AccountId, AgentKind, AgentSignIn, LoginToken};
 
 use super::super::field::Field;
 use super::super::redraw::{RedrawAt, bring_into_sight};
+use super::super::screens::{AgentPage, Login};
 use super::signing_in::SignIn;
 use super::{Asking, words};
 use crate::asking::{self, Question};
@@ -14,6 +15,8 @@ use crate::asking::{self, Question};
 /// Kept only while the page shows, so a token half pasted goes with it.
 #[derive(Default)]
 pub(super) struct Kept {
+    pub(super) agent: Option<AgentKind>,
+    pub(super) page: AgentPage,
     pub(super) panel: Option<Panel>,
     not_disconnected: Option<(AccountId, String)>,
     /// `None` while there's no hub to ask.
@@ -39,20 +42,9 @@ pub(super) enum Form {
     ChatGpt(SignIn),
 }
 
-impl Panel {
-    pub(super) fn is_for(&self, id: &AccountId) -> bool {
-        matches!(&self.to, To::Account { id: of, .. } if of == id)
-    }
-}
-
 pub(super) enum To {
     New,
-    /// `held` is whether the hub holds its login, rather than it having been disconnected.
-    Account {
-        id: AccountId,
-        name: String,
-        held: bool,
-    },
+    Account { id: AccountId, name: String },
 }
 
 impl Kept {
@@ -99,7 +91,11 @@ impl Kept {
     }
 
     pub(super) fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == AgentPage::Connect {
+            self.page = AgentPage::List;
+        }
         self.put_away_panel(window, cx);
+        self.close_reserving(cx);
     }
 
     /// Its fields go too, so focus goes back to Settings, where keys still reach it.
@@ -149,7 +145,10 @@ impl Kept {
         cx: &mut Context<Self>,
     ) {
         match answer.map_err(|e| words::refused(&e, renewing)) {
-            Ok(_) => self.put_away_panel(window, cx),
+            Ok(account) => {
+                self.page = AgentPage::Login(Login::Hub(account.id));
+                self.put_away_panel(window, cx);
+            }
             Err(said) => {
                 let token = Field::token(window, cx, Kept::connect);
                 let Some(panel) = self.panel.as_mut() else { return };

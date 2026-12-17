@@ -44,9 +44,11 @@ In it:
 | `speaking/` | The voice conversation mode speaks with, and a turn's speaker reads aloud with, about 65 MB, downloaded once speech is on, in a folder for the version it is. Time Machine leaves it out, since it can be fetched again |
 | `recordings/` | What you dictate, once you turn on Keep recordings in [Settings](settings.md): a folder for each recording, which only you can open, with its audio, about 4 MB a minute, and a file of what was written, the words it was heard with, and what those were picked from: what you'd typed, the question or proposal you were answering, and the names of your files, branches, workspace, repository and pull request. Beside them is what you sent from where you dictated, which what you only typed isn't in. What you dictate in another app says which app, and what went in. There's no limit on how much room they take, and backups copy them. Turning it off keeps them, and **Delete recordings** deletes them |
 
+For [machine logins](settings.md#agents), the hub keeps the last sign-in report from each agent on each machine in `hub.db`. That can include an account ID, email, plan, login method and time. The machine keeps its credentials.
+
 ## Agent downloads
 
-Workers share a [cache of agent CLIs](../concepts/the-hub.md#agent-downloads) for your user account on each machine. It’s in `~/Library/Caches/roundhouse/agents` on a Mac, `~/.cache/roundhouse/agents` on Linux and `%LOCALAPPDATA%\roundhouse\agents` on Windows. When a worker prepares a CLI, it can remove other versions installed at least a day ago. It keeps any version another worker is using.
+Workers share a [cache of managed agent CLIs](../concepts/the-hub.md#agent-downloads) for your user account on each machine. It’s in `~/Library/Caches/roundhouse/agents` on a Mac, `~/.cache/roundhouse/agents` on Linux and `%LOCALAPPDATA%\roundhouse\agents` on Windows. When a worker prepares a CLI, it can remove other versions installed at least a day ago. It keeps any version another worker is using.
 
 ## On an iPhone or iPad
 

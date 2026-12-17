@@ -2,7 +2,7 @@
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
+use gpui_kit::{App, Div, ParentElement as _, Pixels, Styled as _, Window, div, px};
 use look::{IconSize, IconSizing as _, Lined as _, RowSize, Space, Type, Typeset as _};
 use protocol::model::{ConfiguredProvider, ProviderStatus};
 
@@ -10,12 +10,6 @@ pub(super) use super::rows::{select, setting};
 
 fn detail(text: impl Into<String>, window: &Window, cx: &App) -> Div {
     div().typeset(Type::Detail, window).text_color(look::colors(cx).text_muted).child(text.into())
-}
-
-pub(super) fn ordered(providers: &[ConfiguredProvider]) -> Vec<&ConfiguredProvider> {
-    let mut list = providers.iter().collect::<Vec<_>>();
-    list.sort_by_cached_key(|p| (!p.is_default, p.label().to_lowercase()));
-    list
 }
 
 pub(super) fn details(records: &Snapshot, p: &ConfiguredProvider, labels: bool) -> Option<String> {
@@ -81,14 +75,19 @@ pub(super) fn connection(status: ProviderStatus) -> &'static str {
     }
 }
 
+pub(super) fn warning_icon(label: &str, window: &Window, cx: &App) -> Option<Icon> {
+    matches!(label, "Failed" | "Build failed" | "Test failed" | "Disconnected")
+        .then(|| Icon::new(Lucide::TriangleAlert).sized(IconSize::Regular, window).text_color(look::colors(cx).warning))
+}
+
 pub(super) fn status_icon(label: &str, window: &Window, cx: &App) -> Option<Icon> {
     let c = look::colors(cx);
-    let (id, ink) = match label {
-        "Ready" | "Connected" | "Test passed" => (Lucide::CircleCheck, c.done),
-        "Failed" | "Build failed" | "Test failed" | "Disconnected" => (Lucide::TriangleAlert, c.warning),
-        _ => return None,
-    };
-    Some(Icon::new(id).sized(IconSize::Regular, window).text_color(ink))
+    match label {
+        "Ready" | "Connected" | "Test passed" => {
+            Some(Icon::new(Lucide::CircleCheck).sized(IconSize::Regular, window).text_color(c.done))
+        }
+        _ => warning_icon(label, window, cx),
+    }
 }
 
 pub(super) fn status(label: &str, window: &Window, cx: &App) -> Div {
@@ -98,15 +97,43 @@ pub(super) fn status(label: &str, window: &Window, cx: &App) -> Div {
     h_flex().min_w_0().gap(Space::Small).children(icon).child(div().truncate().text_color(ink).child(label.to_owned()))
 }
 
-pub(super) fn headings(project: bool, wide: bool, window: &Window, cx: &App) -> Div {
-    let (middle, end) = if project { ("Workspace size", "Base image") } else { ("Available to", "Status") };
-    let head =
-        h_flex().px(Space::Medium).pb(Space::Medium).line_under(cx).child(detail("Provider", window, cx).flex_1());
-    if wide {
-        head.child(detail(middle, window, cx).w(px(204.0))).child(detail(end, window, cx).w(px(164.0)))
+pub(super) fn connection_in_list(state: ProviderStatus, window: &Window, cx: &App) -> Div {
+    let label = connection(state);
+    if state == ProviderStatus::Connected {
+        div().text_color(look::colors(cx).text).child(label)
     } else {
-        head.child(detail(end, window, cx).w(px(135.0)))
+        status(label, window, cx)
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Columns {
+    wide: bool,
+    end: Pixels,
+}
+
+impl Columns {
+    fn new(wide: bool) -> Self {
+        Self { wide, end: px(if wide { 136.0 } else { 107.0 }) }
+    }
+
+    pub(super) fn connections(width: Pixels) -> Self {
+        // Leave room for the warning and “Disconnected” at both widths.
+        Self { wide: width >= px(570.0), end: px(136.0) }
+    }
+
+    pub(super) fn headings(self, project: bool, window: &Window, cx: &App) -> Div {
+        let (middle, end) = if project { ("Workspace size", "Base image") } else { ("Available to", "Status") };
+        let head =
+            h_flex().px(Space::Medium).pb(Space::Medium).line_under(cx).child(detail("Provider", window, cx).flex_1());
+        let arrow = px(16.0) + Space::Medium.size();
+        head.children(self.wide.then(|| detail(middle, window, cx).w(px(204.0))))
+            .child(detail(end, window, cx).w(self.end + arrow))
+    }
+}
+
+pub(super) fn headings(project: bool, wide: bool, window: &Window, cx: &App) -> Div {
+    Columns::new(wide).headings(project, window, cx)
 }
 
 pub(super) fn row(
@@ -118,6 +145,19 @@ pub(super) fn row(
     cx: &App,
     open: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
+    row_with_status(records, provider, (middle, status(state, window, cx)), Columns::new(wide), window, cx, open)
+}
+
+pub(super) fn row_with_status(
+    records: &Snapshot,
+    provider: &ConfiguredProvider,
+    (middle, state): (String, Div),
+    columns: Columns,
+    window: &Window,
+    cx: &App,
+    open: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let Columns { wide, end } = columns;
     let (title, kind) = identity(records, provider, false);
     let c = look::colors(cx);
     let icon = if provider.name.is_local() { Lucide::HardDrive } else { Lucide::Server };
@@ -135,7 +175,7 @@ pub(super) fn row(
         .child(Icon::new(icon).sized(IconSize::Large, window).text_color(c.text_muted))
         .child(labels)
         .children(wide.then(|| div().w(px(192.0)).truncate().child(middle)))
-        .child(div().w(px(if wide { 136.0 } else { 107.0 })).child(status(state, window, cx)))
+        .child(div().w(end).child(state))
         .child(Icon::new(Lucide::ChevronRight).sized(IconSize::Regular, window).text_color(c.text_faint));
     let row = look::list_row(format!("provider-{}", provider.name), RowSize::Large)
         .link(title)

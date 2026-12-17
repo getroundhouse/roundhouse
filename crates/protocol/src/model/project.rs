@@ -28,6 +28,9 @@ pub struct Project {
     pub machines: std::collections::BTreeMap<super::ProviderName, super::MachineSettings>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<super::ImageBuild>,
+    // Goes at client protocol 7. Make this field required once every hub sends even an empty pair of scripts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_scripts: Option<super::WorkspaceScripts>,
     pub rev: Rev,
 }
 

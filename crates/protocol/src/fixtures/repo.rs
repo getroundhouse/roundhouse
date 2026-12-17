@@ -10,6 +10,7 @@ pub fn project(id: &str) -> Project {
         created_at_ms: 0,
         github_account: None,
         tool_servers: None,
+        workspace_scripts: None,
         machines: std::collections::BTreeMap::new(),
         images: Vec::new(),
         rev: Rev::default(),

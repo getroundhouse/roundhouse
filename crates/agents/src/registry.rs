@@ -107,6 +107,7 @@ mod tests {
 
     fn launching(settings: Settings) -> AgentSpec {
         AgentSpec {
+            cli_source: protocol::model::CliSource::Managed,
             session_id: "s".into(),
             run: RunId::new(1),
             agent: AgentKind::Claude,

@@ -2,10 +2,10 @@ use std::time::Duration;
 
 use client_core::records::Snapshot;
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{Anchor, App, Div, Entity, ParentElement as _, Styled as _, Task, Window, div};
+use gpui_kit::{App, Div, Entity, ParentElement as _, Styled as _, Task, Window, div};
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::client::machines::{ChangeProvider, ProviderChange};
-use protocol::model::{ConfiguredProvider, Observed, ProviderName, ProviderSettings};
+use protocol::model::{ConfiguredProvider, Observed, ProviderSettings};
 use protocol::provider::Feature;
 
 use super::feedback::Feedback;
@@ -25,7 +25,7 @@ pub(super) struct Editor {
     pub(super) hub_name: String,
     pub(super) records: Snapshot,
     pub(super) asking: Option<Asking>,
-    pub(super) selection: Entity<Option<ProviderName>>,
+    pub(super) selection: Entity<super::super::screens::ProviderPage>,
     pub(super) state: Entity<State>,
 }
 
@@ -79,7 +79,7 @@ impl Editor {
         });
     }
 
-    pub(super) fn open(&self, name: Option<ProviderName>, cx: &mut App) {
+    pub(super) fn open(&self, name: super::super::screens::ProviderPage, cx: &mut App) {
         self.selection.update(cx, |selection, cx| {
             *selection = name;
             cx.notify();
@@ -92,44 +92,6 @@ impl Editor {
             }
             cx.notify();
         });
-    }
-
-    pub(super) fn default_row(&self, window: &Window, cx: &App) -> Div {
-        let active = self
-            .records
-            .providers()
-            .iter()
-            .find(|p| p.is_default)
-            .map_or_else(|| "Choose provider".to_owned(), |p| provider_rows::choice(&self.records, p));
-        let editor = self.clone();
-        let button = provider_rows::select("hub-default", active)
-            .off(self.disabled(cx) || !self.records.providers().iter().any(|p| p.settings.is_some()))
-            .menu(Anchor::TopRight, move |mut menu, _, _| {
-                for p in provider_rows::ordered(editor.records.providers())
-                    .into_iter()
-                    .filter(|p| p.settings.as_ref().is_some_and(|s| s.project.is_none()))
-                {
-                    let editor = editor.clone();
-                    let p = p.clone();
-                    let mut row = look::menu_row(p.label().to_owned()).chosen(p.is_default);
-                    if let Some(detail) = provider_rows::details(&editor.records, &p, false) {
-                        row = row.note(detail, look::NoteKind::Detail);
-                    }
-                    menu = menu.row(row.on_choose(move |_, cx| {
-                        if !p.is_default {
-                            editor.change(&p, ProviderChange::MakeDefault, cx);
-                        }
-                    }));
-                }
-                menu
-            });
-        provider_rows::setting(
-            "Hub default",
-            "Projects use this provider unless they choose another.",
-            button,
-            window,
-            cx,
-        )
     }
 
     pub(super) fn detail(&self, p: &ConfiguredProvider, window: &mut Window, cx: &mut App) -> Div {

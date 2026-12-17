@@ -46,6 +46,7 @@ pub fn claude() -> AgentDescription {
         kind: AgentKind::Claude,
         capabilities: claude_claims(),
         name: "Claude Code".to_string(),
+        managed_version: None,
         usage_heading: "Claude usage".to_string(),
         login: None,
     }

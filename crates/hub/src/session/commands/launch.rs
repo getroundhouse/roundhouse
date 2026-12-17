@@ -19,6 +19,7 @@ use crate::tool_servers::ServersAsSent;
 use crate::worker_link::WorkerLink;
 
 struct Launch {
+    cli_source: protocol::model::CliSource,
     cwd: String,
     env: Vec<(String, String)>,
     /// The login [`Hub::launching`] chose, or `None` to run it under its machine's login.
@@ -56,7 +57,8 @@ impl LiveSession {
                 return Err(ApiError::new(ErrorCode::Conflict, NO_ACCOUNT_TO_SPARE));
             }
         };
-        self.start_agent(&hub, &link, Launch { cwd, env, login, repository }).await?;
+        let cli_source = hub.cli_source(&self.workspace_id, self.agent).await?;
+        self.start_agent(&hub, &link, Launch { cli_source, cwd, env, login, repository }).await?;
         Ok(link)
     }
 
@@ -128,18 +130,20 @@ impl LiveSession {
         self.record_or_log(Origin::Hub, failed).await;
     }
 
+    fn starting_with(&self) -> (bool, Start, ChatSettings, InteractionMode) {
+        let state = self.state.lock();
+        let start = match (&state.agent_session_id, state.agent_opened) {
+            (Some(id), true) => Start::Resume { conversation: id.clone() },
+            (id, _) => Start::New { conversation: id.clone() },
+        };
+        (state.agent_opened, start, state.settings.clone(), state.interaction.mode())
+    }
+
     /// Starts the agent, making its run the session's before the launch, so the new agent's first deltas aren't taken
     /// for a replaced agent's and dropped.
     async fn start_agent(&self, hub: &Hub, link: &WorkerLink, launch: Launch) -> Result<(), ApiError> {
-        let Launch { cwd, env, login, repository } = launch;
-        let (resume, start, kept, interaction) = {
-            let state = self.state.lock();
-            let start = match (&state.agent_session_id, state.agent_opened) {
-                (Some(id), true) => Start::Resume { conversation: id.clone() },
-                (id, _) => Start::New { conversation: id.clone() },
-            };
-            (state.agent_opened, start, state.settings.clone(), state.interaction.mode())
-        };
+        let Launch { cli_source, cwd, env, login, repository } = launch;
+        let (resume, start, kept, interaction) = self.starting_with();
         let settings = self.launched_with(hub, kept)?;
         let asked = hub.blocking(Store::next_run).await?;
         self.record_login(hub, asked, login.as_ref()).await?;
@@ -148,6 +152,7 @@ impl LiveSession {
         let previous_build = self.previous_build(hub, build.as_deref()).await;
         let plan = login.as_ref().and_then(|h| h.access_ends_at_ms.map(|ends| (h.account.clone(), ends)));
         let spec = AgentSpec {
+            cli_source,
             session_id: self.id.clone(),
             run: asked,
             agent: self.agent,
@@ -168,13 +173,13 @@ impl LiveSession {
         let has = link.tool_servers().borrow().clone();
         self.state.lock().agent = Some(starting);
         self.run_keeps_its_tool_servers(hub, asked).await;
-        let launched = self.launch(link, spec, plan).await;
-        let AgentStarted { pid, run, already_running, capabilities } = launched.inspect_err(|_| {
-            let mut state = self.state.lock();
-            if state.agent == Some(starting) {
-                state.agent = None;
-            }
-        })?;
+        let AgentStarted { pid, run, already_running, capabilities } =
+            self.launch(link, spec, plan).await.inspect_err(|_| {
+                let mut state = self.state.lock();
+                if state.agent == Some(starting) {
+                    state.agent = None;
+                }
+            })?;
         let claims = RunCapabilities { run, claims: capabilities };
         let current = self.take_started(starting, already_running, &claims, has, interaction);
         self.forget_other_run_logins(hub, run).await;

@@ -27,7 +27,10 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     let home = home.or(users.home);
     let path = std::env::var("PATH").ok();
     // The hub doesn't depend on the adapters, so it's told what each kind of agent offers from here.
-    let agents = agents::descriptions();
+    let mut agents = agents::descriptions();
+    for agent in &mut agents {
+        agent.managed_version = agents_managed::AgentClis::managed_version(agent.kind);
+    }
     let relays = hub::Relays::from_env(|name| std::env::var(name).ok(), given.relays)?;
     // Only a hub installed as a service updates as a client says, so only that one reads the feed.
     let update_feed = if start == HubStart::AsService { hub::UpdateFeed::published() } else { None };

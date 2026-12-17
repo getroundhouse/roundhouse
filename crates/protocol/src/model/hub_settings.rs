@@ -10,9 +10,8 @@ pub struct HubSettings {
     /// Older hubs can list a mix of global and project servers without saying which is which.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub project_tool_servers: bool,
-    /// Whether it allows a tool's use itself when an agent with full access asks anyway, as Claude's CLI does before
-    /// a command it can't check. `None` where that's not known, which a client shows as off and doesn't let be
-    /// changed.
+    /// Whether the hub approves tool calls that Claude Code still asks about in full access.
+    /// Goes at client protocol 7. Earlier hubs on 6 apply this permission to every agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_asked_in_full_access: Option<bool>,
     /// Whether agents can use the hub's browser, which reaches whatever the hub's machine does. `None` from a hub that

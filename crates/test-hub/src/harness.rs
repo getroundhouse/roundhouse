@@ -262,6 +262,7 @@ impl TestHub {
             rev: Rev::default(),
             github_account: None,
             tool_servers: None,
+            workspace_scripts: None,
             machines: std::collections::BTreeMap::new(),
             images: Vec::new(),
         };

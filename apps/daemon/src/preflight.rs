@@ -22,9 +22,9 @@ pub(crate) fn run(agent: AgentKind, checkout: &Path, clis: &AgentClis) -> anyhow
             _ if asked.version > protocol::preflight::VERSION => {
                 Outcome::Error(ApiError::new(ErrorCode::Unsupported, "a newer version of preflight"))
             }
-            Question::Models { login } => {
+            Question::Models { login, cli_source } => {
                 tokio::select! {
-                    result = models_for(agent, clis, login, checkout) => Outcome::from(result),
+                    result = models_for(agent, clis, login, cli_source, checkout) => Outcome::from(result),
                     // The hub closed the stream, so it no longer wants the answer.
                     _ = input.fill_buf() => return Ok(()),
                 }
@@ -42,12 +42,16 @@ async fn models_for(
     agent: AgentKind,
     clis: &AgentClis,
     login: Option<AgentLogin>,
+    cli_source: protocol::model::CliSource,
     cwd: &Path,
 ) -> Result<ModelCatalog, ApiError> {
     match agent {
         AgentKind::Codex => {
             let home = std::env::var_os(protocol::paths::HOME_VAR).map(PathBuf::from);
-            let mut options = clis.prepare(agent).await?.options(home.as_deref(), process::Environment::NONE);
+            let mut options = clis
+                .prepare_selected(agent, cli_source, &process::Environment::NONE)
+                .await?
+                .options(home.as_deref(), process::Environment::NONE);
             options.login = login;
             Ok(agents::codex::models_for(&options, cwd).await?)
         }

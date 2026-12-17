@@ -104,6 +104,7 @@ pub(super) fn rerouted() -> TestHub {
     let codex = AgentDescription {
         kind: AgentKind::Codex,
         name: "Codex".into(),
+        managed_version: None,
         usage_heading: "Codex usage".into(),
         sign_in: None,
         login: None,

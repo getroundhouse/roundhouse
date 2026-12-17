@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use agents::{AgentError, AgentOptions, BinaryLookup};
 use process::Environment;
-use protocol::model::AgentKind;
+use protocol::model::{AgentKind, CliSource};
 use protocol::worker::CLI_PREPARATION;
 use tokio::sync::OnceCell;
 
@@ -69,6 +69,31 @@ impl AgentClis {
             })
             .await;
         warnings
+    }
+
+    pub fn managed_version(agent: AgentKind) -> Option<String> {
+        Release::pinned(agent).ok().map(|release| release.version)
+    }
+
+    pub async fn prepare_selected(
+        &self,
+        agent: AgentKind,
+        source: CliSource,
+        environment: &Environment,
+    ) -> Result<AgentCli, AgentError> {
+        match source {
+            CliSource::Managed => return self.prepare(agent).await,
+            CliSource::Unknown => return Err(AgentError::Refused("Unknown CLI source.".into())),
+            CliSource::System => {}
+        }
+        if agent == AgentKind::Unknown {
+            return Err(AgentError::UnknownKind);
+        }
+        let name = agent.executable();
+        let path = environment.find_program(name).ok_or_else(|| {
+            AgentError::Failed(format!("{name} wasn’t found. Install it or choose Managed in Agent installations."))
+        })?;
+        Ok(AgentCli { path, managed: None })
     }
 
     pub async fn prepare(&self, agent: AgentKind) -> Result<AgentCli, AgentError> {

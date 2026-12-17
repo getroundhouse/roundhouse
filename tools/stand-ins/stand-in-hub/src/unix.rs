@@ -102,6 +102,7 @@ fn notice_agents(writer: &Writer, subscription_id: u64, mut said: u32, args: &Ar
         let repo = Project {
             archived_at_ms: None,
             images: Vec::new(),
+            workspace_scripts: None,
             machines: std::collections::BTreeMap::new(),
             id: ProjectId::from("stand-in"),
             name: "stand-in".to_string(),

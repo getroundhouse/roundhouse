@@ -19,7 +19,8 @@ impl Hub {
         agent: AgentKind,
     ) -> Result<AgentAccount, ApiError> {
         let worktree = self.ready_worktree(workspace_id).await?;
-        worktree.link().call(AccountFor { agent, login: None }).await
+        let cli_source = self.cli_source(workspace_id, agent).await?;
+        worktree.link().call(AccountFor { agent, cli_source, login: None }).await
     }
 
     /// An account with no record gets one first, since the store keeps nothing of an account without one.
@@ -57,7 +58,7 @@ impl Hub {
     ) -> Result<Launched, ApiError> {
         let id = session.clone();
         let filed = under.clone();
-        let mut launched = self.blocking(move |store| store.launched_under(&id, &filed)).await?;
+        let mut launched = self.blocking(move |store| store.reported_login(&id, &filed, read_at_ms)).await?;
         if let Some(record) = launched.account.take() {
             self.notify(HubNotice::Account(record));
         }

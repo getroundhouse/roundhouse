@@ -86,6 +86,7 @@ mod tests {
 
     fn launch() -> worker::AgentSpec {
         worker::AgentSpec {
+            cli_source: crate::model::CliSource::Managed,
             session_id: "s".into(),
             run: RunId::new(1),
             agent: AgentKind::Claude,
@@ -150,8 +151,13 @@ mod tests {
     }
 
     fn between_a_hub_and_a_worker() -> Vec<Carrier> {
-        let title =
-            worker::TitleFor { agent: AgentKind::Claude, prompt: "fix".into(), images: vec![], login: Some(login()) };
+        let title = worker::TitleFor {
+            cli_source: crate::model::CliSource::Managed,
+            agent: AgentKind::Claude,
+            prompt: "fix".into(),
+            images: vec![],
+            login: Some(login()),
+        };
         let credential = GithubCredential::Account(worker::GitCredential {
             username: "ada".into(),
             token: GithubToken::new(SECRET),
@@ -175,7 +181,11 @@ mod tests {
             carrier("TitleFor", &WorkerRequest::TitleFor(title)),
             carrier(
                 "AccountFor",
-                &WorkerRequest::AccountFor(worker::AccountFor { agent: AgentKind::Claude, login: Some(login()) }),
+                &WorkerRequest::AccountFor(worker::AccountFor {
+                    cli_source: crate::model::CliSource::Managed,
+                    agent: AgentKind::Claude,
+                    login: Some(login()),
+                }),
             ),
             carrier("GitCredential", &credential),
             carrier("GitCredentialSet", &WorkerRequest::GitCredentialSet(worker::GitCredentialSet { credential })),

@@ -56,6 +56,7 @@ pub fn description() -> AgentDescription {
         kind: AgentKind::Antigravity,
         capabilities: super::claims::claims(),
         name: "Antigravity".into(),
+        managed_version: None,
         usage_heading: "Antigravity usage".into(),
         // `agy` keeps this machine's login, which Roundhouse never reads.
         login: None,

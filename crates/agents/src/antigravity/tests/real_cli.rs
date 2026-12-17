@@ -86,6 +86,7 @@ pub(super) async fn spawn_real_agy(
         ..Default::default()
     };
     let spec = AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "real-probe".into(),
         run: RUN,
         agent: AgentKind::Antigravity,

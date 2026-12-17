@@ -241,8 +241,6 @@ mod tests {
             change: MachineChange::Save {
                 settings: MachineSettings {
                     preferred: name == "remote" && id == "p",
-                    setup: "make setup".into(),
-                    archive: "make clean".into(),
                     image: "make install".into(),
                     size: Some(protocol::provider::Size { cpus: 4, memory_mib: 8192 }),
                     ..Default::default()

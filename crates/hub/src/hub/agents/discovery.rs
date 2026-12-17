@@ -144,12 +144,18 @@ impl Hub {
                 if !providers.available(provider, project) {
                     return Err(unavailable());
                 }
+                let kind = *agent;
+                let cli_source = if provider.is_local() {
+                    self.blocking(move |store| store.cli_source(kind)).await?
+                } else {
+                    protocol::model::CliSource::Managed
+                };
                 let provider = providers.get(provider).ok_or_else(unavailable)?;
                 let (project, repository) = (project.clone(), repository.clone());
                 let repo = self.blocking(move |store| store.repository_in(&project, repository.as_ref())).await?;
                 let on = account.clone().map_or(SessionLogin::Ambient, SessionLogin::Hub);
                 let login = self.login_for(*agent, on).await?.map(|handed| handed.login);
-                self.model_preflight.models(provider.as_ref(), repo.origin, *agent, login).await
+                self.model_preflight.models(provider.as_ref(), repo.origin, *agent, login, cli_source).await
             }
         }
     }

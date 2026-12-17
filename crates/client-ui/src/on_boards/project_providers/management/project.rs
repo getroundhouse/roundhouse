@@ -7,19 +7,16 @@ use super::{ProviderView as P, back, button, heading, hint, muted, select, setti
 use crate::script::{shell_editor, shell_field};
 
 pub(super) fn detail(page: P, window: &mut Window, cx: &mut App) -> Div {
-    let name = if page == P::Local { "Local" } else { "Linux sandbox" };
-    let kind = if page == P::Local { "On Mac Studio" } else { "Microsandbox" };
     let header = v_flex()
         .gap(Space::Small)
-        .child(h_flex().child(title(name, window)).child(button("provider", ButtonKind::Quiet, "Provider settings")))
-        .child(muted(kind, cx));
+        .child(h_flex().child(title("Linux sandbox", window)).child(button(
+            "provider",
+            ButtonKind::Quiet,
+            "Provider settings",
+        )))
+        .child(muted("Microsandbox", cx));
     let top = v_flex().gap(Space::XLarge).child(h_flex().child(back("Machines"))).child(header);
-    if page == P::Local {
-        return top
-            .child(muted("Workspaces run directly on Mac Studio using the tools installed there.", cx))
-            .child(scripts(true, window, cx));
-    }
-    let custom = matches!(page, P::Larger | P::History | P::Scripts);
+    let custom = matches!(page, P::Larger | P::History);
     let (choice, note) = if custom {
         ("Custom  ·  6 CPUs  ·  10 GiB", "Applies to new roundhouse workspaces on Linux sandbox.")
     } else {
@@ -27,16 +24,9 @@ pub(super) fn detail(page: P, window: &mut Window, cx: &mut App) -> Div {
     };
     let size = setting("Workspace size", note, select("size", choice, window), window, cx);
     let tabs = look::bar(BarKind::Tabs, BarSize::Regular)
-        .child(look::tab("image", "Base image", TabWidth::Fits).showing(!matches!(page, P::History | P::Scripts)))
-        .child(look::tab("history", "Build history", TabWidth::Fits).showing(page == P::History))
-        .child(look::tab("scripts", "Workspace scripts", TabWidth::Fits).showing(page == P::Scripts));
-    let body = if page == P::History {
-        history::page(ProviderPage::History, window, cx)
-    } else if page == P::Scripts {
-        scripts(false, window, cx)
-    } else {
-        image(window, cx)
-    };
+        .child(look::tab("image", "Base image", TabWidth::Fits).showing(page != P::History))
+        .child(look::tab("history", "Build history", TabWidth::Fits).showing(page == P::History));
+    let body = if page == P::History { history::page(ProviderPage::History, window, cx) } else { image(window, cx) };
     top.child(size).child(tabs).child(body)
 }
 
@@ -64,22 +54,4 @@ fn image(window: &mut Window, cx: &mut App) -> Div {
                 .child(muted("Runs once per build in the folder containing both repositories.", cx)),
         )
         .child(shell_field(&editor, false, window, cx))
-}
-
-fn scripts(local: bool, window: &mut Window, cx: &mut App) -> Div {
-    let setup = if local { "./scripts/setup-mac.sh" } else { "./scripts/setup.sh" };
-    let mut form = v_flex().gap(Space::Large);
-    for (label, note, text) in [
-        ("Setup script", "Runs after checkout in the workspace’s repository.", setup),
-        ("Archive script", "Runs before Roundhouse removes the worktree.", "./scripts/cleanup.sh"),
-    ] {
-        let editor = shell_editor(text.into(), window, cx);
-        form = form.child(
-            v_flex()
-                .gap(Space::Small)
-                .child(h_flex().gap(Space::Medium).child(heading(label, window)).child(hint(note, window, cx)))
-                .child(shell_field(&editor, false, window, cx)),
-        );
-    }
-    form
 }

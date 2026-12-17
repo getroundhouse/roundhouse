@@ -24,6 +24,16 @@ impl Environment {
         inherits_nothing: false,
     };
 
+    /// Skip relative entries. An agent must never select an executable from the worktree.
+    pub fn find_program(&self, name: &str) -> Option<PathBuf> {
+        let path = self.var("PATH")?;
+        let executable = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+        std::env::split_paths(&path)
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join(&executable))
+            .find(|file| runs(file))
+    }
+
     #[must_use]
     pub fn with(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {
         self.set.push((name.into(), value.into()));

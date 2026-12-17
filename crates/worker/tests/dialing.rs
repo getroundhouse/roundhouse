@@ -87,6 +87,7 @@ impl Dialing {
 
     fn start_spec(&self) -> WorkerRequest {
         WorkerRequest::AgentStart(AgentSpec {
+            cli_source: protocol::model::CliSource::Managed,
             session_id: "s".into(),
             run: RunId::new(4),
             agent: AgentKind::Claude,

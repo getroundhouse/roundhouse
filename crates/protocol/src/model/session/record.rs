@@ -31,6 +31,10 @@ impl AgentKind {
         }
     }
 
+    pub fn executable(self) -> &'static str {
+        if self == Self::Antigravity { "agy" } else { self.as_str() }
+    }
+
     pub fn parse(name: &str) -> Option<AgentKind> {
         Self::ALL.into_iter().find(|kind| kind.as_str() == name)
     }
