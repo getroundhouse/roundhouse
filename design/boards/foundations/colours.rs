@@ -54,7 +54,7 @@ pub fn colours() -> Board {
             stack().of([
                 explained(
                     "Choose the fill by how much it covers",
-                    "Keep the pane clear for reading. A panel that stays in place sits between over and raised on the grey ramp. Save raised for small pieces. A prompt needs less copper than the action beside it because it covers more of the window.",
+                    "Keep the pane clear for reading. A status sits two grey steps above its page or sidebar. A panel for a separate choice sits between over and raised. Save raised for small pieces. A prompt needs less copper than the action beside it because it covers more of the window.",
                 ),
                 explained(
                     "A small mark can carry the reminder",
