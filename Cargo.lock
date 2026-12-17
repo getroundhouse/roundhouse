@@ -2086,6 +2086,7 @@ dependencies = [
  "qrcode",
  "serde_json",
  "tempfile",
+ "test-hub",
  "windows-resources",
 ]
 

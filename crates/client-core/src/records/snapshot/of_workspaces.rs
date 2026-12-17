@@ -26,15 +26,6 @@ impl Snapshot {
         };
         said(build).and_then(|other| other.said.as_deref()).map_or(WorkerBuild::NotKnown, WorkerBuild::Other)
     }
-
-    /// `None` where no release is newer, or the hub doesn't read the update feed, or hasn't yet.
-    pub fn release_offered(&self) -> Option<&str> {
-        let Some(Observation::ReleaseOffered { offered, .. }) = self.observation(&ObservationKey::ReleaseOffered)
-        else {
-            return None;
-        };
-        said(offered)?.version.as_deref()
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

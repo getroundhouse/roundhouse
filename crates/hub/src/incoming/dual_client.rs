@@ -168,13 +168,41 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
 
 #[tokio::test]
 async fn a_six_only_hub_gets_one_dial_and_its_negotiated_projects_and_records_still_work() {
+    use protocol::client::updates::{Check, Reading};
+    use protocol::model::{HubUpdate, Observation, Observed, ReleaseOffer};
+
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), &[V6, ClientProtocol::Admin1, ClientProtocol::Legacy]).await;
+    let offered = Observed::AsOf { value: ReleaseOffer { version: Some("0.1.9".into()) }, as_of_ms: 11 };
+    listener.hub.seed_observation(Observation::ReleaseOffered { offered, rev: Rev::default() }).await.unwrap();
+    listener
+        .hub
+        .seed_hub_update(HubUpdate {
+            looked_at_ms: 22,
+            problem: Some("offline".into()),
+            attempt: None,
+            rev: Rev::default(),
+        })
+        .await
+        .unwrap();
     let (window, mut connections) = listener.window();
     let _control = listener.serve(V6).await;
     let client = ready(&window, &mut connections).await;
     assert_eq!(window.hub().status().err(), Some(rrpc::Error::Unsupported));
     assert!(!window.hub().has_mcp_oauth());
+    let update = client.start(Connection::update_status).recv().await.unwrap();
+    assert_eq!(
+        update.check,
+        Check::Failed {
+            at_ms: 22,
+            reason: "offline".into(),
+            previous: Some(Reading { at_ms: 11, version: Some("0.1.9".into()) })
+        }
+    );
+    let card = window.hub().watch_updates();
+    let records = window.hub().records().unwrap().snapshot();
+    waiting::task::until(WITHIN, "the offer from the records", || card.updates(&records).as_deref() == Some(&update))
+        .await;
     let providers = window.hub().watch_providers();
     waiting::task::until(WITHIN, "providers need Client 7", || {
         providers.current().err() == Some(rrpc::Error::Unsupported)

@@ -6,7 +6,7 @@ use std::time::Instant;
 use protocol::client::projects::{ProjectList, ProjectsClient, RPC_TIMEOUT, Rename, RenameOutcome};
 use protocol::client::records::ProjectRename;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::client_to_hub::{ClientToHub, INITIAL_READ};
+use protocol::client_to_hub::ClientToHub;
 use protocol::model::{DeviceId, HubKey, ProjectId, Rev};
 use rrpc::{Error, Pending, Prepared, Reply, Result};
 
@@ -58,18 +58,6 @@ impl ProjectLink {
     pub(in crate::client) fn schedule(&self, work: Work) -> Result<Scheduled> {
         (self.start)(work).map_err(|_| Error::Internal)
     }
-
-    fn snapshot(&self, through: Rev, until: Instant) -> Result<ProjectList> {
-        let read = ProjectsClient::new(self.client(until)).summaries().at_least(through.get());
-        let (send, recv) = flume::bounded(1);
-        let _running = self.schedule(Box::pin(async move {
-            let _ = send.try_send(read.snapshot().await);
-        }))?;
-        recv.recv_deadline(until).map_err(|error| match error {
-            flume::RecvTimeoutError::Timeout => Error::Timeout,
-            flume::RecvTimeoutError::Disconnected => Error::Disconnected,
-        })?
-    }
 }
 
 /// A retry keeps the same authenticated endpoints, original spelling, operation ID and expiry.
@@ -88,7 +76,7 @@ impl PreparedRename {
 }
 
 impl Connection {
-    pub(super) fn project_link(&self) -> Result<&ProjectLink> {
+    pub(in crate::client) fn project_link(&self) -> Result<&ProjectLink> {
         if self.is_disconnected() {
             return Err(Error::Disconnected);
         }
@@ -123,8 +111,7 @@ impl Connection {
 
     /// A finite read with no watch. An older hub cannot prove a minimum revision for this list.
     pub fn project_summaries(&self, through: Rev) -> Result<ProjectList> {
-        let until = Instant::now() + INITIAL_READ;
-        let list = self.project_link()?.snapshot(through, until)?;
+        let list = self.list_snapshot::<ProjectList>(Some(through))?;
         if list.through < through {
             return Err(Error::Lagged);
         }

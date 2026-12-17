@@ -95,6 +95,7 @@ pub struct AppView {
     /// Held so it stops when the view goes away.
     pub(super) following: Option<Task<()>>,
     pub update_question: Option<UpdateQuestion>,
+    pub(super) updates: client_core::ListWatch<protocol::client::updates::UpdateStatus>,
     pub(super) hub_update_asked: Option<super::updating_hub::HubUpdateAsk>,
     pub quitting: Quitting,
     /// Reading the older hub's status, so pressing again doesn't read it twice.
@@ -141,6 +142,7 @@ impl AppView {
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
+            updates: linked.watch_updates(),
             linked,
             following_drafts: None,
             link,
@@ -190,9 +192,14 @@ impl AppView {
             jump: None,
             starting_service: None,
         };
-        quitting::wait_for(&this.linked, cx);
-        this.follow_link(cx);
+        this.watch_hub(cx);
         this
+    }
+
+    fn watch_hub(&mut self, cx: &mut Context<Self>) {
+        quitting::wait_for(&self.linked, cx);
+        self.follow_link(cx);
+        Self::redraw_on(self.updates.changed().clone(), cx);
     }
 
     pub(super) fn follow_projects(&mut self, cx: &mut Context<Self>) {
@@ -204,7 +211,11 @@ impl AppView {
         if names.current().is_err() {
             return;
         }
-        let changed = names.changed().clone();
+        Self::redraw_on(names.changed().clone(), cx);
+        self.project_names = Some(names);
+    }
+
+    fn redraw_on(changed: flume::Receiver<()>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             while changed.recv_async().await.is_ok() {
                 if this.update(cx, |_, cx| cx.notify()).is_err() {
@@ -213,7 +224,6 @@ impl AppView {
             }
         })
         .detach();
-        self.project_names = Some(names);
     }
 
     fn tool_sign_in(cx: &mut Context<Self>) -> Entity<ToolSigningIn> {

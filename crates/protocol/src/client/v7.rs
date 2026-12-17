@@ -17,6 +17,7 @@ impl rrpc::Profile for ClientV7 {
 pub trait ClientToHub:
     crate::client::projects::Projects
     + crate::client::hub::Hub
+    + crate::client::updates::HubUpdates
     + crate::client::connection::Connection
     + crate::client::mcp_oauth::McpOAuth
     + crate::client::providers::Providers

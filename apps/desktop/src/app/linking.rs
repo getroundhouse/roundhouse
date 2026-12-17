@@ -85,8 +85,6 @@ impl AppView {
         if matches!(self.linking, Linking::Ready) {
             self.set_linking(Linking::Connecting, cx);
         }
-        // Of the hub before, if this is another, or of this one before it restarted on the release it was asked for.
-        self.hub_update_asked = None;
         if self.following_drafts.is_none() {
             self.following_drafts = Some(super::drafts::follow_drafts(&self.linked.drafts(), cx));
         }

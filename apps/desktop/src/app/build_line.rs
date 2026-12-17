@@ -1,13 +1,15 @@
-use client_core::records::Snapshot;
+use client_core::Round;
 use gpui_kit::App;
+use protocol::client::updates::UpdateStatus;
 use protocol::event::AgentTask;
-use protocol::model::{SessionStatus, UpdateAttempt};
+use protocol::model::{Rev, SessionStatus, UpdateAttempt};
 
 use super::AppView;
 use super::updating_hub::HubUpdateAsk;
 
 impl AppView {
     pub fn build_line(&self, cx: &App) -> BuildLine {
+        let round = self.linked.round();
         let hub = self.is_connected().then(|| self.linked.hub_version());
         // As the hub counts them, from what the sidebar already has, so it's current without asking.
         let restarting = self.restartable_hub.is_some_and(|older| older.restarting);
@@ -16,8 +18,16 @@ impl AppView {
         let holding = Holding::of(restarting, chats, terminals.sum());
         let may_restart = self.restartable_hub.is_some();
         let ready = crate::updates::ready(cx);
-        let (records, asked) = (&self.records, self.hub_update_asked.as_ref());
-        BuildLine::new(self.hub.build_version, hub.as_deref(), may_restart, holding, ready, records, asked)
+        let status = self.updates.updates(&self.records);
+        BuildLine::new(
+            self.hub.build_version,
+            hub.as_deref(),
+            may_restart,
+            holding,
+            ready,
+            status.as_deref().map(|s| (s, round)),
+            self.hub_update_asked.as_ref(),
+        )
     }
 }
 
@@ -30,14 +40,21 @@ pub struct BuildLine {
     pub update: Option<Updating>,
 }
 
+/// A choice made on one connection cannot authorize an update on another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateTarget {
+    pub version: String,
+    pub round: Round,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Updating {
     /// Installs when the app restarts or quits.
     Ready { next: String },
     /// The app restarts the older `hub` once its work is done, or sooner if asked.
     Finishing { hub: String, agents: Agents, terminals: usize },
-    /// The hub is installed as a service and has found `next`. `problem` is why the last update to it didn't go ahead.
-    Hub { hub: String, next: String, updating: bool, problem: Option<String> },
+    /// The service hub's active update takes precedence over a later offer.
+    Hub { hub: String, target: UpdateTarget, rev: Rev, updating: bool, problem: Option<String> },
 }
 
 /// Apart, since an update that waits on an agent that's waiting on you never finishes by itself, and the card has to
@@ -91,7 +108,7 @@ impl BuildLine {
         may_restart: bool,
         holding: Holding,
         ready: Option<&str>,
-        records: &Snapshot,
+        status: Option<(&UpdateStatus, Round)>,
         asked: Option<&HubUpdateAsk>,
     ) -> Self {
         let another = hub.filter(|hub| *hub != app).map(str::to_string);
@@ -102,44 +119,38 @@ impl BuildLine {
                 let Holding { agents, terminals } = holding;
                 Some(Updating::Finishing { hub, agents, terminals })
             }
-            (None, _) => hub.and_then(|hub| hub_update(hub, records, asked)),
+            (None, _) => hub.and_then(|hub| hub_update(hub, status?, asked)),
         };
         Self { app: app.to_string(), other_hub, update }
     }
 }
 
 /// It's updating from when the app asks, until the hub says the update it took failed, or refuses.
-fn hub_update(hub: &str, records: &Snapshot, asked: Option<&HubUpdateAsk>) -> Option<Updating> {
-    let found = records.hub_update()?;
+fn hub_update(hub: &str, (found, round): (&UpdateStatus, Round), asked: Option<&HubUpdateAsk>) -> Option<Updating> {
     let under_way = match &found.attempt {
         Some(UpdateAttempt::UnderWay { to }) => Some(to.as_str()),
         Some(UpdateAttempt::Failed { .. } | UpdateAttempt::Unknown) | None => None,
     };
-    let next = under_way.or(records.release_offered())?.to_string();
+    let next = under_way.or(found.check.offered())?.to_string();
     let failed = match &found.attempt {
         Some(UpdateAttempt::Failed { to, why }) if *to == next => Some(why),
         Some(_) | None => None,
     };
-    let (asking, refused) = match asked {
-        // A failure the hub recorded before the app asked is of the update before.
-        Some(HubUpdateAsk::Asked { next: asked, rev }) if *asked == next => {
-            (failed.is_none() || found.rev <= *rev, None)
-        }
-        Some(HubUpdateAsk::Refused { next: asked, why }) if *asked == next => (false, Some(why.clone())),
-        Some(_) | None => (false, None),
-    };
+    let target = UpdateTarget { version: next, round };
+    let asked = asked.filter(|ask| ask.target == target);
+    let refused = asked.and_then(|ask| ask.refused.as_ref());
+    // A failure the hub recorded before the app asked is of the update before.
+    let asking = asked.is_some_and(|ask| refused.is_none() && (failed.is_none() || found.through <= ask.rev));
     let updating = under_way.is_some() || asking;
-    let problem = if updating { None } else { refused.or_else(|| failed.cloned()) };
-    Some(Updating::Hub { hub: hub.to_string(), next, updating, problem })
+    let problem = if updating { None } else { refused.or(failed).cloned() };
+    Some(Updating::Hub { hub: hub.to_string(), target, rev: found.through, updating, problem })
 }
 
 #[cfg(test)]
 mod tests {
     use SessionStatus::{Background, Idle, Interrupted, Running, Unknown, WaitingApproval};
-    use client_core::records::HubRecords;
+    use protocol::client::updates::{Check, Reading};
     use protocol::event::TaskKind;
-    use protocol::fixtures::observed;
-    use protocol::model::{HubUpdate, Observation, Records, Rev};
 
     use super::*;
 
@@ -177,38 +188,28 @@ mod tests {
     #[test]
     fn the_line_names_the_hub_only_when_its_another_the_app_leaves_alone_and_says_where_an_update_has_got_to() {
         for (name, hub, may_restart, holding, downloaded, want) in lines() {
-            let records = HubRecords::default().snapshot();
-            assert_eq!(BuildLine::new("abc", hub, may_restart, holding, downloaded, &records, None), want, "{name}");
+            assert_eq!(BuildLine::new("abc", hub, may_restart, holding, downloaded, None, None), want, "{name}");
         }
     }
 
-    /// Its record of an update in `attempt` at `rev`, and the release the feed offers, `version`, if one is newer.
-    type Found = (HubUpdate, Observation);
-
-    fn found(version: Option<&str>, attempt: Option<UpdateAttempt>, rev: u64) -> Found {
-        let update = HubUpdate { looked_at_ms: 1, problem: None, attempt, rev: Rev::new(rev) };
-        (update, observed::release_offered(version))
+    fn found(version: Option<&str>, attempt: Option<UpdateAttempt>, rev: u64) -> UpdateStatus {
+        let check = Check::Checked(Reading { at_ms: 1, version: version.map(str::to_owned) });
+        UpdateStatus { through: Rev::new(rev), check, attempt }
     }
 
-    fn hub(next: &str, updating: bool, problem: Option<&str>) -> Updating {
+    fn hub(next: &str, updating: bool, problem: Option<&str>, rev: u64) -> Updating {
         let (hub, next, problem) = ("def".to_string(), next.to_string(), problem.map(str::to_string));
-        Updating::Hub { hub, next, updating, problem }
+        Updating::Hub {
+            hub,
+            target: UpdateTarget { version: next, round: Round::default() },
+            rev: Rev::new(rev),
+            updating,
+            problem,
+        }
     }
 
-    fn holding((update, offered): &Found) -> Snapshot {
-        let mut held = HubRecords::default();
-        let observations = vec![offered.clone()];
-        held.apply_list(Records {
-            hub_update: Some(update.clone()),
-            observations,
-            rev: update.rev,
-            ..Records::default()
-        });
-        held.snapshot()
-    }
-
-    fn line_with(downloaded: Option<&str>, found: &Found, asked: Option<&HubUpdateAsk>) -> BuildLine {
-        BuildLine::new("abc", Some("def"), false, NOTHING, downloaded, &holding(found), asked)
+    fn line_with(downloaded: Option<&str>, found: &UpdateStatus, asked: Option<&HubUpdateAsk>) -> BuildLine {
+        BuildLine::new("abc", Some("def"), false, NOTHING, downloaded, Some((found, Round::default())), asked)
     }
 
     #[test]
@@ -217,24 +218,28 @@ mod tests {
 
         assert_eq!(
             line_with(None, &found(Some("ghi"), None, 1), None),
-            line(Some("def"), Some(hub("ghi", false, None)))
+            line(Some("def"), Some(hub("ghi", false, None, 1)))
         );
         assert_eq!(
             line_with(None, &found(Some("ghi"), under_way, 1), None),
-            line(Some("def"), Some(hub("ghi", true, None)))
+            line(Some("def"), Some(hub("ghi", true, None, 1)))
         );
         let ready = Some(Updating::Ready { next: "jkl".to_string() });
         assert_eq!(line_with(Some("jkl"), &found(Some("ghi"), None, 1), None), line(Some("def"), ready));
         assert_eq!(line_with(None, &found(None, None, 1), None), line(Some("def"), None), "nothing newer");
-        let records = holding(&found(Some("ghi"), None, 1));
-        let unconnected = BuildLine::new("abc", None, false, NOTHING, None, &records, None);
+        let status = found(Some("ghi"), None, 1);
+        let unconnected = BuildLine::new("abc", None, false, NOTHING, None, Some((&status, Round::default())), None);
         assert_eq!(unconnected, line(None, None));
     }
 
     #[test]
     fn a_hub_s_update_the_app_asked_for_is_updating_until_it_s_refused_or_fails() {
-        let asked = HubUpdateAsk::Asked { next: "ghi".to_string(), rev: Rev::new(2) };
-        let refused = HubUpdateAsk::Refused { next: "ghi".to_string(), why: "busy".to_string() };
+        let asked = HubUpdateAsk {
+            target: UpdateTarget { round: Round::default(), version: "ghi".to_string() },
+            rev: Rev::new(2),
+            refused: None,
+        };
+        let refused = HubUpdateAsk { refused: Some("busy".to_string()), ..asked.clone() };
         let failed = || Some(UpdateAttempt::Failed { to: "ghi".to_string(), why: "offline".to_string() });
 
         let asking = line_with(None, &found(Some("ghi"), None, 2), Some(&asked));
@@ -242,14 +247,18 @@ mod tests {
         let failed_since = line_with(None, &found(Some("ghi"), failed(), 3), Some(&asked));
         let never_asked = line_with(None, &found(Some("ghi"), failed(), 3), None);
         let was_refused = line_with(None, &found(Some("ghi"), None, 2), Some(&refused));
-        let another_release = line_with(None, &found(Some("jkl"), None, 3), Some(&refused));
+        let other = |attempt| line_with(None, &found(Some("jkl"), attempt, 3), Some(&refused));
+        let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
 
-        assert_eq!(asking, line(Some("def"), Some(hub("ghi", true, None))));
-        assert_eq!(failed_before, line(Some("def"), Some(hub("ghi", true, None))));
-        assert_eq!(failed_since, line(Some("def"), Some(hub("ghi", false, Some("offline")))));
-        assert_eq!(never_asked, line(Some("def"), Some(hub("ghi", false, Some("offline")))));
-        assert_eq!(was_refused, line(Some("def"), Some(hub("ghi", false, Some("busy")))));
-        assert_eq!(another_release, line(Some("def"), Some(hub("jkl", false, None))));
+        assert_eq!(asking, line(Some("def"), Some(hub("ghi", true, None, 2))));
+        assert_eq!(failed_before, line(Some("def"), Some(hub("ghi", true, None, 2))));
+        assert_eq!(failed_since, line(Some("def"), Some(hub("ghi", false, Some("offline"), 3))));
+        assert_eq!(never_asked, line(Some("def"), Some(hub("ghi", false, Some("offline"), 3))));
+        assert_eq!(was_refused, line(Some("def"), Some(hub("ghi", false, Some("busy"), 2))));
+        let offered = line(Some("def"), Some(hub("jkl", false, None, 3)));
+        assert_eq!(other(None), offered);
+        assert_eq!(other(under_way), line(Some("def"), Some(hub("ghi", true, None, 3))));
+        assert_eq!(other(failed()), offered);
     }
 
     fn task(kind: TaskKind) -> AgentTask {

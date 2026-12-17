@@ -7,6 +7,7 @@ mod render;
 mod run;
 mod service;
 mod session;
+mod updates;
 mod whose_hub;
 mod workspace;
 

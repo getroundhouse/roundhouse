@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Region, Typeset as _};
 
-use crate::app::{Agents, BuildLine, Updating};
+use crate::app::{Agents, BuildLine, UpdateTarget, Updating};
 
 const GAP: look::Space = look::Space::Small;
 /// The details' drawing priority: over everything else in the window, as a tooltip is.
@@ -31,7 +31,7 @@ impl Details {
                 ),
             ),
             Updating::Finishing { hub, agents, terminals } => (hub, app, finishing(app, hub, *agents, *terminals)),
-            Updating::Hub { hub, next, updating: false, .. } => (
+            Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: false, .. } => (
                 hub,
                 next,
                 format!(
@@ -39,7 +39,7 @@ impl Details {
                      downloads {next} there and restarts the hub on it, and agents keep running."
                 ),
             ),
-            Updating::Hub { hub, next, updating: true, .. } => (
+            Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: true, .. } => (
                 hub,
                 next,
                 format!(

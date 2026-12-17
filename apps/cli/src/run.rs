@@ -1,5 +1,3 @@
-use std::fmt::Write as _;
-
 use anyhow::Context;
 use client_core::records::{HubRecords, Snapshot};
 use client_core::{Approval, Connection, FileToSend, Written};
@@ -7,9 +5,9 @@ use local_hub::service::{self, Definition, Manager};
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::capability::approvals::Decision;
 use protocol::client::agent::PromptSent;
-use protocol::client::{HubStart, HubStatus, admin};
+use protocol::client::{HubStart, HubStatus};
 use protocol::event::SessionEvent;
-use protocol::model::{ApprovalId, Records, RepoOrigin, Session, UpdateAttempt};
+use protocol::model::{ApprovalId, Records, RepoOrigin, Session};
 use protocol::paths::Paths;
 use protocol::prompt::Prompt;
 use protocol::versions::Versions;
@@ -210,24 +208,6 @@ enum Admin {
     Update,
 }
 
-fn updates_line(records: &Snapshot) -> String {
-    let Some(update) = records.hub_update() else { return "it hasn't read the update feed yet".to_owned() };
-    if let Some(UpdateAttempt::UnderWay { to }) = &update.attempt {
-        return format!("it's updating to {to}");
-    }
-    let mut line = match records.release_offered() {
-        Some(version) => format!("it would update to {version}"),
-        None => "no newer release it can update to".to_owned(),
-    };
-    if let Some(problem) = &update.problem {
-        let _ = write!(line, ", though its last read of the update feed failed: {problem}");
-    }
-    if let Some(UpdateAttempt::Failed { to, why }) = &update.attempt {
-        let _ = write!(line, ". Its update to {to} failed: {why}");
-    }
-    line
-}
-
 /// Runs an admin command through [`local_hub::admin`], so these work on a hub of any version.
 fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
     let hub = match local_hub::admin(paths) {
@@ -267,8 +247,7 @@ fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
                 );
             } else if status.start() == HubStart::AsService {
                 // The hub is running, so this connects to it rather than starting one.
-                let records = held(connect(paths)?.records()?);
-                println!("{}", updates_line(&records));
+                println!("{}", crate::updates::status(&connect(paths)?)?);
             }
         }
         Admin::Update => update_hub(paths, &hub.status()?)?,
@@ -316,14 +295,7 @@ fn update_hub(paths: &Paths, status: &HubStatus) -> anyhow::Result<()> {
         println!("only a hub installed as a service updates from here, and this one was {}", started(status.start()));
         return Ok(());
     }
-    let client = connect(paths)?;
-    let records = held(client.records()?);
-    let Some(version) = records.release_offered().map(str::to_string) else {
-        println!("{}", updates_line(&records));
-        return Ok(());
-    };
-    client.call(admin::HubUpdateTo { version: version.clone() })?;
-    println!("the hub is updating to {version}, and restarts on it once it's placed, with its agents still at work");
+    println!("{}", crate::updates::update(&connect(paths)?)?);
     Ok(())
 }
 
@@ -345,10 +317,7 @@ pub(crate) fn short(id: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use protocol::fixtures::observed;
-    use protocol::model::{HubUpdate, Observation, Records, Rev, UpdateAttempt};
-
-    use super::{held, stopped, updates_line};
+    use super::stopped;
 
     #[test]
     fn stopping_the_hub_says_how_many_agents_it_stopped() {
@@ -359,32 +328,5 @@ mod tests {
             stopped(1)
         );
         assert!(stopped(3).starts_with("hub stopped, with the 3 agents at work on it"), "{}", stopped(3));
-    }
-
-    #[test]
-    fn a_service_s_status_says_what_it_found_in_the_update_feed() {
-        let found_with = |version: Option<&str>, problem: Option<&str>, attempt: Option<UpdateAttempt>| {
-            let problem = problem.map(str::to_owned);
-            let update = HubUpdate { looked_at_ms: 1, problem, attempt, rev: Rev::default() };
-            (update, observed::release_offered(version))
-        };
-        let found = |version, problem| found_with(version, problem, None);
-        let attempt = |attempt| found_with(Some("0.1.9"), None, Some(attempt));
-        let failed = UpdateAttempt::Failed { to: "0.1.9".into(), why: "offline".into() };
-        let line = |found: Option<(HubUpdate, Observation)>| {
-            let (hub_update, observations) =
-                found.map_or((None, Vec::new()), |(update, offered)| (Some(update), vec![offered]));
-            updates_line(&held(Records { hub_update, observations, rev: Rev::new(1), ..Records::default() }))
-        };
-
-        assert_eq!(line(None), "it hasn't read the update feed yet");
-        assert_eq!(line(Some(found(Some("0.1.9"), None))), "it would update to 0.1.9");
-        assert_eq!(line(Some(found(None, None))), "no newer release it can update to");
-        assert_eq!(
-            line(Some(found(Some("0.1.9"), Some("offline")))),
-            "it would update to 0.1.9, though its last read of the update feed failed: offline"
-        );
-        assert_eq!(line(Some(attempt(UpdateAttempt::UnderWay { to: "0.1.9".into() }))), "it's updating to 0.1.9");
-        assert_eq!(line(Some(attempt(failed))), "it would update to 0.1.9. Its update to 0.1.9 failed: offline");
     }
 }

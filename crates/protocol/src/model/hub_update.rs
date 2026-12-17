@@ -19,14 +19,26 @@ pub struct HubUpdate {
     pub rev: Rev,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum UpdateAttempt {
     /// Downloading, checking and placing `to`, after which the hub restarts on it.
-    UnderWay { to: String },
+    #[n(1)]
+    UnderWay {
+        #[n(1)]
+        to: String,
+    },
     /// It left the hub as it was, to try again.
-    Failed { to: String, why: String },
+    #[n(2)]
+    Failed {
+        #[n(1)]
+        to: String,
+        #[n(2)]
+        why: String,
+    },
     /// A client shows it as none.
+    #[n(3)]
     #[serde(other)]
     Unknown,
 }

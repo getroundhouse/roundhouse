@@ -1,6 +1,6 @@
 //! Plain values, so what shows for each kind of hub is tested without a menu bar.
 
-use crate::app::StoppedHub;
+use crate::app::{StoppedHub, UpdateTarget};
 use crate::names::THIS_MACHINE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +93,7 @@ pub(crate) enum Managed {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ServiceUpdate {
-    Offered(String),
+    Offered(UpdateTarget),
     Updating(String),
 }
 
@@ -154,7 +154,9 @@ fn this_macs(this_mac: &ThisMac) -> Vec<Entry> {
                 Managed::Service(update) => {
                     entries.push(Entry::Says(SERVICE.to_string()));
                     entries.extend(update.as_ref().map(|update| match update {
-                        ServiceUpdate::Offered(next) => Entry::Does(Choice::Update, format!("Update Hub to {next}")),
+                        ServiceUpdate::Offered(target) => {
+                            Entry::Does(Choice::Update, format!("Update Hub to {}", target.version))
+                        }
                         ServiceUpdate::Updating(next) => Entry::Says(format!("Updating to {next}…")),
                     }));
                 }

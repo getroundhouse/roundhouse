@@ -19,6 +19,8 @@ mod nearby;
 mod provider_reads;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod update_reads;
 
 pub use clients::serve_stream;
 pub(crate) use clients::{AdmittedClient, ClientAccess};

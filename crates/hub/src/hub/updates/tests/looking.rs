@@ -17,7 +17,7 @@ use crate::provider_link::tests::provider_making;
 use crate::published_workers::tests::ARM;
 use crate::versions::WORKERS;
 
-fn release(version: &str, archive: bool) -> String {
+pub(super) fn release(version: &str, archive: bool) -> String {
     let speaks = format!(r#"{{"oldest":{},"newest":{}}}"#, WORKERS.newest, WORKERS.newest);
     let hub = format!(r#","Hub":{{"FileName":"{}","Size":9,"SHA1":"A","SHA256":"B"}}"#, archive_name(version));
     let hub = if archive { hub.as_str() } else { "" };
@@ -25,7 +25,7 @@ fn release(version: &str, archive: bool) -> String {
 }
 
 /// `signed_by` is the key the hub checks it with, or else the one that signed it.
-fn served(releases: &[String], signed_by: Option<UpdateFeedKey>) -> UpdateFeed {
+pub(super) fn served(releases: &[String], signed_by: Option<UpdateFeedKey>) -> UpdateFeed {
     served_beside(releases, signed_by, Vec::new())
 }
 
@@ -164,6 +164,14 @@ async fn a_feed_signed_with_another_key_changes_nothing_but_says_why() {
     let Some(Observed::AsOf { value, as_of_ms }) = offered(&hub).await else { panic!("not as of the read before") };
     assert_eq!(value, offer(Some("0.1.9")));
     assert!(as_of_ms <= read_at_ms, "as of the read that worked");
+    let status = hub.updates.current();
+    let protocol::client::updates::Check::Failed { at_ms, reason, previous: Some(previous) } = status.check else {
+        panic!("expected the failed check with a dated offer")
+    };
+    assert_eq!(status.through, after.rev);
+    assert_eq!((at_ms, Some(reason)), (after.looked_at_ms, after.problem));
+    assert_eq!(previous.at_ms, as_of_ms);
+    assert_eq!(previous.version, value.version);
 }
 
 #[tokio::test]
