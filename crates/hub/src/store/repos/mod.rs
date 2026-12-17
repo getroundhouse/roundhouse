@@ -4,6 +4,7 @@ mod tests;
 mod links;
 pub use links::RepoToLink;
 mod rows;
+mod selections;
 mod summaries;
 pub use rows::RepoToRead;
 pub(super) use rows::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};

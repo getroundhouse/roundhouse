@@ -130,8 +130,15 @@ impl Method {
         } else {
             (outer, args, None)
         };
-        let [s, u] = values.as_slice() else {
-            return Err(Error::new_spanned(&self.output, "expected two type arguments"));
+        let (s, u, finite) = match (recovery.to_string().as_str(), values.as_slice()) {
+            ("Snapshot", [s]) => (s, quote!(()), quote!(,false)),
+            ("State" | "Live" | "Events", [s, u]) => (s, quote!(#u), quote!()),
+            _ => {
+                return Err(Error::new_spanned(
+                    &self.output,
+                    "expected Snapshot<S>, State<S, U>, Live<S, U> or Events<E, P>",
+                ));
+            }
         };
         if let Some(timeout) = opts.timeout {
             self.timeout = quote!(Some(#timeout));
@@ -157,11 +164,8 @@ impl Method {
             });
             (quote!(EventFeed), quote!(EventRead), quote!(AdmittedEvents))
         } else {
-            if recovery != "State" && recovery != "Live" || opts.processing.is_some() || opts.order.is_some() {
-                return Err(Error::new_spanned(
-                    recovery,
-                    "expected State, Live or Events. Only Events takes processing or timeline ordering",
-                ));
+            if opts.processing.is_some() || opts.order.is_some() {
+                return Err(Error::new_spanned(recovery, "only Events takes processing or timeline ordering"));
             }
             self.kind = quote!(::rrpc::Kind::#recovery);
             (quote!(Feed), quote!(Read), quote!(AdmittedRead))
@@ -171,9 +175,9 @@ impl Method {
             self.refusal = true;
             let result = &self.response;
             self.response = quote!(::rrpc::Admission<#result,#r>);
-            self.reader = Some(quote!(::rrpc::#admitted<#s,#u,#r>));
+            self.reader = Some(quote!(::rrpc::#admitted<#s,#u,#r #finite>));
         } else {
-            self.reader = Some(quote!(::rrpc::#read<#s,#u>));
+            self.reader = Some(quote!(::rrpc::#read<#s,#u #finite>));
         }
         Ok(())
     }

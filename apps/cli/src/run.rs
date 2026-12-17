@@ -161,15 +161,13 @@ fn repo_command(client: &Connection, command: RepoCmd) -> anyhow::Result<()> {
             println!("{}  {}", repo.name, place(&repo.origin));
         }
         RepoCmd::List => {
-            let listed = client.call(protocol::client::records::ProjectList)?;
-            for project in &listed.projects {
-                let repos = listed.repositories.iter().filter(|r| r.project_id == project.id).collect::<Vec<_>>();
+            for project in client.repository_selections()? {
                 let id = short(project.id.as_str());
-                if repos.len() < 2 {
+                if project.repositories.len() < 2 {
                     println!("{}  {}  {}", id, project.name, place(&project.origin));
                 } else {
                     println!("{}  {}", id, project.name);
-                    for repo in repos {
+                    for repo in project.repositories {
                         println!("  {}  {}  {}", short(repo.id.as_str()), repo.name, place(&repo.origin));
                     }
                 }

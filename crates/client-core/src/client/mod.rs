@@ -37,6 +37,7 @@ mod providers;
 #[cfg(test)]
 pub(crate) mod queries;
 mod queueing;
+mod repositories;
 mod rrpc_error;
 mod sent_call;
 mod switches;
@@ -69,6 +70,7 @@ pub use open_terminal::{OpenTerminal, Pointer, SelectBy};
 #[cfg(any(test, feature = "testing"))]
 pub use pipe::{PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};
 pub(crate) use queueing::Shown;
+pub use repositories::RepositorySelection;
 pub use tool_server::new_tool_server_id;
 pub use tool_server_saving::ToolServerSaving;
 pub use tool_sign_in::{new_account_sign_in_id, new_tool_sign_in_id};

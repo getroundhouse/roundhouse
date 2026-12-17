@@ -113,9 +113,9 @@ impl Cmd {
     /// The application connection for a client command. Hub administration connects separately.
     pub(crate) fn control(&self) -> ControlConnection {
         match self {
-            Self::Agents | Self::Device(DeviceCmd::Pair) => ControlConnection::OnlyOnSix,
+            Self::Agents | Self::Device(DeviceCmd::Pair) | Self::Repo(RepoCmd::List) => ControlConnection::OnlyOnSix,
             Self::Device(DeviceCmd::List | DeviceCmd::Revoke { .. })
-            | Self::Repo(_)
+            | Self::Repo(RepoCmd::Add { .. })
             | Self::Workspace(_)
             | Self::Session(_)
             | Self::Send { .. }

@@ -71,16 +71,20 @@ pub(in super::super) fn repository_from_row(row: &Row) -> rusqlite::Result<Repos
 }
 
 fn address(row: &Row, path: Column, url: Column, link: Column) -> rusqlite::Result<(RepoOrigin, Linking)> {
+    let origin = origin(row, path, url)?;
+    let link = linking(origin.url(), json_at(row, link)?);
+    Ok((origin, link))
+}
+
+pub(super) fn origin(row: &Row, path: Column, url: Column) -> rusqlite::Result<RepoOrigin> {
     let path = row.at::<Option<String>>(path)?;
     let url = row.at::<Option<String>>(url)?.map(|text| url_at(url, text)).transpose()?;
-    let link = linking(url.as_ref(), json_at(row, link)?);
-    let origin = match (path, url) {
+    Ok(match (path, url) {
         (Some(path), Some(url)) => RepoOrigin::Linked { path, url },
         (Some(path), None) => RepoOrigin::Checkout { path },
         (None, Some(url)) => RepoOrigin::Remote { url },
         (None, None) => RepoOrigin::Unknown,
-    };
-    Ok((origin, link))
+    })
 }
 
 /// One on github.com with no link is linked once GitHub says which repository it is, and one anywhere else is linked by

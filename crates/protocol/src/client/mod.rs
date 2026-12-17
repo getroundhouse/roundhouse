@@ -34,6 +34,7 @@ pub mod providers;
 pub mod queue;
 pub mod records;
 pub mod references;
+pub mod repositories;
 mod request;
 pub mod sessions;
 pub mod subscriptions;

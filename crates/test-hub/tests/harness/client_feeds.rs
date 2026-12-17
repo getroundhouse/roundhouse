@@ -359,3 +359,24 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let (_, saved) = hub.set_switch(hub.round(), Switch::KeepAwake, false).unwrap().wait().unwrap().unwrap();
     assert!(!general.wait_through(saved, Instant::now() + TIMEOUT).unwrap().keep_awake);
 }
+
+#[test]
+fn refusing_selections_on_seven_never_uses_a_control_list_even_when_one_is_available() {
+    use protocol::client::records::Projects;
+    use protocol::client::{ClientRequest, ClientResponse};
+    use protocol::fixtures::project;
+
+    let hub = TestHub::builder().runs_no_browser().build();
+    hub.wire().respond(
+        |call| matches!(call, ClientRequest::RepoList),
+        |_| Ok(ClientResponse::Repos(Projects { projects: vec![project("old")], repositories: vec![] })),
+    );
+    let connect = hub.connector_allowing(|method| std::future::ready(method != "Repositories.selections"));
+    let denied = connect(&"cli".into()).unwrap();
+    assert!(denied.repository_selections().is_err_and(|e| e.is_unauthorized()));
+    assert_eq!(hub.asked().count("repo_list"), 0);
+    let old = hub.connect("cli").unwrap().repository_selections().unwrap();
+    assert_eq!(hub.asked().count("repo_list"), 1);
+    assert!(old[0].repositories.is_empty());
+    assert_eq!(old[0].origin.checkout(), Some("/old"));
+}

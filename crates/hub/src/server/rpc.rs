@@ -14,6 +14,7 @@ use tracing::warn;
 use crate::hub::{ActivityReports, Counted, Hub, InUse};
 use crate::incoming::{AdmittedClient, ClientAccess, Endpoint};
 
+#[derive(Clone)]
 pub(super) struct Service {
     pub(super) hub: Arc<Hub>,
     pub(super) access: ClientAccess,
