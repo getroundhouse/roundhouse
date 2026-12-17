@@ -16,6 +16,10 @@ fn main() {
     }
     let attempt = std::fs::read_to_string(dir.join("attempts")).ok().map_or(0, |n| n.parse::<u32>().unwrap()) + 1;
     std::fs::write(dir.join("attempts"), attempt.to_string()).unwrap();
+    if matches!(mode, "retry-before" | "retry-stop") {
+        let flag = if attempt == 1 { "--resume" } else { "--session-id" };
+        assert!(std::env::args_os().any(|arg| arg == flag), "expected {flag} on attempt {attempt}");
+    }
     if mode == "retry-before" && attempt == 1 {
         mismatch();
     }
