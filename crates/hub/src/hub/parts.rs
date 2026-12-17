@@ -112,6 +112,7 @@ impl Hub {
             provider_records: AsyncMutex::default(),
             agents: parts.agents,
             workers: Mutex::new(HashMap::new()),
+            worker_v7: super::worker_v7::Links::default(),
             disconnected: super::Disconnected::default(),
             worker_gates: Mutex::new(HashMap::new()),
             base_image_gates: super::base_images::Gates::default(),

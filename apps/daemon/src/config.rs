@@ -6,6 +6,7 @@ pub struct Config {
     pub build: protocol::Build,
     pub hub_timers: hub::Timers,
     pub hub_watchers: hub::Watchers,
+    pub worker_protocol: WorkerProtocol,
     pub worker_timers: worker::Timers,
     pub github: hub::GithubConfig,
     pub browser_builds: hub::BrowserBuilds,
@@ -21,6 +22,13 @@ pub struct Config {
     pub also_forgotten: &'static [&'static str],
 }
 
+#[derive(Clone, Copy)]
+pub enum WorkerProtocol {
+    Current,
+    #[cfg(any(test, feature = "testing"))]
+    Seven,
+}
+
 pub type StopsWith = Pin<Box<dyn Future<Output = ()> + Send>>;
 
 impl Config {
@@ -29,6 +37,7 @@ impl Config {
             build,
             hub_timers: hub::Timers::DEFAULT,
             hub_watchers: hub::Watchers::ALL,
+            worker_protocol: WorkerProtocol::Current,
             worker_timers: worker::Timers::DEFAULT,
             github: hub::GithubConfig::github(),
             browser_builds: hub::BrowserBuilds::googles(),

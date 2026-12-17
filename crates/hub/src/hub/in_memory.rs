@@ -1,10 +1,5 @@
-//! A [`Hub`] that keeps everything in memory: its database in SQLite's `memdb`, and its cache, attachments, logins,
-//! bundles and authorized clients. It reads the disk only for a database it's given to start as a copy of, and uses it
-//! only for a browser it's given, and reaches GitHub, tool servers, workers, `gh`, `ssh`, the model preflight and
-//! pairing through what it's given.
-//!
-//! The product never starts one. Tests do, and those of the hub's clients connect to it with
-//! [`serve_stream`](crate::serve_stream).
+//! A [`Hub`] with in-memory files, cache and integrations. Tests give it an in-memory store or reopen one on
+//! disk to exercise a restart. Its clients connect through [`serve_stream`](crate::serve_stream).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,7 +20,6 @@ use super::updates::{UpdateFeed, Updates};
 use crate::attachment_files::{AttachmentFiles, AttachmentsInMemory};
 use crate::browser_sessions::{BrowserSessions, HubChrome};
 use crate::cache_file::CacheFile;
-use crate::clock::Clock;
 use crate::gh::Gh;
 use crate::github_cache::GithubCache;
 use crate::github_logins::GithubLogins;
@@ -42,9 +36,7 @@ use crate::tool_servers::ToolServers;
 
 pub struct InMemoryHub {
     pub build: Build,
-    pub clock: Clock,
-    /// What its database starts as a copy of, as [`Store::in_memory`] says.
-    pub database: Option<PathBuf>,
+    pub store: Store,
     pub agents: Vec<AgentDescription>,
     pub start: HubStart,
     pub keeps_workers: bool,
@@ -81,7 +73,7 @@ pub struct FilesInMemory {
 
 impl Hub {
     pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
-        let store = Arc::new(Store::in_memory(config.clock, config.database.as_deref())?);
+        let store = Arc::new(config.store);
         let file = Arc::new(CacheFile::in_memory_alone());
         let started_at_ms = store.clock().now_ms();
         let observations = Arc::new(Observations::open(Arc::clone(&file), &store));

@@ -168,3 +168,32 @@ fn a_projects_built_images_on_one_provider_are_listed_newest_first() {
     let ids: Vec<_> = images.iter().map(InstanceId::as_str).collect();
     assert_eq!(ids, ["fourth", "third", "second", "first"], "only finished builds on this provider");
 }
+
+#[test]
+fn an_admission_that_expires_before_it_can_write_leaves_the_ticket_unused() {
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = crate::store::tests::store_with_session(dir.path());
+    let secret = protocol::dialing::TicketSecret::from("one-use".to_owned());
+    assert!(store.instance_ticket(&"w".into(), &secret).unwrap());
+    let within = Duration::from_secs(5);
+    let (sent, result) = std::sync::mpsc::channel();
+    let deadline = std::thread::scope(|scope| {
+        let writer = store.holding_writes();
+        scope.spawn(|| {
+            let deadline = Instant::now() + Duration::from_millis(50);
+            sent.send((deadline, store.admit_worker(&secret, "waiting", deadline).unwrap())).unwrap();
+        });
+        let expired = result.recv_timeout(within);
+        drop(writer);
+        let (deadline, admission) = expired.expect("admission must end while the writer is held");
+        assert!(matches!(admission, WorkerAdmission::Cancelled));
+        deadline
+    });
+
+    // A task that starts late finds a free writer, even though it has no time left.
+    assert!(matches!(store.admit_worker(&secret, "late", deadline).unwrap(), WorkerAdmission::Cancelled));
+    let fresh = store.admit_worker(&secret, "fresh", Instant::now() + within).unwrap();
+    assert!(matches!(fresh, WorkerAdmission::Admitted(id) if id == InstanceId::from("w")));
+}

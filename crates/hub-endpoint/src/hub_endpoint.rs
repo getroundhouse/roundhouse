@@ -7,6 +7,7 @@ use connection_iroh::TransportError;
 use iroh::endpoint::{Builder, PortmapperConfig, presets};
 use iroh::{Endpoint, RelayMode};
 use protocol::dialing::{ClientProtocol, HubAddress, PAIR_ALPN, WORKER_ALPN};
+use protocol::worker::v7::WorkerV7;
 use tracing::{info, warn};
 
 use crate::{EndpointError, Relays, client_list, key_file};
@@ -55,6 +56,12 @@ pub struct HubEndpoint {
     relays: Relays,
 }
 
+#[derive(Clone, Copy)]
+struct Offers<'a> {
+    worker: &'static [u8],
+    clients: Option<&'a Clients>,
+}
+
 impl HubEndpoint {
     /// Binds the UDP port it bound last, kept with the key at `key_file`, which is made if there's none, so a worker
     /// dialing again finds it. `ports` is used only with no relays. Given `clients`, it also accepts the listed client
@@ -65,16 +72,31 @@ impl HubEndpoint {
         ports: Ports,
         clients: Option<&Clients>,
     ) -> Result<Self, EndpointError> {
+        Self::bind_offering(key_file, relays, ports, Offers { worker: WORKER_ALPN, clients }).await
+    }
+
+    /// A separate loopback listener keeps the incomplete profile off the endpoints that serve clients and workers.
+    pub async fn bind_worker_v7(key_file: &Path) -> Result<Self, EndpointError> {
+        Self::bind_offering(key_file, Relays::None, LOOPBACK_PORTS, Offers { worker: WorkerV7::ALPN, clients: None })
+            .await
+    }
+
+    async fn bind_offering(
+        key_file: &Path,
+        relays: Relays,
+        ports: Ports,
+        offers: Offers<'_>,
+    ) -> Result<Self, EndpointError> {
         let (key, port) = key_file::read_or_make(key_file)?;
         let endpoint = match port {
-            Some(kept) => match bind_with_retry(&key, &relays, kept, clients).await {
+            Some(kept) => match bind_with_retry(&key, &relays, kept, offers).await {
                 Ok(endpoint) => endpoint,
                 Err(e) => {
                     warn!(name: "endpoint.port_taken", port = kept, error = %e, "Couldn't bind the port the hub's endpoint had, so it takes another");
-                    bind_another(&key, &relays, ports, clients).await?
+                    bind_another(&key, &relays, ports, offers).await?
                 }
             },
-            None => bind_another(&key, &relays, ports, clients).await?,
+            None => bind_another(&key, &relays, ports, offers).await?,
         };
         let bound = endpoint.bound_sockets().iter().find(|socket| socket.is_ipv4()).map(SocketAddr::port);
         if bound != port {
@@ -114,11 +136,11 @@ async fn bind_with_retry(
     key: &iroh::SecretKey,
     relays: &Relays,
     port: u16,
-    clients: Option<&Clients>,
+    offers: Offers<'_>,
 ) -> Result<Endpoint, EndpointError> {
     let deadline = tokio::time::Instant::now() + BOUND_AGAIN_WITHIN;
     loop {
-        match bind(key, relays, port, clients).await {
+        match bind(key, relays, port, offers).await {
             Ok(endpoint) => return Ok(endpoint),
             Err(e) if tokio::time::Instant::now() >= deadline => return Err(e),
             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
@@ -131,10 +153,10 @@ async fn bind_another(
     key: &iroh::SecretKey,
     relays: &Relays,
     Ports(range): Ports,
-    clients: Option<&Clients>,
+    offers: Offers<'_>,
 ) -> Result<Endpoint, EndpointError> {
     if relays.any() {
-        return bind_with_retry(key, relays, 0, clients).await;
+        return bind_with_retry(key, relays, 0, offers).await;
     }
     // At least one, as `Ports` holds.
     let ports = range.end - range.start;
@@ -146,7 +168,7 @@ async fn bind_another(
     let mut last = None;
     for tried in 0..LOOPBACK_TRIES.min(ports) {
         let port = range.start + picked.wrapping_add(tried) % ports;
-        match bind(key, relays, port, clients).await {
+        match bind(key, relays, port, offers).await {
             Ok(endpoint) => return Ok(endpoint),
             Err(e) => last = Some(e),
         }
@@ -158,11 +180,11 @@ async fn bind(
     key: &iroh::SecretKey,
     relays: &Relays,
     port: u16,
-    clients: Option<&Clients>,
+    offers: Offers<'_>,
 ) -> Result<Endpoint, EndpointError> {
-    let mut alpns = vec![WORKER_ALPN.to_vec()];
+    let mut alpns = vec![offers.worker.to_vec()];
     let mut builder = Endpoint::builder(presets::Minimal).secret_key(key.clone());
-    if let Some(clients) = clients {
+    if let Some(clients) = offers.clients {
         alpns.extend(clients.protocols.iter().map(|protocol| protocol.alpn().to_vec()));
         if clients.pairing {
             alpns.push(PAIR_ALPN.to_vec());

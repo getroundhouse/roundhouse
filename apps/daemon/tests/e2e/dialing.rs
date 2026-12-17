@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::{Command, Stdio};
 
 use connection_iroh::{read_frame, remote_key, write_frame};
 use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, Relays};
@@ -13,8 +13,8 @@ use tokio::io::AsyncWriteExt as _;
 
 use crate::support::TIMEOUT;
 
-/// Starts a worker in its own process group, as a provider starts one, so ending it ends what it started too.
-fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
+/// Give the worker a separate process group as a provider does, so ending it ends what it started too.
+pub(crate) fn worker_command(dir: &Path, ticket: &WorkerTicket) -> Command {
     let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(crate::support::daemon());
     process::own_group(&mut command);
     command
@@ -27,9 +27,8 @@ fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
         .arg("--clones-dir")
         .arg(dir.join("clones"))
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .spawn()
-        .unwrap()
+        .stdout(Stdio::null());
+    command
 }
 
 type AdmittedWorker =
@@ -134,7 +133,7 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
             HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
         let secret = TicketSecret::from("the-secret".to_string());
         let ticket = WorkerTicket::from(&Ticket { hub: hub.address().await, secret: secret.clone() });
-        let mut worker = start_worker(dir.path(), &ticket);
+        let mut worker = worker_command(dir.path(), &ticket).spawn().unwrap();
 
         let (first, mut send, mut recv, key, said) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
         let WorkerRequest::Hello(mut offer) = hello() else { unreachable!() };
@@ -313,7 +312,7 @@ fn end_worker_ends_the_worker_serving_its_state_directory() {
         .unwrap();
     let secret = TicketSecret::from("the-secret".to_string());
     let ticket = WorkerTicket::from(&Ticket { hub: runtime.block_on(hub.address()), secret });
-    let mut worker = start_worker(dir.path(), &ticket);
+    let mut worker = worker_command(dir.path(), &ticket).spawn().unwrap();
     let _admitted = runtime.block_on(async { tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap() });
 
     let ended = WholeEnvironment::for_a_test(&dir.path().join("home"))

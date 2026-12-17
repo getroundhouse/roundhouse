@@ -11,5 +11,5 @@ mod service_log;
 mod worker_reach;
 mod worker_role;
 
-pub use config::{Config, StopsWith};
+pub use config::{Config, StopsWith, WorkerProtocol};
 pub use run::run;

@@ -3,7 +3,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentSessionId, RunId};
 use protocol::worker::RecentHistory;
 
-use super::super::{AgentRun, LiveSession};
+use super::super::LiveSession;
 use crate::hub::Hub;
 use crate::worker_link::WorkerLinkId;
 
@@ -35,7 +35,7 @@ impl LiveSession {
         run: RunId,
     ) -> Result<RecentHistory, ApiError> {
         let _in_order = self.recording.lock().await;
-        if self.state.lock().agent != Some(AgentRun { link, run }) {
+        if !self.runs_on(link, run) {
             return Err(ApiError::new(ErrorCode::Conflict, "the chat is no longer on this run"));
         }
         let id = self.id.clone();

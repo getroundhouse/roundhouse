@@ -91,6 +91,7 @@ pub(crate) use github_accounts::{GithubConnected, GithubConnecting, GithubRemove
 pub(crate) use github_apps::GithubAppMaking;
 pub(crate) use github_sign_ins::{GithubApproved, GithubApproving, StartedSignIn};
 pub use instances::{BaseImage, InstanceStage, RecordedInstance};
+pub(crate) use instances::{WorkerAdmission, WorkerScope};
 pub(crate) use logins::{Connected, Connecting, Held, IdFrom};
 pub use made::{Made, MadeByRequest};
 pub use proposals::{AnswerToKeep, Answering, NewRevision, Revising, Withdrawing};

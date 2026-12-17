@@ -2,7 +2,7 @@
 
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use client_endpoint::{ClientEndpoint, ClientKey};
 use connection_iroh::nearby::DiscoveryKey;
@@ -72,6 +72,7 @@ async fn the_worker_reaches_its_instance_while_a_client_waits_for_the_hub_to_sta
     let mut waiting = client.dial(&dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE)).await.unwrap();
     write_frame(&mut waiting.send, &ClientFrame { id: 1, request: ClientRequest::HubStatus }).await.unwrap();
 
+    assert!(worker.dial_v7().await.is_err(), "the shipped listener must not negotiate Worker 7");
     let connection = worker.dial().await.unwrap();
     let (mut send, mut recv) = connection.open_bi().await.unwrap();
     write_frame(&mut send, &Admission { secret: ticket.secret }).await.unwrap();
@@ -118,6 +119,9 @@ async fn a_worker_connected_before_shutdown_keeps_its_unused_ticket_for_the_next
     timeout(WITHIN, connection.closed()).await.unwrap();
 
     // A fresh key can only be admitted by an unused ticket.
-    let next = hub.blocking(move |store| store.admit_worker(&ticket.secret, "another-worker")).await.unwrap();
-    assert_eq!(next, Some(InstanceId::from("w")));
+    let next = hub
+        .blocking(move |store| store.admit_worker(&ticket.secret, "another-worker", Instant::now() + WITHIN))
+        .await
+        .unwrap();
+    assert!(matches!(next, crate::store::WorkerAdmission::Admitted(id) if id == InstanceId::from("w")));
 }

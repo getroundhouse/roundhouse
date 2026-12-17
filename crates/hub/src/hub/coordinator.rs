@@ -79,6 +79,7 @@ pub struct Hub {
     pub(super) provider_records: AsyncMutex<Vec<protocol::model::ConfiguredProvider>>,
     pub(super) agents: Vec<AgentDescription>,
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
+    pub(super) worker_v7: super::worker_v7::Links,
     pub(crate) disconnected: super::Disconnected,
     /// Held while a workspace's worker starts or is cleaned up, so an instance never has two. One per workspace, so a
     /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker in [`Hub::workers`]

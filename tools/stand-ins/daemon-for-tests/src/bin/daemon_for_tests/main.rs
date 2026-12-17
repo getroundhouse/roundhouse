@@ -27,6 +27,11 @@ fn main() -> anyhow::Result<ExitCode> {
     daemon::run(Config {
         hub_timers: hub::Timers::from_env(var),
         hub_watchers: hub::Watchers::from_env(var),
+        worker_protocol: match var(protocol::testing::ENV_TEST_WORKER_PROTOCOL).as_deref() {
+            None => daemon::WorkerProtocol::Current,
+            Some("7") => daemon::WorkerProtocol::Seven,
+            Some(other) => anyhow::bail!("unknown worker protocol {other}"),
+        },
         worker_timers: worker::Timers::from_env(var),
         github: hub::GithubConfig::from_env(var),
         browser_builds: hub::BrowserBuilds::from_env(var),

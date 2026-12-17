@@ -45,6 +45,7 @@ ids!(
     RepositoryId,
     WorkspaceId,
     DeviceId,
+    #[rrpc::message(transparent)]
     SessionId,
     CommentId,
     ApprovalId,
