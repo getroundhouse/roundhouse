@@ -13,8 +13,8 @@ use tracing::{info, warn};
 
 use super::{Counted, Hub};
 use crate::incoming::{ClientAccess, Endpoint};
+use crate::remote::DeviceLink;
 use crate::remote::codes::Waiting;
-use crate::remote::{DeviceLink, Revoke};
 use crate::store::Store;
 
 #[derive(Debug, thiserror::Error)]
@@ -230,16 +230,14 @@ impl Hub {
     /// device its key names, under the name it's listed under, so revoking it closes the connection. A key that was
     /// taken off the list since the handshake is refused. Revoking holds `changing` while it takes a key off and closes
     /// what's noted, so a connection is either refused here or noted before the revoke looks for it.
-    pub(crate) async fn admit_listed(&self, key: &str) -> Result<(DeviceLink, Revoke), ApiError> {
+    pub(crate) async fn admit_listed(&self, key: &str) -> Result<(DeviceLink, watch::Receiver<bool>), ApiError> {
         let _changing = self.remote.changing.lock().await;
         let listed = key.to_string();
         let name =
             self.authorized_clients.name_of(listed).await?.ok_or_else(|| {
                 unauthorized("this client's key isn't on the hub's list, or was revoked. Pair it again")
             })?;
-        let device = Device { id: key.into(), name, paired_at_ms: 0, last_seen_ms: 0, connections: 0 };
-        let revoke: Revoke = Arc::new(watch::Sender::new(false));
-        Ok((self.remote.connected(&device, &revoke), revoke))
+        Ok(self.remote.connected(key.into(), name))
     }
 
     pub(crate) async fn device_disconnected(&self, link: &DeviceLink) {
@@ -264,8 +262,7 @@ mod tests {
     #[tokio::test]
     async fn revocation_during_preparation_leaves_no_invitation() {
         let hub = Hub::in_memory(crate::hub::doubles::in_memory_hub(crate::clock::Clock::fixed(10_000))).await.unwrap();
-        let (revoke, revoked) = watch::channel(false);
-        let access = ClientAccess { key: "desktop".into(), revoked };
+        let (access, revoke) = ClientAccess::for_test("desktop");
         let changing = hub.remote.changing.lock().await;
         let mut opening = std::pin::pin!(hub.pairing_start(&access));
         assert!(opening.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());

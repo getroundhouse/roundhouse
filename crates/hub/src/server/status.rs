@@ -20,7 +20,7 @@ impl Hub for Service {
             NearbyOffer::Enroll => None,
             NearbyOffer::Check(check) => Some(check),
         };
-        reply.enrolled = self.hub.enroll_discovery(wire, check, &self.access.revoked).await;
+        reply.enrolled = self.hub.enroll_discovery(wire, check, self.access.revoked()).await;
         cx.reply(reply)
     }
 }

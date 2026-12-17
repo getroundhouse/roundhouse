@@ -13,7 +13,7 @@ use tokio::sync::watch;
 use super::Endpoint;
 use super::routing::CLOSED_WITHIN;
 use crate::hub::{Counted, Hub};
-use crate::remote::{DeviceLink, Revoke};
+use crate::remote::DeviceLink;
 use crate::server;
 
 /// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
@@ -22,14 +22,14 @@ const STREAM_WITHIN: Duration = Duration::from_secs(10);
 pub(crate) struct AdmittedClient {
     pub(crate) endpoint: Endpoint,
     pub(crate) link: DeviceLink,
-    revoke: Revoke,
+    revoked: watch::Receiver<bool>,
     pub(crate) counted: Option<Counted>,
 }
 
 #[derive(Clone)]
 pub(crate) struct ClientAccess {
     pub key: DeviceId,
-    pub revoked: watch::Receiver<bool>,
+    revoked: watch::Receiver<bool>,
 }
 
 impl ClientAccess {
@@ -38,6 +38,27 @@ impl ClientAccess {
             return Err(ApiError::new(ErrorCode::Unauthorized, "This device no longer has access."));
         }
         Ok(())
+    }
+
+    /// A queued edit needs its original connection until the writer admits it. The registry owns the
+    /// only sender, so a closed channel means that registration ended, even if the device reconnects.
+    pub(crate) fn authorize_registered(&self) -> Result<(), ApiError> {
+        self.authorize()?;
+        if self.revoked.is_closed() {
+            return Err(ApiError::new(ErrorCode::Unavailable, "connection closed"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn revoked(&self) -> &watch::Receiver<bool> {
+        &self.revoked
+    }
+
+    /// Keep the sender until disconnect. Set it to true to revoke access.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn for_test(key: &str) -> (Self, watch::Sender<bool>) {
+        let (revoke, revoked) = watch::channel(false);
+        (Self { key: key.into(), revoked }, revoke)
     }
 }
 
@@ -48,12 +69,12 @@ impl AdmittedClient {
 
     /// Check the list again while registering for revocation. The key can have been removed since the handshake.
     async fn listed(hub: &Arc<Hub>, key: &str, endpoint: Endpoint) -> Option<Self> {
-        let (link, revoke) = hub.admit_listed(key).await.ok()?;
-        Some(Self { endpoint, link, revoke, counted: Some(Counted::client(hub)) })
+        let (link, revoked) = hub.admit_listed(key).await.ok()?;
+        Some(Self { endpoint, link, revoked, counted: Some(Counted::client(hub)) })
     }
 
     pub(crate) fn revoked(&self) -> watch::Receiver<bool> {
-        self.revoke.subscribe()
+        self.revoked.clone()
     }
 
     async fn disconnected(self, hub: &Hub) {
@@ -72,12 +93,8 @@ impl AdmittedClient {
 
     #[cfg(test)]
     pub(crate) fn for_test(hub: &Arc<Hub>) -> Self {
-        Self {
-            endpoint: Endpoint::Loopback,
-            link: DeviceLink::named("a-test-key", "test"),
-            revoke: Arc::new(watch::Sender::new(false)),
-            counted: Some(Counted::client(hub)),
-        }
+        let (link, revoked) = hub.remote.connected("a-test-key".into(), "test".into());
+        Self { endpoint: Endpoint::Loopback, link, revoked, counted: Some(Counted::client(hub)) }
     }
 }
 
