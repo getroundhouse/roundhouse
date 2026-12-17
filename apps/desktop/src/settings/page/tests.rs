@@ -82,13 +82,14 @@ fn a_page_or_heading_with_nothing_left_goes() {
 
 fn real(cx: &mut TestAppContext) -> Vec<Section> {
     let tool_sign_in = cx.new(|_| ToolSigningIn::default());
-    super::sections(&OfHub {
+    let hub = OfHub {
         opened: std::rc::Rc::new(|_, _, _| {}),
         manage: std::rc::Rc::new(|_, _, _| {}),
         records: Snapshot::default(),
         asking: None,
         tool_sign_in,
-    })
+    };
+    super::sections(&hub, None)
 }
 
 #[gpui_kit::test]

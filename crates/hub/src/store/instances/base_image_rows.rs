@@ -55,9 +55,10 @@ impl Store {
         reason: &str,
     ) -> Result<(), StoreError> {
         let now = self.clock.now_ms();
-        self.lasting(|tx| {
+        self.lasting_checked(|tx| {
+            super::super::repos::check_membership(tx, project, None)?;
             if !super::super::providers::accepts(tx, provider.as_str(), project.as_str(), None)? {
-                return Ok(false);
+                return Err(StoreError::ProviderUnavailable);
             }
             record_instance(tx, id, provider, InstanceStage::Creating, now)?;
             let insert = "INSERT INTO base_images (instance_id, project_id) VALUES (?1, ?2)";
@@ -66,10 +67,8 @@ impl Store {
                 "INSERT INTO image_builds(id,project_id,provider,started,reason) VALUES(?,?,?,?,?)",
                 params![id.as_str(), project.as_str(), provider.as_str(), now, reason],
             )?;
-            Ok(true)
-        })?
-        .then_some(())
-        .ok_or(StoreError::ProviderUnavailable)
+            Ok(())
+        })
     }
 
     pub fn base_image_built(

@@ -146,15 +146,14 @@ impl<S: LoginSecret> Locked<'_, S> {
         clear_row()
     }
 
-    /// The row goes first, so a hub that stops between the two leaves a file no row names, which goes as it next
-    /// starts.
-    pub(crate) fn unname<T>(
+    /// The rows go first, so a hub that stops between the two leaves files no row names. Startup removes them.
+    pub(crate) fn unname<T, F: IntoIterator<Item = LoginFile>>(
         &self,
-        write_row: impl FnOnce() -> Result<(T, Option<LoginFile>), ApiError>,
+        write_rows: impl FnOnce() -> Result<(T, F), ApiError>,
     ) -> Result<T, ApiError> {
-        let (written, named) = write_row()?;
-        if let Some(named) = named {
-            self.let_go(&named);
+        let (written, files) = write_rows()?;
+        for file in files {
+            self.let_go(&file);
         }
         Ok(written)
     }

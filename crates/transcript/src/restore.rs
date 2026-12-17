@@ -2,7 +2,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, ParentElement, Styled as _, Window, div};
 use look::{Corner, Shaped as _, Space, Type, Typeset as _};
 
-pub fn restore_panel(button: look::Button, window: &Window, cx: &App) -> Div {
+pub fn restore_panel(button: impl gpui_kit::IntoElement, window: &Window, cx: &App) -> Div {
     let colors = look::colors(cx);
     let explanation =
         v_flex().flex_1().gap(Space::XSmall).child(div().emphasis().child("This workspace is read-only")).child(

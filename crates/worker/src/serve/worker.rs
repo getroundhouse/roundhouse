@@ -272,6 +272,7 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         Incoming::WatchChildBranches(asked, reply) => {
             worktrees::watch_branches(state, asked.path, Whose::Child).await.map(reply)
         }
+        Incoming::RemoveProjectClones(asked, reply) => state.clones.remove_project(&asked).await.map(reply),
         Incoming::CloneRepository(asked, reply) => {
             git::clone_repository(&given, &asked.url, Path::new(&asked.path), state.stopping.subscribe())
                 .await

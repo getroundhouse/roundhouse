@@ -46,3 +46,11 @@ pub struct LinkRepository {
     pub path: String,
     pub url: RepoUrl,
 }
+
+/// Only the worker resolves these to paths under its managed directory.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RemoveProjectClones {
+    pub project_id: crate::model::ProjectId,
+    /// Older shared clones that no other workspace uses.
+    pub legacy: Vec<RepoUrl>,
+}

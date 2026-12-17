@@ -47,6 +47,7 @@ mod tests {
             id: format!("r-{name}").into(),
             project_id: "p".into(),
             name: name.into(),
+            detached: false,
             short_name: None,
             origin: RepoOrigin::Checkout { path: format!("/{name}") },
             link: Linking::NoAddress,

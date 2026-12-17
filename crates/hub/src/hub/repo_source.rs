@@ -22,7 +22,15 @@ pub(super) fn resolve_placement(
     let source = match (environment.filesystem, repo.origin.checkout()) {
         (WorkerFilesystem::Hub, Some(path)) => RepoSource::Checkout { path: path.to_owned() },
         (WorkerFilesystem::Hub | WorkerFilesystem::Separate, _) => {
-            RepoSource::Clone { url: clone?.as_str().to_owned() }
+            let url = clone?.as_str().to_owned();
+            // Dedicated machines already isolate the clone. Keep the path baked into existing base images.
+            if environment.filesystem == WorkerFilesystem::Separate
+                && environment.machines == WorkerMachines::PerWorkspace
+            {
+                RepoSource::Clone { url }
+            } else {
+                RepoSource::ProjectClone { project_id: repo.project_id.clone(), url }
+            }
         }
         (WorkerFilesystem::Unknown, _) => return Err(unknown_environment(provider_name)),
     };
@@ -88,6 +96,12 @@ impl Hub {
     }
 
     pub(super) async fn project_repositories(&self, project: &ProjectId) -> Result<Vec<Repository>, ApiError> {
+        let mut repositories = self.all_project_repositories(project).await?;
+        repositories.retain(|r| !r.detached);
+        Ok(repositories)
+    }
+
+    pub(super) async fn all_project_repositories(&self, project: &ProjectId) -> Result<Vec<Repository>, ApiError> {
         let project = project.clone();
         self.blocking(move |store| store.repositories_in(&project)).await
     }

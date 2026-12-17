@@ -21,8 +21,8 @@ impl AppView {
     pub(super) fn settings_of_hub(&self, cx: &Context<Self>) -> OfHub {
         let asking = self.feed().filter(|_| self.is_connected()).map(|feed| Asking { hub: self.linked.clone(), feed });
         let this = cx.weak_entity();
-        let manage = std::rc::Rc::new(move |id, window: &mut Window, cx: &mut gpui_kit::App| {
-            let _ = this.update(cx, |this, cx| this.manage_repositories(Some(id), window, cx));
+        let manage = std::rc::Rc::new(move |action, window: &mut Window, cx: &mut gpui_kit::App| {
+            let _ = this.update(cx, |this, cx| this.project_action(action, window, cx));
         });
         let this = cx.weak_entity();
         let opened = std::rc::Rc::new(

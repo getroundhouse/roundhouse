@@ -6,7 +6,7 @@ use std::time::Duration;
 use process::Environment;
 use protocol::client::ApiError;
 use protocol::model::RepoUrl;
-use protocol::worker::{RepoSource, RepoUrlReply};
+use protocol::worker::{RemoveProjectClones, RepoSource, RepoUrlReply};
 use tokio::sync::watch;
 use tracing::{info, warn};
 
@@ -21,12 +21,21 @@ const CLONE_TIMEOUT: Duration = Duration::from_mins(30);
 pub(super) const WAITING: &str = "waiting for another worker to finish cloning the repository";
 
 impl Clones {
+    pub(crate) async fn remove_project(&self, asked: &RemoveProjectClones) -> Result<(), ApiError> {
+        cleared(&self.project(&asked.project_id).dir).await?;
+        for url in &asked.legacy {
+            cleared(&self.of(url.as_str())).await?;
+        }
+        Ok(())
+    }
+
     /// The repository, as [`Clones::repository`] gives it, once a clone of an address is made, waiting for another
     /// worker already making it.
     pub(crate) async fn made_for(&self, given: &Environment, source: &RepoSource) -> Result<PathBuf, ApiError> {
         match source {
             RepoSource::Checkout { path } => Ok(PathBuf::from(path)),
             RepoSource::Clone { url } => self.made(given, url).await,
+            RepoSource::ProjectClone { project_id, url } => self.project(project_id).made(given, url).await,
         }
     }
 

@@ -39,7 +39,7 @@ async fn a_separate_workspace_uses_its_recorded_placement_without_re_querying_th
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
     // From here on, nothing after creation may contact the provider for its environment.
     asked.fail_environment_reads();
-    let expected = RepoSource::Clone { url: url.as_str().to_owned() };
+    let expected = RepoSource::ProjectClone { project_id: "r".into(), url: url.as_str().to_owned() };
 
     let names = asked.requests(|r| {
         if let WorkerRequest::NamesGitHas(NamesGitHas { source, .. }) = r {
@@ -179,6 +179,7 @@ fn hub_machine_uses_clone_source_for_remote_only_repo_and_omits_root_path() {
     let repo = Repository {
         id: "r".into(),
         name: "repo".into(),
+        detached: false,
         short_name: None,
         origin: RepoOrigin::Remote { url: url.clone() },
         link: Linking::Linked { link: RepoLink::Plain { url: url.clone() } },
@@ -186,7 +187,10 @@ fn hub_machine_uses_clone_source_for_remote_only_repo_and_omits_root_path() {
         rev: Rev::default(),
     };
     let placement = resolve_placement(&repo, Ok(url.clone()), "local", WorkerEnvironment::HUB_MACHINE).unwrap();
-    assert_eq!(placement.source, RepoSource::Clone { url: url.as_str().to_owned() });
+    let mut another = repo.clone();
+    another.project_id = "other".into();
+    let other = resolve_placement(&another, Ok(url.clone()), "local", WorkerEnvironment::HUB_MACHINE).unwrap();
+    assert_ne!(placement.source, other.source, "a second project owns a separate clone of the same address");
 
     let env = workspace_env_for(&fixtures::workspace("w"), &placement);
     assert_eq!(env_var(&env, "CONDUCTOR_IS_LOCAL"), Some("1"));

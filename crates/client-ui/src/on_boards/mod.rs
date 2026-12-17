@@ -6,6 +6,7 @@ mod chatgpt;
 mod goal_questions;
 mod goals;
 mod performance;
+mod project_archive;
 mod project_providers;
 mod request_icons;
 mod settings_rows;
@@ -20,6 +21,7 @@ pub use goals::{
     GoalCard, GoalPlace, GoalView, OBJECTIVE as GOAL_OBJECTIVE, blocked_controls, goal_card, goal_heading,
 };
 pub use performance::{RelayUse, StatsArea, StatsTime, network_relay, performance_stats, relay_hover};
+pub use project_archive::{ArchivePrompt, archive_prompt};
 pub use project_providers::{
     Build, ImageChange, ProviderPage, ProviderView, Reason, SettingsPage, SettingsWindow, machine_providers,
     project_image_approval, provider_page, settings_window,

@@ -179,6 +179,7 @@ pub(in super::super) fn insert_workspace_on(
     placement: &super::WorkspacePlacement,
     client_request_id: Option<&ClientRequestId>,
 ) -> Result<bool, StoreError> {
+    super::super::repos::check_membership(conn, &workspace.project_id, workspace.repository_id.as_ref())?;
     if !super::super::providers::accepts(conn, workspace.provider.as_str(), workspace.project_id.as_str(), None)? {
         return Err(StoreError::ProviderUnavailable);
     }

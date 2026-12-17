@@ -240,6 +240,7 @@ impl TestHub {
         let id = self.chosen.project();
         let created_at_ms = self.chosen.time();
         let project = Project {
+            archived_at_ms: None,
             id: id.clone(),
             name: name.to_string(),
             origin: RepoOrigin::Checkout { path: format!("/src/{name}") },

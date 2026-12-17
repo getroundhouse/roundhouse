@@ -1,0 +1,154 @@
+//! Check the archived state on the writer, then remove the records and search entries together.
+use protocol::model::{
+    InstanceId, Project, ProjectId, ProviderName, RecordKey, RepoUrl, Rev, SessionId, Workspace, WorkspaceId,
+    WorkspaceStatus,
+};
+use protocol::worker::RemoveProjectClones;
+use rusqlite::Connection;
+
+use super::archive::{checked, inactive};
+use super::rows::project_repositories;
+use crate::store::workspaces::workspace_on;
+use crate::store::{OneValue, Store, StoreError, current_rev};
+
+#[derive(Default)]
+pub(crate) struct Deleted {
+    pub records: Vec<RecordKey>,
+    pub server_files: Vec<crate::login_files::LoginFile>,
+    pub sessions: Vec<SessionId>,
+    pub workspaces: Vec<WorkspaceId>,
+    pub instances: Vec<(ProviderName, InstanceId)>,
+    pub clones: Option<RemoveProjectClones>,
+}
+
+impl Store {
+    pub(crate) fn delete_project(&self, id: &ProjectId, expected: Rev) -> Result<(Project, Deleted, Rev), StoreError> {
+        let deleted = self.lasting_checked(|tx| {
+            let project = checked(tx, id, expected, true)?;
+            inactive(tx, id, None)?;
+            if tx
+                .prepare_cached("SELECT 1 FROM base_images WHERE project_id = ? AND built_at_ms IS NULL")?
+                .exists([id.as_str()])?
+            {
+                return Err(StoreError::ArchiveBlocked("Wait for the machine image to finish building and try again."));
+            }
+            // A repository added again from a folder can still have an earlier managed clone.
+            let mut gone = Deleted {
+                clones: Some(RemoveProjectClones { project_id: id.clone(), legacy: legacy_clones(tx, id)? }),
+                ..Deleted::default()
+            };
+            for workspace in ids(tx, "SELECT id FROM workspaces WHERE project_id = ?", id.as_str())? {
+                gone.remove_workspace(tx, &workspace.into())?;
+            }
+            for repo in project_repositories(tx, id)? {
+                gone.records.push(RecordKey::Repository { id: repo.id });
+            }
+            for image in ids(tx, "SELECT instance_id FROM base_images WHERE project_id = ?", id.as_str())? {
+                gone.retire(tx, &image)?;
+            }
+            for (id, file) in crate::store::tool_servers::remove_private_servers(tx, id)? {
+                gone.records.push(RecordKey::ToolServer { id });
+                gone.server_files.extend(file);
+            }
+            tx.execute("DELETE FROM projects WHERE id = ?", [id.as_str()])?;
+            gone.records.push(RecordKey::Project { id: id.clone() });
+            let rev = current_rev(tx)?;
+            Ok((project, gone, rev))
+        })?;
+        self.project_changes.send_replace(());
+        Ok(deleted)
+    }
+
+    pub(crate) fn delete_archive(
+        &self,
+        id: &WorkspaceId,
+        expected: Rev,
+    ) -> Result<(Workspace, Deleted, Rev), StoreError> {
+        self.lasting_checked(|tx| {
+            let workspace = workspace_on(tx, id)?;
+            if workspace.status != WorkspaceStatus::Archived || workspace.rev != expected {
+                return Err(StoreError::ArchiveBlocked("Only an archived workspace can be deleted."));
+            }
+            let mut gone = Deleted::default();
+            gone.remove_workspace(tx, id)?;
+            let rev = current_rev(tx)?;
+            Ok((workspace, gone, rev))
+        })
+    }
+}
+
+/// Only older workspaces can use the hub machine's address-only clones. New workspaces never
+/// acquire one, so the last project can retire it without blocking new projects during cleanup.
+fn legacy_clones(conn: &Connection, id: &ProjectId) -> Result<Vec<RepoUrl>, StoreError> {
+    let urls = ids(
+        conn,
+        "WITH old AS (
+            SELECT project_id, json_extract(repo_source, '$.url') AS url FROM workspaces
+            WHERE json_extract(NULLIF(repo_source, ''), '$.kind') = 'clone'
+              AND json_extract(NULLIF(worker_environment, ''), '$.filesystem') = 'hub'
+        )
+        SELECT url FROM old WHERE project_id = ?1 EXCEPT SELECT url FROM old WHERE project_id != ?1",
+        id.as_str(),
+    )?;
+    Ok(urls.into_iter().filter_map(|url| RepoUrl::try_from(url).ok()).collect())
+}
+
+fn ids(conn: &Connection, sql: &str, id: &str) -> Result<Vec<String>, StoreError> {
+    Ok(conn.prepare_cached(sql)?.query_map([id], OneValue::read::<String>)?.collect::<rusqlite::Result<_>>()?)
+}
+
+impl Deleted {
+    /// Retirement is durable before the last reference goes away. A replacement hub finishes
+    /// destroying an instance if this one stops between commit and the provider call.
+    fn retire(&mut self, conn: &Connection, id: &str) -> Result<(), StoreError> {
+        for provider in ids(conn, "SELECT provider FROM instances WHERE id = ?", id)? {
+            conn.execute(
+                "UPDATE instances SET stage = ? WHERE id = ?",
+                rusqlite::params![crate::store::text_of(&crate::store::InstanceStage::Destroying), id],
+            )?;
+            self.instances.push((provider.into(), id.into()));
+        }
+        Ok(())
+    }
+
+    fn remove_workspace(&mut self, conn: &Connection, id: &WorkspaceId) -> Result<(), StoreError> {
+        let key = id.as_str();
+        let workspace = workspace_on(conn, id)?;
+        self.retire(conn, workspace.instance_id.as_str())?;
+        for comment in ids(conn, "SELECT id FROM diff_comments WHERE workspace_id = ?", key)? {
+            self.records.push(RecordKey::Comment { id: comment.into() });
+        }
+        conn.execute("DELETE FROM diff_comments WHERE workspace_id = ?", [key])?;
+        conn.execute("DELETE FROM child_worktrees WHERE workspace_id = ?", [key])?;
+        for chat in ids(conn, "SELECT id FROM sessions WHERE workspace_id = ?", key)? {
+            self.remove_session(conn, chat.into())?;
+        }
+        conn.execute("DELETE FROM workspaces WHERE id = ?", [key])?;
+        self.records.push(RecordKey::Workspace { id: id.clone() });
+        self.workspaces.push(id.clone());
+        Ok(())
+    }
+
+    fn remove_session(&mut self, conn: &Connection, id: SessionId) -> Result<(), StoreError> {
+        let key = id.as_str();
+        for proposal in ids(conn, "SELECT id FROM proposals WHERE session_id = ?", key)? {
+            self.records.push(RecordKey::Proposal { id: proposal.into() });
+        }
+        for subagent in ids(conn, "SELECT call FROM subagents WHERE session_id = ?", key)? {
+            self.records.push(RecordKey::Subagent { session_id: id.clone(), subagent: subagent.into() });
+        }
+        for message in ids(conn, "SELECT message FROM replies_heard WHERE session_id = ?", key)? {
+            self.records.push(RecordKey::ReplyHeard { session_id: id.clone(), message: message.into() });
+        }
+        for question in ids(conn, "SELECT question_id FROM chat_questions WHERE session_id = ?", key)? {
+            self.records.push(RecordKey::OpenQuestion { session_id: id.clone(), question_id: question.into() });
+        }
+        conn.execute("DELETE FROM attachments WHERE session_id = ?", [key])?;
+        conn.execute("DELETE FROM events WHERE session_id = ?", [key])?;
+        conn.execute("DELETE FROM subagents WHERE session_id = ?", [key])?;
+        conn.execute("DELETE FROM sessions WHERE id = ?", [key])?;
+        self.records.push(RecordKey::Session { id: id.clone() });
+        self.sessions.push(id);
+        Ok(())
+    }
+}

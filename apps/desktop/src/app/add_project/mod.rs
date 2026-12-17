@@ -10,3 +10,5 @@ mod rows;
 mod window;
 
 pub(crate) use dialog::{Adding, Opened, open};
+
+mod removal;

@@ -6,6 +6,8 @@ use super::{Linking, ProjectId, RepoOrigin, RepositoryId, Rev, ToolServerId};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Project {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_at_ms: Option<i64>,
     pub id: ProjectId,
     pub name: String,
     /// Clients and hubs that read only project records see the first repository here.
@@ -47,6 +49,8 @@ impl Project {
 /// One of a project's repositories. Two projects using the same checkout each have their own record.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Repository {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detached: bool,
     pub id: RepositoryId,
     pub project_id: ProjectId,
     /// The folder name for future worktrees, unique within the project.

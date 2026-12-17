@@ -16,6 +16,7 @@ fn repo(origin: RepoOrigin) -> HubNotice {
 
 fn linked(origin: RepoOrigin, link: Linking) -> HubNotice {
     HubNotice::Project(Project {
+        archived_at_ms: None,
         id: "r".into(),
         name: "repo".into(),
         origin,
@@ -164,6 +165,7 @@ fn a_hubs_list_and_feed_keep_repository_and_provider_records() {
         id: "r".into(),
         project_id: "p".into(),
         name: "api-1".into(),
+        detached: false,
         short_name: Some("api".into()),
         origin: RepoOrigin::Checkout { path: "/src/api".into() },
         link: Linking::NoAddress,

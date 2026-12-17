@@ -18,7 +18,8 @@ pub(super) use accounts::{
     every_account_out, needs_an_account, none_found, plan_login, plan_usage, reserves, with_plan,
 };
 pub(super) use add_project::{
-    repositories_reading, repositories_seen, repositories_unread, repository_gone, several_repositories,
+    archived_projects, repositories_reading, repositories_seen, repositories_unread, repository_gone,
+    several_repositories,
 };
 pub(super) use chat_servers::{
     chat_servers, chat_servers_background, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_turn_ends,

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use protocol::model::ProjectId;
 use protocol::worker::RepoSource;
 use uuid::Uuid;
 
@@ -7,7 +8,7 @@ use uuid::Uuid;
 pub(super) const MAKING: &str = ".making";
 
 pub(crate) struct Clones {
-    dir: PathBuf,
+    pub(super) dir: PathBuf,
 }
 
 impl Clones {
@@ -20,7 +21,14 @@ impl Clones {
         match source {
             RepoSource::Checkout { path } => PathBuf::from(path),
             RepoSource::Clone { url } => self.of(url),
+            RepoSource::ProjectClone { project_id, url } => self.project(project_id).of(url),
         }
+    }
+
+    /// A project can be renamed. Its ID stays the same and needn't be a valid path component.
+    pub(super) fn project(&self, id: &ProjectId) -> Self {
+        let key = Uuid::new_v5(&Uuid::NAMESPACE_OID, id.as_str().as_bytes());
+        Self::new(self.dir.join(key.simple().to_string()))
     }
 
     pub(super) fn of(&self, url: &str) -> PathBuf {

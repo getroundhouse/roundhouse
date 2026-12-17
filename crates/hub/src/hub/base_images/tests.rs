@@ -106,6 +106,7 @@ pub(super) fn add_api(hub: &Hub, remote: bool) {
         (RepoOrigin::Checkout { path: "/api".into() }, Linking::NoAddress)
     };
     let api = Repository {
+        detached: false,
         id: "api".into(),
         project_id: "r".into(),
         name: "api".into(),

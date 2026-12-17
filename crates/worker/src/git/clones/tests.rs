@@ -185,3 +185,41 @@ async fn a_checkout_never_replaces_a_folder_created_after_the_hub_checked_the_de
     assert_eq!(listed(&parent), ["site"]);
     assert!(listed(&target).is_empty(), "the folder stays empty");
 }
+
+#[tokio::test]
+async fn two_projects_can_check_out_the_same_branch_and_delete_their_clones_independently() {
+    let dir = tempfile::tempdir().unwrap();
+    let remote = Remote::new(dir.path());
+    let clones = Clones::new(dir.path().join("managed"));
+    let source = |id: &str| RepoSource::ProjectClone { project_id: id.into(), url: remote.url() };
+    let (a, b) = (source("../a"), source("b"));
+    let repo = clones.made_for(&given(), &a).await.unwrap();
+    let other = clones.made_for(&given(), &b).await.unwrap();
+    assert!(repo.starts_with(dir.path().join("managed")));
+    assert_ne!(repo, other);
+    assert_eq!(repo, clones.repository(&a));
+    assert_eq!(repo, clones.made_for(&given(), &a).await.unwrap());
+    let legacy = clones.made_for(&given(), &clone_of(&remote.url())).await.unwrap();
+    assert_ne!(legacy, repo);
+
+    let first = prepare(&dir.path().join("one"), &repo, "alder", None).await.unwrap();
+    let second = prepare(&dir.path().join("two"), &other, "alder", None).await.unwrap();
+    let listed = run(&repo, &["worktree", "list", "--porcelain"]);
+    assert!(listed.contains(&first.path));
+    assert!(!listed.contains(&second.path));
+    run(&repo, &["branch", "private", "alder/start"]);
+    assert_eq!(run(&other, &["branch", "--list", "private"]), "");
+
+    run(&repo, &["worktree", "remove", &first.path]);
+    let mut cleanup = protocol::worker::RemoveProjectClones { project_id: "../a".into(), legacy: vec![] };
+    clones.remove_project(&cleanup).await.unwrap();
+    clones.remove_project(&cleanup).await.unwrap();
+    assert!(!repo.exists());
+    assert_eq!(run(Path::new(&second.path), &["rev-parse", "HEAD"]), remote.main());
+    assert_eq!(run(&legacy, &["rev-parse", "origin/main"]), remote.main());
+    cleanup.legacy.push(remote.url().try_into().unwrap());
+    clones.remove_project(&cleanup).await.unwrap();
+    assert!(!legacy.exists());
+    assert!(other.exists());
+    assert_eq!(run(&remote.checkout, &["rev-parse", "HEAD"]), remote.main());
+}

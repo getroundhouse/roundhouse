@@ -1,5 +1,5 @@
-//! Workers share managed clones on the same machine. An add can also clone into a folder the person chose.
-//! Both move a clone into place only once Git has finished, so a retry cannot adopt a partial checkout.
+//! On a shared machine each project's workers share its managed clones. An add can also clone into a folder the person
+//! chose. Both move a clone into place only once Git has finished, so a retry cannot adopt a partial checkout.
 
 mod archive;
 #[cfg(test)]

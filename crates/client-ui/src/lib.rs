@@ -22,6 +22,7 @@ pub mod on_boards;
 pub mod patch;
 pub mod performance;
 pub mod plan_mode;
+pub mod project_archive;
 mod question_review;
 pub mod references;
 pub mod review;

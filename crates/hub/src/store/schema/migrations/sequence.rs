@@ -87,4 +87,6 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::transcripts::chat_questions),
     Sql(super::sessions::ARCHIVE_STOPS),
     Sql(super::tool_servers::REMOVE_GLOBAL_SERVERS),
+    Sql(super::repos::ARCHIVES),
+    Rust(super::transcripts::remove_indexed),
 ];

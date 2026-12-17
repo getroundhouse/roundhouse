@@ -44,7 +44,7 @@ impl Sessions {
         Ok(self.live.entry(id.clone()).or_insert_with(start).clone())
     }
 
-    pub(super) fn forget(&mut self, id: &SessionId) -> Option<Arc<LiveSession>> {
+    pub(in crate::hub) fn forget(&mut self, id: &SessionId) -> Option<Arc<LiveSession>> {
         self.deleted.insert(id.clone());
         self.live.remove(id)
     }

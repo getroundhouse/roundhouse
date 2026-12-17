@@ -182,6 +182,7 @@ fn repo() -> Project {
     let url = RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap();
     let link = Linking::Linked { link: RepoLink::Github { id: "R_kgDOJbBqvw".into(), by: AddressForm::Https } };
     Project {
+        archived_at_ms: None,
         id: "r".into(),
         name: "repo".into(),
         origin: RepoOrigin::Remote { url },

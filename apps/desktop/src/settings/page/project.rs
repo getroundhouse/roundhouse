@@ -12,7 +12,15 @@ use super::account_row::{self, Columns, Picture, Row};
 use super::lists::list;
 use super::{Body, OfHub, Page, PageId, layout, rename, rows};
 
-pub(crate) type Manage = Rc<dyn Fn(ProjectId, &mut Window, &mut App)>;
+pub(crate) enum ProjectAction {
+    Manage(ProjectId),
+    Remove(protocol::model::RepositoryId),
+    Archive(ProjectId),
+    Restore(ProjectId),
+    Delete(ProjectId),
+    View(ProjectId),
+}
+pub(crate) type Manage = Rc<dyn Fn(ProjectAction, &mut Window, &mut App)>;
 
 pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
     hub.records
@@ -20,6 +28,7 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
         .iter()
         .flat_map(|project| {
             let general = General {
+                manage: hub.manage.clone(),
                 project: project.clone(),
                 hub: hub.asking.as_ref().map(|asking| asking.hub.clone()),
                 records: hub.records.clone(),
@@ -40,12 +49,12 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
             [
                 page(
                     PageId::ProjectGeneral(project.id.clone()),
-                    "General Project name Rename GitHub account Hub default",
+                    "General Project name Rename GitHub account Hub default Archive project",
                     Box::new(move |_| general.clone().into_any_element()),
                 ),
                 page(
                     PageId::Repositories(project.id.clone()),
-                    "Repositories Manage repositories Location",
+                    "Repositories Manage repositories Remove from project Location",
                     Box::new(move |within| {
                         Repositories { compact: within.width < px(580.0), ..repositories.clone() }.into_any_element()
                     }),
@@ -59,6 +68,7 @@ pub(super) fn pages(hub: &OfHub) -> Vec<Page> {
 
 #[derive(Clone, IntoElement)]
 struct General {
+    manage: Manage,
     project: Project,
     hub: Option<Hub>,
     records: client_core::records::Snapshot,
@@ -117,10 +127,24 @@ impl RenderOnce for General {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let name = self.name(window, cx);
         let github = super::git::project_account(&self.project, &self.records, self.hub.as_ref(), window, cx);
+        let archive =
+            look::button("archive-project", look::ButtonKind::Outlined, look::ControlSize::Regular, "Archive project")
+                .icon(Lucide::Archive)
+                .off(self.hub.is_none())
+                .on_click(move |_, window, cx| {
+                    (self.manage)(ProjectAction::Archive(self.project.id.clone()), window, cx);
+                });
+        let archive = rows::setting(
+            "Archive project",
+            "Hide this project and archive its workspaces. You can restore it later.",
+            archive,
+            window,
+            cx,
+        );
         layout::page(layout::FORM)
             .gap(look::Space::Small)
             .child(h_flex().child(layout::title("General", window)))
-            .child(v_flex().child(name).child(github))
+            .child(v_flex().child(name).child(github).child(archive))
     }
 }
 
@@ -133,6 +157,20 @@ impl Repositories {
             .map(|repo| {
                 let github = self.records.github_name(&repo.link);
                 let picture = if github.is_some() { Lucide::Github } else { Lucide::Folder };
+                let (act, id) = (self.manage.clone(), repo.id.clone());
+                let menu = account_row::menu(
+                    format!("repository-more-{id}").into(),
+                    &repo.name,
+                    self.disabled,
+                    move |menu, _, _| {
+                        let (act, id) = (act.clone(), id.clone());
+                        menu.row(
+                            look::menu_row("Remove from project…")
+                                .icon(Lucide::CircleMinus)
+                                .on_choose(move |window, cx| act(ProjectAction::Remove(id.clone()), window, cx)),
+                        )
+                    },
+                );
                 let row = Row {
                     id: format!("project-row-{}", repo.id).into(),
                     picture: Picture::Mark(picture),
@@ -141,7 +179,7 @@ impl Repositories {
                     default: false,
                     how: Some(repo.origin.checkout().unwrap_or("Managed by Roundhouse").to_owned().into()),
                     detail: None,
-                    menu: None,
+                    menu: Some(menu),
                     card: None,
                     under: Vec::new(),
                 };
@@ -163,7 +201,7 @@ impl RenderOnce for Repositories {
             "Manage repositories",
         )
         .off(self.disabled || rows.is_empty())
-        .on_click(move |_, window, cx| (self.manage)(self.project.clone(), window, cx));
+        .on_click(move |_, window, cx| (self.manage)(ProjectAction::Manage(self.project.clone()), window, cx));
         layout::page(layout::RECORDS)
             .child(layout::header("Repositories", manage, window))
             .child(v_flex().children(headings).child(list(cx).children(rows)))

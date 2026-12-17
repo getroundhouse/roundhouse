@@ -28,6 +28,7 @@ pub(crate) struct Opened {
 }
 
 pub(crate) struct Adding {
+    pub(super) remove: Vec<protocol::model::RepositoryId>,
     pub(super) hub: Hub,
     pub(super) page: Page,
     pub(super) can_create: bool,
@@ -67,6 +68,7 @@ pub(crate) fn open(hub: Hub, records: Snapshot, opened: Opened, window: &mut Win
 impl Adding {
     /// Takes the window's newest records, so an account's name GitHub gave since the dialog opened shows.
     pub(crate) fn take_records(&mut self, records: Snapshot, cx: &mut Context<Self>) {
+        self.remove.retain(|id| records.repository(id).is_some_and(|repo| !repo.detached));
         self.records = records;
         cx.notify();
     }
@@ -95,6 +97,7 @@ impl Adding {
         let (state, first) = AddProject::open(accounts_connected(&records));
         let scroll = UniformListScrollHandle::new();
         let adding = Self {
+            remove: Vec::new(),
             hub,
             records,
             state,
@@ -272,6 +275,10 @@ impl Adding {
         if self.reading > 0 {
             return;
         }
+        if !self.remove.is_empty() {
+            self.confirm_edits(false, window, cx);
+            return;
+        }
         if self.state.selected().is_empty()
             && let Some(seen) = self.state.listed().repositories().iter().find(|r| Some(&r.id) == self.state.chosen())
         {
@@ -287,7 +294,12 @@ impl Adding {
             let name = if typed.trim().is_empty() { self.state.suggested_name() } else { typed.trim() };
             AddTo::New { name: name.to_owned() }
         };
+        self.send(project, window, cx);
+    }
+
+    pub(super) fn send(&mut self, project: AddTo, window: &mut Window, cx: &mut Context<Self>) {
         let Some(request) = self.state.add(project, self.clones.clone()) else { return };
+        let editing = matches!(request.project, AddTo::Edit { force: false, .. });
         cx.notify();
         let id = request.client_request_id.clone();
         let reply = self.hub.ask(request);
@@ -310,8 +322,11 @@ impl Adding {
         cx.spawn_in(window, async move |this, cx| {
             let added = reply.recv().await;
             let _ = this.update_in(cx, |this, window, cx| {
+                let force = editing && added.as_ref().is_err_and(|e| e.would_lose().is_some());
                 if this.state.added(added).is_some() {
                     look::close_dialog(window, cx);
+                } else if force {
+                    this.confirm_edits(true, window, cx);
                 }
                 cx.notify();
             });

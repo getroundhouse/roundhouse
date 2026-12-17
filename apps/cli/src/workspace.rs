@@ -131,6 +131,7 @@ mod tests {
     fn creating_a_workspace_only_needs_a_repository_when_theres_a_choice() {
         let project = protocol::fixtures::project("site");
         let repo = |id: &str, name: &str| Repository {
+            detached: false,
             id: id.into(),
             project_id: project.id.clone(),
             name: name.into(),

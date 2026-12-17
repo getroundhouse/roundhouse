@@ -88,7 +88,7 @@ impl Hub {
                 if let Some(id) = repository {
                     let stored = held
                         .iter()
-                        .find(|r| &r.id == id && r.origin.checkout() == row.repo.origin.checkout())
+                        .find(|r| !r.detached && &r.id == id && r.origin.checkout() == row.repo.origin.checkout())
                         .ok_or_else(|| invalid("This folder is no longer in the project."))?;
                     if github.is_none() || *initialize || stored.origin.url().is_some() {
                         return Err(invalid("Only a local repository can be linked."));

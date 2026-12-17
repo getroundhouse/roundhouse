@@ -11,6 +11,7 @@ use super::super::{At, ByColumn, Column, Columns, Store, StoreError, columns, js
 
 columns! {
     pub(in super::super) struct ProjectColumns {
+        archived,
         id,
         name,
         github_account,
@@ -33,6 +34,7 @@ pub(in super::super) fn project_from_row(row: &Row) -> rusqlite::Result<Project>
     let c = ProjectColumns::at(0);
     let (origin, link) = address(row, c.path, c.url, c.link)?;
     Ok(Project {
+        archived_at_ms: row.at(c.archived)?,
         id: row.at::<String>(c.id)?.into(),
         name: row.at(c.name)?,
         github_account: row.at::<Option<String>>(c.github_account)?.map(Into::into),
@@ -47,13 +49,14 @@ pub(in super::super) fn project_from_row(row: &Row) -> rusqlite::Result<Project>
 }
 
 columns! {
-    pub(in super::super) struct RepositoryColumns { id,project_id,name,short_name,path,url,link,rev }
+    pub(in super::super) struct RepositoryColumns { detached, id,project_id,name,short_name,path,url,link,rev }
 }
 
 pub(in super::super) fn repository_from_row(row: &Row) -> rusqlite::Result<Repository> {
     let c = RepositoryColumns::at(0);
     let (origin, link) = address(row, c.path, c.url, c.link)?;
     Ok(Repository {
+        detached: row.at(c.detached)?,
         id: row.at::<String>(c.id)?.into(),
         project_id: row.at::<String>(c.project_id)?.into(),
         short_name: row.at(c.short_name)?,
@@ -163,7 +166,7 @@ impl Store {
         columns! { struct Names { project = "p.id", name = "p.name", repository = "r.id", folder = "r.name" } }
         let conn = lock(&self.reader);
         let mut stmt = conn.prepare_cached(&format!(
-            "SELECT {} FROM projects p JOIN repositories r ON p.id = r.project_id ORDER BY p.name, p.id, r.position",
+            "SELECT {} FROM projects p JOIN repositories r ON p.id = r.project_id WHERE p.archived IS NULL AND r.detached = 0 ORDER BY p.name, p.id, r.position",
             Names::LIST
         ))?;
         let c = Names::at(0);
@@ -187,8 +190,10 @@ impl Store {
     /// The projects, in the order [`Project::by_name`] gives them.
     pub fn list_projects(&self) -> Result<Vec<Project>, StoreError> {
         let conn = lock(&self.reader);
-        let mut statement =
-            conn.prepare_cached(&format!("SELECT {} FROM projects ORDER BY name, id", ProjectColumns::LIST))?;
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT {} FROM projects WHERE archived IS NULL ORDER BY name, id",
+            ProjectColumns::LIST
+        ))?;
         let rows = statement.query_map([], project_from_row)?;
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }

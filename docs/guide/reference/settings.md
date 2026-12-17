@@ -12,9 +12,11 @@ Settings brings together this app, the selected hub and its projects. For a repo
 
 ## Projects
 
+To [archive a project](../guides/archive-a-project.md), open its **General** settings. When you have archived projects, point at the **Projects** heading or use Tab to reach **Archived**. You can view their workspaces, restore a project or delete it permanently.
+
 Choose a [project](../concepts/projects.md) in the sidebar. It opens on **General**, where you can change its name and choose its **GitHub account**.
 
-Open **Repositories** to see where each repository is kept. Choose **Manage repositories** to add more. Open **Machines** to choose how new workspaces start. Open [MCP servers](#mcp-servers) to connect tools for this project.
+Open **Repositories** to see where each repository is kept. Choose **Manage repositories** to add or [remove repositories](../guides/archive-a-project.md#take-one-repository-out). Open **Machines** to choose how new workspaces start. Open [MCP servers](#mcp-servers) to connect tools for this project.
 
 ## General
 

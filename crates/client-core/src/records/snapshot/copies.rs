@@ -112,7 +112,9 @@ impl Listed {
                 Record::Subagent(_) | Record::Proposal(_) | Record::OpenQuestion(_) | Record::ReplyHeard(_) => {}
             }
         }
-        listed.projects.sort_by(Project::by_name);
+        listed
+            .projects
+            .sort_by(|a, b| a.archived_at_ms.is_some().cmp(&b.archived_at_ms.is_some()).then_with(|| a.by_name(b)));
         listed.providers.sort_by(|a, b| a.name.cmp(&b.name));
         listed.repositories.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         listed.tool_servers.sort_by(ToolServer::by_name);
@@ -160,7 +162,12 @@ impl Snapshot {
 
     /// By name.
     pub fn projects(&self) -> &[Project] {
-        &self.records.projects
+        let projects = &self.records.projects;
+        &projects[..projects.partition_point(|p| p.archived_at_ms.is_none())]
+    }
+
+    pub fn archived_projects(&self) -> &[Project] {
+        &self.records.projects[self.projects().len()..]
     }
 
     pub fn all_repositories(&self) -> &[Repository] {
@@ -168,7 +175,7 @@ impl Snapshot {
     }
 
     pub fn repositories(&self, project: &ProjectId) -> impl Iterator<Item = &Repository> {
-        self.records.repositories.iter().filter(move |repo| &repo.project_id == project)
+        self.records.repositories.iter().filter(move |repo| !repo.detached && &repo.project_id == project)
     }
 
     pub fn repository(&self, id: &RepositoryId) -> Option<&Repository> {

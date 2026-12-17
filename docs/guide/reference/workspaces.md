@@ -90,6 +90,7 @@ Archiving removes the worktree and keeps the branch, following it if the agent r
 
 - **It asks before stopping work in a chat,** including a turn waiting for approval, background work and follows.
 - **It refuses if there are uncommitted changes, or commits on no branch,** unless you say to go on, and so it does if git can't read what's in the worktree.
+- **On temporary machines,** [push any commits you want to keep](../guides/archive-and-restore.md#what-it-keeps-and-what-goes) before you agree to discard work.
 - **Ignored files go with the worktree,** such as `.env` and `node_modules`.
 - **The repository's `archive` script runs,** then its agents stop.
 - **It's done as soon as the worktree is out of the way,** and the files are deleted after, so it doesn't wait for a build's output to be deleted.

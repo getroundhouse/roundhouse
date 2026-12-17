@@ -94,6 +94,30 @@ fn row_of(conn: &Connection, id: &ToolServerId) -> rusqlite::Result<Option<(Tool
     conn.query_row(&select, [id.as_str()], |row| Ok((server_at(row)?, secret_at(row)?))).optional()
 }
 
+/// Only the last project using a connection takes it with it. Check before the project deletion
+/// cascades to the assignments that distinguish its servers from other projects' servers.
+pub(in super::super) fn remove_private_servers(
+    conn: &Connection,
+    project: &ProjectId,
+) -> rusqlite::Result<Vec<(ToolServerId, Option<LoginFile>)>> {
+    columns! { struct Removed { id, secret_file } }
+    let c = Removed::at(0);
+    let mut remove = conn.prepare_cached(&format!(
+        "DELETE FROM tool_servers WHERE projects = ?2 AND id IN (
+            SELECT server_id FROM project_tool_servers WHERE project_id = ?1
+        ) AND NOT EXISTS (
+            SELECT 1 FROM project_tool_servers WHERE server_id = tool_servers.id AND project_id != ?1
+        ) RETURNING {}",
+        Removed::LIST,
+    ))?;
+    remove
+        .query_map([project.as_str(), ONLY], |row| {
+            let file: Option<String> = row.at(c.secret_file)?;
+            Ok((row.at::<String>(c.id)?.into(), file.as_deref().and_then(LoginFile::parse)))
+        })?
+        .collect()
+}
+
 impl Store {
     /// The file is `None` for one that doesn't know them, and for a file the hub doesn't make.
     pub(crate) fn tool_server(&self, id: &ToolServerId) -> Result<Option<(ToolServer, Option<LoginFile>)>, StoreError> {
