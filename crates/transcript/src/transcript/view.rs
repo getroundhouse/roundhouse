@@ -264,6 +264,7 @@ impl Transcript {
         let events_changed = changes.rows.as_ref().is_some_and(|changed| changed.start < events);
         let (rows, loaded) = rows_and_loaded(&self.log);
         self.list.set_rows(rows, loaded);
+        self.list.follow_prompt(|seq| self.log.outline_row(seq));
         self.follow_retry();
         self.texts.let_go(&self.log, self.selection.held().as_ref());
         self.model.borrow_mut().outputs.let_go(&self.log);

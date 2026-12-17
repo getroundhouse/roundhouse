@@ -2,7 +2,7 @@ use client_core::session_log::{Position, PromptState, Row, SessionLog};
 use gpui_kit::{Bounds, Context, Pixels, Window};
 use protocol::capability::setup::ServerName;
 use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{AttachmentId, PromptLine, Seq};
+use protocol::model::{AttachmentId, Seq};
 
 use super::{Transcript, rows_and_loaded};
 use crate::attachments::Loaded;
@@ -28,10 +28,6 @@ impl Transcript {
     pub fn event_row(&self, event: &SessionEvent) -> Option<usize> {
         let followed = event.subagent == self.model.borrow().alone;
         followed.then(|| Position::of(event).row()).flatten()
-    }
-
-    pub fn prompt_row(&self, line: &PromptLine) -> usize {
-        self.session.read(|log| log.prompt_row(line))
     }
 
     pub fn prompt_state_at(&self, row: usize) -> Option<PromptState> {

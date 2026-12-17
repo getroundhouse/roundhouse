@@ -197,18 +197,28 @@ fn the_outline_names_a_start_again_when_only_the_receiving_chat_changes() {
 fn a_step_goes_from_the_line_at_the_bottom_or_the_end_to_the_line_beside_it() {
     let lines = vec![prompt_at(0, 1), prompt_at(10, 2), compaction_at(20), prompt_at(30, 3)];
     let steps = [
-        ("back from the end, to the last", Reading::End, Way::Back, Some(Step::To(30))),
+        ("back from the end, to the last", Reading::End, Way::Back, Some(Step::To(seq_in(30)))),
         ("on from the end, nowhere", Reading::End, Way::On, None),
-        ("back from a line kept at the bottom, to the one before", Reading::Kept(30), Way::Back, Some(Step::To(20))),
-        ("back from a compaction too", Reading::Kept(20), Way::Back, Some(Step::To(10))),
-        ("on from a line kept at the bottom, to the one after", Reading::Kept(10), Way::On, Some(Step::To(20))),
+        (
+            "back from a line kept at the bottom, to the one before",
+            Reading::Kept(30),
+            Way::Back,
+            Some(Step::To(seq_in(20))),
+        ),
+        ("back from a compaction too", Reading::Kept(20), Way::Back, Some(Step::To(seq_in(10)))),
+        ("on from a line kept at the bottom, to the one after", Reading::Kept(10), Way::On, Some(Step::To(seq_in(20)))),
         ("on from the last, to the end", Reading::Kept(30), Way::On, Some(Step::End)),
         ("back from the first, nowhere", Reading::Kept(0), Way::Back, None),
-        ("back from below a line, to it first", Reading::Scrolled(15), Way::Back, Some(Step::To(10))),
-        ("back from a line partly at the bottom, to it", Reading::Scrolled(10), Way::Back, Some(Step::To(10))),
-        ("on from below a line, to the one after", Reading::Scrolled(15), Way::On, Some(Step::To(20))),
+        ("back from below a line, to it first", Reading::Scrolled(15), Way::Back, Some(Step::To(seq_in(10)))),
+        ("back from a line partly at the bottom, to it", Reading::Scrolled(10), Way::Back, Some(Step::To(seq_in(10)))),
+        ("on from below a line, to the one after", Reading::Scrolled(15), Way::On, Some(Step::To(seq_in(20)))),
         ("on from below the last, to the end", Reading::Scrolled(35), Way::On, Some(Step::End)),
-        ("back from a row kept at the bottom that isn't a line's", Reading::Kept(25), Way::Back, Some(Step::To(20))),
+        (
+            "back from a row kept at the bottom that isn't a line's",
+            Reading::Kept(25),
+            Way::Back,
+            Some(Step::To(seq_in(20))),
+        ),
     ];
 
     for (name, reading, way, want) in steps {

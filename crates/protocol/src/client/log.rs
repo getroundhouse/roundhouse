@@ -74,6 +74,7 @@ pub struct PlacedEvents {
 }
 
 /// Oldest first, each as one line.
+/// Goes at client protocol 8. Clients on 6 list prompts and compactions separately.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionPromptList {
     pub id: SessionId,
@@ -84,7 +85,8 @@ pub struct Prompts {
     pub prompts: Vec<PromptLine>,
 }
 
-/// Each compaction of the agent's conversation, not its subagents', oldest first, as one line.
+/// One line per compaction of the main conversation, oldest first.
+/// Goes at client protocol 8. Clients on 6 list compactions separately.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionCompactionList {
     pub id: SessionId,

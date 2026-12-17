@@ -7,19 +7,25 @@ use super::{SessionId, SetupStatus, WorkspaceId};
 use crate::link::Link;
 
 /// Why the prompt a start's chat was to be sent never reached its agent.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PromptDrop {
     /// The person archived the workspace first.
+    #[n(1)]
     Archived,
     /// The person closed the chat first.
+    #[n(2)]
     ChatClosed,
     /// The person took it out of the chat's queue.
+    #[n(3)]
     Removed,
     /// The agent couldn't take it, as when it couldn't start, or the hub restarted while it launched.
+    #[n(4)]
     NotTaken,
     /// One a newer hub told.
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 

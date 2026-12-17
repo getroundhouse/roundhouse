@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use parking_lot::{MappedMutexGuard, Mutex, MutexGuard};
 use protocol::client::listed::Listed;
+use protocol::client::log;
 use protocol::client::subscriptions::{LogFrom, Subject};
 use protocol::event::SessionEvent;
 use protocol::model::{Place, SessionId, SubagentId};
@@ -136,46 +137,48 @@ impl Source for SessionSource {
                 }
             }
         }
-        let prompts = self.list_prompts(connection, held)?;
-        Ok(self.list_compactions(connection, held)? || prompts || fetched)
+        let listed = self.subagent().is_none() && self.list_outline(connection, held)?;
+        Ok(listed || fetched)
     }
 }
 
 impl SessionSource {
-    /// Lists the session's prompts where they're wanted. It's asked only once the subscription has started, so it
-    /// misses nothing: every prompt the subscription won't send was recorded before this.
-    pub(super) fn list_prompts(&self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
-        if matches!(self.view, View::Subagent(_)) || !held.lock().wants_prompt_list() {
+    /// Once subscribed, one log prefix covers both kinds of line. Live events that overlap
+    /// the snapshot join by sequence, including settlements of prompts outside the loaded pages.
+    fn list_outline(&self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
+        let (prompts, compactions) = {
+            let log = held.lock();
+            (log.wants_prompt_list(), log.wants_compaction_list())
+        };
+        if !prompts && !compactions {
             return Ok(false);
         }
-        match connection.session_prompt_list(&self.session_id) {
-            Ok(lines) => {
-                change(held).list_prompts(lines);
-                Ok(true)
+        let id = &self.session_id;
+        if connection.application_client().is_some() {
+            let outline = connection.outline(id).inspect_err(|_| {
+                let mut log = change(held);
+                log.prompt_list_failed();
+                log.compaction_list_failed();
+            })?;
+            let mut log = change(held);
+            log.list_prompts(outline.prompts);
+            log.list_compactions(outline.compactions);
+        } else {
+            // Goes at client protocol 7. Six can finish one list and retry only the other.
+            if prompts {
+                let lines = connection
+                    .call(log::SessionPromptList { id: id.clone() })
+                    .inspect_err(|_| change(held).prompt_list_failed())?;
+                change(held).list_prompts(lines.prompts);
             }
-            Err(e) => {
-                change(held).prompt_list_failed();
-                Err(e)
-            }
-        }
-    }
-}
-
-impl SessionSource {
-    pub(super) fn list_compactions(&self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
-        if matches!(self.view, View::Subagent(_)) || !held.lock().wants_compaction_list() {
-            return Ok(false);
-        }
-        match connection.session_compaction_list(&self.session_id) {
-            Ok(lines) => {
-                change(held).list_compactions(lines);
-                Ok(true)
-            }
-            Err(e) => {
-                change(held).compaction_list_failed();
-                Err(e)
+            if compactions {
+                let lines = connection
+                    .call(log::SessionCompactionList { id: id.clone() })
+                    .inspect_err(|_| change(held).compaction_list_failed())?;
+                change(held).list_compactions(lines.compactions);
             }
         }
+        Ok(true)
     }
 }
 

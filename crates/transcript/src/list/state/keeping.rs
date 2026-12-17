@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use gpui_kit::{Bounds, Pixels, px};
 use look::motion::Scrolling;
+use protocol::model::Seq;
 
 use super::super::heights::Heights;
 use super::super::layout::{Anchor, Start};
@@ -117,7 +118,7 @@ impl State {
             Keeping::Latest if turned <= px(0.0) => return,
             // From where keeping to the latest row had it.
             Keeping::Latest => self.go_to(self.furthest()),
-            Keeping::Place | Keeping::Held | Keeping::ToLatest(_) | Keeping::AtBottom(_) => {}
+            Keeping::Place | Keeping::Held | Keeping::ToLatest(_) | Keeping::AtBottom { .. } => {}
         }
         self.keeping = Keeping::Place;
         self.moved -= turned;
@@ -159,12 +160,28 @@ impl State {
     /// Shows `row` at the list's bottom until something else moves the list. The rows above it that load or are
     /// measured meanwhile grow up, and leave it where it is.
     pub(in super::super) fn go_to_row_at_bottom(&mut self, row: usize) {
+        self.at_bottom(row, None);
+    }
+
+    pub(in super::super) fn at_bottom(&mut self, row: usize, prompt: Option<Seq>) {
         if row < self.heights.rows() {
             // The top where the heights known and guessed put it, until a frame lays the rows out, for whatever
             // reads it or moves the list from it before then. A row taller than the window is at its top.
             let (start, end) = (self.heights.above(row), self.heights.above(row + 1));
             self.go_to((end - self.tall()).min(start));
-            self.keeping = Keeping::AtBottom(row);
+            self.keeping = Keeping::AtBottom { row, prompt };
+        }
+    }
+
+    /// Only a jump to a prompt that could move keeps its identity. Scrolling or
+    /// another jump replaces the placement and gives up that target with it.
+    pub(in super::super) fn follow_prompt(&mut self, locate: impl FnOnce(Seq) -> Option<usize>) {
+        if let Keeping::AtBottom { row, prompt: Some(seq) } = self.keeping {
+            match locate(seq) {
+                Some(now) if now != row => self.at_bottom(now, Some(seq)),
+                Some(_) => {}
+                None => self.keeping = Keeping::Place,
+            }
         }
     }
 
@@ -181,7 +198,7 @@ impl State {
 
     pub(in super::super) fn kept_at_bottom(&self) -> Option<usize> {
         match self.keeping {
-            Keeping::AtBottom(row) => Some(row),
+            Keeping::AtBottom { row, .. } => Some(row),
             Keeping::Latest | Keeping::Place | Keeping::Held | Keeping::ToLatest(_) => None,
         }
     }
@@ -196,7 +213,7 @@ impl State {
     pub(in super::super) fn lay_from(&self, walked: Pixels) -> Start {
         match self.keeping {
             Keeping::Latest => return Start::Latest,
-            Keeping::AtBottom(row) => return Start::AtBottom { row },
+            Keeping::AtBottom { row, .. } => return Start::AtBottom { row },
             Keeping::Place | Keeping::Held | Keeping::ToLatest(_) => {}
         }
         if self.moved.abs() <= walked {
@@ -213,7 +230,8 @@ impl State {
     /// can show the end before the rows leading up to it arrive.
     pub(in super::super) fn laid_out(&mut self, top: Place, anchor: Option<Anchor>, end_in_sight: bool) {
         (self.top, self.moved, self.anchor) = (top, px(0.0), anchor);
-        if end_in_sight && !self.is_holding() {
+        // A queued prompt can still be the last row in the frame where the agent takes it.
+        if end_in_sight && !matches!(self.keeping, Keeping::Held | Keeping::AtBottom { prompt: Some(_), .. }) {
             self.go_to_latest();
         }
     }
@@ -333,7 +351,7 @@ pub(super) enum Keeping {
     /// On its way down by itself, as the button back to it sends it.
     ToLatest(Scrolling),
     /// Keeps a row at the bottom, as the outline sends it to a prompt, until something else moves it.
-    AtBottom(usize),
+    AtBottom { row: usize, prompt: Option<Seq> },
 }
 
 /// Each run that starts where the one before ends made one with it, such as the streaming tail's row after the recorded

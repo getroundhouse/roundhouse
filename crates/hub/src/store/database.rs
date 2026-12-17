@@ -1,5 +1,6 @@
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Weak};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use error::StoreError;
 use parking_lot::{Mutex, MutexGuard};
@@ -29,6 +30,30 @@ pub struct Store {
     pub(super) project_changes: tokio::sync::watch::Sender<()>,
     /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
     pub(super) durable: bool,
+}
+
+/// The waiting future owns the deadline. A blocking scan can outlive it.
+pub(crate) struct Scan(Weak<Instant>);
+
+impl Scan {
+    pub(crate) fn new(deadline: &Arc<Instant>) -> Self {
+        Self(Arc::downgrade(deadline))
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        self.until().is_some()
+    }
+
+    fn until(&self) -> Option<Instant> {
+        self.0.upgrade().map(|t| *t).filter(|t| *t > Instant::now())
+    }
+}
+
+impl Store {
+    /// Check again after waiting so a cancelled scan never starts reading.
+    pub(super) fn reader_for(&self, scan: &Scan) -> Option<MutexGuard<'_, Connection>> {
+        self.reader.try_lock_until(scan.until()?).filter(|_| scan.active())
+    }
 }
 
 #[derive(Clone, Debug)]

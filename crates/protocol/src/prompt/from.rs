@@ -7,32 +7,54 @@ use crate::model::{
 
 /// A client draws a prompt the hub wrote for what it is, and the hub doesn't count it as the person's words, such as
 /// when it names a chat. The person's prompts are sent without it, so a prompt from before it was said is theirs.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(tag = "from", rename_all = "snake_case")]
 pub enum PromptFrom {
     #[default]
+    #[n(1)]
     Person,
     /// The hub delivering a response. Only replies from another chat carry its ID.
+    #[n(2)]
     ProposalResponse {
+        #[n(1)]
         proposal: ProposalId,
+        #[n(2)]
         revision: RevisionNumber,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(3)]
         by: Option<SessionId>,
     },
+    #[n(3)]
     QuestionReply {
+        #[n(1)]
         question_id: ApprovalId,
+        #[n(2)]
         asked: Seq,
         /// Where the answer is drawn, including when the page containing the question isn't loaded.
+        #[n(3)]
         asked_at: Place,
+        #[n(4)]
         reply: Box<QuestionReply>,
     },
     /// The hub telling the agent what happened on one of the chat's follows told through its queue.
-    Follow { follow: FollowId, news: FollowNews },
+    #[n(4)]
+    Follow {
+        #[n(1)]
+        follow: FollowId,
+        #[n(2)]
+        news: FollowNews,
+    },
     /// Another chat's agent wrote it, such as the prompt of a workspace that chat started. It's drawn as its text, as
     /// the person's is. The agent is handed a line naming the chat, in the prompt's hidden context.
-    Session { session: SessionId },
+    #[n(5)]
+    Session {
+        #[n(1)]
+        session: SessionId,
+    },
     /// One this build doesn't know, from a newer hub, which isn't the person's.
     #[serde(other)]
+    #[n(6)]
     Unknown,
 }
 

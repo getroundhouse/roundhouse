@@ -1,10 +1,8 @@
-use std::time::Instant;
-
 use protocol::client::repositories::{Member, Selection, Selections};
 use rusqlite::types::ValueRef;
 
 use super::rows::origin;
-use crate::store::{ByColumn, Columns, Store, StoreError, columns, current_rev};
+use crate::store::{ByColumn, Columns, Scan, Store, StoreError, columns, current_rev};
 
 columns! {
     struct Fields {
@@ -13,15 +11,11 @@ columns! {
 }
 
 impl Store {
-    pub(crate) fn repository_selections(&self, deadline: Instant, bytes: usize) -> Result<Selections, StoreError> {
-        let mut reader = self.reader.try_lock_until(deadline).ok_or(StoreError::SelectionLimit)?;
-        // A blocking task can start after the caller has stopped waiting.
-        if Instant::now() >= deadline {
-            return Err(StoreError::SelectionLimit);
-        }
+    pub(crate) fn repository_selections(&self, scan: &Scan, bytes: usize) -> Result<Selections, StoreError> {
+        let mut reader = self.reader_for(scan).ok_or(StoreError::SelectionLimit)?;
         let tx = reader.transaction()?;
         let through = current_rev(&tx)?;
-        let mut projects = selections(&tx, deadline, bytes)?;
+        let mut projects = selections(&tx, scan, bytes)?;
         tx.commit()?;
         drop(reader);
         projects.sort_unstable_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
@@ -31,11 +25,7 @@ impl Store {
 
 /// Scan projects by rowid so SQLite can read each project's members in index order.
 /// The left join makes a missing active member fail the read instead of hiding a project.
-fn selections(
-    tx: &rusqlite::Transaction<'_>,
-    deadline: Instant,
-    mut left: usize,
-) -> Result<Vec<Selection>, StoreError> {
+fn selections(tx: &rusqlite::Transaction<'_>, scan: &Scan, mut left: usize) -> Result<Vec<Selection>, StoreError> {
     let mut statement = tx.prepare_cached(&format!(
         "SELECT {} FROM projects p LEFT JOIN repositories r ON r.project_id = p.id AND r.detached = 0
          WHERE p.archived IS NULL ORDER BY p.rowid, r.position",
@@ -45,7 +35,7 @@ fn selections(
     let mut projects: Vec<Selection> = Vec::new();
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
-        if Instant::now() >= deadline {
+        if !scan.active() {
             return Err(StoreError::SelectionLimit);
         }
         let id = row.borrowed_at(c.project)?.as_str().map_err(rusqlite::Error::from)?;
@@ -76,7 +66,7 @@ fn selections(
 mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use protocol::client::projects::Rename;
     use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
@@ -87,7 +77,8 @@ mod tests {
     use crate::store::tests::open_in;
 
     fn read(store: &Store) -> Selections {
-        store.repository_selections(Instant::now() + Duration::from_secs(5), 4096).unwrap()
+        let deadline = Arc::new(Instant::now() + Duration::from_secs(5));
+        store.repository_selections(&Scan::new(&deadline), 4096).unwrap()
     }
 
     fn replace(store: &Store, project: &Project) {
@@ -171,10 +162,13 @@ mod tests {
         store.add_project(&"a".into(), &"one".into(), "A", "/one", 0).unwrap();
         store.add_project(&"b".into(), &"two".into(), "B", &"b".repeat(512), 0).unwrap();
         let now = Instant::now();
-        let until = now + Duration::from_secs(5);
-        assert!(matches!(store.repository_selections(now, 4096), Err(StoreError::SelectionLimit)));
-        assert!(matches!(store.repository_selections(until, 512), Err(StoreError::SelectionLimit)));
+        let until = Arc::new(now + Duration::from_secs(5));
+        assert!(matches!(
+            store.repository_selections(&Scan::new(&Arc::new(now)), 4096),
+            Err(StoreError::SelectionLimit)
+        ));
+        assert!(matches!(store.repository_selections(&Scan::new(&until), 512), Err(StoreError::SelectionLimit)));
         store.holding_writes().execute("UPDATE repositories SET detached = 1 WHERE id = 'two'", []).unwrap();
-        assert!(matches!(store.repository_selections(until, 4096), Err(StoreError::Database(_))));
+        assert!(matches!(store.repository_selections(&Scan::new(&until), 4096), Err(StoreError::Database(_))));
     }
 }

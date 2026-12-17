@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 use look::motion::Scrolling;
 use look::{InRegion as _, Off as _, Region, Sizing as _};
+use protocol::model::Seq;
 use state::{Place, State};
 
 use super::{Reading, element, state};
@@ -109,6 +110,14 @@ impl TranscriptList {
     /// start, and one near the start of the session shows where it is with the first row at the top.
     pub(crate) fn go_to_row_at_bottom(&self, row: usize) {
         self.state.borrow_mut().go_to_row_at_bottom(row);
+    }
+
+    pub(crate) fn keep_prompt_at_bottom(&self, seq: Seq, row: usize) {
+        self.state.borrow_mut().at_bottom(row, Some(seq));
+    }
+
+    pub(crate) fn follow_prompt(&self, locate: impl FnOnce(Seq) -> Option<usize>) {
+        self.state.borrow_mut().follow_prompt(locate);
     }
 
     /// The row [`TranscriptList::go_to_row_at_bottom`] sent to its bottom, until something else moves it, or else its

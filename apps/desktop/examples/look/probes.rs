@@ -89,7 +89,7 @@ impl Probe {
                 };
                 dispatch(handle, cx, up);
             }
-            Self::Jump(prompt) => jump(handle, view, &transcript, prompt, start, cx).await,
+            Self::Jump(prompt) => jump(handle, &transcript, prompt, start, cx).await,
         }
         eprintln!("PROBE done");
     }
@@ -97,18 +97,29 @@ impl Probe {
 
 async fn jump(
     handle: &AnyWindowHandle,
-    view: &Entity<AppView>,
     transcript: &Entity<Transcript>,
     prompt: usize,
     start: Instant,
     cx: &mut AsyncApp,
 ) {
-    let hub = view.read_with(cx, |v: &AppView, _| v.hub().clone());
-    let id = transcript.read_with(cx, |t, _| t.session_id().clone());
-    let lines = hub.ask(protocol::client::log::SessionPromptList { id }).recv().await.unwrap().prompts;
-    // Where the outline puts it, which is where the agent took it, among the agent's own events.
-    let row = transcript.read_with(cx, |t, _| t.prompt_row(&lines[prompt - 1]));
-    eprintln!("PROBE prompt {prompt} of {} is in row {row}", lines.len());
+    let deadline = start + protocol::client_to_hub::INITIAL_READ;
+    while !transcript.read_with(cx, |t, _| t.log().outline_ready()) {
+        if Instant::now() >= deadline {
+            eprintln!("PROBE the outline didn't load");
+            return;
+        }
+        cx.background_executor().timer(TICK).await;
+    }
+    let Some((row, count)) = transcript.read_with(cx, |t, _| {
+        let log = t.log();
+        let mut prompts = log.prompt_lines();
+        let count = prompts.len();
+        Some((log.prompt_row(prompts.nth(prompt.checked_sub(1)?)?), count))
+    }) else {
+        eprintln!("PROBE no prompt {prompt} in a complete outline");
+        return;
+    };
+    eprintln!("PROBE prompt {prompt} of {count} is in row {row}");
     report(transcript, start, None, cx);
     let ticks = handle.update(cx, |_, window, _| window.find("outline").bounds()).unwrap();
     point_at(handle, cx, ticks.center());

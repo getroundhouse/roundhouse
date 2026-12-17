@@ -4,7 +4,7 @@ use std::sync::Arc;
 use protocol::event::SessionEvent;
 use protocol::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq};
 
-use super::super::{Position, SessionLog};
+use super::super::{Position, PromptAt, PromptState, SessionLog};
 
 /// Stays when the events are dropped, since each line is small.
 #[derive(Clone, Debug, Default)]
@@ -13,6 +13,8 @@ pub(in super::super) struct Outline {
     pub(super) lines: Arc<BTreeMap<Seq, PromptLine>>,
     pub(super) compactions: Arc<BTreeMap<Seq, CompactionLine>>,
     pub(super) changes: u64,
+    /// A refresh keeps the last complete prompt list on screen.
+    listed_prompts: bool,
     pub(super) listing: Listing,
     pub(super) compactions_listing: Listing,
 }
@@ -104,6 +106,7 @@ impl SessionLog {
                 self.settle(seq, at);
             }
         }
+        self.outline.listed_prompts = true;
         self.outline.listing = Listing::Done;
     }
 
@@ -140,6 +143,26 @@ impl SessionLog {
     /// copy until then.
     pub fn outline_changes(&self) -> u64 {
         self.outline.changes
+    }
+
+    /// Enough to number the prompts. Six can still be waiting for compactions.
+    pub fn outline_ready(&self) -> bool {
+        self.outline.listed_prompts || self.holds_every_event()
+    }
+
+    /// An agent can still take a prompt the previous agent dropped.
+    pub fn prompt_can_move(&self, seq: Seq) -> bool {
+        self.outline.is_prompt(seq)
+            && self.outline.question_place(seq).is_none()
+            && (self.prompt_at(seq) == PromptAt::End || self.prompt_state(seq) != PromptState::Taken)
+    }
+
+    /// Resolve the original event again when a settlement moves a selected line.
+    pub fn outline_row(&self, seq: Seq) -> Option<usize> {
+        if let Some(line) = self.outline.lines.get(&seq) {
+            return Some(self.prompt_row(line));
+        }
+        self.outline.compactions.get(&seq).map(|line| self.compaction_row(line))
     }
 
     pub fn prompt_row(&self, line: &PromptLine) -> usize {

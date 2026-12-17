@@ -39,7 +39,7 @@ pub struct OpenSession {
 }
 
 impl OpenSession {
-    /// Asks for the session's prompts once it has subscribed, unless it follows a subagent, whose events hold none.
+    /// Subscribe before reading the outline so every later change reaches the same log.
     /// `records` holds the session's own records until every clone of this has gone.
     pub(crate) fn start(
         hub: &Hub,
