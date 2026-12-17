@@ -4,40 +4,40 @@
   "version": "0.178.0",
   "platforms": {
     "macos-aarch64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-aarch64-apple-darwin.tar.gz",
-      "size": 170807262,
-      "sha256": "3bde8796924a26ba7a424aca76c739634bad495517d605b712dbf0a1c565c32c",
-      "installed": "c9016f67f7a15ab156336bccf1cafabed2d65439586359ddf047a70f8e7e2c15"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-aarch64-apple-darwin.tar.gz",
+      "size": 173838422,
+      "sha256": "a039520624ee9051173c11d88c46a3623d8820e17315176586573b2d3b651f8a",
+      "installed": "d7dd63e586a80e75f43dbfd20e380d1a42034f5a59cbc70c353b1d038100d862"
     },
     "macos-x86_64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-x86_64-apple-darwin.tar.gz",
-      "size": 184641345,
-      "sha256": "2e2ab7331ff23b58c2cb3a16d9e8b63ffdafe67f206b81b8f82702b06551f18b",
-      "installed": "255df43a2d239134ac8bcc869bb1171ded2a2bd08cbd6d8dbc3e80ddefe541e9"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-x86_64-apple-darwin.tar.gz",
+      "size": 188310588,
+      "sha256": "6350e06b4d66e6a93bd88eb47db88a8f2081a325a67d3a76763513c8431d1870",
+      "installed": "8339dd5ccb0dedc1201f1d21161de0fa253cde3ee3354c8899808e88295f5e8a"
     },
     "linux-aarch64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-aarch64-unknown-linux-musl.tar.gz",
-      "size": 193796687,
-      "sha256": "708fa553af00bb0ced3695b4d461517a27274aa95bb0d4431061e71f962c0f94",
-      "installed": "4d0fc525d7aa0fd0daabd90fcb186bd9937a74572aa63285aab88bc647636c43"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-aarch64-unknown-linux-musl.tar.gz",
+      "size": 197392908,
+      "sha256": "bff839b7a3e92e73b3258f3edf5c518ce2c14d25541430f1e74f8bbb2fcaeb5c",
+      "installed": "356f1f7462f8d200e62782a9ea84fef0e951d9c517fc82d88a0bbde4562c4d4c"
     },
     "linux-x86_64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-x86_64-unknown-linux-musl.tar.gz",
-      "size": 191915980,
-      "sha256": "5723c51c71532ed4b14f842a1378b1662ec893164613f639aa61a6bdb13248e9",
-      "installed": "cd1ae454daf8056c9912ab57b3c517026e9e39f3095d9c19f78a5519ddd80677"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
+      "size": 195735218,
+      "sha256": "493626d618ba486c9322d273f475d28ab55d45301c4827f148b702a39377a84d",
+      "installed": "fcc3e1958621a89790edb5681303a63d3bce5c29c7bc4b31d7adb952ca175563"
     },
     "windows-aarch64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-aarch64-pc-windows-msvc.tar.gz",
-      "size": 186376727,
-      "sha256": "67576390350bd029e3f7345a632eb777cde1ee2ac09c358a1fb0131b606410b0",
-      "installed": "78157085c8a64e3cd416d3444bd3539403c3759291c891e1fde6fcb426e314c4"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-aarch64-pc-windows-msvc.tar.gz",
+      "size": 189978824,
+      "sha256": "278d697205e3da28496d9178b88522d2bb098b8b7035124eb30f65f17c5a3600",
+      "installed": "6a7e29f28f47396cabff682800220679b576fd06562b710ba7ceb5d64feee4a6"
     },
     "windows-x86_64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-x86_64-pc-windows-msvc.tar.gz",
-      "size": 201811489,
-      "sha256": "16e5d6075f1df947e1df994eef322f18b5fadba095ea61ad60b70d4553c8526a",
-      "installed": "f46bda18a63020ce4731cca02a78b50f694623a34f81b1b9867045a480414fef"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-x86_64-pc-windows-msvc.tar.gz",
+      "size": 205782781,
+      "sha256": "b46485bda8f31d2368e59f6afab21dacc0497b2324c72c64ed36e3cbc017ba64",
+      "installed": "f32e75320ad64fb9045e03e085d6cfccf72bb7c644d6111867e188e62789e448"
     }
   }
 }
