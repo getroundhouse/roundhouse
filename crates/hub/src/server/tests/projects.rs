@@ -1,7 +1,6 @@
 use protocol::client::projects::{Edit, Rename};
 use protocol::client::records::ProjectRename;
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode};
-use tokio::sync::watch;
 
 use super::{unread_connection, unread_greeting};
 use crate::hub::projects::changes;
@@ -18,9 +17,8 @@ fn rename(name: &str) -> Rename {
 async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and_restart() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let (revoke, revoked) = watch::channel(false);
-    let access = ClientAccess { key: "one".into(), revoked };
-    let other = ClientAccess { key: "two".into(), revoked: watch::channel(false).1 };
+    let (access, revoke) = ClientAccess::for_test("one");
+    let (other, _other_connection) = ClientAccess::for_test("two");
     let issued = u64::try_from(crate::store::now_ms()).unwrap();
     let first = || rename(" Alpha ");
     let key = |access: &ClientAccess, request: &Rename| access.rename_key(b"a", Some(issued), request).unwrap();
@@ -75,7 +73,7 @@ async fn a_rename_recovers_its_original_name_and_revision_after_another_edit_and
 async fn an_id_only_receipt_can_answer_the_record_request_but_cannot_prove_the_original_name() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let link = unread_connection();
+    let (link, _registration) = unread_connection();
     let request = rename("Alpha");
     let historical = link.access.rename_key(b"old", None, &request).unwrap().operation;
     let saved = serde_json::from_str(r#"{"project":"r"}"#).unwrap();
@@ -101,7 +99,7 @@ async fn a_rename_during_listing_only_replaces_the_changed_name() {
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let access = unread_connection().access.clone();
+    let (access, _registration) = ClientAccess::for_test("key");
     let store = hub.store();
     store.register_providers(&["remote"]).unwrap();
     let added = store.add_project(&"a".into(), &"a-repo".into(), "repo", "/a", 0).unwrap();
@@ -151,7 +149,7 @@ async fn after_rollback_the_former_json_lookup_finds_the_id_and_rereads_beta() {
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let link = unread_connection();
+    let (link, _registration) = unread_connection();
     let json = |id: &str, name: &str| {
         let greeting = unread_greeting(Some(id));
         let request = ClientRequest::ProjectRename(ProjectRename { id: "r".into(), name: name.to_owned() });

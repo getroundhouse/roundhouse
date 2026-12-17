@@ -4,7 +4,6 @@ use protocol::client::mcp_oauth::{
     registered_redirect,
 };
 use protocol::model::{ToolServerAuth, ToolSignInStatus};
-use tokio::sync::watch;
 use tool_sign_in::{Gate, Person, Refreshing, Registers, Script, StandIn};
 
 use super::support::{WORKS, servers, until_asked_for_tokens, visited};
@@ -15,7 +14,8 @@ use crate::incoming::ClientAccess;
 const CANT_RENEW: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::CantRenew };
 
 fn access(key: &str) -> ClientAccess {
-    ClientAccess { key: key.into(), revoked: watch::channel(false).1 }
+    // A reviewed sign-in can outlive the connection that started it.
+    ClientAccess::for_test(key).0
 }
 
 fn new(server: &StandIn) -> Begin {
@@ -52,13 +52,15 @@ async fn server() -> StandIn {
 
 async fn approval(hub: &Hub, server: &StandIn, begin: Begin) -> Finish {
     let id = begin.id.clone();
-    let Started::Page(page) = hub.oauth_begin(access("one"), begin).await.unwrap() else { panic!() };
+    let (access, _connection) = ClientAccess::for_test("one");
+    let Started::Page(page) = hub.oauth_begin(access, begin).await.unwrap() else { panic!() };
     Finish { id: id.clone(), returned: visited(id.as_str(), server, &page).returned }
 }
 
 async fn connected(hub: &Hub, server: &StandIn) -> Saved {
     let finish = approval(hub, server, new(server)).await;
-    assert_eq!(hub.oauth_finish(&access("one"), finish).await.unwrap(), Finished::SignedIn("tools".into()));
+    let (access, _connection) = ClientAccess::for_test("one");
+    assert_eq!(hub.oauth_finish(&access, finish).await.unwrap(), Finished::SignedIn("tools".into()));
     hub.oauth_clients("r".into()).await.unwrap().pop().unwrap()
 }
 

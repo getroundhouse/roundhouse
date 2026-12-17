@@ -26,8 +26,8 @@ async fn one_comment_answers_both_streams_and_a_retry_after_the_hub_restarts() {
     let hub = hub_in(dir.path());
     let greeting = || unread_greeting(None);
     let request = || comment("one", "review this");
-    let control = unread_connection();
-    let independent = unread_connection();
+    let (control, _control_registration) = unread_connection();
+    let (independent, _independent_registration) = unread_connection();
 
     let (tagged, direct) = tokio::join!(
         dispatch::handle::<ClientResponse>(&hub, &control, greeting(), request()),
@@ -57,7 +57,7 @@ fn durable(key: &str) -> Greeting {
 #[tokio::test]
 async fn durable_add_and_edit_retries_cannot_undo_a_later_edit_or_resurrect_a_deleted_comment() {
     let dir = tempfile::tempdir().unwrap();
-    let control = unread_connection();
+    let (control, _control_registration) = unread_connection();
     let hub = hub_in(dir.path());
     let add = || comment("add", "original");
     let created = dispatch::handle::<ClientResponse>(&hub, &control, durable("add"), add()).await.unwrap();
@@ -94,7 +94,7 @@ async fn durable_add_and_edit_retries_cannot_undo_a_later_edit_or_resurrect_a_de
 async fn durable_calls_require_a_matching_key_and_rejections_leave_it_available() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let link = unread_connection();
+    let (link, _link_registration) = unread_connection();
     let send = |request| dispatch::handle::<ClientResponse>(&hub, &link, durable("one"), request);
     let compact = protocol::client::agent::SessionCompact { id: "s".into(), client_msg_id: None, keeping: None };
     assert_eq!(send(ClientRequest::SessionCompact(compact)).await.unwrap_err().code, ErrorCode::InvalidRequest);
@@ -108,7 +108,7 @@ async fn durable_calls_require_a_matching_key_and_rejections_leave_it_available(
 async fn a_durable_retry_of_an_older_clients_comment_cannot_recreate_it_after_deletion() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let link = unread_connection();
+    let (link, _link_registration) = unread_connection();
     let add = |greeting| dispatch::handle::<ClientResponse>(&hub, &link, greeting, comment("add", "before"));
     let created = add(unread_greeting(None)).await.unwrap();
     assert_eq!(add(durable("add")).await.unwrap(), created);
@@ -127,7 +127,7 @@ async fn an_idle_chats_mode_change_is_recorded_with_its_receipt() {
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let link = unread_connection();
+    let (link, _link_registration) = unread_connection();
     let set = |key: &str, mode| {
         let settings = Settings { mode: Some(mode), effort: Some(Effort::High), ..Settings::default() };
         let request = ClientRequest::SessionConfigure(SessionConfigure { id: "s".into(), settings });
@@ -147,7 +147,7 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let link = unread_connection();
+    let (link, _link_registration) = unread_connection();
     let id = "s".into();
     let question = ChatQuestion { question: protocol::fixtures::question("Where?", &[], false), context: None };
     let ask = EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None };

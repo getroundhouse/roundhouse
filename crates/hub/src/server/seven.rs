@@ -11,7 +11,10 @@ use super::rpc::Service;
 use crate::hub::Hub;
 use crate::incoming::ClientAccess;
 
-struct InMemory(Server);
+struct InMemory {
+    server: Server,
+    _revoke: watch::Sender<bool>,
+}
 
 impl Transport for InMemory {
     fn peer(&self) -> Vec<u8> {
@@ -22,7 +25,7 @@ impl Transport for InMemory {
         Box::pin(async {
             let (client, hub) = duplex(4096);
             let (read, write) = split(hub);
-            let server = self.0.clone();
+            let server = self.server.clone();
             tokio::spawn(async move {
                 let _ = server.serve(Pipe::new(write, read)).await;
             });
@@ -45,10 +48,10 @@ impl Hub {
         allow: impl Fn(&str) -> F + Send + Sync + 'static,
     ) -> rrpc::Client {
         let limits = Limits::default();
-        let access = ClientAccess { key: key.into(), revoked: watch::channel(false).1 };
+        let (access, revoke) = ClientAccess::for_test(key);
         let activity = self.updates.clients.connection().reports.clone();
         let service = Service { hub: self.clone(), access, limits, paired: None, activity };
-        let streams = InMemory(Server::new(ClientToHub::server(service), limits));
+        let streams = InMemory { server: Server::new(ClientToHub::server(service), limits), _revoke: revoke };
         ClientToHub::client(Filtered { session: Session::with_executor(streams, limits, executor), allow })
     }
 }

@@ -35,7 +35,7 @@ impl Service {
         if Instant::now() >= deadline {
             return Err(Error::Timeout);
         }
-        let mut revoked = self.access.revoked.clone();
+        let mut revoked = self.access.revoked().clone();
         let answer = tokio::select! {
             biased;
             Ok(_) = revoked.wait_for(|value| *value) => return Err(Error::Unauthorized),
@@ -105,7 +105,7 @@ async fn serve<P: Profile>(
     };
     tokio::select! {
         biased;
-        _ = revoked.wait_for(|value| *value) => {
+        Ok(_) = revoked.wait_for(|value| *value) => {
             // Send the refusal before the runtime tears down any pending replies.
             connection.close(protocol::dialing::REVOKED.into(), b"revoked");
         }

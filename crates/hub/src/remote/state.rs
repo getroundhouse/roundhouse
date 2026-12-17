@@ -10,7 +10,6 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use parking_lot::Mutex;
 use protocol::client::ApiError;
 use protocol::model::DeviceId;
-use protocol::pairing::Device;
 use ring::rand::SecureRandom;
 use tokio::sync::{Mutex as AsyncMutex, Semaphore, watch};
 
@@ -36,9 +35,9 @@ pub(crate) struct Remote {
     pub(crate) pairing: Arc<Semaphore>,
 }
 
-/// The connection watches it around everything it does, so revoking closes it however it's waiting, such as on a
-/// device that has stopped reading.
-pub(crate) type Revoke = Arc<watch::Sender<bool>>;
+/// The registry holds the only sender so a waiting writer can tell when its connection ends.
+/// Writers check the channel without locking the registry, so signal revocation before removing the connections.
+type Revoke = watch::Sender<bool>;
 
 pub(crate) struct DeviceLink {
     pub(crate) device_id: DeviceId,
@@ -66,10 +65,11 @@ impl Remote {
         }
     }
 
-    pub(crate) fn connected(&self, device: &Device, revoke: &Revoke) -> DeviceLink {
+    pub(crate) fn connected(&self, device_id: DeviceId, device_name: String) -> (DeviceLink, watch::Receiver<bool>) {
         let connection = self.next_connection.fetch_add(1, Ordering::Relaxed);
-        self.connections.lock().entry(device.id.clone()).or_default().insert(connection, revoke.clone());
-        DeviceLink { device_id: device.id.clone(), device_name: device.name.clone(), connection }
+        let (revoke, revoked) = watch::channel(false);
+        self.connections.lock().entry(device_id.clone()).or_default().insert(connection, revoke);
+        (DeviceLink { device_id, device_name, connection }, revoked)
     }
 
     pub(crate) fn disconnected(&self, link: &DeviceLink) {
@@ -83,8 +83,12 @@ impl Remote {
     }
 
     pub(crate) fn close_all(&self, device_id: &DeviceId) {
-        for (_, revoke) in self.connections.lock().remove(device_id).unwrap_or_default() {
-            revoke.send_replace(true);
+        let mut connections = self.connections.lock();
+        if let Some(open) = connections.get(device_id) {
+            for revoke in open.values() {
+                revoke.send_replace(true);
+            }
+            connections.remove(device_id);
         }
     }
 
