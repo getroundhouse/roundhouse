@@ -45,9 +45,9 @@ pub(super) use providers::{
 pub(super) use restarts::{agent_in_the_background, agent_running, agent_working};
 pub(super) use summarized::summarized;
 pub(super) use tool_servers::{
-    no_tool_sign_in, older_tool_servers, one_tool_server, open_tool_server, tool_server_asked, tool_server_key_refused,
-    tool_server_refused, tool_server_unreached, tool_servers, tool_servers_to_edit, tool_sign_in_refused,
-    tool_sign_in_waiting,
+    no_tool_sign_in, oauth_clients, older_tool_servers, one_tool_server, open_tool_server, rejected_credentials,
+    tool_server_asked, tool_server_key_refused, tool_server_refused, tool_server_unreached, tool_servers,
+    tool_servers_to_edit, tool_sign_in_refused, tool_sign_in_waiting,
 };
 pub(super) use working::{
     calls_and_follows, chat_start, directed, followed_pull_request, following_pull_request,

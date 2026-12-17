@@ -19,6 +19,7 @@ pub(crate) struct Screen {
 
 /// Each is done once the one before it has finished.
 pub(crate) enum Step {
+    ClientSeven,
     WindowWidth(Pixels),
     LeftSidebarWidth(Pixels),
     /// Waits for its chat, its diff and its pull request to load.

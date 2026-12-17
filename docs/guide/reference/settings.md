@@ -27,7 +27,6 @@ Open **Repositories** to see where each repository is kept. Choose **Manage repo
 | Always expand thinking | Shows what the agent thinks in full, rather than as a line to open | Off |
 | Keep running in the menu bar | On a Mac, closing the window or quitting leaves Roundhouse in the menu bar, where its item shows this Mac's hub, and the item's Quit Roundhouse quits. On Windows it's Keep running in the system tray, and does the same there. Off, closing the window and quitting quit. See [The hub](../concepts/the-hub.md) | On, but off in a build run from a checkout |
 | Keep computer awake while agents are working | Stops the Mac going to sleep by itself while there's work | On |
-| Skip Claude's safety checks | Lets the few commands Claude still asks about with full access run without asking, such as a removal of a path it can't see. Plan mode and questions still ask | Off |
 | Let agents use a browser | Lets agents open the pages a fetch can't read, and click and type in them, in a Chrome the hub downloads from Google and runs on its computer. See [The browser](#the-browser) | Off |
 | Update automatically | Once there's a newer release, the hub updates and restarts as soon as nobody is using the app or a command with it, and agents at work keep going. Only a hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service) has it. See [Keep a server's hub up to date](../guides/keep-a-servers-hub-up-to-date.md) | On |
 
@@ -101,18 +100,19 @@ Your Mac says only whether Full Disk Access and Screen Recording are allowed, so
 
 ## Agents
 
-Agents shows the logins found on the machines where your agents run and the Claude Code and [Codex](../guides/connect-codex.md) accounts you’ve connected to this hub. Antigravity uses its own login on the worker’s machine.
+Choose an agent to see its logins. Select a login to see who’s signed in, when access ends and how much of each limit is left, when the agent reports it. Selecting a login leaves the default alone.
 
-![Agents, with Claude Code's own login and four you've added](../../spec/screens/settings-agents.png)
+![The Claude Code tab in Agents](../../spec/screens/settings-agents.png)
 
-- **Found** has the agent’s own login on a machine, such as this Mac's, once an agent has run under it. Roundhouse reads who it is, and never copies it, so there's nothing to do with it here.
-- **Each agent’s default** sets the account for new chats across this hub. For example, choose Work or Personal under **Claude Code default**. A chat is put on the default when its agent first starts, and stays on that account when you choose another default, until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account). For a chat that isn't on an account yet, an added default takes priority over machine credentials. With no added default, the agent uses its machine's own login, and its chat stays on it once you add one, until you move it. A chat that started with nobody signed in on the machine, or with an API key, goes on the default once you add one. So does a chat from before you updated that wasn't on an account, such as one that ran under the machine's own login, when its agent next starts.
-- **Automatic,** in the Claude Code menu, has the hub choose for each new chat instead, as [below](#put-chats-on-accounts-automatically).
-- **Added** has the logins you've given the hub. The chosen account has the `Default` badge. Adding or renewing another account does not change your choice. Logins you've disconnected are listed last.
-- **Each row** says how its login was made: for one found, its plan and how it's logged in, such as `Max · Claude account`, and for one you've added, its agent, such as `Claude Code`. Then it says only what else needs saying: that its login ends soon, has ended or was disconnected, or else what's left of each of its limits, as the chat's limits' card does.
-- **Rest the pointer on a row,** or move to it with **Tab**, to see its card: which day you last used the account, when its login ends, and every limit with what's left and when it starts again, even while the row warns that the login ends soon. A screen reader reads the card out as it comes to the row.
+- **Hub logins** are the Claude Code and [Codex](../guides/connect-codex.md) accounts you’ve connected. Open the settings row above the list to choose a **Default account**. For Claude Code, **Automatic** lets the hub [choose for each chat](#put-chats-on-accounts-automatically).
+- **Machine logins** show the last login an agent reported on each machine where it ran. Sign in or out on that machine. Antigravity uses its machine login.
+- **Local installation** opens the [choice of CLI](../guides/choose-agents-and-machines.md#choose-where-work-runs) for this agent on the hub’s computer.
 
-![An account's card, with the pointer resting on its row](../../spec/screens/settings-agents-card.png)
+A new chat uses the hub default for its agent if you’ve set one. Otherwise it uses the machine’s credentials. A chat keeps its account when you change the default until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account). If nobody was signed in on the machine or the chat used an API key, it takes the default once you add one. Older chats without an account take the default when their agent next starts.
+
+In **Claude Code settings**, **Skip Claude’s safety checks** lets Claude run commands it flags as potentially destructive in [Full access](../concepts/full-access-and-plan-mode.md). This switch starts off and applies to every Claude Code account on the hub. Plan mode, questions and plan approvals still wait for you.
+
+![A login’s limits, reserve and account actions](../../spec/screens/settings-agents-card.png)
 
 The first account you connect becomes its agent's default. When updating a hub that already has accounts, the most recently connected or renewed usable account is selected once. If all have expired, the most recent stays selected until you renew it or choose another.
 
@@ -120,11 +120,11 @@ To use a different identity for one project, choose **GitHub account** in its **
 
 ### Connect an account
 
-For Codex, choose **Connect account → Codex**, then **Continue with ChatGPT**. Choose the account and workspace in your browser and allow Roundhouse to use the plan. See [Use your ChatGPT plan with Codex](../guides/connect-codex.md).
+On the **Codex** tab, choose **Connect account**, then **Continue with ChatGPT**. Choose the account and workspace in your browser and allow Roundhouse to use the plan. See [Use your ChatGPT plan with Codex](../guides/connect-codex.md).
 
 For Claude Code, follow these steps.
 
-1. Click **Connect account** and choose **Claude Code**.
+1. On the **Claude Code** tab, click **Connect account**.
 2. Copy the command it shows, `claude setup-token`, and run it in your own terminal. It signs you in through Claude's own page, and prints a token that lasts a year.
 3. Paste the token, give the account a name, and click **Connect**.
 
@@ -150,7 +150,7 @@ The installation appears in **Git** under its bot’s name. Choose the bot as th
 
 ### Put chats on accounts automatically
 
-For Claude Code, choose **Automatic** in **Claude Code default** to spread new chats across the accounts you've added. As each new chat's agent starts, the hub puts it on the account with the most of its week to spare: what's left beyond what you [reserve](#reserve-part-of-an-accounts-week), for each hour until the week starts again, shared among the chats working on it. So an account whose week starts again tomorrow is used before one with more left that lasts days. An account that's used all of a limit, such as its five hours, isn't chosen, and neither is a login found on a machine. The menu says how much of each account's week is left beside it.
+In **Claude Code settings**, choose **Automatic** under **Default account** to spread new chats across the accounts you've added. As each new chat's agent starts, the hub puts it on the account with the most of its week to spare: what's left beyond what you [reserve](#reserve-part-of-an-accounts-week), for each hour until the week starts again, shared among the chats working on it. So an account whose week starts again tomorrow is used before one with more left that lasts days. An account that's used all of a limit, such as its five hours, isn't chosen, and neither is a login found on a machine. The menu says how much of each account's week is left beside it.
 
 A chat stays on the account it's put on until you [move it](../guides/watch-context-and-limits.md#move-a-chat-to-another-account), and its limits' card says `Chosen automatically`. If no account has usage to spare, a new chat doesn't start, and your message isn't sent. A card at the chat's end lists the accounts, with **Start on** for those with usage left, which spends what they reserve. Choose one, then send your message again. With every account out of a limit, the card says which is back first, and when. Choose an account in the same menu to stop choosing automatically.
 
@@ -160,17 +160,17 @@ A chat stays on the account it's put on until you [move it](../guides/watch-cont
 
 ### Reserve part of an account's week
 
-**Reserve usage…**, in an added Claude account's **…** menu, sets how much of its week you keep for yourself: none, 10%, 25%, 50% or all of its 7d limit. Choose an amount in the account editor and click **Save**. [Automatic](#put-chats-on-accounts-automatically) puts no new chat on an account that's down to what it reserves, and none at all on one that reserves all of it. What's reserved is split off the start of the week's bar, which turns amber once the account is down to it. It doesn't stop a chat already on the account, and use outside Roundhouse can spend it too, so a chat says when it's [using the reserve](../guides/watch-context-and-limits.md#when-an-account-uses-its-reserve).
+Open a Claude Code hub login and choose **Reserve usage** to set how much of its week you keep for yourself. Choose none, 10%, 25%, 50% or all of its 7d limit. Choose an amount in the account editor and click **Save**. [Automatic](#put-chats-on-accounts-automatically) puts no new chat on an account that's down to what it reserves, and none at all on one that reserves all of it. What's reserved is split off the start of the week's bar, which turns amber once the account is down to it. It doesn't stop a chat already on the account, and use outside Roundhouse can spend it too, so a chat says when it's [using the reserve](../guides/watch-context-and-limits.md#when-an-account-uses-its-reserve).
 
 ![Reserving a quarter of an account's week, in the account editor](../../spec/screens/settings-agents-reserving.png)
 
 ### Renew and disconnect
 
-- **Codex** renews access through the hub. Choose **Renew** to sign in again to the same ChatGPT account and workspace. **Disconnect** removes the login and asks ChatGPT to revoke it. A running chat may keep working until its access expires. Choose **Connect again** to restore it.
-- **A Claude login warns a month before it ends,** in amber, and in red once it has. Choose **Renew** in the row's **…** menu, run `claude setup-token` again for the same account, and paste the new token in the account editor. The account keeps its name, its limits and its chats.
-- **Disconnect** for Claude Code has the hub forget the token, and asks first. The account stays, with **Connect again** in its menu, which takes pasting a token again. It doesn't revoke the token, which still works wherever else you've kept it.
+- **Codex** renews access through the hub. Choose **Renew** to sign in again to the same ChatGPT account and workspace. **Disconnect** removes the login and asks ChatGPT to revoke it. A running chat may keep working until its access expires. Choose **Reconnect** to restore it.
+- **A Claude login warns a month before it ends,** in amber, and in red once it has. Open the account, choose **Renew**, run `claude setup-token` again for the same account, and paste the new token in the account editor. The account keeps its name, its limits and its chats.
+- **Disconnect** for Claude Code has the hub forget the token, and asks first. To restore the account, choose **Reconnect** and paste a token. It doesn't revoke the token, which still works wherever else you've kept it.
 
-![An account's menu, with Reserve usage…, Renew and Disconnect](../../spec/screens/settings-agents-menu.png)
+![Claude Code settings for all projects on the hub](../../spec/screens/settings-agents-menu.png)
 
 ![Renewing a login that ends in nine days](../../spec/screens/settings-agents-renewing.png)
 
@@ -215,7 +215,7 @@ When a login stops working, **Git** says why and how to fix it. You might need t
 
 Choose where workspaces run on the selected hub. **Local** runs them on the hub's computer. **Add provider** sets up Microsandbox to run each workspace in its own Linux virtual machine.
 
-If you have one provider, its settings open directly. With several providers, select one to see its settings beside the list. In a narrow window, use **← Machine providers** to return to the list. Selecting a provider leaves the **Hub default** unchanged.
+Open **Provider settings** to choose the default for new workspaces. The list shows Local first, then the other providers in alphabetical order. Select a provider to see its connection details. Selecting a provider leaves the default alone.
 
 Choose **Test connection** to check the selected provider. The result appears in place of the connection status. After **Test passed**, the live status returns. Choose **Test failed** to see the error.
 
@@ -223,11 +223,13 @@ From a project’s **Machines** page, **Manage providers on hub** opens the hub 
 
 Set **Available to** to **All projects** to share it with current and future projects, or choose one project. Only a shared provider can be the hub default. Where the provider supports **Machine sizes**, you can save CPU and memory settings for projects to reuse.
 
-**Remove provider** deletes the connection and its scripts and size settings for every project. Projects that used it as their default return to the hub default. You can’t remove Local or the current hub default. Wait for builds to finish first. A workspace, machine or base image that still needs the provider blocks removal. This includes archived workspaces you can restore.
+**Remove provider** deletes the connection and its size settings for every project. Projects that used it as their default return to the hub default. You can’t remove Local or the current hub default. Wait for builds to finish first. A workspace, machine or base image that still needs the provider blocks removal. This includes archived workspaces you can restore.
 
-In a project’s **Machines** settings, choose a provider to override the hub default, or choose **Use hub default** to follow it again. Open a provider to change that project's workspace scripts, base image or workspace size where available. A custom size belongs to that project. Changing a size affects new workspaces and leaves the current image in place.
+In a project’s **Machines** settings, choose a provider to override the hub default, or choose **Use hub default** to follow it again. Open a provider to change the project’s base image or workspace size where available. A custom size belongs to that project. Changing a size affects new workspaces and leaves the current image in place.
 
-- **Local** shows the selected hub’s name, the account its terminal uses for `gh` and the SSH key GitHub accepts. Compare those logins with the account the hub uses to read pull requests.
+Open [Workspace scripts](../guides/choose-agents-and-machines.md#run-a-script-on-every-provider) under the project to set the setup and archive scripts for all its providers.
+
+- **Local** shows the selected hub’s name, the account its terminal uses for `gh` and the SSH key GitHub accepts. Compare those logins with the account the hub uses to read pull requests. Under **Agent installations**, choose the managed or system CLI for each agent across all projects on Local.
 - Each provider declares whether Roundhouse supplies the project’s GitHub credentials to its workers.
 
 ![Providers, with gh and the SSH key on this Mac both ada's](../../spec/screens/settings-providers.png)
@@ -296,6 +298,10 @@ When you click **Sign in**, the hub asks the server how it's signed in to, which
 - **The browser sends you back to the app,** which listens only on `127.0.0.1`, for that one sign-in, and stops as it ends. It hands what it's sent to the hub, and keeps none of it once the hub has it.
 
 The hub keeps the sign-in in its own data, and renews it, as [Where data is kept](where-data-is-kept.md) says. No agent is given it: its calls go through Roundhouse on its machine, which adds the token of the moment.
+
+**On Client 7**, you can [use your own OAuth client](../guides/use-an-oauth-client.md) when a service needs a registered app. Open **OAuth settings** to choose the client and permissions for this server. Click **OAuth clients** beside **Add server** to rename a client, replace its secret or remove an unused client. Roundhouse still needs to verify the service and its support for PKCE with S256.
+
+#### Sign-in on Client 6
 
 Roundhouse says who it is by [a document on its site](https://getroundhouse.dev/oauth/client.json). Where a service doesn't take that, the hub registers Roundhouse with the service as you sign in, which can take half a minute more, and uses the same registration each time you sign in to that server again.
 

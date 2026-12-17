@@ -19,7 +19,7 @@ impl Hub {
     /// What a device that dials to pair with `code` reaches, for a hub with no iroh endpoint to dial: lists `key`
     /// under `device_name`, and wakes whoever waits on the code.
     pub async fn pair_device(&self, code: &PairingCode, device_name: &str, key: &str) -> Result<Device, ApiError> {
-        self.pair_by_key(code, device_name, key).await
+        self.pair_by_key(code, device_name, key, None).await.map(|(device, _)| device)
     }
 
     /// Every record, as a client following the hub's level is first sent them.

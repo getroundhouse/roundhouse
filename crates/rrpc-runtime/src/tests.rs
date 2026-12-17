@@ -7,12 +7,12 @@ use tokio::sync::mpsc;
 use crate::frame::{Frame, Start};
 use crate::{Limits, Pipe, Session, Transport};
 
-const OPEN: Duration = Duration::from_secs(3);
-const READ: Duration = Duration::from_secs(5);
-const LIMIT: usize = 4096;
+pub(super) const OPEN: Duration = Duration::from_secs(3);
+pub(super) const READ: Duration = Duration::from_secs(5);
+pub(super) const LIMIT: usize = 4096;
 
 #[rrpc::service]
-trait Meter {
+pub(super) trait Meter {
     #[subscription]
     fn gauge() -> State<u64, u64>;
 
@@ -49,20 +49,20 @@ pub(crate) fn channel() -> (Peer, mpsc::Receiver<Pipe>) {
     (Peer(tx), rx)
 }
 
-fn meter(limits: Limits) -> (Session, MeterClient, mpsc::Receiver<Pipe>) {
+pub(super) fn meter(limits: Limits) -> (Session, MeterClient, mpsc::Receiver<Pipe>) {
     let (transport, peer) = channel();
     let session = Session::new(transport, limits);
     (session.clone(), MeterClient::new(Panel::client(session)), peer)
 }
 
-async fn begin(peer: &mut mpsc::Receiver<Pipe>, through: u64, size: u64) -> (Start, Pipe) {
+pub(super) async fn begin(peer: &mut mpsc::Receiver<Pipe>, through: u64, size: u64) -> (Start, Pipe) {
     let mut stream = peer.recv().await.unwrap();
     let request = stream.read(LIMIT).await.unwrap();
     stream.write(Frame::Accepted { through, size }, LIMIT).await.unwrap();
     (request, stream)
 }
 
-async fn baseline(peer: &mut mpsc::Receiver<Pipe>, through: u64) -> (Start, Pipe) {
+pub(super) async fn baseline(peer: &mut mpsc::Receiver<Pipe>, through: u64) -> (Start, Pipe) {
     let (request, mut stream) = begin(peer, through, 1).await;
     stream.write(Frame::Page(vec![1]), LIMIT).await.unwrap();
     (request, stream)
@@ -241,6 +241,24 @@ impl Pictures for Camera {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_refusal_or_a_ready_feed_still_sends_its_original_first_frame() {
+    let (transport, mut peer) = channel();
+    let mut refused = transport.open().await.unwrap();
+    let mut ready = transport.open().await.unwrap();
+    let limits = Limits::default();
+    let client = Display::client(Session::new(transport, limits));
+    let server = crate::Server::new(Display::server(Camera(std::sync::atomic::AtomicUsize::new(0))), limits);
+    let request = client.request("Pictures.frame", encode(()).unwrap(), None).unwrap();
+    for pipe in [&mut refused, &mut ready] {
+        pipe.write(Start::new(&request, READ), LIMIT).await.unwrap();
+        server.serve(peer.recv().await.unwrap()).await.unwrap();
+    }
+
+    assert!(matches!(refused.read(LIMIT).await, Ok(Frame::Refused(reason)) if reason == [7]));
+    assert!(matches!(ready.read(LIMIT).await, Ok(Frame::Accepted { through: 1, .. })));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_refusal_creates_no_reader_and_a_large_delta_requests_a_fresh_picture() {
     let limits = Limits { frame_bytes: 256, watches: 1, ..Limits::default() };
     let (transport, mut peer) = channel();
@@ -329,4 +347,32 @@ async fn a_recovery_refusal_ends_the_watch_without_advancing_and_a_new_open_retu
     assert!(matches!(watch.next().await, Err(Error::Disconnected)));
     assert_eq!(watch.through(), 4);
     assert!(matches!(camera.frame().watch().await.unwrap(), rrpc::Admission::Refused(9)));
+}
+
+#[test]
+fn cancelling_an_opening_read_restores_the_callers_runtime_and_releases_capacity() {
+    use std::task::{Context, Waker};
+
+    use tokio::runtime::{Builder, Handle};
+
+    let caller = Builder::new_current_thread().build().unwrap();
+    let host = Builder::new_current_thread().enable_time().build().unwrap();
+    for configured in [true, false] {
+        let (peer, _server) = channel();
+        let limits = Limits { calls: 1, watches: 1, ..Limits::default() };
+        let (session, ambient) = if configured {
+            (Session::with_executor(peer, limits, host.handle().clone()), &caller)
+        } else {
+            (Session::new(peer, limits), &host)
+        };
+        let _entered = ambient.enter();
+        let client = MeterClient::new(Panel::client(session.clone()));
+        let mut opening = Box::pin(client.gauge().watch());
+        assert!(opening.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        assert_eq!(Handle::current().id(), ambient.handle().id());
+        assert_eq!(session.watches.available_permits(), 0);
+        drop(opening);
+        assert_eq!(session.watches.available_permits(), 1);
+        assert_eq!(session.calls.available_permits(), 1);
+    }
 }

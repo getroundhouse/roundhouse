@@ -11,7 +11,7 @@ use tracing::{info, warn};
 use super::kept::{KeptSignIn, KeptTokens};
 use super::secret::ToolServerSecret;
 use super::sign_ins::kept_in;
-use super::{ToolServerChange, ToolServers};
+use super::{Credentials, ToolServerChange, ToolServers};
 use crate::login_files::{Locked, LoginFile};
 use crate::store::later_ms;
 
@@ -97,8 +97,28 @@ impl ToolServers {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn holds(&self, due: &Due) -> Result<bool, ApiError> {
         Ok(self.held_still(&self.files.lock(), due)?.is_some())
+    }
+
+    pub(crate) fn credentials(&self, due: &Due) -> Result<Option<Credentials>, ApiError> {
+        let files = self.files.lock();
+        if self.held_still(&files, due)?.is_none() {
+            return Ok(None);
+        }
+        self.renewal_credentials(&files, &due.server, &due.renewable).map(Some)
+    }
+
+    /// A late rejection of a previous secret says nothing about its replacement.
+    pub(crate) fn cant_renew(&self, due: &Due, rejected: &Credentials) -> Result<Option<ToolServerChange>, ApiError> {
+        let files = self.files.lock();
+        let Some(mut kept) = self.held_still(&files, due)? else { return Ok(None) };
+        if kept.cant_renew || self.renewal_credentials(&files, &due.server, &due.renewable)? != *rejected {
+            return Ok(None);
+        }
+        kept.cant_renew = true;
+        self.keep(&files, &due.server, &due.of.file, kept).map(Some)
     }
 
     /// The new tokens are on disk before anything uses them. `None`, and nothing kept, when the server was removed or

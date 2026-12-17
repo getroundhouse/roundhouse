@@ -48,15 +48,19 @@ ids!(
     SessionId,
     CommentId,
     ApprovalId,
+    #[rrpc::message(transparent)]
     InstanceId,
+    #[rrpc::message(transparent)]
     ProviderName,
     /// Made once and kept, so a provider serving several hubs on one host works only with the instances it
     /// made for the one that's asking.
+    #[rrpc::message(transparent)]
     HubId,
     /// A hub's public key as iroh writes it, which is how a device that paired with it knows it, and tells one paired
     /// hub from another.
     HubKey,
     /// The Rust target a worker binary is built for, such as `x86_64-unknown-linux-gnu`.
+    #[rrpc::message(transparent)]
     WorkerTarget,
     AgentSessionId,
     ClientMessageId,
@@ -95,8 +99,10 @@ ids!(
     /// Such as `WDJB-MJHT`. No secret, since it's shown to the person, and good only for approving its own sign-in.
     GithubUserCode,
     /// A UUID chosen by the client that adds the server, so adding it again is the same server.
+    #[rrpc::message(transparent)]
     ToolServerId,
     /// A UUID chosen by the client that starts the sign-in, so starting it again is the same sign-in.
+    #[rrpc::message(transparent)]
     ToolSignInId,
     /// A UUID chosen by the client that sends the save, to cancel it by. No other client is told it.
     ToolServerSaveId,

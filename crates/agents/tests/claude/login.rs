@@ -18,6 +18,7 @@ const TOKEN: &str = "sentinel-selected-token";
 
 fn spec(dir: &Path) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "s".into(),
         run: RunId::new(1),
         agent: AgentKind::Claude,

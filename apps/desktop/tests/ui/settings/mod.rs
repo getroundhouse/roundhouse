@@ -12,6 +12,7 @@ mod git_blocked;
 mod git_sign_in;
 mod machines;
 mod made_up;
+mod mcp_oauth;
 /// Only a Mac has a Permissions page.
 #[cfg(target_os = "macos")]
 mod permissions;

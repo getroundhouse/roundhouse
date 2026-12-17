@@ -36,6 +36,8 @@ pub struct HubUpdateTo {
     pub version: String,
 }
 
+/// Goes at client protocol 8. Clients on 6 report activity on the JSON control stream.
+///
 /// Whether someone could be working in the client that sent it, which holds back a hub that updates itself. A
 /// connection is in use until its client says otherwise, so one that never says, such as the command line or a client
 /// from before this, holds it back for as long as it's connected. Said again after each hello, since it's the

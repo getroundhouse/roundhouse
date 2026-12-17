@@ -10,15 +10,20 @@ What's built, and what's designed and not built. The order things are built in, 
 | **Windows** | A first preview, for amd64 and ARM64. Unsigned |
 | **Linux** | A first preview, as an AppImage for amd64 and ARM64 |
 | **Agents** | Claude, Codex and Antigravity, through their CLIs; Codex and Antigravity are exercised on macOS |
-| **The hub** | Runs on your machine; another paired desktop can connect over the internet, through a relay |
-| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with hubs and reaches them over the internet, switches between them as the desktop does, lists a hub's workspaces, starts workspaces and chats with any agent the hub runs, works in their chats and [shows workspace diffs](guides/review-its-changes.md#on-an-iphone-or-ipad). A chat's prompt can be dictated, from the microphone in the composer, with a model that hears it on the phone, which it downloads once dictation is turned on. An iPad shows the phone's screens, at its own size |
+| **The hub** | Runs on your machine. A paired desktop can connect over the internet or [on a shared network](guides/reach-a-nearby-hub.md) |
+| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with hubs and reaches them over the internet or a shared network, switches between them as the desktop does, lists a hub's workspaces, starts workspaces and chats with any agent the hub runs, works in their chats and [shows workspace diffs](guides/review-its-changes.md#on-an-iphone-or-ipad). A chat's prompt can be dictated, from the microphone in the composer, with a model that hears it on the phone, which it downloads once dictation is turned on. An iPad shows the phone's screens, at its own size |
 
 [Install](get-started/install.md) says what each preview needs, and how it differs from the Mac.
+
+## In testing
+
+[Your own OAuth clients for project MCP servers](guides/use-an-oauth-client.md) let you reuse a registered client across servers in a project and choose permissions separately for each server. This needs Client 7.
 
 ## Designed, and not built
 
 These are part of the design, and the app is built to take them. None is built.
 
+- **Peer-to-peer Wi-Fi** between an iPhone and a Mac without a shared network.
 - **More agents,** beyond Claude, Codex and Antigravity.
 - **Antigravity logins managed by the hub.** The hub already supports Claude Code and [Codex](guides/connect-codex.md).
 - **A hub on your own server, or in the cloud,** with workspaces in VMs or sandboxes rather than on your machine.

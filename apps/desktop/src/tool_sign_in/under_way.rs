@@ -16,6 +16,7 @@ pub(crate) struct UnderWay {
     pub(super) id: ToolSignInId,
     pub(super) to: SignInTo,
     pub(super) stands: Stands,
+    pub(crate) oauth: Option<client_core::mcp_oauth::Draft>,
 }
 
 impl UnderWay {
@@ -154,11 +155,12 @@ impl Stands {
 
 /// The listener, which the hub has been told of, and which serves once there's a page.
 pub(crate) struct Starting {
-    pub(super) bound: Bound,
+    pub(super) bound: Option<Bound>,
 }
 
 pub(crate) struct Waiting {
     pub(super) page: SignInPage,
+    pub(super) _listening: crate::loopback::Listening<ToolSignInReturned>,
     pub(super) _sent_back: Task<()>,
 }
 

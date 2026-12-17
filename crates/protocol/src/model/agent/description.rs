@@ -18,6 +18,23 @@ impl RunCapabilities {
     }
 }
 
+/// A local worker resolves System on its own PATH each time. A hub cannot supply a program path.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CliSource {
+    #[default]
+    Managed,
+    System,
+    #[serde(other)]
+    Unknown,
+}
+
+impl CliSource {
+    pub fn is_managed(&self) -> bool {
+        *self == Self::Managed
+    }
+}
+
 /// The hub serves one for each kind it runs, so a client offers what the agent takes rather than holding its own
 /// list.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -29,6 +46,9 @@ pub struct AgentDescription {
     pub name: String,
     /// What the heading over the limits of the account it runs under says, such as "Claude usage".
     pub usage_heading: String,
+    /// The release supplied by this hub for new managed installations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub managed_version: Option<String>,
     /// A browser sign-in is separate so an older client never asks the person to paste a token for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<AgentSignIn>,

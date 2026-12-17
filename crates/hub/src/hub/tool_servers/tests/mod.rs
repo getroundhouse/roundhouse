@@ -2,6 +2,7 @@
 
 mod checking;
 mod editing;
+mod oauth;
 mod projects;
 mod refused;
 mod registering;

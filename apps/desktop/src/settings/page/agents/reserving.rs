@@ -2,24 +2,16 @@
 
 use client_core::records::Snapshot;
 use client_core::refusals;
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{
-    AnyElement, App, Bounds, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Role,
-    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _, Window, div,
-    px,
-};
+use gpui_kit::component::v_flex;
+use gpui_kit::{App, Context, Div, ParentElement as _, Pixels, Styled as _, Task, Window, div, px};
 use look::Typeset as _;
 use protocol::client::accounts::AccountSetReserve;
 use protocol::model::{Account, AccountId, Reserve};
 
-use super::super::panel::{Closes, button, buttons as buttons_row};
-use super::super::redraw::bring_into_sight;
-use super::Drawing;
 use super::kept::Kept;
 
 /// All of the week keeps the account out of Automatic.
-const CHOICES: [(Option<Reserve>, &str); 5] = [
+pub(in super::super) const CHOICES: [(Option<Reserve>, &str); 5] = [
     (None, "None"),
     (Reserve::new(10), "10%"),
     (Reserve::new(25), "25%"),
@@ -32,28 +24,27 @@ const WEEK_WIDTH: Pixels = px(320.0);
 
 pub(super) struct Reserving {
     pub(super) account: AccountId,
-    chosen: Option<Reserve>,
+    pub(super) chosen: Option<Reserve>,
     /// It goes with the panel.
-    saving: Option<Task<()>>,
-    refused: Option<String>,
-    reveal: bool,
+    pub(super) saving: Option<Task<()>>,
+    pub(super) refused: Option<String>,
 }
 
 impl Kept {
     pub(super) fn open_reserving(&mut self, account: &Account, cx: &mut Context<Self>) {
         let (account, chosen) = (account.id.clone(), account.reserve);
-        self.reserving = Some(Reserving { account, chosen, saving: None, refused: None, reveal: true });
+        self.reserving = Some(Reserving { account, chosen, saving: None, refused: None });
         cx.notify();
     }
 
-    fn choose_reserve(&mut self, chosen: Option<Reserve>, cx: &mut Context<Self>) {
+    pub(super) fn choose_reserve(&mut self, chosen: Option<Reserve>, cx: &mut Context<Self>) {
         if let Some(reserving) = self.reserving.as_mut() {
             reserving.chosen = chosen;
             cx.notify();
         }
     }
 
-    fn save_reserve(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn save_reserve(&mut self, cx: &mut Context<Self>) {
         let (Some(asking), Some(reserving)) = (self.asking.as_ref(), self.reserving.as_mut()) else { return };
         if reserving.saving.is_some() {
             return;
@@ -79,71 +70,13 @@ impl Kept {
         cx.notify();
     }
 
-    fn close_reserving(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_reserving(&mut self, cx: &mut Context<Self>) {
         self.reserving = None;
         cx.notify();
     }
-
-    fn reserving_laid_out(&mut self, bounds: Bounds<Pixels>, scroll: &ScrollHandle, window: &mut Window) {
-        let Some(reserving) = self.reserving.as_mut().filter(|open| open.reveal) else { return };
-        reserving.reveal = false;
-        if bring_into_sight(scroll, bounds) {
-            window.on_next_frame(|window, _| window.refresh());
-        }
-    }
 }
 
-pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, window: &Window, cx: &App) -> Option<AnyElement> {
-    let kept = drawing.kept.read(cx);
-    let reserving = kept.reserving.as_ref().filter(|open| open.account == account.id)?;
-    let colors = look::colors(cx);
-    let name = crate::names::called(drawing.records, account);
-    let chosen = reserving.chosen;
-    let switch = CHOICES.iter().fold(look::switch(look::SwitchKind::Tracked), |switch, (reserve, words)| {
-        let (kept, reserve) = (drawing.kept.clone(), *reserve);
-        let id = SharedString::from(format!("reserve-{}", reserve.map_or(0, Reserve::percent)));
-        switch.words(id, *words, chosen == reserve, move |_, cx| {
-            kept.update(cx, |kept, cx| kept.choose_reserve(reserve, cx));
-        })
-    });
-    let lead = format!(
-        "Automatic puts no new chats on {name} once its week is down to what's reserved, so that much is there for \
-         you. Chats already on {name} carry on, and say when they're using it."
-    );
-    let refused = reserving.refused.clone().map(|refused| {
-        let refused = SharedString::from(refused);
-        let said = div().id("reserve-refused").role(Role::Alert).aria_label(refused.clone());
-        said.typeset(look::Type::Body, window).text_color(colors.error).child(refused).test_support()
-    });
-    let (laid_out, scroll, cancel) = (drawing.kept.clone(), drawing.scroll.clone(), drawing.kept.clone());
-    let closes = Closes::new(move |_, cx| cancel.update(cx, Kept::close_reserving));
-    drawing.open_panel.drawn(&closes);
-    let card = look::card(look::CardKind::Inset, look::CardWidth::Fills)
-        .roomy()
-        .heading(look::card_heading(format!("Reserve usage on {name}")))
-        .under_heading(div().text_color(colors.text_muted).child(lead))
-        .child(
-            v_flex()
-                .gap(look::Space::Small)
-                .child(div().emphasis().child("Of its 7d limit"))
-                .child(h_flex().child(switch))
-                .child(div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(says(chosen))),
-        )
-        .children(week(drawing.records, account, chosen, drawing.now_ms, window, cx))
-        .children(refused)
-        .child(buttons(drawing, &closes, reserving.saving.is_some() || !kept.can_ask()));
-    let panel = div()
-        .id("reserve-panel")
-        .relative()
-        .child(card)
-        .on_prepaint(move |bounds, window, cx| {
-            laid_out.update(cx, |kept, _| kept.reserving_laid_out(bounds, &scroll, window));
-        })
-        .test_support();
-    Some(div().pb(look::Space::Large).child(panel).into_any_element())
-}
-
-fn says(chosen: Option<Reserve>) -> &'static str {
+pub(in super::super) fn says(chosen: Option<Reserve>) -> &'static str {
     match chosen {
         None => "Automatic can use all of its week.",
         Some(Reserve::ALL) => "Automatic never puts a chat on it. Only chats you put on it use it.",
@@ -152,7 +85,7 @@ fn says(chosen: Option<Reserve>) -> &'static str {
 }
 
 /// `None` while no agent under it has heard of its week.
-fn week(
+pub(in super::super) fn week(
     records: &Snapshot,
     account: &Account,
     chosen: Option<Reserve>,
@@ -178,10 +111,4 @@ fn week(
             .child(div().w(WEEK_WIDTH).child(crate::limits::bar(left, reserved, crate::limits::BAR_IN_A_CARD, cx)))
             .child(div().typeset(look::Type::Detail, window).text_color(colors.text_faint).child(said.join(" · "))),
     )
-}
-
-fn buttons(drawing: &Drawing<'_>, closes: &Closes, off: bool) -> Div {
-    let kept = drawing.kept.clone();
-    let save = button("reserve-save", "Save", true, off, move |_, cx| kept.update(cx, Kept::save_reserve));
-    buttons_row().child(closes.button("reserve-cancel", "Cancel", false)).child(save)
 }

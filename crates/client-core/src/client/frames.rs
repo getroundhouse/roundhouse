@@ -74,6 +74,12 @@ pub(super) fn end_connection(inner: &Inner) {
     if let Some(link) = inner.projects.get() {
         link.ended(false);
     }
+    if let Some(app) = &inner.application {
+        if let Some(owner) = app.owner.upgrade() {
+            owner.close();
+        }
+        let _ = app.signal.try_send(());
+    }
     let pending: Vec<_> = inner.pending.lock().drain().collect();
     for (_, reply) in pending {
         let _ = reply.send(Err(ClientError::Disconnected));

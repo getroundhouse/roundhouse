@@ -120,6 +120,7 @@ pub(super) fn secondary(settings: &SettingsWindow, window: &Window, cx: &App) ->
         let pages = v_flex()
             .gap(Space::XSmall)
             .child(row("Repositories", Lucide::GitBranch, window).chosen(page == SettingsPage::Repositories))
+            .child(row("Workspace scripts", Lucide::SquareTerminal, window))
             .child(row(label, Lucide::Cpu, window).chosen(page != SettingsPage::Repositories));
         ("Project settings", Some(project), pages)
     } else if page == SettingsPage::App {

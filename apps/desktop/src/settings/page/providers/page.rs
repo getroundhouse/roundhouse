@@ -1,7 +1,6 @@
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::v_flex;
-use gpui_kit::{App, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window};
+use gpui_kit::{App, IntoElement, RenderOnce, Window};
 
 use super::super::{Asking, Body, OfHub, Page, PageId, Within};
 use super::management;
@@ -39,7 +38,43 @@ impl RenderOnce for ProvidersPage {
             selection: self.within.provider,
             state,
         };
-        let (limit, body) = editor.content(width, window, cx);
-        v_flex().w_full().max_w(limit).gap(look::Space::Large).child(body)
+        editor.content(width, window, cx)
+    }
+}
+
+impl Within {
+    pub(in super::super) fn hub_link(
+        &self,
+        id: &'static str,
+        name: Option<protocol::model::ProviderName>,
+    ) -> look::Button {
+        let within = self.clone();
+        let label = if name.is_some() { "Edit provider on hub" } else { "Manage providers on hub" };
+        look::button(id, look::ButtonKind::Quiet, look::ControlSize::Regular, label).icon(Lucide::Server).on_click(
+            move |_, window, cx| {
+                within.open_provider(
+                    name.clone().map_or_default(super::super::screens::ProviderPage::General),
+                    window,
+                    cx,
+                );
+            },
+        )
+    }
+
+    pub(in super::super) fn open_provider(
+        &self,
+        name: super::super::screens::ProviderPage,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.search.update(cx, |input, cx| input.set_value("", window, cx));
+        self.provider.update(cx, |target, cx| {
+            *target = name;
+            cx.notify();
+        });
+        self.chosen.update(cx, |target, cx| {
+            *target = Some(PageId::Providers);
+            cx.notify();
+        });
     }
 }

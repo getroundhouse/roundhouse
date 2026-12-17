@@ -80,6 +80,27 @@ impl ToolServers {
     }
 
     #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn seed_client(
+        &self,
+        project: &ProjectId,
+        client: &protocol::client::mcp_oauth::Saved,
+    ) -> Result<(), ApiError> {
+        let files = self.files.lock();
+        let bind = |file: Option<&crate::login_files::LoginFile>| -> Result<(), ApiError> {
+            let binding =
+                crate::store::Binding::New { project, registration: &client.registration, name: &client.name, file };
+            self.store.seed_oauth_client(&binding, &client.servers)?;
+            Ok(())
+        };
+        if client.has_secret {
+            let secret = ToolServerSecret::OAuth(protocol::client::mcp_oauth::ClientSecret::new("seeded-secret"));
+            files.connect(&secret, |file| Ok((bind(Some(file))?, None)))
+        } else {
+            bind(None)
+        }
+    }
+
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn seed_server(&self, server: &ToolServer, projects: Option<&[ProjectId]>) -> Result<(), ApiError> {
         let files = self.files.lock();
         let outcome = match &server.auth {
@@ -183,8 +204,13 @@ impl ToolServers {
     pub(crate) fn tidy(&self) -> Result<(), ApiError> {
         self.changing(|files| {
             let named = self.store.tool_servers_with_secrets()?.into_iter().map(|(server, file)| (server.id, file));
-            files.tidy(named.collect(), |id| {
-                self.store.remove_tool_server(id)?;
+            let named = named.map(|(id, file)| (Some(id), file));
+            let shared = self.store.oauth_files()?.into_iter().map(|file| (None, Some(file)));
+            files.tidy(named.chain(shared).map(|(id, file)| (CredentialOwner(id), file)).collect(), |owner| {
+                // A missing client secret can be replaced. Don't detach an existing grant.
+                if let Some(id) = &owner.0 {
+                    self.store.remove_tool_server(id)?;
+                }
                 Ok(())
             })?;
             self.say_as_kept(files)
@@ -223,4 +249,15 @@ pub(super) fn gone(id: &ToolServerId) -> StoreError {
 
 pub(crate) fn needs_project() -> ApiError {
     ApiError::new(ErrorCode::Unsupported, "Update Roundhouse to add an MCP server to a project.")
+}
+
+struct CredentialOwner(Option<ToolServerId>);
+
+impl std::fmt::Display for CredentialOwner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(id) => write!(f, "{id}"),
+            None => f.write_str("OAuth client"),
+        }
+    }
 }

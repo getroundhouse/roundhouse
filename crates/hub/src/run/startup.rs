@@ -171,14 +171,15 @@ fn load_providers(
     let hub_id = store.hub_id().map_err(HubError::OpenDatabase)?;
     let fetched = PublishedProviders::new(released_hubs.clone(), update_feed::HUB_CHANNEL, paths.providers_dir.clone());
     let making = Making {
-        hub_id: &hub_id,
+        hub_id,
         build,
+        protocol: crate::provider_link::Protocol::One,
         provider_hello_within: timers.provider_hello_within,
-        machine,
-        workers: &Arc::new(PublishedWorkers::of_build(released_hubs, build)),
-        providers: &Arc::new(fetched),
+        environment: machine.given(),
+        workers: Arc::new(PublishedWorkers::of_build(released_hubs, build)),
+        providers: Arc::new(fetched),
     };
-    let providers = ProviderSet::load(local, &paths.providers, &making, store).map_err(HubError::OpenDatabase)?;
+    let providers = ProviderSet::load(local, &paths.providers, making, store).map_err(HubError::OpenDatabase)?;
     // Before any client reads the settings, so none is told of the providers an earlier run had.
     Ok(providers)
 }

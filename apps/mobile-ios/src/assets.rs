@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use gpui_kit::{AssetSource, Result, SharedString};
 
 // Only these are embedded, rather than the whole catalog, which would add every icon to the app.
-gpui_kit::assets::icon_assets!(Own, [Wifi]);
+gpui_kit::assets::icon_assets!(Own, []);
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Assets;
@@ -32,9 +32,15 @@ mod tests {
     /// An icon that isn't there draws nothing and says nothing.
     #[test]
     fn has_the_icons_of_the_app_what_every_client_shares_and_the_kit() {
-        for icon in
-            [IconName::Server, IconName::Archive, IconName::Wrench, IconName::TriangleAlert, IconName::ChevronLeft]
-        {
+        for icon in [
+            IconName::Wifi,
+            IconName::MessageSquarePlus,
+            IconName::Server,
+            IconName::Archive,
+            IconName::Wrench,
+            IconName::TriangleAlert,
+            IconName::ChevronLeft,
+        ] {
             let path = icon.path();
             assert!(Assets.load(&path).unwrap().is_some(), "{path}");
         }

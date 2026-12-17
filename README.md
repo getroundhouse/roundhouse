@@ -22,7 +22,7 @@
 
 Give each task a workspace: its own git worktree, branch and chats, with an agent at work in it. Roundhouse shows which agents are working, which have finished and which are waiting on you, and takes each one's work from the first prompt to a merged pull request. The workspace is the unit of delegation, and the branch and pull request are the unit of integration.
 
-**It's early.** It runs on a Mac with Apple silicon, with first previews for Windows and Linux, and it runs Claude, Codex and Antigravity through [CLIs Roundhouse downloads](docs/guide/concepts/the-hub.md#agent-downloads). The desktop can [connect to a paired hub on another machine](docs/guide/guides/connect-another-hub.md). More agents and cloud providers are designed for and not built. An app for iPhone and iPad, built from source, pairs with hubs, works in their chats and shows workspace diffs. [Where it stands](#where-it-stands) has the rest.
+**It's early.** Roundhouse runs on a Mac with Apple silicon, with first previews for Windows and Linux. By default, it [downloads and manages the CLIs](docs/guide/concepts/the-hub.md#agent-downloads) for Claude Code, Codex and Antigravity. On Local, you can [choose the system CLI](docs/guide/guides/choose-agents-and-machines.md#choose-where-work-runs) for each agent. The desktop can [connect to a paired hub on another machine](docs/guide/guides/connect-another-hub.md). More agents and cloud providers are designed for and not built. An app for iPhone and iPad, built from source, pairs with hubs, works in their chats and shows workspace diffs. [Where it stands](#where-it-stands) has the rest.
 
 Roundhouse is named after the round building where a railway services its locomotives, each in its own stall around one turntable. Rail is the theme for naming, and the mark beside every workspace is a roundhouse seen from above.
 
@@ -49,7 +49,7 @@ A web client isn't a target, since nothing depends on one, but nothing rules one
 - **See what's left.** For agents that report them, a ring beside Send shows how full the context is, and bars show what's left of your plan's limits.
 - **The small things.** Titles come from a small model, so they cost your agent no context. Archiving keeps the branch and asks before stopping agents at work or discarding uncommitted changes. The Mac stays awake while agents work, and can sleep once they're only waiting on you.
 - **Native.** Rust throughout: the app, the hub and the command line. The app is drawn on the GPU with [GPUI](https://www.gpui.rs), the toolkit Zed is built on, and has no web view.
-- **At home in a repository set up for Conductor.** It reads `.conductor/settings.toml`, runs its setup and archive scripts, and sets the `CONDUCTOR_*` variables, so such a repository works unchanged.
+- **Use your repository’s scripts.** Roundhouse reads setup and archive scripts from `.conductor/settings.toml` and sets the `CONDUCTOR_*` variables. You can [override either script for a project](docs/guide/guides/choose-agents-and-machines.md#run-a-script-on-every-provider) across all its providers.
 
 <table>
   <tr>
@@ -82,7 +82,7 @@ Then:
 5. `Cmd-Shift-P` asks the agent for a pull request. From then on, the top of that sidebar says where it stands, and offers the next thing to do about it.
 
 > [!WARNING]
-> Every agent has full access. It runs commands and changes files as you, without asking, but for the rare command its CLI asks about in any mode, such as a removal it can't check, which a setting can allow for you. A worktree is a directory, not a sandbox. In plan mode, which `Shift-Tab` turns on and off, it asks before changing anything.
+> Every agent starts with full access. It can run commands and change files as you, including outside the worktree. An agent’s CLI may still ask before running a potentially destructive command. Only [Claude Code settings](docs/guide/reference/settings.md#agents) let you skip those checks. Press `Shift-Tab` to turn on plan mode, where the agent asks before making changes.
 
 Roundhouse keeps its data in `~/Library/Application Support/roundhouse`, and puts worktrees in `~/roundhouse/workspaces`. The model, and how hard it thinks, are below the composer.
 

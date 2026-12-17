@@ -3,13 +3,19 @@ use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
+    StatefulInteractiveElement as _, Styled as _, Task, TestSupportExt as _, Window, div,
 };
 use look::{AppIconSize, AppIconStyle, ButtonKind, Corner, FieldKind, Shaped as _, Space, Type, Typeset as _};
 use protocol::pairing::PairingLink;
 
-use super::{MobileApp, Pairing, Panel};
+use super::{MobileApp, Panel};
 use crate::chrome::{self, TAPPED};
+
+pub(super) enum Pairing {
+    Idle,
+    Busy { hub: SharedString, _task: Task<()> },
+    Failed(SharedString),
+}
 
 /// Its model, such as `iPad`, since iOS doesn't tell an app the name its owner gave it.
 #[cfg(target_os = "ios")]
@@ -43,11 +49,12 @@ impl MobileApp {
         let hub = link.hub_name.clone().into();
         let device = device_name();
         let vault = self.vault.clone();
+        let pairing = self.pairings.current(&link.hub_key.clone().into());
         let task = cx.spawn_in(window, async move |this, cx| {
             let paired = cx
                 .background_spawn(async move {
                     let key = vault.key().map_err(|e| client_core::ClientError::Unexpected(e.to_string()))?;
-                    client_dial::pair(&link, &key, Route::Any, &device)
+                    client_dial::pair(&link, &key.for_pairing(pairing), Route::Any, &device)
                 })
                 .await;
             let _ = this.update_in(cx, |app, window, cx| {

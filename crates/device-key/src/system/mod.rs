@@ -23,5 +23,5 @@ use secret_service as platform;
 
 mod opened;
 
-pub(crate) use opened::System;
+pub(crate) use opened::{DiscoveryStore, System};
 pub(crate) use platform::STORE;

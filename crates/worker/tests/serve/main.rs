@@ -283,6 +283,7 @@ async fn at_start(dir: &Path, serving: bool, token: bool) -> (WorkerOutcome, Opt
 
 fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: session_id.into(),
         run: RunId::new(1),
         agent: AgentKind::Claude,

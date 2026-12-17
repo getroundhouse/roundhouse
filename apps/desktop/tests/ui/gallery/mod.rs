@@ -47,6 +47,7 @@ mod image_files;
 mod lines;
 mod long_chats;
 mod mark_states;
+mod oauth_screens;
 mod own_turn_chats;
 mod palette_screens;
 mod patch;
@@ -97,3 +98,5 @@ mod menu_rows;
 mod microphone_screens;
 
 mod field_states;
+
+mod settings_pages;

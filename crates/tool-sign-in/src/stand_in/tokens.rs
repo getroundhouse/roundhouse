@@ -74,6 +74,9 @@ impl Tokens {
     }
 
     pub(super) fn answer(&mut self, asked: &Asked, script: &Script) -> Reply {
+        if let Some(answer) = &script.token_answer {
+            return said(200, answer);
+        }
         match asked.form("grant_type").as_deref() {
             Some("authorization_code") => self.for_code(asked, script),
             Some("refresh_token") => self.for_refresh(asked, script),
@@ -83,13 +86,13 @@ impl Tokens {
 
     fn for_code(&mut self, asked: &Asked, script: &Script) -> Reply {
         let said = |name: &str| asked.form(name).unwrap_or_default();
-        if !self.knows(&said("client_id")) {
+        if !self.knows(&asked.client_id().unwrap_or_default()) {
             return oauth_error("invalid_client");
         }
         let Some(approved) = self.codes.remove(&said("code")) else { return oauth_error("invalid_grant") };
         let hash = BASE64_URL_SAFE_NO_PAD.encode(digest(&SHA256, said("code_verifier").as_bytes()));
         let same = hash == approved.challenge && said("redirect_uri") == approved.redirect;
-        if !same || said("client_id") != approved.grant.client {
+        if !same || asked.client_id().unwrap_or_default() != approved.grant.client {
             return oauth_error("invalid_grant");
         }
         if said("resource") != approved.grant.resource {
@@ -108,7 +111,7 @@ impl Tokens {
         let said = |name: &str| asked.form(name).unwrap_or_default();
         let used = said("refresh_token");
         let Some(grant) = self.refresh.get(&used).cloned() else { return oauth_error("invalid_grant") };
-        if said("client_id") != grant.client || !self.knows(&grant.client) {
+        if asked.client_id().unwrap_or_default() != grant.client || !self.knows(&grant.client) {
             return oauth_error("invalid_client");
         }
         if said("resource") != grant.resource {

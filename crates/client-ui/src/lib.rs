@@ -15,6 +15,7 @@ pub mod dictation_status;
 pub mod diff;
 pub mod goals;
 mod live_chips;
+pub mod mcp_oauth;
 mod message_editor;
 mod model_lookup;
 mod model_picker;

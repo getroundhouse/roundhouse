@@ -20,6 +20,7 @@ pub(super) fn spec(
 ) -> Result<AgentSpec, Failed> {
     let settings = scenario.settings(&crate::claude::description(), MODEL, Effort::Low)?;
     Ok(AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "conformance".into(),
         run,
         agent: AgentKind::Claude,

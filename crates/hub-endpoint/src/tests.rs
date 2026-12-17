@@ -4,6 +4,50 @@ use connection_iroh::remote_key;
 use super::*;
 
 #[tokio::test]
+async fn every_network_socket_listens_on_the_announced_port_even_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("endpoint.json");
+    let relays = Relays::Named(RelayUrls::parse("http://127.0.0.1:1").unwrap());
+    let clients = clients_on(dir.path());
+    let bind = || HubEndpoint::bind(&file, relays.clone(), LOOPBACK_PORTS, Some(&clients));
+    let first = bind().await.unwrap();
+    let check = |hub: &HubEndpoint| {
+        let port = hub.announcement_port().unwrap().get();
+        let sockets = hub.endpoint.bound_sockets();
+        assert!(sockets.iter().any(std::net::SocketAddr::is_ipv4));
+        if std::net::UdpSocket::bind("[::]:0").is_ok() {
+            assert!(sockets.iter().any(std::net::SocketAddr::is_ipv6), "{sockets:?}");
+        }
+        assert!(sockets.iter().all(|socket| socket.port() == port), "{sockets:?}");
+        port
+    };
+    let port = check(&first);
+    first.close().await;
+    drop(first);
+    let restarted = bind().await.unwrap();
+    assert_eq!(check(&restarted), port);
+    restarted.close().await;
+}
+
+#[tokio::test]
+async fn an_ipv6_port_conflict_moves_both_listeners_to_another_port() {
+    let Ok(taken) = std::net::UdpSocket::bind("[::1]:0") else { return };
+    let port = taken.local_addr().unwrap().port();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("endpoint.json");
+    key_file::write(&file, &iroh::SecretKey::generate(), Some(port)).unwrap();
+    let relays = Relays::Named(RelayUrls::parse("http://127.0.0.1:1").unwrap());
+    let hub = HubEndpoint::bind(&file, relays, LOOPBACK_PORTS, Some(&clients_on(dir.path()))).await.unwrap();
+    let next = hub.announcement_port().unwrap().get();
+    assert_ne!(next, port);
+    let sockets = hub.endpoint.bound_sockets();
+    assert!(sockets.iter().any(std::net::SocketAddr::is_ipv6));
+    assert!(sockets.iter().all(|socket| socket.port() == next), "{sockets:?}");
+    assert_eq!(key_file::read_or_make(&file).unwrap().1, Some(next));
+    hub.close().await;
+}
+
+#[tokio::test]
 async fn a_hub_endpoint_keeps_its_key_and_its_port() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("endpoint.json");
@@ -126,7 +170,7 @@ async fn a_listed_client_dials_the_hub_and_the_hub_sees_its_key() {
 
 #[tokio::test]
 async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
-    use client_endpoint::{Negotiated, Offer};
+    use client_endpoint::{Offer, Selected};
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_admitting_clients(dir.path()).await;
@@ -143,10 +187,10 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
         }
     });
     let address = dir.path().join("address.json");
-    for offer in [None, Some(Offer::Application), Some(Offer::Admin)] {
+    for offer in [None, Some(Offer::Application), Some(Offer::Control), Some(Offer::Admin)] {
         let dialed = match offer {
-            None => client.dial(&address).await.map(Negotiated::Client),
-            Some(offer) => client.negotiate(&address, offer).await,
+            None => client.dial(&address).await.map(Selected::Client),
+            Some(offer) => client.negotiate(&address, offer).await.map(|dial| dial.into_parts().0),
         };
         let refused = match dialed {
             Err(e) => matches!(e, ClientDialError::NotListed),
@@ -243,11 +287,13 @@ fn listing_a_key_again_renames_it_in_place_and_leaves_the_rest_of_the_list_as_it
 
 #[tokio::test]
 async fn one_handshake_prefers_a_shared_version_then_admin_then_the_original_protocol() {
-    use client_endpoint::Offer::{Admin, Application};
-    use protocol::dialing::ClientProtocol::{self, Admin1, Legacy, V6};
+    use client_endpoint::Offer::{Admin, Application, Control};
+    use protocol::dialing::ClientProtocol::{self, Admin1, Legacy, V6, V7};
 
     for (protocols, offer, expected) in [
-        (ClientProtocol::SUPPORTED, Application, V6),
+        (ClientProtocol::SUPPORTED, Application, V7),
+        (ClientProtocol::SUPPORTED, Control, V6),
+        (&[V6, Admin1, Legacy], Application, V6),
         (ClientProtocol::SUPPORTED, Admin, Admin1),
         (ClientProtocol::ADMIN, Application, Admin1),
         (&[Legacy], Application, Legacy),

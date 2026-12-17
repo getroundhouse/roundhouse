@@ -96,9 +96,10 @@ impl RenderOnce for SettingsView {
         let shown = shown(&sections, chosen);
         let navigation = Navigation::new(&self, shown, &search, window, cx);
         let second = shown.and_then(|page| sidebar::secondary(&sections, page, &navigation, window, cx));
-        let browsing = shown.is_some_and(|page| matches!(page.id, PageId::Providers | PageId::Machines(_)));
+        let browsing =
+            shown.is_some_and(|page| matches!(page.id, PageId::Agents | PageId::Providers | PageId::Machines(_)));
         let key = format!("hub-provider-{}-{browsing}", self.chosen.entity_id());
-        let provider = window.use_keyed_state(key, cx, |_, _| None);
+        let provider = window.use_keyed_state(key, cx, |_, _| super::screens::ProviderPage::List);
         let open_panel = OpenPanel::default();
         let page = navigation.layout.page.map(|width| {
             let within = Within {
@@ -230,12 +231,17 @@ pub(crate) enum PageId {
     ProjectGeneral(protocol::model::ProjectId),
     Repositories(protocol::model::ProjectId),
     Machines(protocol::model::ProjectId),
+    WorkspaceScripts(protocol::model::ProjectId),
 }
 
 impl PageId {
     pub(super) fn row_id(&self) -> SharedString {
         match self {
-            PageId::ProjectGeneral(id) | PageId::Repositories(id) | PageId::Machines(id) | PageId::ToolServers(id) => {
+            PageId::ProjectGeneral(id)
+            | PageId::Repositories(id)
+            | PageId::Machines(id)
+            | PageId::WorkspaceScripts(id)
+            | PageId::ToolServers(id) => {
                 return format!("settings-page-project-{id}").into();
             }
             PageId::ArchivedProjects => "settings-archived-projects",
@@ -274,35 +280,13 @@ const PAGE_INSET: look::Space = look::Space::XXLarge;
 pub(super) struct Within {
     pub(super) hub_name: String,
     pub(super) chosen: Entity<Option<PageId>>,
-    pub(super) provider: Entity<Option<protocol::model::ProviderName>>,
+    pub(super) provider: Entity<super::screens::ProviderPage>,
     pub(super) search: Entity<InputState>,
     pub(super) secondary_visible: bool,
     pub(super) width: Pixels,
     pub(super) focus: FocusHandle,
     pub(super) scroll: ScrollHandle,
     pub(super) open_panel: OpenPanel,
-}
-
-impl Within {
-    pub(super) fn hub_link(&self, id: &'static str, name: Option<protocol::model::ProviderName>) -> look::Button {
-        let within = self.clone();
-        let label = if name.is_some() { "Edit provider on hub" } else { "Manage providers on hub" };
-        look::button(id, look::ButtonKind::Quiet, look::ControlSize::Regular, label)
-            .icon(Lucide::Server)
-            .on_click(move |_, window, cx| within.open_provider(name.clone(), window, cx))
-    }
-
-    fn open_provider(&self, name: Option<protocol::model::ProviderName>, window: &mut Window, cx: &mut App) {
-        self.search.update(cx, |input, cx| input.set_value("", window, cx));
-        self.provider.update(cx, |target, cx| {
-            *target = name;
-            cx.notify();
-        });
-        self.chosen.update(cx, |target, cx| {
-            *target = Some(PageId::Providers);
-            cx.notify();
-        });
-    }
 }
 
 impl Page {

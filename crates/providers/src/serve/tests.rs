@@ -13,11 +13,12 @@ use crate::{Capabilities, Feature, Instance, Size, WorkerBuilds, WorkerEnvironme
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Answers everything at once, but for `start`, which waits until it's let go, and `kill_worker`, which panics.
+/// Tests can hold a start or supply each scan. Killing a worker panics.
 #[derive(Default)]
-struct Fake {
-    let_start_go: Notify,
-    environment: WorkerEnvironment,
+pub(super) struct Fake {
+    pub(super) scans: Option<tokio::sync::mpsc::UnboundedSender<tokio::sync::oneshot::Sender<Vec<Instance>>>>,
+    pub(super) let_start_go: Notify,
+    pub(super) environment: WorkerEnvironment,
 }
 
 #[async_trait]
@@ -60,6 +61,11 @@ impl Provider for Fake {
     }
 
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
+        if let Some(scans) = &self.scans {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            scans.send(tx).unwrap();
+            return rx.await.map_err(|_| ProviderError::Unsupported("list instances"));
+        }
         Ok(vec![Instance { instance_id: "i".into(), state: InstanceState::Running, base_image: false }])
     }
 

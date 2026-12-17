@@ -348,10 +348,12 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         Incoming::AgentControl(request, reply) => control_agent(state, request).await.map(reply),
         Incoming::AgentStart(spec, reply) => start_agent(state, forwarders, spec).await.map(reply),
         Incoming::AgentStop(AgentStop { session_id }, reply) => stop_agent(state, &session_id).await.map(reply),
-        Incoming::TitleFor(TitleFor { agent, prompt, images, login }, reply) => {
-            title_for(state, agent, &Prompt::carrying(prompt, images), login).await.map(reply)
+        Incoming::TitleFor(TitleFor { agent, prompt, images, login, cli_source }, reply) => {
+            title_for(state, agent, cli_source, &Prompt::carrying(prompt, images), login).await.map(reply)
         }
-        Incoming::AccountFor(AccountFor { agent, login }, reply) => account_for(state, agent, login).await.map(reply),
+        Incoming::AccountFor(AccountFor { agent, login, cli_source }, reply) => {
+            account_for(state, agent, cli_source, login).await.map(reply)
+        }
         Incoming::ReadToolFiles(request, reply) => state.tools.read_files(request).await.map(reply),
         Incoming::ServeTools(ServeTools { port }, reply) => {
             Ok(reply(ToolsServing { port: state.tools.serve(port).await? }))

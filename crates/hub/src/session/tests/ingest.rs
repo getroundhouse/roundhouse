@@ -36,15 +36,30 @@ fn the_hub_allows_only_a_tools_use_asked_about_with_full_access_and_only_when_se
     use protocol::fixtures::{asking, full_access, plan, plan_mode, to_run};
 
     let asked = |asks: Asks, always: bool| Request { asks, suggested: Vec::new(), always, why: None };
-    for always in [true, false] {
-        assert!(the_hub_allows(full_access(), &asked(to_run("ls"), always), true), "a call, asked always or not");
+    for agent in [protocol::model::AgentKind::Codex, protocol::model::AgentKind::Antigravity] {
+        assert!(!the_hub_allows(agent, full_access(), &asked(to_run("ls"), true), true));
     }
-    assert!(!the_hub_allows(full_access(), &asked(to_run("ls"), true), false), "only when set to");
+    for always in [true, false] {
+        assert!(
+            the_hub_allows(protocol::model::AgentKind::Claude, full_access(), &asked(to_run("ls"), always), true),
+            "a call, asked always or not"
+        );
+    }
+    assert!(
+        !the_hub_allows(protocol::model::AgentKind::Claude, full_access(), &asked(to_run("ls"), true), false),
+        "only when set to"
+    );
     for mode in [plan_mode(), ApprovalMode::UNKNOWN] {
-        assert!(!the_hub_allows(mode, &asked(to_run("ls"), true), true), "{mode:?} asks the person");
+        assert!(
+            !the_hub_allows(protocol::model::AgentKind::Claude, mode, &asked(to_run("ls"), true), true),
+            "{mode:?} asks the person"
+        );
     }
     for asks in [asking(Vec::new()), plan("Do it"), Asks::Unknown] {
-        assert!(!the_hub_allows(full_access(), &asked(asks.clone(), true), true), "{asks:?} is the person's to answer");
+        assert!(
+            !the_hub_allows(protocol::model::AgentKind::Claude, full_access(), &asked(asks.clone(), true), true),
+            "{asks:?} is the person's to answer"
+        );
     }
 }
 

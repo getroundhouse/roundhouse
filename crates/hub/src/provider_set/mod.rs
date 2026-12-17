@@ -15,6 +15,8 @@ use protocol::client::{ApiError, ErrorCode};
 use providers::Provider;
 
 #[cfg(test)]
+mod launch_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 mod configuration;

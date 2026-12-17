@@ -19,8 +19,16 @@ impl Kept {
         self.sign_in(SignInTo::again(server), window, cx);
     }
 
-    pub(super) fn put_away_sign_in(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn put_away_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let restore = self.signing_in_here(cx).and_then(|under| {
+            let draft = under.oauth.as_ref()?;
+            (!matches!(under.to(), SignInTo::Again { .. })).then(|| (under.to().clone(), draft.clone()))
+        });
         self.signing_in.update(cx, ToolSigningIn::put_away);
+        if let Some((to, draft)) = restore {
+            self.open_sign_in_refused(to, "Sign-in cancelled.".into(), window, cx);
+            self.show_review(draft, None);
+        }
     }
 
     pub(super) fn open_sign_in_page(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -40,8 +48,12 @@ impl Kept {
 
     pub(super) fn follow_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((to, why)) = self.signing_in_here(cx).and_then(came_to_nothing) {
-            self.open_sign_in_refused(to, why, window, cx);
-            self.put_away_sign_in(window, cx);
+            let draft = self.signing_in_here(cx).and_then(|under| under.oauth.clone());
+            self.open_sign_in_refused(to, why.clone(), window, cx);
+            if let Some(draft) = draft {
+                self.show_review(draft, Some(why));
+            }
+            self.signing_in.update(cx, ToolSigningIn::put_away);
         }
         cx.notify();
     }

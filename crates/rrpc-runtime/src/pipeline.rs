@@ -209,7 +209,7 @@ async fn resolve(slot: Reservation, result: Result<Response>) -> (Reservation, F
     let result = match result {
         Ok(Response::Reply(data)) => Ok(data),
         Ok(Response::Pending(pending)) => within(slot.deadline, pending).await,
-        Ok(Response::Refused(_) | Response::Feed { .. }) => Err(Error::Malformed),
+        Ok(Response::Refused(_) | Response::Feed { .. } | Response::Deferred { .. }) => Err(Error::Malformed),
         Err(e) => Err(e),
     };
     (slot, result.map_or_else(Frame::Failed, Frame::Reply))

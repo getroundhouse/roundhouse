@@ -25,13 +25,17 @@ const ACCOUNT_WAIT: Duration = Duration::from_secs(15);
 const TITLE_WAIT: Duration = Duration::from_secs(90);
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
-/// `agy models` creates no conversation files or summary-DB entries.
+/// Read the identity without opening a conversation. Older system installations only support the catalog probe.
 pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
     if options.login.is_some() {
         return Err(AgentError::Refused("Antigravity uses the login on its worker's machine".into()));
     }
     let bin = running::binary(options)?;
-    let (status, stdout, stderr) = run_models(&bin, scratch_dir, options).await?;
+    let (status, stdout, stderr) = probe(&bin, scratch_dir, options, &["login", "--status"]).await?;
+    if let Some(report) = login_status(status.success(), &stdout, &stderr) {
+        return Ok(report);
+    }
+    let (status, stdout, stderr) = probe(&bin, scratch_dir, options, &["models"]).await?;
     Ok(parse_models_account(status.success(), &stdout, &stderr)?)
 }
 
@@ -65,14 +69,48 @@ pub(super) fn parse_models_account(ok: bool, stdout: &str, stderr: &str) -> Resu
     Err(NoAccount::Unreadable)
 }
 
-async fn run_models(
+fn login_status(ok: bool, stdout: &str, stderr: &str) -> Option<AgentAccount> {
+    if !ok {
+        return stderr.trim().starts_with("Error: not signed in;").then(AgentAccount::default);
+    }
+    let status = stdout.trim();
+    let status = status.strip_suffix('.').unwrap_or(status);
+    let (method, email) =
+        if let Some(address) = status.strip_prefix("Signed in as ").and_then(|s| s.strip_suffix(" (Google OAuth)")) {
+            let (name, domain) = address.split_once('@')?;
+            if name.is_empty()
+                || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
+                || !domain.contains('.')
+                || !domain
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+            {
+                return None;
+            }
+            ("oauth", Some(address.to_owned()))
+        } else if status.starts_with("Signed in via Gemini API key (") && status.ends_with(')') {
+            ("api_key", None)
+        } else {
+            return None;
+        };
+    Some(AgentAccount {
+        logged_in: true,
+        email,
+        login: Some(method.into()),
+        model_provider: Some("Google".into()),
+        ..Default::default()
+    })
+}
+
+async fn probe(
     bin: &Path,
     cwd: &Path,
     options: &AgentOptions,
+    args: &[&str],
 ) -> Result<(std::process::ExitStatus, String, String), AgentError> {
     let mut command = Command::new(bin);
     command
-        .arg("models")
+        .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -148,6 +186,7 @@ pub async fn title_for(
 
 fn title_spec(cwd: &Path) -> AgentSpec {
     AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "title".into(),
         run: RunId::new(1),
         agent: AgentKind::Antigravity,
@@ -173,6 +212,31 @@ fn title_spec(cwd: &Path) -> AgentSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_status_keeps_only_the_email_and_method_when_available() {
+        let account = login_status(true, "Signed in as dev@example.com (Google OAuth).", "").unwrap();
+        assert_eq!(account.email.as_deref(), Some("dev@example.com"));
+        assert_eq!(account.login.as_deref(), Some("oauth"));
+        let key = login_status(true, "Signed in via Gemini API key (GEMINI_API_KEY).", "").unwrap();
+        assert!(key.email.is_none());
+        assert_eq!(key.login.as_deref(), Some("api_key"));
+        assert!(!login_status(false, "", "Error: not signed in; run 'agy login' to sign in").unwrap().logged_in);
+        assert!(login_status(false, "", "Unknown option --status").is_none());
+    }
+
+    #[test]
+    fn unrecognized_status_uses_the_catalog_instead_of_guessing_an_identity() {
+        for text in [
+            "Usage: agy login [--status]",
+            "Contact dev@example.com for help",
+            "Signed in as missing (Google OAuth).",
+            "Signed in as https://user:pass@example.com (Google OAuth).",
+            "Signed in as dev@example.com (unrecognized).",
+        ] {
+            assert_eq!(login_status(true, text, ""), None, "{text}");
+        }
+    }
 
     #[test]
     fn account_parser_distinguishes_oauth_api_key_and_signed_out() {

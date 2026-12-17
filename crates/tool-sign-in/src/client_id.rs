@@ -14,13 +14,13 @@ impl ClientId {
     }
 
     /// `None` where it can't be one, which RFC 6749, appendix A.1, has be printable ASCII.
-    pub(crate) fn given(text: &str) -> Option<Self> {
+    pub fn given(text: &str) -> Option<Self> {
         let printable = text.bytes().all(|b| b == b' ' || b.is_ascii_graphic());
         let is_one = printable && !text.trim().is_empty() && text.len() <= LONGEST;
         is_one.then(|| Self(text.to_string()))
     }
 
-    pub(crate) fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &str {
         &self.0
     }
 }

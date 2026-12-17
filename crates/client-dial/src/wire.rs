@@ -3,7 +3,7 @@ use std::io::{self, Read, Write};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use client_core::diagnostics::{Network, Path, Progress};
+use client_core::diagnostics::{IpVersion, Network, Path, Progress};
 use client_core::{Ends, Transport};
 use client_endpoint::{Closer, not_listed};
 use connection_iroh::{Connection as Dialed, RecvStream, SendStream, TransportAddr};
@@ -52,6 +52,7 @@ const WRITE_WITHIN: Duration = Duration::from_secs(10);
 pub(crate) struct Link {
     // Goes at client protocol 7. Only application calls on 6 need this pool. Admin still uses the link.
     calls: connection_rpc::Calls,
+    application: Option<crate::v7::Application>,
     pub(crate) connection: Dialed,
     /// Closes the endpoint the connection was dialed from as the link is dropped, if nothing else holds it.
     endpoint: Option<Closer>,
@@ -66,7 +67,7 @@ impl Link {
         hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
     ) -> Self {
         let calls = connection_rpc::Calls::new(connection.clone());
-        Self { calls, connection, endpoint: Some(endpoint), hub_runs }
+        Self { calls, connection, endpoint: Some(endpoint), hub_runs, application: None }
     }
 }
 
@@ -88,10 +89,21 @@ pub fn wire(
     endpoint: Closer,
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 ) -> Transport {
+    with_application(dialed, endpoint, hub_runs, None)
+}
+
+pub(super) fn with_application(
+    dialed: client_endpoint::Dialed,
+    endpoint: Closer,
+    hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+    application: Option<crate::v7::Application>,
+) -> Transport {
     let connection = dialed.connection;
     let reader = Reader { recv: dialed.recv, connection: connection.clone() };
     let writer = Writer { send: dialed.send, connection: connection.clone() };
-    Transport::new(reader, writer, Link::new(connection, endpoint, hub_runs))
+    let mut link = Link::new(connection, endpoint, hub_runs);
+    link.application = application;
+    Transport::new(reader, writer, link)
 }
 
 struct Running(tokio::task::JoinHandle<()>);
@@ -102,7 +114,7 @@ impl Drop for Running {
     }
 }
 
-fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
+pub(super) fn schedule(work: client_core::Work) -> io::Result<client_core::Scheduled> {
     Ok(Box::new(Running(runtime()?.spawn(work))))
 }
 
@@ -163,34 +175,56 @@ fn relay_host(addr: &TransportAddr) -> Option<Arc<str>> {
     })
 }
 
-fn route(selected: &TransportAddr, backup: impl FnOnce() -> Option<Arc<str>>) -> (Option<Path>, Option<Arc<str>>) {
-    match selected {
-        TransportAddr::Relay(_) => (Some(Path::Relay), relay_host(selected)),
-        TransportAddr::Ip(addr) if addr.ip().is_loopback() => (Some(Path::Loopback), None),
-        TransportAddr::Ip(addr) if addr.is_ipv4() => (Some(Path::DirectV4), backup()),
-        TransportAddr::Ip(_) => (Some(Path::DirectV6), backup()),
-        _ => (None, None),
+fn record_path(reading: &mut Network, addr: &TransportAddr, selected: bool, rtt: Duration) {
+    let path = match addr {
+        TransportAddr::Relay(_) => {
+            if selected || reading.relay.is_none() {
+                reading.relay = relay_host(addr);
+            }
+            Path::Relay
+        }
+        TransportAddr::Ip(addr) if addr.ip().is_loopback() => Path::Loopback,
+        TransportAddr::Ip(addr) => {
+            let family = if addr.is_ipv4() { IpVersion::V4 } else { IpVersion::V6 };
+            if selected || reading.direct.is_none() {
+                reading.direct = Some(family);
+            }
+            Path::Direct(family)
+        }
+        _ => return,
+    };
+    if selected {
+        reading.path = Some(path);
+        reading.rtt = Some(rtt);
+    }
+}
+
+pub(super) fn network(connection: &Dialed) -> Network {
+    let paths = connection.paths();
+    let mut reading = Network::default();
+    for path in &paths {
+        record_path(&mut reading, path.remote_addr(), path.is_selected(), path.rtt());
+    }
+    let stats = connection.stats();
+    Network {
+        received: stats.udp_rx.bytes,
+        sent: stats.udp_tx.bytes,
+        packets: stats.sent_packets,
+        lost: stats.lost_packets,
+        ..reading
     }
 }
 
 impl Ends for Link {
     fn network(&self) -> Option<Network> {
-        let paths = self.connection.paths();
-        let selected = paths.iter().find(connection_iroh::Path::is_selected);
-        // The endpoint can serve several hubs. Only this connection's open paths belong in its reading.
-        let (path, relay) = selected.as_ref().map_or_default(|selected| {
-            route(selected.remote_addr(), || paths.iter().find_map(|path| relay_host(path.remote_addr())))
-        });
-        let stats = self.connection.stats();
-        Some(Network {
-            path,
-            relay,
-            rtt: selected.map(|path| path.rtt()),
-            received: stats.udp_rx.bytes,
-            sent: stats.udp_tx.bytes,
-            packets: stats.sent_packets,
-            lost: stats.lost_packets,
-        })
+        let control = network(&self.connection);
+        let Some(mut app) = self.application.as_ref().and_then(Ends::network) else { return Some(control) };
+        // Both connections belong to this generation. Keep the route and RTT from the primary path.
+        app.received += control.received;
+        app.sent += control.sent;
+        app.packets += control.packets;
+        app.lost += control.lost;
+        Some(app)
     }
 
     fn hub_key(&self) -> Option<String> {
@@ -206,6 +240,9 @@ impl Ends for Link {
     }
 
     fn end(&self) {
+        if let Some(app) = &self.application {
+            app.end();
+        }
         // Not once the hub has closed it, since closing it again would put in place of why the hub did, such as that it
         // doesn't list this client's key, that this client did, and a client that asks why would be told nothing.
         if self.connection.close_reason().is_none() {
@@ -239,12 +276,16 @@ impl Ends for Link {
 impl Drop for Link {
     fn drop(&mut self) {
         self.end();
-        let Some(endpoint) = self.endpoint.take() else { return };
-        let closing = async move {
-            let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
-        };
-        let _ = block_on(closing);
+        if let Some(endpoint) = self.endpoint.take() {
+            close(endpoint);
+        }
     }
+}
+
+pub(super) fn close(endpoint: Closer) {
+    let _ = block_on(async move {
+        let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
+    });
 }
 
 /// Says why a stream failed: a hub that refused this client's key, or one that has gone.
@@ -286,17 +327,38 @@ impl Write for Writer {
 mod tests {
     use super::*;
 
+    fn open_paths<'a>(paths: impl Iterator<Item = (&'a TransportAddr, bool, Duration)>) -> Network {
+        let mut reading = Network::default();
+        for (addr, selected, rtt) in paths {
+            record_path(&mut reading, addr, selected, rtt);
+        }
+        reading
+    }
+
     #[test]
     fn the_selected_path_takes_precedence_over_a_backup_relay() {
         let v4 = TransportAddr::Ip("192.0.2.1:1234".parse().unwrap());
         let v6 = TransportAddr::Ip("[2001:db8::1]:1234".parse().unwrap());
         let relay = TransportAddr::Relay(connection_iroh::relay_url("https://active.example").unwrap());
-        let backup = || Some(Arc::from("backup.example"));
+        let backup = TransportAddr::Relay(connection_iroh::relay_url("https://backup.example").unwrap());
+        let fast = Duration::from_millis(2);
+        let slow = Duration::from_millis(90);
+        let direct = open_paths([(&v4, false, slow), (&v6, true, fast), (&backup, false, slow)].into_iter());
+        assert_eq!(direct.path, Some(Path::Direct(IpVersion::V6)));
+        assert_eq!(direct.direct, Some(IpVersion::V6));
+        assert_eq!(direct.relay.as_deref(), Some("backup.example"));
+        assert_eq!(direct.rtt, Some(fast));
 
-        assert_eq!(route(&v4, backup), (Some(Path::DirectV4), backup()));
-        assert_eq!(route(&v6, backup), (Some(Path::DirectV6), backup()));
-        assert_eq!(route(&v4, || None), (Some(Path::DirectV4), None));
-        assert_eq!(route(&relay, backup), (Some(Path::Relay), Some("active.example".into())));
+        let relayed = open_paths([(&relay, true, slow), (&backup, false, fast), (&v4, false, fast)].into_iter());
+        assert_eq!(relayed.path, Some(Path::Relay));
+        assert_eq!(relayed.direct, Some(IpVersion::V4));
+        assert_eq!(relayed.relay.as_deref(), Some("active.example"));
+        assert_eq!(relayed.rtt, Some(slow));
+
+        let unselected = open_paths([(&v4, false, fast), (&relay, false, slow)].into_iter());
+        assert_eq!((unselected.path, unselected.rtt), (None, None));
+        assert_eq!(unselected.direct, Some(IpVersion::V4));
+        assert_eq!(unselected.relay.as_deref(), Some("active.example"));
     }
 
     #[test]

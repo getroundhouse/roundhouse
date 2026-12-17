@@ -8,9 +8,9 @@ use providers::{Feature, WorkerBuilds};
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 
+use super::opening::{Opened, in_memory};
 use super::*;
 use crate::Timers;
-use crate::machine_environment::MachineEnvironment;
 use crate::published_workers::PublishedWorkers;
 
 const HELLO_WITHIN: Duration = Timers::DEFAULT.provider_hello_within;
@@ -20,16 +20,10 @@ where
     F: Fn(usize, DuplexStream) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    Box::new(move || {
-        let (hub_end, provider_end) = tokio::io::duplex(64 * 1024);
-        tokio::spawn(serves(opens.fetch_add(1, Ordering::SeqCst), provider_end));
-        let (reader, writer) = tokio::io::split(hub_end);
-        let opened = Opened { reader: Box::new(reader), writer: Box::new(writer), process: None };
-        Box::pin(async move { io::Result::Ok(opened) })
-    })
+    in_memory(Protocol::One, opens, serves)
 }
 
-fn local(dir: &Path) -> Arc<dyn Provider> {
+pub(super) fn local(dir: &Path) -> Arc<dyn Provider> {
     Arc::new(LocalProvider::new(LocalConfig {
         worker_exe: dir.join("roundhoused"),
         instances_dir: dir.join("instances"),
@@ -114,7 +108,7 @@ pub(crate) fn provider_making(name: &str, targets: Vec<protocol::model::WorkerTa
 }
 
 pub(crate) fn provider_that_cant_start(name: &str) -> Arc<ProgramProvider> {
-    let open: Open = Box::new(|| Box::pin(async { Err::<Opened, _>(io::Error::other("no such program")) }));
+    let open = Open::new(Protocol::One, |_| Box::pin(async { Err::<Opened, _>(io::Error::other("no such program")) }));
     Arc::new(linked(name, HELLO_WITHIN, open))
 }
 
@@ -286,7 +280,8 @@ fn script(dir: &Path, then: &str) -> Open {
     let script = format!("echo $$ > {}; read -r hello; printf '%s' '{reply}'; {then}", pid.display());
     process(
         ProviderCommand { program: Program::At("/bin/sh".into()), args: vec!["-c".into(), script] },
-        MachineEnvironment::only(&[]),
+        Protocol::One,
+        process::testing::WholeEnvironment::for_a_test(dir).given(),
     )
 }
 

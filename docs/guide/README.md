@@ -28,9 +28,13 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 ## Guides
 
 - [Connect to another machine's hub](guides/connect-another-hub.md): control a Mac's workspaces from another desktop
+- [Reach a nearby hub without internet](guides/reach-a-nearby-hub.md) on a shared network
+- [Check the hub connection](guides/check-the-hub-connection.md) to see which path carried traffic during a delay
 - [Keep a server's hub up to date](guides/keep-a-servers-hub-up-to-date.md): it updates itself once nobody is using it
+- [Choose accounts, machines and workspace scripts](guides/choose-agents-and-machines.md) for new work
 - [Use your ChatGPT plan with Codex](guides/connect-codex.md) on this machine or another one
 - [Add an MCP server to a project](guides/add-a-project-mcp-server.md) and choose which account its agents use
+  - [Use your own OAuth client for an MCP server](guides/use-an-oauth-client.md)
 - [Hand a task to an agent](guides/hand-a-task-to-an-agent.md): make a workspace, and say what to work on
 - [Point an agent to another workspace](guides/link-to-a-workspace.md) to share its chats or changes on the same hub
 - [Know when an agent needs you](guides/know-when-an-agent-needs-you.md): the mark, a bright title, and notifications

@@ -116,16 +116,24 @@ pub(super) fn from_worker(body: EventBody) -> EventBody {
 
 fn allowed_by_the_hub(session: &LiveSession, body: &EventBody) -> Option<ApprovalId> {
     let EventBody::ApprovalRequested { approval_id, request, .. } = body else { return None };
-    let mode = session.state.lock().settings.mode;
     let set_to = session.hub().is_ok_and(|hub| hub.allows_asked_in_full_access());
-    the_hub_allows(mode, request, set_to).then(|| approval_id.clone())
+    let state = session.state.lock();
+    the_hub_allows(state.kind, state.settings.mode, request, set_to).then(|| approval_id.clone())
 }
 
 /// A call asked about with full access, which comes whatever the mode, as Claude's CLI asks before a command it can't
 /// check. The person decides anything else, and anything in plan mode. The hub decides this, not an adapter, since
 /// the setting is the hub's.
-pub(super) fn the_hub_allows(mode: ApprovalMode, request: &Request, set_to: bool) -> bool {
-    set_to && mode.is_full_access() && matches!(request.asks, Asks::Call { .. })
+pub(super) fn the_hub_allows(
+    agent: protocol::model::AgentKind,
+    mode: ApprovalMode,
+    request: &Request,
+    set_to: bool,
+) -> bool {
+    agent == protocol::model::AgentKind::Claude
+        && set_to
+        && mode.is_full_access()
+        && matches!(request.asks, Asks::Call { .. })
 }
 
 /// Passed on from a spawned task, since the agent's worker replies on the connection whose events this task takes

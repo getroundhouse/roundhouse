@@ -54,11 +54,8 @@ impl Server {
             First::Single(request) => request,
         };
         let (cx, deadline) = self.context(&request, start)?;
-        let open = if matches!(cx.method().kind, Kind::Command(_) | Kind::Query(_)) {
-            deadline
-        } else {
-            deadline.min(start + self.router.spec.open_timeout)
-        };
+        let is_call = matches!(cx.method().kind, Kind::Command(_) | Kind::Query(_));
+        let open = if is_call { deadline } else { deadline.min(start + self.router.spec.open_timeout) };
         let incremental = cx.incremental();
         let watch = if request.watching {
             Some(self.watches.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?)
@@ -66,33 +63,44 @@ impl Server {
             None
         };
         let response = within(open, self.handle(&request.name, cx, request.input)).await?;
-        match response {
+        let (initial, through, next, accept_by) = match response {
             Response::Pending(result) => {
                 let data = within(deadline, result).await?;
-                within(deadline, pipe.write(Frame::Reply(data), limit)).await
+                return within(deadline, pipe.write(Frame::Reply(data), limit)).await;
             }
-            Response::Reply(data) => within(deadline, pipe.write(Frame::Reply(data), limit)).await,
-            Response::Refused(data) => within(open, pipe.write(Frame::Refused(data), limit)).await,
-            Response::Feed { initial, through, next } => {
-                if request.minimum.is_some_and(|n| through < n) {
-                    return Err(Error::Lagged);
+            Response::Reply(data) => return within(deadline, pipe.write(Frame::Reply(data), limit)).await,
+            Response::Refused(data) => return within(open, pipe.write(Frame::Refused(data), limit)).await,
+            Response::Feed { initial, through, next } => (initial, through, next, open),
+            Response::Deferred { initial, next } => {
+                if is_call {
+                    return Err(Error::Malformed);
                 }
-                if initial.len() > self.limits.snapshot_bytes || self.limits.page_bytes == 0 {
-                    return Err(Error::TooLarge);
-                }
-                let accepted = Frame::Accepted { through, size: initial.len() as u64 };
-                within(open, pipe.write(accepted, limit)).await?;
-                for chunk in initial.chunks(self.limits.page_bytes) {
-                    within(deadline, pipe.write(Frame::Page(chunk.to_vec()), limit)).await?;
-                }
-                drop(initial);
-                drop(permit);
-                if let Some(slot) = watch {
-                    self.follow(pipe, next, slot, incremental).await?;
-                }
-                Ok(())
+                within(open, pipe.write(Frame::Registered, limit)).await?;
+                let (initial, through) = tokio::select! {
+                    biased;
+                    _ = pipe.recv.read_u8() => return Ok(()),
+                    result = within(deadline, initial) => result?,
+                };
+                (initial, through, next, deadline)
             }
+        };
+        if request.minimum.is_some_and(|n| through < n) {
+            return Err(Error::Lagged);
         }
+        if initial.len() > self.limits.snapshot_bytes || self.limits.page_bytes == 0 {
+            return Err(Error::TooLarge);
+        }
+        let accepted = Frame::Accepted { through, size: initial.len() as u64 };
+        within(accept_by, pipe.write(accepted, limit)).await?;
+        for chunk in initial.chunks(self.limits.page_bytes) {
+            within(deadline, pipe.write(Frame::Page(chunk.to_vec()), limit)).await?;
+        }
+        drop(initial);
+        drop(permit);
+        if let Some(slot) = watch {
+            self.follow(pipe, next, slot, incremental).await?;
+        }
+        Ok(())
     }
 
     pub(crate) fn context(&self, request: &Start, start: Instant) -> Result<(Context, Instant)> {

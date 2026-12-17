@@ -37,9 +37,11 @@ gpui_kit::assets::icon_assets!(
         GitPullRequestDraft,
         Goal,
         ImagePlus,
+        KeyRound,
         LayoutGrid,
         Lightbulb,
         Link,
+        ListChecks,
         Mail,
         MailOpen,
         MessageCircleQuestionMark,
@@ -52,6 +54,7 @@ gpui_kit::assets::icon_assets!(
         PencilSparkles,
         Plug,
         Reply,
+        Route,
         Server,
         Split,
         Terminal,
@@ -60,6 +63,7 @@ gpui_kit::assets::icon_assets!(
         Unlink,
         Volume2,
         VolumeX,
+        Wifi,
         Wrench,
     ]
 );

@@ -145,6 +145,14 @@ fn a_hub_provider_edit_and_a_project_preference_are_separate_requests() {
         r#"{"method":"change_provider","name":"sandbox","expected":7,"change":{"action":"make_default"}}"#,
     );
     asked(
+        ClientRequest::ChangeProvider(ChangeProvider {
+            name: "sandbox".into(),
+            expected: Some(Rev::new(7)),
+            change: ProviderChange::Test,
+        }),
+        r#"{"method":"change_provider","name":"sandbox","expected":7,"change":{"action":"test"}}"#,
+    );
+    asked(
         ClientRequest::ChangeMachine(ChangeMachine {
             project: "p".into(),
             provider: "sandbox".into(),
@@ -232,5 +240,36 @@ fn archiving_and_removing_repositories_name_the_revision_the_person_saw() {
             clones: None,
         }),
         r#"{"method":"project_add","client_request_id":"edit","project":{"kind":"edit","id":"p","expected":0,"remove":["r"],"force":false},"repositories":[]}"#,
+    );
+}
+
+#[test]
+fn scripts_belong_to_a_project_and_installations_belong_to_the_local_machine() {
+    use protocol::client::machines::{ChooseLocalCli, MachineInfo, ReadMachineInfo, SaveWorkspaceScripts};
+    use protocol::model::{AgentKind, Rev, WorkspaceScripts};
+    asked(
+        ClientRequest::SaveWorkspaceScripts(SaveWorkspaceScripts {
+            project: "p".into(),
+            expected: Rev::new(2),
+            scripts: WorkspaceScripts { setup: "make".into(), archive: String::new() },
+        }),
+        r#"{"method":"save_workspace_scripts","project":"p","expected":2,"scripts":{"setup":"make","archive":""}}"#,
+    );
+    asked(ClientRequest::MachineInfo(ReadMachineInfo {}), r#"{"method":"machine_info"}"#);
+    asked(
+        ClientRequest::ChooseLocalCli(ChooseLocalCli {
+            agent: AgentKind::Codex,
+            source: protocol::model::CliSource::System,
+        }),
+        r#"{"method":"choose_local_cli","agent":"codex","source":"system"}"#,
+    );
+    answered(
+        ClientResponse::MachineInfo(MachineInfo {
+            hub: "h".into(),
+            name: "Studio".into(),
+            installations: vec![],
+            logins: vec![],
+        }),
+        r#"{"result":"machine_info","hub":"h","name":"Studio","installations":[],"logins":[]}"#,
     );
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use protocol::client::hub::{Hub, HubStatus};
-use rrpc::{Change, Context, Error, Feed, Result};
+use protocol::client::hub::{Hub, HubStatus, Nearby, NearbyOffer};
+use rrpc::{Change, Context, Error, Feed, HandlerResult, Result};
 use tokio::sync::Mutex;
 
 use super::rpc::Service;
@@ -9,6 +9,19 @@ use super::rpc::Service;
 impl Hub for Service {
     fn status(&self, cx: Context) -> impl Future<Output = Result<Feed<HubStatus, HubStatus>>> {
         std::future::ready(self.status_feed(&cx))
+    }
+
+    async fn nearby(&self, cx: Context, offer: NearbyOffer) -> HandlerResult<Nearby> {
+        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        let wire = self.paired.as_ref().ok_or(Error::Unsupported)?;
+        let mut reply = Nearby { shared_network: true, peer_to_peer_wifi: false, enrolled: false };
+        let check = match offer {
+            NearbyOffer::MethodsOnly => return cx.reply(reply),
+            NearbyOffer::Enroll => None,
+            NearbyOffer::Check(check) => Some(check),
+        };
+        reply.enrolled = self.hub.enroll_discovery(wire, check, &self.access.revoked).await;
+        cx.reply(reply)
     }
 }
 

@@ -14,6 +14,7 @@ pub mod goals;
 pub mod hints;
 pub mod link;
 pub mod marking;
+pub mod mcp_oauth;
 pub mod moving;
 pub mod prompt_cache;
 pub mod records;

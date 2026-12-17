@@ -1,5 +1,7 @@
 //! Activity on the connected hub. Recovery and shutdown have their own checks in Admin.
 
+use std::time::Duration;
+
 use rrpc::{Error, Result};
 
 use crate::model::Rev;
@@ -54,8 +56,38 @@ impl rrpc::Apply<HubStatus> for HubStatus {
     }
 }
 
+/// A check belongs to this connection. Only devices with credential storage can enroll.
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NearbyOffer {
+    #[n(1)]
+    MethodsOnly,
+    #[n(2)]
+    Enroll,
+    #[n(3)]
+    Check(#[n(1)] [u8; 16]),
+}
+
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Nearby {
+    #[n(1)]
+    pub shared_network: bool,
+    #[n(2)]
+    pub peer_to_peer_wifi: bool,
+    /// Save the key derived from this connection only if the hub already saved its copy.
+    #[n(3)]
+    pub enrolled: bool,
+}
+
+const NEARBY_TIMEOUT: Duration = Duration::from_secs(10);
+
 #[rrpc::service]
 pub trait Hub {
     #[subscription]
     fn status() -> State<HubStatus, HubStatus>;
+
+    // A new connection makes a fresh check, even if the previous reply was lost.
+    #[rpc(timeout = NEARBY_TIMEOUT, retry = never)]
+    fn nearby(offer: NearbyOffer) -> Command<Nearby>;
 }

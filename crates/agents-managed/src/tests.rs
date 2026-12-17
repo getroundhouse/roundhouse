@@ -168,6 +168,32 @@ fn antigravity_runs_under_the_name_its_installer_gives_it() {
 }
 
 #[tokio::test]
+async fn a_system_installation_is_resolved_again_on_every_launch() {
+    use protocol::model::CliSource;
+
+    let dir = tempfile::tempdir().unwrap();
+    let managed = dir.path().join("managed");
+    let program = dir.path().join(format!("agy{}", std::env::consts::EXE_SUFFIX));
+    fs::write(&program, []).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let path = std::env::join_paths([Path::new("."), dir.path()]).unwrap();
+    let env = Environment::NONE.with("PATH", path);
+    let clis = AgentClis::new(None, None, None, Some(managed.clone()));
+    let agent = AgentKind::Antigravity;
+    assert!(clis.prepare_selected(agent, CliSource::Unknown, &env).await.is_err());
+    let system = clis.prepare_selected(agent, CliSource::System, &env).await.unwrap();
+    assert_eq!(system.options(None, env.clone()).binary.explicit.as_ref(), Some(&program));
+    fs::remove_file(program).unwrap();
+    assert!(clis.prepare_selected(agent, CliSource::System, &env).await.is_err());
+    let pinned = clis.prepare_selected(agent, CliSource::Managed, &env).await.unwrap();
+    assert_eq!(pinned.options(None, env).binary.explicit, Some(managed));
+}
+
+#[tokio::test]
 async fn a_given_program_needs_no_cache_and_a_missing_cache_never_selects_a_system_cli() {
     let home = tempfile::tempdir().unwrap();
     let program = home.path().join("stand-in");

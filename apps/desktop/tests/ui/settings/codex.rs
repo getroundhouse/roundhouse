@@ -21,8 +21,8 @@ fn hub() -> TestHub {
 }
 
 fn choose(ui: &mut Ui<'_>) {
+    ui.click("codex");
     ui.click("accounts-connect");
-    ui.click_menu_item("Codex");
     ui.wait("the ChatGPT panel", |ui| ui.on(GO));
     assert!(!ui.has("accounts-token"));
 }
@@ -104,8 +104,8 @@ fn renewing_uses_the_same_account_and_cancel_puts_away_the_listener(cx: &mut Tes
     hub.accounts().add(&account());
     begins(&hub);
     let (hub, mut ui) = in_agents_of(cx, hub);
-    ui.click("account-more-codex-login-test");
-    ui.click_menu_item("Renew");
+    ui.click("codex");
+    ui.click("renew");
     ui.wait("the sign-in", |ui| ui.on(GO));
     let _ = start(&mut ui);
     ui.click("cancel");

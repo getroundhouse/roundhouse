@@ -1,5 +1,5 @@
 //! Finds what's drawn by its label, for what a test can't know the ID of, such as a tool call's line.
-use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::{ElementSnapshot, TestQueryExt as _};
 use gpui_kit::{App, AppContext as _, ElementId, SharedString, Window};
 #[cfg(target_os = "macos")]
 use look::Region;
@@ -20,14 +20,6 @@ pub(crate) fn first_labelled_in(window: &Window, region: Region, label: &str) ->
 
 pub(crate) fn labelled(window: &Window, label: &str) -> ElementId {
     window.find_by_label(label).path().last().unwrap().clone()
-}
-
-/// Clicks the item labelled `label` in the menu that's open, rather than anything else with that label. Like
-/// [`click`](super::click), it draws a frame to find it and none after, for a test that counts the frames that follow,
-/// and refuses an item that's off.
-pub(crate) fn click_menu_item(window: &mut Window, label: &str, cx: &mut App) {
-    window.render_frame(cx);
-    click_menu_item_drawn(window, label, cx);
 }
 
 fn click_menu_item_drawn(window: &mut Window, label: &str, cx: &mut App) {

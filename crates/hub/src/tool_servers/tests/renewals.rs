@@ -106,7 +106,7 @@ fn renewed_tokens_take_the_place_of_those_before_and_leave_the_record_as_it_is()
     assert!(kept.len() == 1 && kept[0].ends_with(&tokens), "{kept:?}");
     assert_eq!(holding(dir.path(), "made-up-t"), Vec::<String>::new());
     assert!(servers.check_sign_ins(not_due_at_ms() + 1).unwrap().due.is_empty(), "it isn't due until the new one is");
-    assert_eq!(servers.signed_in_by(&"t".into()).unwrap(), Some(server), "it's still the sign-in that made it");
+    assert_eq!(servers.signed_in_by(&"t".into(), None).unwrap(), Some(server), "it's still the sign-in that made it");
 }
 
 #[test]

@@ -57,8 +57,16 @@ impl Waiting {
         self.by_id.lock().get(id).is_some_and(|entry| Arc::ptr_eq(&entry.sign_in, sign_in))
     }
 
+    #[cfg(test)]
     pub(super) fn cancel(&self, id: &ToolSignInId) {
-        self.by_id.lock().remove(id);
+        self.cancel_from(id, None);
+    }
+
+    pub(super) fn cancel_from(&self, id: &ToolSignInId, device: Option<&protocol::model::DeviceId>) {
+        let mut by_id = self.by_id.lock();
+        if by_id.get(id).is_some_and(|e| e.sign_in.to.device() == device) {
+            by_id.remove(id);
+        }
     }
 
     pub(super) fn end(&self, id: &ToolSignInId, sign_in: &Arc<WaitingSignIn>) {

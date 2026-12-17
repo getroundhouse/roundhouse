@@ -10,6 +10,7 @@ client-endpoint.workspace = true
 # The key in the system's credential store, through the store the keyring project maintains for each.
 keyring-core.workspace = true
 parking_lot.workspace = true
+protocol.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
@@ -28,7 +29,6 @@ zbus-secret-service-keyring-store.workspace = true
 
 [dev-dependencies]
 # Where builds before this one kept the desktop app's key in a file.
-protocol.workspace = true
 tempfile.workspace = true
 
 [lints]

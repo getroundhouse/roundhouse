@@ -26,7 +26,7 @@ pinned! {
     "client_calls/account_sign_ins.rs" => [AccountSignInStart(_), AccountSignInFinish(_), AccountSignInCancel(_)],
     "client_calls/devices.rs" => [PairingStart, PairingWait(_), DeviceList, DeviceRevoke(_)],
     "client_calls/hub_settings.rs" => [HubConfigure(_)],
-    "client_calls/projects.rs" => [ChangeProvider(_), ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ProjectAdd(_), ChangeProject(_), ChangeArchive(_), ProjectRename(_), CheckProjectFolder(_), ProjectProgress(_), ListRepositoryOwners(_)],
+    "client_calls/projects.rs" => [ChangeProvider(_), SaveWorkspaceScripts(_), MachineInfo(_), ChooseLocalCli(_), ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ProjectAdd(_), ChangeProject(_), ChangeArchive(_), ProjectRename(_), CheckProjectFolder(_), ProjectProgress(_), ListRepositoryOwners(_)],
     "client_calls/requests.rs" => [
         Hello(_), HubStatus, HubShutdown, HubShutdownIfIdle, HubRestart, HubUpdateTo(_), ClientInUse(_),
         RepoAdd(_),

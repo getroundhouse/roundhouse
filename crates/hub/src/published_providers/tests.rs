@@ -100,6 +100,51 @@ pub(crate) fn kept_in(released: ReleasedHubs, dir: &Path) -> PublishedProviders 
     PublishedProviders::new(released, Some(CHANNEL), dir.to_owned())
 }
 
+/// Resume a complete download. Selection, checksum verification and installation all run offline.
+#[cfg(unix)]
+pub(crate) fn install_two(dir: &Path, script: &str) {
+    let name = "microsandbox";
+    let held = archive(&program(name), script.as_bytes());
+    let published = Publishing::new()
+        .provider(name, "0.1.8", 1, "older protocol")
+        .provider(name, "0.1.9", 3, "newer protocol")
+        .listing(name, "0.1.7", 2, &held, Vec::new());
+    let key = published.key();
+    let list = Providers { listed: published.listed }.to_json().unwrap();
+    let signature = published.pair.sign(&list);
+    let verified = Providers::read(&list, signature.as_ref(), &key).unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join(format!("{name}.tar.gz.part")), held).unwrap();
+    super::keeping::install(&verified, "offline", LIST, dir, name, 2).unwrap();
+}
+
+#[tokio::test]
+async fn only_provider_one_can_launch_offline_without_a_matching_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let vm = dir.path().join("vm");
+    std::fs::create_dir(&vm).unwrap();
+    let executable = vm.join(program("vm"));
+    std::fs::write(&executable, "kept").unwrap();
+    let offline = PublishedProviders::new(nowhere(), None, dir.path().to_owned());
+    let incompatible = || async {
+        let result = offline.program("vm", 2).await;
+        assert!(matches!(result, Err(NoProvider::Incompatible { protocol: 2, .. })), "{result:?}");
+    };
+    incompatible().await;
+    assert_eq!(offline.program("vm", 1).await.unwrap(), executable);
+    let listing = vm.join("listed.json");
+    std::fs::write(&listing, "{").unwrap();
+    incompatible().await;
+    for (name, protocol) in [("other", 2), ("vm", 1), ("vm", 3)] {
+        let published = Publishing::new().provider(name, "0.1.7", protocol, "kept");
+        std::fs::write(&listing, serde_json::to_vec(&published.listed[0]).unwrap()).unwrap();
+        incompatible().await;
+        if name == "vm" {
+            assert_eq!(offline.program(name, protocol).await.unwrap(), executable);
+        }
+    }
+}
+
 #[cfg(unix)]
 mod fetching_one {
     use std::path::PathBuf;
@@ -134,8 +179,8 @@ mod fetching_one {
         let (server, released) = published().serve();
         let providers = kept_in(released, dir.path());
 
-        let first = providers.program("vm").await.unwrap();
-        let again = providers.program("vm").await.unwrap();
+        let first = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
+        let again = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
 
         assert_eq!(first, kept(dir.path(), "vm"));
         assert_eq!(again, first);
@@ -151,11 +196,11 @@ mod fetching_one {
     async fn a_newer_provider_takes_the_place_of_the_one_kept() {
         let dir = tempfile::tempdir().unwrap();
         let (_older, released) = published().serve();
-        kept_in(released, dir.path()).program("vm").await.unwrap();
+        kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
         let newer = Publishing::new().provider("vm", NEWER, PROVIDER_PROTOCOL_VERSION, &says(NEWER));
         let (_newer, released) = newer.serve();
 
-        let program = kept_in(released, dir.path()).program("vm").await.unwrap();
+        let program = kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
 
         assert_eq!(std::fs::read_to_string(program).unwrap(), says(NEWER));
     }
@@ -164,19 +209,23 @@ mod fetching_one {
     async fn a_hub_that_cant_get_the_newest_runs_the_provider_it_kept() {
         let dir = tempfile::tempdir().unwrap();
         let (_server, released) = published().serve();
-        let program = kept_in(released, dir.path()).program("vm").await.unwrap();
+        let program = kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
         let wont_run = stand_in(NEWER, "").replace("exit;", "exit 1;");
         let broken = Publishing::new().provider("vm", NEWER, PROVIDER_PROTOCOL_VERSION, &wont_run);
         let (_broken, cant_run) = broken.serve();
         let (_unlisted, unlisted) = Publishing::new().serve();
 
         for released in [nowhere(), cant_run, unlisted] {
-            let kept = kept_in(released, dir.path()).program("vm").await.unwrap();
+            let kept = kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap();
             assert_eq!(kept, program);
             assert_eq!(std::fs::read_to_string(kept).unwrap(), says(OLDER));
         }
         let offline = PublishedProviders::new(nowhere(), None, dir.path().to_owned());
-        assert_eq!(offline.program("vm").await.unwrap(), program, "where no release publishes providers");
+        assert_eq!(
+            offline.program("vm", PROVIDER_PROTOCOL_VERSION).await.unwrap(),
+            program,
+            "where no release publishes providers"
+        );
     }
 
     #[tokio::test]
@@ -186,13 +235,13 @@ mod fetching_one {
         let another = archive(&program("vm"), says(NEWER).as_bytes());
         let swapped = Publishing::new().listing("vm", OLDER, PROVIDER_PROTOCOL_VERSION, &held, another);
         let (_swapped, released) = swapped.serve();
-        let refused = kept_in(released, dir.path()).program("vm").await;
+        let refused = kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await;
         assert!(matches!(refused, Err(NoProvider::Unfetched { .. })), "{refused:?}");
 
         let misnamed = archive("somewhere/roundhouse-vm", says(OLDER).as_bytes());
         let empty = Publishing::new().listing("vm", OLDER, PROVIDER_PROTOCOL_VERSION, &misnamed, misnamed.clone());
         let (_empty, released) = empty.serve();
-        let refused = kept_in(released, dir.path()).program("vm").await;
+        let refused = kept_in(released, dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await;
         assert!(matches!(refused, Err(NoProvider::Unkept { .. })), "{refused:?}");
         assert!(!kept(dir.path(), "vm").exists());
     }
@@ -203,15 +252,16 @@ async fn with_no_provider_kept_a_hub_that_cant_get_one_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let (server, released) = Publishing::new().provider("vm", "0.1.5", PROVIDER_PROTOCOL_VERSION + 1, "").serve();
 
-    let unspoken = kept_in(released.clone(), dir.path()).program("vm").await;
+    let unspoken = kept_in(released.clone(), dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await;
     assert!(matches!(unspoken, Err(NoProvider::NotListed { .. })), "{unspoken:?}");
-    let unlisted = kept_in(released, dir.path()).program("other").await;
+    let unlisted = kept_in(released, dir.path()).program("other", PROVIDER_PROTOCOL_VERSION).await;
     assert!(matches!(unlisted, Err(NoProvider::NotListed { .. })), "{unlisted:?}");
     assert!(!server.asked().iter().any(|asked| asked.ends_with(".tar.gz")), "no archive is fetched");
 
-    let unread = kept_in(nowhere(), dir.path()).program("vm").await;
+    let unread = kept_in(nowhere(), dir.path()).program("vm", PROVIDER_PROTOCOL_VERSION).await;
     assert!(matches!(unread, Err(NoProvider::Unread { .. })), "{unread:?}");
-    let nowhere_to_look = PublishedProviders::new(nowhere(), None, dir.path().to_owned()).program("vm").await;
+    let nowhere_to_look =
+        PublishedProviders::new(nowhere(), None, dir.path().to_owned()).program("vm", PROVIDER_PROTOCOL_VERSION).await;
     assert!(matches!(nowhere_to_look, Err(NoProvider::NoPlatform)), "{nowhere_to_look:?}");
 }
 
@@ -224,11 +274,11 @@ async fn a_list_another_key_signed_and_a_name_that_could_leave_the_folder_are_re
         Publishing::new().provider("vm", "0.1.5", PROVIDER_PROTOCOL_VERSION, "").serve_signed(Some(signature));
     let providers = kept_in(released, dir.path());
 
-    let unsigned = providers.program("vm").await;
+    let unsigned = providers.program("vm", PROVIDER_PROTOCOL_VERSION).await;
     assert!(matches!(unsigned, Err(NoProvider::Refused { .. })), "{unsigned:?}");
     let asked = server.asked().len();
     for name in ["../vm", "", "Vm", "vm/other"] {
-        let refused = providers.program(name).await;
+        let refused = providers.program(name, PROVIDER_PROTOCOL_VERSION).await;
         assert!(matches!(refused, Err(NoProvider::Name(_))), "{name}: {refused:?}");
     }
     assert_eq!(server.asked().len(), asked, "nothing is read for a name that isn't one");

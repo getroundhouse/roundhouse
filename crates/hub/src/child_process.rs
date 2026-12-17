@@ -42,6 +42,15 @@ pub(crate) fn spawn(
     machine: &MachineEnvironment,
     stderr: Stderr<'_>,
 ) -> io::Result<Spawned> {
+    spawn_in(program, args, &machine.with(own), stderr)
+}
+
+pub(crate) fn spawn_in(
+    program: &str,
+    args: &[String],
+    environment: &process::Environment,
+    stderr: Stderr<'_>,
+) -> io::Result<Spawned> {
     let context = |what: String| move |e: io::Error| io::Error::new(e.kind(), format!("{what}: {e}"));
     let stderr = match stderr {
         Stderr::Log(log) => {
@@ -55,7 +64,7 @@ pub(crate) fn spawn(
     };
     let mut child = Command::new(program);
     child.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(stderr).kill_on_drop(true);
-    machine.with(own).apply(child.as_std_mut());
+    environment.apply(child.as_std_mut());
     process::own_group(child.as_std_mut());
     let mut child = child.spawn().map_err(context(format!("starting {program}")))?;
     let (Some(writer), Some(reader)) = (child.stdin.take(), child.stdout.take()) else {

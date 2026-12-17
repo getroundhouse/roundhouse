@@ -1,10 +1,10 @@
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use connection_iroh::TransportError;
-use iroh::endpoint::{PortmapperConfig, presets};
+use iroh::endpoint::{Builder, PortmapperConfig, presets};
 use iroh::{Endpoint, RelayMode};
 use protocol::dialing::{ClientProtocol, HubAddress, PAIR_ALPN, WORKER_ALPN};
 use tracing::{info, warn};
@@ -51,7 +51,7 @@ pub struct Clients {
 }
 
 pub struct HubEndpoint {
-    endpoint: Endpoint,
+    pub(crate) endpoint: Endpoint,
     relays: Relays,
 }
 
@@ -67,7 +67,7 @@ impl HubEndpoint {
     ) -> Result<Self, EndpointError> {
         let (key, port) = key_file::read_or_make(key_file)?;
         let endpoint = match port {
-            Some(kept) => match bind_again(&key, &relays, kept, clients).await {
+            Some(kept) => match bind_with_retry(&key, &relays, kept, clients).await {
                 Ok(endpoint) => endpoint,
                 Err(e) => {
                     warn!(name: "endpoint.port_taken", port = kept, error = %e, "Couldn't bind the port the hub's endpoint had, so it takes another");
@@ -107,9 +107,10 @@ impl HubEndpoint {
     }
 }
 
-/// Tries for a while, since a hub that restarts at once may not have let the port go yet.
+/// A restarting hub may still hold the saved port. With port zero, try a fresh port each time
+/// in case another process took it between selection and binding both sockets.
 #[expect(clippy::disallowed_methods, reason = "the pace between tries to bind a port that's still being let go of")]
-async fn bind_again(
+async fn bind_with_retry(
     key: &iroh::SecretKey,
     relays: &Relays,
     port: u16,
@@ -133,7 +134,7 @@ async fn bind_another(
     clients: Option<&Clients>,
 ) -> Result<Endpoint, EndpointError> {
     if relays.any() {
-        return bind(key, relays, 0, clients).await;
+        return bind_with_retry(key, relays, 0, clients).await;
     }
     // At least one, as `Ports` holds.
     let ports = range.end - range.start;
@@ -170,7 +171,7 @@ async fn bind(
     }
     let builder = builder.alpns(alpns);
     let builder = match relays.urls().map_err(|e| TransportError::Bind(e.to_string()))? {
-        Some(urls) => builder.relay_mode(urls.mode()).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))),
+        Some(urls) => network_sockets(builder.relay_mode(urls.mode()), port),
         None => builder
             .relay_mode(RelayMode::Disabled)
             .portmapper_config(PortmapperConfig::Disabled)
@@ -179,4 +180,15 @@ async fn bind(
     };
     let builder = builder.map_err(|e| TransportError::Bind(e.to_string()))?;
     Ok(builder.bind().await.map_err(|e| TransportError::Bind(e.to_string()))?)
+}
+
+/// DNS-SD gives both address families one port. Asking iroh for port zero twice would pick
+/// two independent ports. Let the OS choose one, then require both binds wherever IPv6 works.
+fn network_sockets(builder: Builder, port: u16) -> Result<Builder, iroh::endpoint::InvalidSocketAddr> {
+    let builder = builder.clear_ip_transports();
+    let Ok(free) = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).and_then(|probe| probe.local_addr()) else {
+        return builder.bind_addr((Ipv4Addr::UNSPECIFIED, port));
+    };
+    let port = if port == 0 { free.port() } else { port };
+    builder.bind_addr((Ipv4Addr::UNSPECIFIED, port))?.bind_addr((Ipv6Addr::UNSPECIFIED, port))
 }

@@ -66,6 +66,7 @@ impl Kept {
     pub(super) fn can_go(&self, cx: &App) -> bool {
         let Some(form) = self.form.as_ref() else { return false };
         self.can_ask()
+            && self.oauth.checking.is_none()
             && !form.stands.is_waiting()
             && form.filled(cx)
             && self.conflict(form, cx).is_none()
@@ -79,6 +80,7 @@ impl Kept {
         }
         let Some(form) = self.form.as_ref() else { return };
         match form.does(cx) {
+            Does::SignIn if self.has_oauth() => self.inspect(true, window, cx),
             Does::SignIn => {
                 let to = form.signs_in_to(&self.project.id, cx);
                 self.sign_in(to, window, cx);

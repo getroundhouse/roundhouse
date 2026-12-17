@@ -47,7 +47,7 @@ pub use account::{
     Account, AccountSource, AgentAccount, AgentLogin, HeldLogin, LimitWindow, LoginToken, ModelLabel, Reserve,
     ReserveOutOfRange, UsageLimit,
 };
-pub use agent::{AgentDescription, AgentSignIn, LoginDescription, NotOffered, Refusal, RunCapabilities};
+pub use agent::{AgentDescription, AgentSignIn, CliSource, LoginDescription, NotOffered, Refusal, RunCapabilities};
 pub use branches::{Apart, Branch, Branches, Head, Upstream};
 pub use cache::{CACHE_WORTH_TELLING_TOKENS, CacheRequest, CacheState, CacheTtl, PromptCache};
 pub use changes::{
@@ -139,7 +139,7 @@ pub use ids::{
     ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
 };
 mod machines;
-pub use machines::{ImageBuild, ImageState, MachineSettings};
+pub use machines::{ImageBuild, ImageState, MachineSettings, WorkspaceScripts};
 mod project;
 pub use project::{Project, Repository, by_id_or_name};
 mod repo;

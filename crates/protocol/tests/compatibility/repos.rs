@@ -25,6 +25,7 @@ fn linked(origin: RepoOrigin, link: Linking) -> HubNotice {
         rev: Rev::new(2),
         github_account: None,
         tool_servers: None,
+        workspace_scripts: None,
         machines: std::collections::BTreeMap::new(),
         images: Vec::new(),
     })

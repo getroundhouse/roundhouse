@@ -8,6 +8,7 @@ mod page;
 mod selection;
 mod sizes;
 
+pub(super) use feedback::Feedback;
 pub(super) use page::page;
 
 use super::{Asking, provider_rows};

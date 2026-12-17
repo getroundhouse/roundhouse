@@ -1,8 +1,6 @@
 use client_core::records::{HubRecords, Snapshot};
 use protocol::fixtures::account;
-use protocol::model::{
-    Account, AgentDescription, AgentKind, HeldLogin, LimitWindow, LoginDescription, Observation, Records, UsageLimit,
-};
+use protocol::model::{Account, AgentKind, HeldLogin, LimitWindow, Observation, Records, UsageLimit};
 
 /// Sunday 1 November 2026, at 3 PM in UTC, which held still is the local time zone.
 pub(super) const NOW_MS: i64 = 1_793_545_200_000;
@@ -30,8 +28,4 @@ pub(super) fn holding<'a>(
 
 pub(super) fn limit(window: LimitWindow, used_percent: u8, resets_at_ms: i64) -> UsageLimit {
     UsageLimit { window, model: None, used_percent, resets_at_ms: Some(resets_at_ms), heard_at_ms: None }
-}
-
-pub(super) fn claude(login: Option<LoginDescription>) -> AgentDescription {
-    AgentDescription { login, ..protocol::fixtures::claude() }
 }

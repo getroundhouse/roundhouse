@@ -62,6 +62,7 @@ pub(super) fn spec(
     let description = agent.description();
     let settings = scenario.settings(&description, agent.model(), Effort::Low)?;
     Ok(AgentSpec {
+        cli_source: protocol::model::CliSource::Managed,
         session_id: "conformance".into(),
         run,
         agent: description.kind,

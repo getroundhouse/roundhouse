@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use protocol::model::{
     Linking, Project, ProjectId, RepoLink, RepoOrigin, RepoUrl, Repository, RepositoryId, ToolServerId,
+    WorkspaceScripts,
 };
 use protocol::worker::reads::ProjectSummary;
 use rusqlite::types::Type;
@@ -19,6 +20,7 @@ columns! {
         url = "(SELECT url FROM repositories WHERE project_id = projects.id AND position = 0)",
         link = "(SELECT link FROM repositories WHERE project_id = projects.id AND position = 0)",
         created_at_ms,
+        workspace_scripts,
         machines = "(SELECT json_group_object(provider,json(settings)) FROM project_machines WHERE project_id=projects.id)",
         images = "(SELECT json_group_array(json(details)) FROM (SELECT details FROM project_image_history WHERE project_id=projects.id ORDER BY started DESC,sequence DESC))",
         tool_servers = "(SELECT json_group_array(s.id) FROM tool_servers AS s WHERE s.projects = 'every' OR (s.projects = 'only' AND EXISTS (SELECT 1 FROM project_tool_servers AS p WHERE p.server_id = s.id AND p.project_id = projects.id)))",
@@ -41,6 +43,7 @@ pub(in super::super) fn project_from_row(row: &Row) -> rusqlite::Result<Project>
         origin,
         link,
         created_at_ms: row.at(c.created_at_ms)?,
+        workspace_scripts: json_at(row, c.workspace_scripts)?,
         machines: json_at(row, c.machines)?.unwrap_or_default(),
         images: json_at(row, c.images)?.unwrap_or_default(),
         tool_servers: Some(json_at::<BTreeSet<ToolServerId>>(row, c.tool_servers)?.unwrap_or_default()),
@@ -200,6 +203,29 @@ impl Store {
 
     pub(crate) fn has_project(&self, id: &ProjectId) -> Result<bool, StoreError> {
         Ok(lock(&self.reader).prepare_cached("SELECT 1 FROM projects WHERE id = ?")?.exists([id.as_str()])?)
+    }
+
+    pub(crate) fn save_workspace_scripts(
+        &self,
+        request: &protocol::client::machines::SaveWorkspaceScripts,
+    ) -> Result<bool, StoreError> {
+        let json = serde_json::to_string(&request.scripts)?;
+        self.lasting(|tx| {
+            let save = "UPDATE projects SET workspace_scripts=?, name=name WHERE id=? AND rev=?";
+            Ok(tx.execute(save, params![json, request.project.as_str(), request.expected.get()])? == 1)
+        })
+    }
+
+    pub(crate) fn workspace_scripts(&self, id: &ProjectId) -> Result<(String, WorkspaceScripts), StoreError> {
+        columns! {struct Fields {name, workspace_scripts}}
+        let c = Fields::at(0);
+        let query = format!("SELECT {} FROM projects WHERE id = ?", Fields::LIST);
+        lock(&self.reader)
+            .query_row(&query, [id.as_str()], |row| {
+                Ok((row.at(c.name)?, json_at(row, c.workspace_scripts)?.unwrap_or_default()))
+            })
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound { kind: "project", id: id.to_string() })
     }
 
     pub fn get_project(&self, id: &ProjectId) -> Result<Project, StoreError> {

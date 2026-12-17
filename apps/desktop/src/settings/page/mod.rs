@@ -8,6 +8,7 @@ mod git;
 mod layout;
 mod lists;
 mod login_timing;
+mod machine_info;
 mod machines;
 mod navigation;
 mod notifications;
@@ -15,6 +16,7 @@ mod panel;
 mod permission_row;
 mod permissions;
 mod project;
+mod workspace_scripts;
 pub(crate) use project::ProjectAction;
 mod provider_rows;
 mod providers;
@@ -36,3 +38,5 @@ pub(crate) use settings_view::{Asking, FIND_KEY, KEY_CONTEXT, OfHub, PageId, pag
 use settings_view::{Body, Control, Page, Section, Setting, Within};
 #[cfg(test)]
 use settings_view::{found, sections, shown};
+
+pub mod screens;

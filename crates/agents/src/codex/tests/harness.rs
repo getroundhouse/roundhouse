@@ -49,6 +49,7 @@ impl Harness {
             ..crate::codex::description().defaults()
         };
         let spec = AgentSpec {
+            cli_source: protocol::model::CliSource::Managed,
             session_id: "test".into(),
             run: RunId::new(1),
             agent: AgentKind::Codex,

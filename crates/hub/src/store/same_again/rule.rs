@@ -47,6 +47,7 @@ const NONE_REPEATED: &[(&str, &str)] = &[(
 )];
 
 const ROWS: &[Row] = &[
+    row("oauth_clients", "client name", hub::client, hub::rename_client, hub::client_rev),
     row("repositories", "its address", nothing, workspaces::read_address, workspaces::repository),
     row("projects", "its address, read", nothing, workspaces::read_address, workspaces::repo),
     row("workspaces", "its setup", nothing, workspaces::setup, workspaces::workspace),

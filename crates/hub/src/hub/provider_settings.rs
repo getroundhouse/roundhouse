@@ -1,7 +1,9 @@
 //! A connection retains its identity when its display name, access or machine sizes change.
 use std::sync::Arc;
+use std::time::Instant;
 
 use protocol::client::machines::{ChangeProvider, ProviderChange};
+use protocol::client::providers::TestOutcome;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{ConfiguredProvider, ProjectId, ProviderName, ProviderSettings, ProviderStatus, RecordKey, Rev};
 use protocol::provider::Feature;
@@ -10,7 +12,7 @@ use providers::Provider;
 use super::Hub;
 use super::observations::{ProviderDeclared, ProviderImages};
 use crate::error::provider_failed;
-use crate::provider_link::PROGRAM_GRACE;
+use crate::provider_link::{PROGRAM_GRACE, ProbeError};
 use crate::provider_set::ProviderSet;
 
 fn invalid(why: &str) -> ApiError {
@@ -32,7 +34,35 @@ impl Hub {
             .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "This provider is no longer available."))
     }
 
+    /// A saved label or default can change during the check. Only the original connection can answer it.
+    pub(crate) async fn test_provider(
+        &self,
+        name: &ProviderName,
+        deadline: Instant,
+    ) -> Result<TestOutcome, ProbeError> {
+        let configured = self.providers();
+        let Some(provider) = configured.get(name) else { return Ok(TestOutcome::Missing) };
+        let current = || self.providers().get(name).is_some_and(|p| Arc::ptr_eq(&provider, &p));
+        let answer = if let Some(program) = configured.program(name) {
+            // Pin the child that supplied the environment through the last inventory page.
+            program.probe(deadline).await
+        } else {
+            match provider.environment().await {
+                Err(error) => Err(ProbeError::Environment(error)),
+                Ok(_) if name.is_local() => Ok(()),
+                Ok(_) if !current() => return Ok(TestOutcome::Missing),
+                Ok(_) if tokio::time::Instant::now().into_std() >= deadline => Err(ProbeError::Timeout),
+                Ok(_) => provider.list().await.map(drop).map_err(ProbeError::Inventory),
+            }
+        };
+        if !current() {
+            return Ok(TestOutcome::Missing);
+        }
+        answer.map(|()| TestOutcome::Reachable)
+    }
+
     pub(crate) async fn change_provider(self: &Arc<Self>, mut request: ChangeProvider) -> Result<(), ApiError> {
+        // Goes at client protocol 8. Keep the JSON test's original calls and provider error text for clients on 6.
         if request.change == ProviderChange::Test {
             let provider = self.provider(&request.name)?;
             provider.environment().await.map_err(|e| provider_failed(&e))?;
@@ -176,4 +206,62 @@ fn check_profile(
         return Err(invalid("This provider does not offer custom machine sizes."));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::providers::EXTERNAL_TIMEOUT;
+
+    use super::*;
+    use crate::hub::stand_in_workers::hub_with_stand_in_workers;
+
+    #[tokio::test]
+    async fn a_check_follows_the_saved_key_through_a_label_change_but_not_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, asked) = hub_with_stand_in_workers(dir.path());
+        let remote = asked.offer_second(&hub);
+        hub.publish_providers().await;
+        let name = ProviderName::from("second");
+        let settings = ProviderSettings { label: Some("Build machines".into()), ..Default::default() };
+        for (change, expected) in [
+            (ProviderChange::Save { settings }, TestOutcome::Reachable),
+            (ProviderChange::Remove, TestOutcome::Missing),
+        ] {
+            let rev = hub.provider_records.lock().await.iter().find(|p| p.name == name).unwrap().rev;
+            let (arrived, resume) = remote.pause_environment();
+            let check = hub.test_provider(&name, Instant::now() + EXTERNAL_TIMEOUT);
+            let edit = async {
+                arrived.await.unwrap();
+                hub.change_provider(ChangeProvider { name: name.clone(), expected: Some(rev), change }).await.unwrap();
+                resume.send(()).unwrap();
+            };
+            let (result, ()) =
+                tokio::time::timeout(EXTERNAL_TIMEOUT, async { tokio::join!(check, edit) }).await.unwrap();
+            assert_eq!(result.unwrap(), expected);
+            let label = hub.test_provider(&"Build machines".into(), Instant::now() + EXTERNAL_TIMEOUT).await.unwrap();
+            assert_eq!(label, TestOutcome::Missing);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_replacement_with_the_same_key_cannot_inherit_a_success() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, asked) = hub_with_stand_in_workers(dir.path());
+        let old = asked.offer_second(&hub);
+        let (arrived, resume) = old.pause_environment();
+        let key = ProviderName::from("second");
+        let check = hub.test_provider(&key, Instant::now() + EXTERNAL_TIMEOUT);
+        let replace = async {
+            arrived.await.unwrap();
+            asked.offer_second(&hub).fail_lists(true);
+            resume.send(()).unwrap();
+        };
+        let (result, ()) =
+            tokio::time::timeout(EXTERNAL_TIMEOUT, async { tokio::join!(check, replace) }).await.unwrap();
+        assert_eq!(result.unwrap(), TestOutcome::Missing);
+        assert!(matches!(
+            hub.test_provider(&key, Instant::now() + EXTERNAL_TIMEOUT).await,
+            Err(ProbeError::Inventory(_))
+        ));
+    }
 }

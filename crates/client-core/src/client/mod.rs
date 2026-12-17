@@ -2,6 +2,7 @@ mod account;
 mod admin;
 mod agent_list;
 mod api;
+mod application;
 mod at_level;
 mod chips;
 mod commands;
@@ -29,6 +30,7 @@ mod projects;
 pub(crate) use projects::ProjectViews;
 pub use projects::{PreparedRename, ProjectLink, ProjectWatch, Scheduled, Work};
 mod prompts;
+mod providers;
 mod queueing;
 mod rrpc_error;
 mod sent_call;
@@ -72,6 +74,7 @@ mod tests;
 
 mod connection;
 mod frames;
+mod oauth;
 mod subscribing;
 pub(crate) use connection::Lasting;
 #[cfg(test)]

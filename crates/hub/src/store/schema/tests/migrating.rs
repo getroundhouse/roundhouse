@@ -279,3 +279,34 @@ fn existing_workspaces_and_machines_keep_their_providers_even_without_the_file()
         assert_eq!(error.sqlite_error().unwrap().extended_code, rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY);
     }
 }
+
+#[test]
+fn workspace_scripts_start_empty_even_when_two_providers_had_the_same_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = open_connection(&dir.path().join("hub.db")).unwrap();
+    migrate_to(&mut db, None, BEFORE_WORKSPACE_SCRIPTS).unwrap();
+    db.execute_batch(
+        r#"
+        INSERT INTO projects(id,name,created_at_ms) VALUES ('p','repo',0);
+        INSERT OR IGNORE INTO machine_providers(id) VALUES ('local'),('vm');
+        INSERT INTO project_machines VALUES
+           ('p','local','{"setup":"start","archive":"stop"}'),
+           ('p','vm','{"setup":"start","archive":"stop","image":"build","preset":"large","preferred":true}');
+    "#,
+    )
+    .unwrap();
+    migrate(&mut db, None).unwrap();
+    let saved: String =
+        db.query_row("SELECT workspace_scripts FROM projects WHERE id='p'", [], OneValue::read).unwrap();
+    assert_eq!(saved, "{}");
+    let settings = |provider: &str| {
+        db.query_row(
+            "SELECT settings FROM project_machines WHERE project_id='p' AND provider=?",
+            [provider],
+            OneValue::read::<String>,
+        )
+        .unwrap()
+    };
+    assert_eq!(settings("local"), "{}");
+    assert_eq!(settings("vm"), r#"{"image":"build","preset":"large","preferred":true}"#);
+}

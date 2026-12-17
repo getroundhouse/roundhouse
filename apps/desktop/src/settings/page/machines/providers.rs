@@ -25,7 +25,7 @@ pub(in super::super) fn page(project: &Project, hub: &OfHub) -> Page {
         name: project.name.clone().into(),
         icon: Lucide::Cpu,
         body: Body::Own {
-            about: "Machines Machine providers Workspace size Base image Build history Workspace scripts Setup Archive",
+            about: "Machines Machine providers Workspace size Base image Build history",
             draw: Box::new(move |within| {
                 let history = client_ui::build_history::Layout::for_width(within.width);
                 ProviderPage { host: host.clone(), history, within: within.clone() }.into_any_element()
@@ -56,7 +56,6 @@ enum Tab {
     #[default]
     Image,
     History,
-    Scripts,
 }
 
 #[derive(Default)]
@@ -196,22 +195,16 @@ impl Machine {
         let name = self.name.clone();
         let header = h_flex().child(label).child(within.hub_link("provider-settings", Some(name)));
         let error = self.view.read(cx).error.clone();
-        let tab = if images { self.view.read(cx).tab } else { Tab::Scripts };
-        let body = match tab {
+        let tab = self.view.read(cx).tab;
+        let body = images.then(|| match tab {
             Tab::Image => self.image(window, cx),
             Tab::History => self.history(history, window, cx),
-            Tab::Scripts => self.scripts(window, cx),
-        };
+        });
         let content = v_flex()
             .gap(if tab == Tab::History { Space::Small } else { Space::XLarge })
             .children(images.then(|| self.tabs(tab)))
-            .children(self.name.is_local().then(|| {
-                div()
-                    .text_color(look::colors(cx).text_muted)
-                    .child("Workspaces run directly on the hub’s computer and share the tools installed there.")
-            }))
             .children(error.map(|why| look::banner(look::BannerKind::Error).child(why)))
-            .child(body);
+            .children(body);
         v_flex()
             .gap(Space::XLarge)
             .child(header)
@@ -221,9 +214,7 @@ impl Machine {
 
     fn tabs(&self, selected: Tab) -> look::Bar {
         let mut tabs = look::bar(look::BarKind::Tabs, look::BarSize::Regular);
-        for (tab, label) in
-            [(Tab::Image, "Base image"), (Tab::History, "Build history"), (Tab::Scripts, "Workspace scripts")]
-        {
+        for (tab, label) in [(Tab::Image, "Base image"), (Tab::History, "Build history")] {
             let view = self.view.clone();
             tabs = tabs.child(look::tab(label, label, TabWidth::Fits).showing(tab == selected).on_click(
                 move |_, _, cx| {

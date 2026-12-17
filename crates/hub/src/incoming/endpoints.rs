@@ -59,6 +59,7 @@ impl EndpointPorts {
 
 /// Each endpoint binds on first use. Both share one set of routes for the lifetime of the hub.
 pub(crate) struct Endpoints {
+    pub(super) discovery: super::discovery::Discovery,
     loopback: OneEndpoint,
     relayed: OneEndpoint,
     pub(super) routes: Arc<Routes>,
@@ -92,6 +93,7 @@ impl Endpoints {
         };
         let (clients, arrived) = mpsc::unbounded_channel();
         Self {
+            discovery: super::discovery::Discovery::new(dir, client_list),
             loopback: one(
                 LOOPBACK_WORKER_ENDPOINT_FILE,
                 Relays::None,
@@ -128,6 +130,9 @@ impl Endpoints {
                     if let Err(e) = hub_endpoint::address_file::write(file, &bound.address().await) {
                         warn!(name: "endpoint.address_unwritten", error = %e, "Couldn't write where the hub's loopback endpoint is");
                     }
+                }
+                if endpoint == Endpoint::Relayed {
+                    bound.announce(self.discovery.keys.subscribe());
                 }
                 tokio::spawn(self.routes.clone().accept(bound.clone(), endpoint));
                 Ok::<_, hub_endpoint::EndpointError>(bound)

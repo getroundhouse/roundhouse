@@ -1,19 +1,23 @@
-//! What this machine is called, for a pairing link.
+//! The name used for pairing, project changes and workspace scripts.
 
-use std::process::Command;
+use std::time::Duration;
 
-/// The machine's name as people know it, such as "Ada's `MacBook` Pro". Blocks, since on a Mac it asks `scutil`.
-pub(crate) fn this_machine_name() -> String {
-    let host_name = host_name();
-    let first_label = host_name.split('.').next().unwrap_or_default().to_string();
-    scutil("ComputerName").unwrap_or(first_label)
+use tokio::process::Command;
+
+const NAME_TIMEOUT: Duration = Duration::from_secs(1);
+
+pub(crate) async fn this_machine_name() -> String {
+    if cfg!(target_os = "macos")
+        && let Some(name) = computer_name(Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"])).await
+    {
+        return name;
+    }
+    host_name().split('.').next().unwrap_or_default().to_owned()
 }
 
-fn scutil(name: &str) -> Option<String> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    let output = Command::new("scutil").args(["--get", name]).output().ok()?;
+/// If the lookup stalls, dropping the timed-out future stops the child and lets setup and archive proceed.
+async fn computer_name(command: &mut Command) -> Option<String> {
+    let output = tokio::time::timeout(NAME_TIMEOUT, command.kill_on_drop(true).output()).await.ok()?.ok()?;
     let value = String::from_utf8(output.stdout).ok()?.trim().to_string();
     (output.status.success() && !value.is_empty()).then_some(value)
 }
@@ -33,8 +37,16 @@ fn host_name() -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_machine_has_a_name() {
-        assert!(!this_machine_name().is_empty());
+    #[tokio::test]
+    async fn a_machine_has_a_name() {
+        assert!(!this_machine_name().await.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stalled_name_lookup_gives_way_to_the_hostname() {
+        let (input, _keep_open) = std::io::pipe().unwrap();
+        let start = tokio::time::Instant::now();
+        assert_eq!(computer_name(Command::new("cat").stdin(input)).await, None);
+        assert_eq!(start.elapsed(), NAME_TIMEOUT);
     }
 }

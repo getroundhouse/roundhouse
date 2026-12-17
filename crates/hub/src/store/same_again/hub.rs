@@ -98,3 +98,31 @@ pub(super) fn needs_sign_in(store: &Store) -> Said {
 pub(super) fn tool_server_rev(store: &Store) -> Rev {
     store.tool_server(&"t".into()).unwrap().unwrap().0.rev
 }
+
+pub(super) fn client(store: &Store) {
+    let registration =
+        protocol::client::mcp_oauth::Registration { issuer: "https://example.com".into(), client_id: "client".into() };
+    let project = "r".into();
+    let binding =
+        crate::store::Binding::New { project: &project, registration: &registration, name: "Office", file: None };
+    let server = protocol::fixtures::tool_server("docs");
+    let adding = AddingToolServer {
+        id: &server.id,
+        name: &server.name,
+        url: &server.url,
+        auth: &server.auth,
+        secret: None,
+        project: Some(&project),
+    };
+    store.add_with_client(&adding, Some(&binding)).unwrap();
+}
+
+pub(super) fn rename_client(store: &Store) -> Said {
+    let id = store.oauth_clients(&"r".into()).unwrap()[0].id;
+    store.edit_oauth_client(id, "Archive", None).unwrap();
+    Said::record(&client_rev(store))
+}
+
+pub(super) fn client_rev(store: &Store) -> Rev {
+    store.oauth_clients(&"r".into()).unwrap()[0].saved.revision
+}

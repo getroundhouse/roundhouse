@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use desktop::app::Linking;
+use desktop::app::{HubSource, Linking};
 use gpui_kit::{HeadlessAppContext, Pixels, PlatformTextSystem, px, size};
 use test_hub::TestHub;
 
@@ -14,6 +14,27 @@ use crate::support::hub_source;
 /// The key the app dials the gallery's hub as, so a world puts a chat's conversation on it to have it here.
 pub(crate) const THIS_MAC: &str = "this-mac";
 
+fn connect(dir: &Path, build_hub: Option<fn() -> TestHub>, steps: &[Step]) -> (HubSource, Option<TestHub>) {
+    let hub = hub_source(dir);
+    let Some(build) = build_hub else { return (hub, None) };
+    std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
+    this_mac(&hub.paths.data_dir);
+    let started = build();
+    started.keep_terminal_sizes();
+    if let Some(names) = steps.iter().find_map(|step| match step {
+        Step::SavedHubs(names) => Some(*names),
+        _ => None,
+    }) {
+        write_saved_hubs(&hub.paths.data_dir, names);
+    }
+    let hub = if steps.iter().any(|s| matches!(s, Step::ClientSeven)) {
+        hub.with_direct(started.connector_with_seven())
+    } else {
+        hub.with_direct(started.connector_as(THIS_MAC))
+    };
+    (hub, Some(started))
+}
+
 pub(super) fn open(
     build_hub: Option<fn() -> TestHub>,
     steps: &[Step],
@@ -21,21 +42,7 @@ pub(super) fn open(
     text_system: &Arc<dyn PlatformTextSystem>,
 ) -> (tempfile::TempDir, Driver) {
     let dir = tempfile::Builder::new().prefix("gallery-").tempdir().unwrap();
-    let mut hub = hub_source(dir.path());
-    let live_hub = build_hub.map(|build| {
-        std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
-        this_mac(&hub.paths.data_dir);
-        let started = build();
-        started.keep_terminal_sizes();
-        if let Some(names) = steps.iter().find_map(|step| match step {
-            Step::SavedHubs(names) => Some(*names),
-            _ => None,
-        }) {
-            write_saved_hubs(&hub.paths.data_dir, names);
-        }
-        hub = hub.clone().with_direct(started.connector_as(THIS_MAC));
-        started
-    });
+    let (hub, live_hub) = connect(dir.path(), build_hub, steps);
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
         Arc::new(desktop::Assets),

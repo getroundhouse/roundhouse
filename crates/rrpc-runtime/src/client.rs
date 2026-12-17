@@ -117,7 +117,7 @@ async fn attempt(
     limits: Limits,
 ) -> Result<(Opening, Pipe)> {
     let limit = limits.frame_bytes;
-    let (mut pipe, frame) = within(b.open, async {
+    let (mut pipe, mut frame) = within(b.open, async {
         let mut pipe = transport.open().await?;
         let start = Start::new(r, b.read.saturating_duration_since(Instant::now()));
         pipe.write(start, limit).await?;
@@ -125,6 +125,15 @@ async fn attempt(
         Ok((pipe, frame))
     })
     .await?;
+    if matches!(frame, Frame::Registered) {
+        if matches!(r.method.kind, Kind::Command(_) | Kind::Query(_)) {
+            return Err(Error::Malformed);
+        }
+        frame = within(b.read, pipe.read(limit)).await?;
+        if !matches!(frame, Frame::Accepted { .. } | Frame::Failed(_)) {
+            return Err(Error::Malformed);
+        }
+    }
     let opening = match frame {
         Frame::Failed(e) => return Err(e),
         Frame::Reply(bytes) => Opening::Reply(bytes),
@@ -147,7 +156,7 @@ async fn attempt(
             r.minimum = Some(through);
             Opening::Accepted { initial, through, next: None }
         }
-        Frame::Page(_) | Frame::Value(_, _) | Frame::Progress(_) => return Err(Error::Malformed),
+        Frame::Registered | Frame::Page(_) | Frame::Value(_, _) | Frame::Progress(_) => return Err(Error::Malformed),
     };
     Ok((opening, pipe))
 }
@@ -159,6 +168,7 @@ async fn pages(pipe: &mut Pipe, size: usize, limits: Limits) -> Result<Vec<u8>> 
             Frame::Page(chunk) if !chunk.is_empty() && chunk.len() <= size - initial.len() => initial.extend(chunk),
             Frame::Failed(e) => return Err(e),
             Frame::Page(_)
+            | Frame::Registered
             | Frame::Reply(_)
             | Frame::Refused(_)
             | Frame::Accepted { .. }
@@ -283,7 +293,9 @@ fn update(frame: Result<Frame>, request: &mut Request) -> Result<Delivery> {
         Frame::Failed(e) => return Err(e),
         Frame::Value(bytes, n) => (Delivery::Value(bytes, n), n),
         Frame::Progress(n) => (Delivery::Progress(n), n),
-        Frame::Accepted { .. } | Frame::Reply(_) | Frame::Refused(_) | Frame::Page(_) => return Err(Error::Malformed),
+        Frame::Registered | Frame::Accepted { .. } | Frame::Reply(_) | Frame::Refused(_) | Frame::Page(_) => {
+            return Err(Error::Malformed);
+        }
     };
     if request.minimum.is_some_and(|n| through < n) {
         return Err(Error::Lagged);

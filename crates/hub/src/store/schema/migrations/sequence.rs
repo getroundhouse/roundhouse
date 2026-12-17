@@ -89,4 +89,14 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::tool_servers::REMOVE_GLOBAL_SERVERS),
     Sql(super::repos::ARCHIVES),
     Rust(super::transcripts::remove_indexed),
+    Sql(super::tool_servers::OAUTH_CLIENTS),
+    Sql("ALTER TABLE projects ADD COLUMN workspace_scripts TEXT NOT NULL DEFAULT '{}';
+         UPDATE project_machines SET settings=json_remove(settings,'$.setup','$.archive');"),
+    Sql("CREATE TABLE system_clis (agent TEXT PRIMARY KEY NOT NULL);
+         CREATE TABLE machine_agent_logins (
+             provider TEXT NOT NULL REFERENCES machine_providers(id) ON DELETE CASCADE,
+             instance TEXT NOT NULL, agent TEXT NOT NULL, machine TEXT NOT NULL,
+             identity TEXT NOT NULL, read_at_ms INTEGER NOT NULL,
+             PRIMARY KEY(provider,instance,agent)
+         ) WITHOUT ROWID;"),
 ];

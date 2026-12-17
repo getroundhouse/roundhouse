@@ -11,7 +11,7 @@ use tool_sign_in::{Registration, SignedIn};
 use tracing::warn;
 
 use super::kept::KeptSignIn;
-use super::secret::ToolServerSecret;
+use super::secret::{ToolServerSecret, refused};
 use super::servers::gone;
 use super::signing_in::{Before, To};
 use super::{SigningIn, ToolServerChange, ToolServers};
@@ -20,7 +20,18 @@ use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::AddingToolServer;
 
 impl ToolServers {
+    // Goes at client protocol 8. Client 6 can't choose or reuse a saved registration.
     pub(crate) fn signing_in(&self, to: ToolSignInTo) -> Result<SigningIn, ApiError> {
+        let target = self.sign_in_target(to)?;
+        if let Some(id) = target.to.there()
+            && self.store.bound_client(id)?.is_some()
+        {
+            return Err(refused("signing in with this saved OAuth client requires a newer app"));
+        }
+        Ok(target)
+    }
+
+    pub(super) fn sign_in_target(&self, to: ToolSignInTo) -> Result<SigningIn, ApiError> {
         let files = self.files.lock();
         match to {
             ToolSignInTo::New { id, name, url } => self.signing_in_to_new(id, &name, &url, None),
@@ -33,7 +44,7 @@ impl ToolServers {
                     return Err(ApiError::new(ErrorCode::InvalidRequest, "that MCP server has no sign-in"));
                 };
                 let before = kept_in(&files, &id, &file).map(Before::of);
-                Ok(SigningIn { to: To::Again { id, file }, url: server.url, before })
+                Ok(SigningIn { reviewed: None, to: To::Again { id, file }, url: server.url, before })
             }
             ToolSignInTo::Edit { id, name, url } => {
                 let (server, file) = self.store.tool_server(&id)?.ok_or_else(|| gone(&id))?;
@@ -42,7 +53,12 @@ impl ToolServers {
                 let before = file.as_ref().and_then(|file| kept_in(&files, &id, file)).map(Before::of);
                 // What another server was asked to allow is nothing to this one.
                 let before = before.map(|before| if changes.move_it(&server) { before.moved() } else { before });
-                Ok(SigningIn { to: To::Edit { id, changes, at: server.url.place(), file }, url, before })
+                Ok(SigningIn {
+                    reviewed: None,
+                    to: To::Edit { id, changes, at: server.url.place(), file },
+                    url,
+                    before,
+                })
             }
             // Not `Unsupported`, which says the hub signs in to no server at all.
             ToolSignInTo::Unknown => {
@@ -60,7 +76,16 @@ impl ToolServers {
         signed_in: SignedIn,
         given_at_ms: i64,
     ) -> Result<ToolServerChange, ApiError> {
-        self.changing(|files| self.keep_sign_in_to(files, made_by, to, signed_in, given_at_ms))
+        self.changing(|files| {
+            if let Some(review) = &to.reviewed {
+                let grant = signed_in.renewable.clone();
+                self.with_binding(files, review, &grant, |binding| {
+                    self.keep_sign_in_to(files, made_by, to, signed_in, given_at_ms, binding)
+                })
+            } else {
+                self.keep_sign_in_to(files, made_by, to, signed_in, given_at_ms, None)
+            }
+        })
     }
 
     fn keep_sign_in_to(
@@ -70,17 +95,19 @@ impl ToolServers {
         to: &SigningIn,
         signed_in: SignedIn,
         given_at_ms: i64,
+        binding: Option<&crate::store::Binding<'_>>,
     ) -> Result<ToolServerChange, ApiError> {
         match &to.to {
             To::New { id, name, project } => {
                 let project = project.as_ref();
                 self.free_for_new(id, name, project)?;
-                let kept = KeptSignIn::new(made_by, signed_in, given_at_ms, TokenNumber::FIRST, None);
+                let kept =
+                    KeptSignIn::new(made_by, to.device().cloned(), signed_in, given_at_ms, TokenNumber::FIRST, None);
                 let auth = ToolServerAuth::SignIn { status: kept.status() };
                 let secret = ToolServerSecret::SignIn(Box::new(kept));
                 let server = files.connect(&secret, |file| {
                     let adding = AddingToolServer { id, name, url: &to.url, auth: &auth, secret: Some(file), project };
-                    Ok((self.store.add_tool_server(&adding)?, None))
+                    Ok((self.store.add_with_client(&adding, binding)?, None))
                 })?;
                 self.added(server)
             }
@@ -91,7 +118,8 @@ impl ToolServers {
                 }
                 let before = kept_in(files, id, file);
                 let number = KeptSignIn::next_number(before.as_ref());
-                let kept = KeptSignIn::new(made_by, signed_in, given_at_ms, number, before.as_ref());
+                let kept =
+                    KeptSignIn::new(made_by, to.device().cloned(), signed_in, given_at_ms, number, before.as_ref());
                 self.keep(files, id, file, kept)
             }
             To::Edit { id, changes, at, file } => {
@@ -107,9 +135,18 @@ impl ToolServers {
                 // these.
                 let number = KeptSignIn::next_number(before.as_ref());
                 let before = before.filter(|_| !changes.move_it(&server));
-                let kept = KeptSignIn::new(made_by, signed_in, given_at_ms, number, before.as_ref());
+                let kept =
+                    KeptSignIn::new(made_by, to.device().cloned(), signed_in, given_at_ms, number, before.as_ref());
                 let auth = ToolServerAuth::SignIn { status: kept.status() };
                 let secret = ToolServerSecret::SignIn(Box::new(kept));
+                if to.reviewed.is_some() {
+                    return files.connect(&secret, |file| {
+                        let known = crate::store::KnownBy { auth: &auth, secret: Some(file) };
+                        let edit = changes.editing(Some(known));
+                        let changed = self.store.edit_with_client(id, &edit, binding)?.ok_or_else(changed_meanwhile)?;
+                        Ok((ToolServerChange::to(changed), holds))
+                    });
+                }
                 self.keep_secret(files, (server, holds), changes, &auth, &secret)
             }
         }
@@ -130,10 +167,16 @@ impl ToolServers {
     }
 
     /// If it was the last to, for finishing it again.
-    pub(crate) fn signed_in_by(&self, id: &ToolSignInId) -> Result<Option<ToolServer>, ApiError> {
+    pub(crate) fn signed_in_by(
+        &self,
+        id: &ToolSignInId,
+        device: Option<&protocol::model::DeviceId>,
+    ) -> Result<Option<ToolServer>, ApiError> {
         let files = self.files.lock();
         for (server, file) in self.signed_in()? {
-            if kept_in(&files, &server.id, &file).is_some_and(|kept| kept.made_by == *id) {
+            if kept_in(&files, &server.id, &file)
+                .is_some_and(|kept| kept.made_by == *id && kept.device.as_ref() == device)
+            {
                 return Ok(Some(server));
             }
         }
@@ -174,7 +217,11 @@ impl ToolServers {
     pub(super) fn say_as_kept(&self, files: &Locked<'_, ToolServerSecret>) -> Result<(), ApiError> {
         for (server, file) in self.signed_in()? {
             let ToolServerAuth::SignIn {
-                status: ToolSignInStatus::Works | ToolSignInStatus::NeedsSignIn | ToolSignInStatus::NeedsMoreAccess,
+                status:
+                    ToolSignInStatus::Works
+                    | ToolSignInStatus::NeedsSignIn
+                    | ToolSignInStatus::NeedsMoreAccess
+                    | ToolSignInStatus::CantRenew,
             } = server.auth
             else {
                 continue;
@@ -196,7 +243,7 @@ impl ToolServers {
     ) -> Result<SigningIn, ApiError> {
         let (name, url) = (ToolServerName::typed(name)?, ToolServerUrl::typed(url)?);
         self.free_for_new(&id, &name, project.as_ref())?;
-        Ok(SigningIn { to: To::New { id, name, project }, url, before: None })
+        Ok(SigningIn { reviewed: None, to: To::New { id, name, project }, url, before: None })
     }
 
     fn free_for_new(
@@ -222,7 +269,9 @@ fn changed_meanwhile() -> ApiError {
 pub(super) fn kept_in(files: &Locked<'_, ToolServerSecret>, id: &ToolServerId, file: &LoginFile) -> Option<KeptSignIn> {
     match files.read(file) {
         Ok(Stored::Secret(ToolServerSecret::SignIn(kept))) => Some(*kept),
-        Ok(Stored::Secret(ToolServerSecret::Key(_)) | Stored::Newer | Stored::Nothing) => None,
+        Ok(Stored::Secret(ToolServerSecret::Key(_) | ToolServerSecret::OAuth(_)) | Stored::Newer | Stored::Nothing) => {
+            None
+        }
         Err(e) => {
             warn!(name: "tool_sign_in.read_failed", server_id = %id, error = %e, "Couldn't read a tool server's sign-in");
             None

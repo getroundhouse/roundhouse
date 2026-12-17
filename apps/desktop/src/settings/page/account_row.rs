@@ -67,14 +67,11 @@ pub(super) enum Detail {
     Said(String, Tone),
     /// Keep this status beside the name even when the host moves beneath it.
     Beside(String, Tone),
-    Drawn(AnyElement),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tone {
     Plain,
-    /// For what's said only so an empty column isn't taken to mean something.
-    Faint,
     /// For what isn't wrong yet, or may right itself.
     Warning,
     /// For what has to be put right.
@@ -128,7 +125,6 @@ pub(super) fn record(row: Row, columns: Option<Columns>, selected: bool, window:
         Detail::Said(said, tone) | Detail::Beside(said, tone) => {
             said_as(&row.id, said, tone, window, cx).into_any_element()
         }
-        Detail::Drawn(drawn) => drawn,
     });
     let cells = h_flex().flex_1().min_w_0().gap(look::Space::Medium).child(picture(row.picture, window, cx));
     let said = if let Some(columns) = columns {
@@ -194,7 +190,6 @@ fn said_as(id: &SharedString, said: String, tone: Tone, window: &Window, cx: &Ap
     let colors = look::colors(cx);
     let color = match tone {
         Tone::Plain => colors.text_muted,
-        Tone::Faint => colors.text_faint,
         Tone::Warning => colors.warning,
         Tone::Problem => colors.error,
     };

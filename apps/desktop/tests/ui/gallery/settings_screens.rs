@@ -1,7 +1,6 @@
 #![cfg(test)]
 
 use desktop::dictating::{DELETE, DELETE_RECORDINGS, RETRY, STATUS};
-use look::Region;
 use protocol::fixtures::claude_default;
 use protocol::model::AccountId;
 use test_hub::{HOUR_MS, TestHub};
@@ -30,7 +29,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "plan-menu",
         hub: Some(super::worlds::plan_login),
         frame: Frame::Layout,
-        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("accounts-connect")],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("codex")],
     },
     Screen {
         name: "plan-connect",
@@ -40,8 +39,8 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,
+            Step::Click("codex"),
             Step::Click("accounts-connect"),
-            Step::ClickItem("Codex"),
             Step::WaitFor("accounts-panel"),
             Step::Point("settings-page-agents"),
         ],
@@ -50,13 +49,13 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "plan-connected",
         hub: Some(super::worlds::with_plan),
         frame: Frame::Layout,
-        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("codex")],
     },
     Screen {
         name: "plan-options",
         hub: Some(super::worlds::with_plan),
         frame: Frame::Layout,
-        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-more-codex-login-0001")],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("codex"), Step::Click("preferences")],
     },
     Screen {
         name: "plan-renew",
@@ -66,8 +65,8 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,
-            Step::Click("account-more-codex-login-0001"),
-            Step::ClickItem("Renew"),
+            Step::Click("codex"),
+            Step::Click("renew"),
             Step::WaitFor("accounts-panel"),
             Step::Point("settings-page-agents"),
         ],
@@ -117,7 +116,13 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "settings-agents-default-picker",
         hub: Some(accounts),
         frame: Frame::Layout,
-        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-default-claude")],
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            AGENTS,
+            Step::Click("preferences"),
+            Step::Click("account-default-claude"),
+        ],
     },
     Screen {
         name: "settings-agents-automatic",
@@ -155,7 +160,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "settings-agents-menu",
         hub: Some(accounts),
         frame: Frame::Layout,
-        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-more-claude-login-0002")],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("preferences")],
     },
     Screen {
         name: "settings-agents-disconnect",
@@ -165,8 +170,8 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,
-            Step::Click("account-more-claude-login-0002"),
-            Step::ClickItem("Disconnect"),
+            Step::Click("account-claude-login-0002"),
+            Step::Click("disconnect"),
             Step::WaitFor("disconnect-agent-account-act"),
         ],
     },
@@ -174,12 +179,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "settings-agents-card",
         hub: Some(accounts),
         frame: Frame::Layout,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::OpenSettings,
-            AGENTS,
-            Step::Hover { on: Target::Id("account-claude-login-0001"), shows: Region::AccountCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-claude-login-0001")],
     },
     Screen {
         name: "settings-agents-renewing",
@@ -189,8 +189,8 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,
-            Step::Click("account-more-claude-login-0002"),
-            Step::ClickItem("Renew"),
+            Step::Click("account-claude-login-0002"),
+            Step::Click("renew"),
             Step::Type(TOKEN),
         ],
     },
@@ -202,8 +202,8 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,
-            Step::Click("account-more-claude-login-0001"),
-            Step::ClickItem("Reserve usage…"),
+            Step::Click("account-claude-login-0001"),
+            Step::Click("reserve"),
             Step::WaitFor("reserve-panel"),
         ],
     },
@@ -211,12 +211,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "settings-agents-in-reserve",
         hub: Some(reserves),
         frame: Frame::Layout,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::OpenSettings,
-            AGENTS,
-            Step::Hover { on: Target::Id("account-claude-login-0002"), shows: Region::AccountCard.id() },
-        ],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("account-claude-login-0002")],
     },
     Screen {
         name: "settings-voice",

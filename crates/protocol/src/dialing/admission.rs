@@ -56,6 +56,9 @@ pub struct Admitted {
 /// connection proves.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PairRequest {
+    /// Only advertise for devices which can keep a private discovery key.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub discovery: bool,
     pub code: crate::pairing::PairingCode,
     /// What the device calls itself, for the person who revokes it, by the rules `device_name_from` has.
     pub device_name: String,
@@ -65,5 +68,7 @@ pub struct PairRequest {
 /// connection.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DevicePaired {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub discovery: bool,
     pub device_id: crate::model::DeviceId,
 }

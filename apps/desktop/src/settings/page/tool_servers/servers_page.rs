@@ -56,10 +56,11 @@ impl RenderOnce for ServersPage {
         let key = format!("settings-mcp-{}-{}", self.signing_in.entity_id(), self.project.id);
         let kept =
             window.use_keyed_state(key, cx, |window, cx| Kept::new(self.signing_in, self.project.clone(), window, cx));
-        kept.update(cx, |kept, _| {
+        kept.update(cx, |kept, cx| {
             kept.records = self.records.clone();
             kept.project = self.project.clone();
             kept.asking = self.asking;
+            kept.refresh_clients(cx);
         });
         let widths = Columns::balanced(self.within.width.min(layout::FORM), gpui_kit::px(200.0), window);
         let columns = Collection::new(self.within.width, false, widths).columns;

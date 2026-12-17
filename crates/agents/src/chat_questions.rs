@@ -119,6 +119,7 @@ mod tests {
 
     fn launch(agent: AgentKind) -> AgentSpec {
         AgentSpec {
+            cli_source: protocol::model::CliSource::Managed,
             session_id: "chat".into(),
             run: RunId::new(4),
             agent,

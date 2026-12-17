@@ -27,6 +27,7 @@ fn described() -> AgentDescription {
         capabilities: claims,
         kind: AgentKind::Claude,
         name: "Agent".to_string(),
+        managed_version: None,
         usage_heading: "Agent usage".to_string(),
         login: None,
     }

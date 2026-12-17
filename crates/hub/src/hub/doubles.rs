@@ -109,6 +109,7 @@ impl ModelPreflight for NoPreflight {
         _: RepoOrigin,
         _: AgentKind,
         _: Option<AgentLogin>,
+        _: protocol::model::CliSource,
     ) -> Result<ModelCatalog, ApiError> {
         Err(ApiError::new(ErrorCode::Worker, "this test's hub has no model preflight"))
     }

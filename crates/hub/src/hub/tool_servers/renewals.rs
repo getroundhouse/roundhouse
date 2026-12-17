@@ -9,7 +9,7 @@ use tracing::{error, warn};
 use super::super::wall_clock::check_by_the_wall_clock;
 use super::super::{Hub, off_thread};
 use super::renewing::{Joined, UnderWay};
-use crate::tool_servers::{Checked, Due, ToolServerChange};
+use crate::tool_servers::{Checked, Credentials, Due, ToolServerChange};
 
 impl Hub {
     pub(crate) async fn watch_tool_sign_ins(self: Arc<Self>) {
@@ -96,14 +96,27 @@ impl Hub {
         let due = Arc::new(due);
         let (servers, asking) = (Arc::clone(&self.tool_servers), Arc::clone(&due));
         // One renewed or signed in to again since it was found has another refresh token, and may be refused with this.
-        match off_thread(move || servers.holds(&asking)).await {
-            Ok(true) => {}
-            Ok(false) => return,
+        let credentials = match off_thread(move || servers.credentials(&asking)).await {
+            Ok(Some(credentials)) => credentials,
+            Ok(None) => return,
             Err(e) => return self.not_renewed(&due, &e),
-        }
-        let renewal = match self.tool_sign_ins.client.renew(&due.renewable, &due.refresh).await {
+        };
+        let secret = match &credentials {
+            Credentials::Public => None,
+            Credentials::Secret(value) => Some(value),
+            Credentials::Missing => {
+                self.cant_renew(due.clone(), credentials).await;
+                return self.not_renewed(&due, &ApiError::new(ErrorCode::Unavailable, "Missing OAuth client secret"));
+            }
+        };
+        let renewal = match self.tool_sign_ins.client.renew_with(&due.renewable, &due.refresh, secret).await {
             Ok(renewal) => renewal,
-            Err(e) => return self.not_renewed(&due, &e),
+            Err(e) => {
+                if secret.is_some() && e.is_invalid_client() {
+                    self.cant_renew(due.clone(), credentials).await;
+                }
+                return self.not_renewed(&due, &e);
+            }
         };
         let renewed = matches!(renewal, Renewal::Renewed(_));
         let (servers, renewing, answered_at_ms) = (Arc::clone(&self.tool_servers), Arc::clone(&due), self.now_ms());
@@ -121,6 +134,19 @@ impl Hub {
             }
             Ok(None) => self.tool_sign_ins.renewing.gone(&due.server),
             Err(e) => self.not_renewed(&due, &e),
+        }
+    }
+
+    async fn cant_renew(&self, due: Arc<Due>, credentials: Credentials) {
+        let servers = self.tool_servers.clone();
+        match off_thread(move || servers.cant_renew(&due, &credentials)).await {
+            Ok(Some(change)) => {
+                self.announce_tool_server(change);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                error!(name: "tool_sign_in.status_failed", error = e.message, "Couldn't record the failed renewal");
+            }
         }
     }
 

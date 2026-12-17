@@ -20,7 +20,7 @@ pub(super) fn serve(
     let (greeting, revoked) = (hello.greeting(), hello.client.revoked());
     let durable = hello.durable;
     let server = hello.projects.map(|compression| {
-        let server = super::projects::server(hub.clone(), connection.access.clone());
+        let server = super::projects::server(hub.clone(), &connection);
         (server, compression)
     });
     let handle = move |read: Result<protocol::frame::Invocation<ClientRequest>, serde_json::Error>, id| {

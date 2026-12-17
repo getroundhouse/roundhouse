@@ -10,13 +10,16 @@ use rrpc_iroh::Iroh;
 use rrpc_runtime::{Compression, ConnectionBuilder, Limits};
 use tracing::warn;
 
-use crate::hub::Hub;
+use crate::hub::{ActivityReports, Hub, InUse};
 use crate::incoming::{AdmittedClient, ClientAccess, Endpoint};
 
 pub(super) struct Service {
     pub(super) hub: Arc<Hub>,
     pub(super) access: ClientAccess,
     pub(super) limits: Limits,
+    /// Only a paired Client 7 connection can derive discovery keys.
+    pub(super) paired: Option<Connection>,
+    pub(super) activity: Arc<ActivityReports>,
 }
 
 pub(super) async fn admin(
@@ -25,10 +28,11 @@ pub(super) async fn admin(
     connection: &Connection,
     first: (SendStream, RecvStream),
 ) {
+    let in_use = hub.updates.clients.connection();
     let service = super::admin::service(hub.clone(), client.revoked());
     let transport = Iroh::new(connection.clone()).with_accepted(first);
     let builder = rrpc_runtime::Connection::<RecoveryV1>::builder(transport).serve(AdminV1::server(service));
-    serve(hub, client, connection, builder).await;
+    serve(client, connection, builder, in_use).await;
 }
 
 pub(super) async fn client(
@@ -41,22 +45,28 @@ pub(super) async fn client(
         Endpoint::Loopback => Compression::Plain,
         Endpoint::Relayed => Compression::Zstd,
     };
-    let service = Service { hub: hub.clone(), access: client.access(), limits: Limits::default() };
+    let in_use = hub.updates.clients.connection();
+    let service = Service {
+        hub: hub.clone(),
+        access: client.access(),
+        limits: Limits::default(),
+        paired: (client.endpoint == Endpoint::Relayed).then(|| connection.clone()),
+        activity: in_use.reports.clone(),
+    };
     let transport = Iroh::new(connection.clone()).with_accepted(first);
     let builder = rrpc_runtime::Connection::<ClientV7>::builder(transport)
         .with_limits(service.limits)
         .with_compression(compression)
         .serve(ClientToHub::server(service));
-    serve(hub, client, connection, builder).await;
+    serve(client, connection, builder, in_use).await;
 }
 
 async fn serve<P: Profile>(
-    hub: &Arc<Hub>,
     client: &AdmittedClient,
     connection: &Connection,
     builder: ConnectionBuilder<P>,
+    in_use: InUse,
 ) {
-    let _in_use = hub.updates.clients.connection();
     let mut revoked = client.revoked();
     let rpc = match builder.start() {
         Ok(rpc) => rpc,
@@ -67,10 +77,14 @@ async fn serve<P: Profile>(
     };
     tokio::select! {
         biased;
-        _ = revoked.wait_for(|value| *value) => {}
+        _ = revoked.wait_for(|value| *value) => {
+            // Send the refusal before the runtime tears down any pending replies.
+            connection.close(protocol::dialing::REVOKED.into(), b"revoked");
+        }
+        _ = connection.closed() => {}
         _ = rpc.closed() => return,
     }
-    // Send the refusal before the runtime tears down any pending replies.
-    connection.close(protocol::dialing::REVOKED.into(), b"revoked");
+    // A handler still draining must neither keep this connection in use nor put it back.
+    drop(in_use);
     rpc.closed().await;
 }

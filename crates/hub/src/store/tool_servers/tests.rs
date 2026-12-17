@@ -1,4 +1,6 @@
-use protocol::model::{ProjectId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl};
+use protocol::model::{
+    ProjectId, Rev, ToolServer, ToolServerAuth, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInStatus,
+};
 
 use super::*;
 use crate::login_files::LoginFile;
@@ -233,4 +235,24 @@ fn an_edit_is_written_whole_and_leaves_the_file_its_secret_is_in_unless_that_cha
     );
     assert_eq!(kept().1, None);
     assert_eq!(store.edit_tool_server(&"gone".into(), &known_by(None)).unwrap(), None);
+}
+
+#[test]
+fn a_sign_in_to_a_removed_server_leaves_no_registration() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_in(dir.path());
+    with_projects(&store, &["r"]);
+    let project = "r".into();
+    let registration = protocol::client::mcp_oauth::Registration {
+        issuer: "https://issuer.example".into(),
+        client_id: "office".into(),
+    };
+    let binding = Binding::New { project: &project, registration: &registration, name: "Office", file: None };
+    let auth = ToolServerAuth::SignIn { status: ToolSignInStatus::Works };
+    let file = LoginFile::new();
+    let known_by = Some(KnownBy { auth: &auth, secret: Some(&file) });
+    let edit = EditingToolServer { known_by, ..Default::default() };
+    let result = store.edit_with_client(&"gone".into(), &edit, Some(&binding));
+    assert!(store.oauth_clients(&project).unwrap().is_empty());
+    assert!(matches!(result, Err(crate::store::StoreError::Database(rusqlite::Error::QueryReturnedNoRows))));
 }

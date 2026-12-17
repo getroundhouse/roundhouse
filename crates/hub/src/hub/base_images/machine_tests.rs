@@ -44,13 +44,7 @@ async fn a_changed_script_builds_once_for_all_repos_and_a_rollback_keeps_the_scr
     };
     let original = current(&hub, name).unwrap();
     assert_eq!(read().images[0].state, ImageState::Current);
-    let settings = MachineSettings {
-        image: "ls repo api".into(),
-        setup: "echo ready".into(),
-        archive: "echo done".into(),
-        size: None,
-        ..Default::default()
-    };
+    let settings = MachineSettings { image: "ls repo api".into(), size: None, ..Default::default() };
     let save = change(MachineChange::Save { settings: settings.clone() });
     hub.change_machine(save.clone()).await.unwrap();
     built(&hub, name).await;

@@ -307,18 +307,18 @@ fn scopes_are_each_once_and_none_that_isnt_one() {
 fn every_set_of_scopes_keeps_as_many_as_it_can_and_no_more() {
     let of = |numbers: std::ops::Range<usize>| numbers.map(|n| format!("scope:{n}")).collect::<Vec<_>>();
     let (longest, longer) = ("x".repeat(200), "x".repeat(201));
-    let most = ToolScopes::of(of(0..32));
+    let most = ToolScopes::of(of(0..128));
 
-    let named = ToolScopes::of([of(0..40), vec![longer.clone()]].concat());
-    let read = ToolScopes::from(format!("{longer} {longest} {}", of(0..40).join(" ")));
-    let joined = ToolScopes::of(of(0..20)).and(&ToolScopes::of(of(10..40)));
+    let named = ToolScopes::of([of(0..140), vec![longer.clone()]].concat());
+    let read = ToolScopes::from(format!("{longer} {longest} {}", of(0..140).join(" ")));
+    let joined = ToolScopes::of(of(0..20)).and(&ToolScopes::of(of(10..140)));
 
     assert_eq!(named, most);
-    assert_eq!(read.iter().count(), 32);
+    assert_eq!(read.iter().count(), 128);
     assert_eq!(read.iter().next(), Some(longest.as_str()));
     assert_eq!(joined, most);
     assert_eq!(
-        serde_json::from_str::<ToolScopes>(&serde_json::to_string(&of(0..40).join(" ")).unwrap()).unwrap(),
+        serde_json::from_str::<ToolScopes>(&serde_json::to_string(&of(0..140).join(" ")).unwrap()).unwrap(),
         most
     );
 }
@@ -326,7 +326,7 @@ fn every_set_of_scopes_keeps_as_many_as_it_can_and_no_more() {
 #[test]
 fn what_another_machine_said_is_read_whole_where_its_all_scopes_and_few_enough_of_them() {
     let of = |count: usize| (0..count).map(|n| format!("scope:{n}")).collect::<Vec<_>>().join(" ");
-    let (most, longest) = (of(32), "x".repeat(200));
+    let (most, longest) = (of(128), "x".repeat(200));
     let read = [
         ("read", "read"),
         (" read  write read ", "read write"),
@@ -338,7 +338,7 @@ fn what_another_machine_said_is_read_whole_where_its_all_scopes_and_few_enough_o
         assert_eq!(ToolScopes::said(said).map(String::from).as_deref(), Some(scopes), "{said:?}");
     }
 
-    let (too_many, too_long) = (of(33), format!("read {longest}x"));
+    let (too_many, too_long) = (of(129), format!("read {longest}x"));
     let not_read = ["", " ", "\"", "read \"write\"", "read a\\b", "read\twrite", "read caf\u{e9}", "read \u{7f}"];
     for said in not_read.into_iter().chain([too_many.as_str(), &too_long]) {
         assert_eq!(ToolScopes::said(said), None, "{said:?}");

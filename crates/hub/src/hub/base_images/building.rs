@@ -62,7 +62,7 @@ impl Hub {
         let id = InstanceId::from(new_id());
         let (instance_id, project_id, name) = (id.clone(), project.clone(), provider_name.clone());
         self.blocking(move |store| store.begin_image(&instance_id, &project_id, &name, reason)).await?;
-        self.publish_images(project).await?;
+        self.publish_project(project).await?;
         info!(
             name: "base_image.building",
             instance_id = %id,
@@ -142,7 +142,7 @@ impl Hub {
             let instance = id.clone();
             let status = prepared.clone();
             self.blocking(move |store| store.record_image_output(&instance, &status)).await?;
-            self.publish_images(project).await?;
+            self.publish_project(project).await?;
             if !settings.image.trim().is_empty() {
                 self.run_image_script(&link, id, project, settings.image, &prepared).await?;
             }
@@ -182,7 +182,7 @@ impl Hub {
                 let id = id.clone();
                 let output = format!("{prepared}{}", log.text);
                 self.blocking(move |store| store.record_image_output(&id, &output)).await?;
-                self.publish_images(project).await?;
+                self.publish_project(project).await?;
             }
             if let Some(result) = done {
                 return match result.code {

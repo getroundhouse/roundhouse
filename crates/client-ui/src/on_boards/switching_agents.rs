@@ -58,6 +58,7 @@ fn agent(kind: AgentKind, name: &str, models: &[(&'static str, &str)], levels: &
     AgentDescription {
         kind,
         name: name.to_owned(),
+        managed_version: None,
         capabilities: protocol::capability::Capabilities::default(),
         usage_heading: String::new(),
         sign_in: None,

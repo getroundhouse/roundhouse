@@ -75,7 +75,7 @@ fn a_server_is_edited_once_its_signed_in_to_however_it_knew_the_person_and_what_
             (proxied.url, proxied.header.unwrap().value.as_str()),
             (expected.url.clone(), "Bearer made-up-edit")
         );
-        assert_eq!(servers.signed_in_by(&"edit".into()).unwrap(), Some(expected), "so it's finished again by it");
+        assert_eq!(servers.signed_in_by(&"edit".into(), None).unwrap(), Some(expected), "so it's finished again by it");
     }
 }
 

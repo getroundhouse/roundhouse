@@ -19,6 +19,26 @@ use crate::{Connection, Introduction, PipeClose, PipeEnd, PipeWriter, pipe as cl
 #[cfg(unix)]
 use crate::{Ends, Transport};
 
+#[cfg(test)]
+pub(crate) struct Device;
+
+#[cfg(test)]
+impl crate::Ends for Device {
+    fn end(&self) {}
+
+    fn hub_key(&self) -> Option<String> {
+        Some("hub".into())
+    }
+
+    fn client_key(&self) -> Option<String> {
+        Some("phone".into())
+    }
+
+    fn on_this_machine(&self) -> bool {
+        false
+    }
+}
+
 pub enum Does {
     Answers(Box<ReplyOutcome>),
     AnswersThen(Box<ReplyOutcome>, Vec<HubFrame>),

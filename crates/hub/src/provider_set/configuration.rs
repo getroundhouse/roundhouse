@@ -14,7 +14,6 @@ use tracing::{error, info, warn};
 
 use super::worker_builds::{WorkerEntry, with_checksums};
 use crate::error::JsonProblem;
-use crate::machine_environment::MachineEnvironment;
 use crate::provider_link;
 use crate::provider_link::{PROGRAM_GRACE, Program, ProgramProvider, ProviderCommand};
 use crate::published_providers::PublishedProviders;
@@ -26,7 +25,7 @@ pub(crate) type StandIn = Arc<dyn Fn(&str) -> Arc<dyn Provider> + Send + Sync>;
 #[derive(Clone)]
 pub(crate) struct ProviderSet {
     pub(super) stand_in: Option<StandIn>,
-    pub(super) source: Option<super::editing::Source>,
+    pub(super) source: Option<Arc<Making>>,
     pub(super) profiles: std::collections::BTreeMap<ProviderName, protocol::model::ProviderSettings>,
     pub(crate) kinds: HashMap<ProviderName, String>,
     pub(super) by_name: HashMap<ProviderName, Arc<dyn Provider>>,
@@ -85,26 +84,28 @@ impl Entry {
 
     /// The provider it names, whose program starts when first needed. `None` for an entry that names both a published
     /// provider and a program, or neither.
-    pub(super) fn made(&self, making: &Making<'_>) -> Option<ProgramProvider> {
+    pub(super) fn made(&self, making: &Making) -> Option<ProgramProvider> {
         let program = match (&self.provider, &self.program) {
-            (Some(name), None) => Program::Published { name: name.clone(), providers: Arc::clone(making.providers) },
+            (Some(name), None) => Program::Published { name: name.clone(), providers: making.providers.clone() },
             (None, Some(path)) => Program::At(path.clone()),
             (Some(_), Some(_)) | (None, None) => return None,
         };
-        let open = provider_link::process(ProviderCommand { program, args: self.args.clone() }, making.machine.clone());
-        let (name, hub_id, workers) = (self.name.to_string(), making.hub_id.clone(), Arc::clone(making.workers));
+        let command = ProviderCommand { program, args: self.args.clone() };
+        let open = provider_link::process(command, making.protocol, making.environment.clone());
+        let (name, hub_id, workers) = (self.name.to_string(), making.hub_id.clone(), making.workers.clone());
         Some(ProgramProvider::new(name, hub_id, making.build, making.provider_hello_within, open, workers))
     }
 }
 
 /// What a hub's providers are made with.
-pub(crate) struct Making<'a> {
-    pub hub_id: &'a HubId,
+pub(crate) struct Making {
+    pub hub_id: HubId,
     pub build: Build,
+    pub protocol: provider_link::Protocol,
     pub provider_hello_within: Duration,
-    pub machine: &'a MachineEnvironment,
-    pub workers: &'a Arc<PublishedWorkers>,
-    pub providers: &'a Arc<PublishedProviders>,
+    pub environment: process::Environment,
+    pub workers: Arc<PublishedWorkers>,
+    pub providers: Arc<PublishedProviders>,
 }
 
 impl ProviderSet {
@@ -119,6 +120,9 @@ impl ProviderSet {
         let default = ProviderName::from(default_provider.name());
         let mut by_name = HashMap::from([(default.clone(), default_provider)]);
         let mut kinds = HashMap::new();
+        if default.is_local() {
+            kinds.insert(default.clone(), "local".to_owned());
+        }
         for (provider, kind) in extras {
             let name = ProviderName::from(provider.name());
             if let Some(kind) = kind {
@@ -176,7 +180,7 @@ impl ProviderSet {
     pub(crate) fn load(
         local: Arc<dyn Provider>,
         file: &Path,
-        making: &Making<'_>,
+        making: Making,
         store: &Store,
     ) -> Result<Self, StoreError> {
         let mut set = Self::only(local);
@@ -212,12 +216,12 @@ impl ProviderSet {
             store.import_providers(&config)?;
             config
         };
-        set.source = Some(super::editing::Source::new(making));
-        set.configure(config, making);
+        set.configure(config, &making);
+        set.source = Some(Arc::new(making));
         Ok(set)
     }
 
-    fn configure(&mut self, parsed: ProviderConfiguration, making: &Making<'_>) {
+    fn configure(&mut self, parsed: ProviderConfiguration, making: &Making) {
         self.profiles = parsed.settings;
         self.workers.files = with_checksums(parsed.workers);
         for entry in parsed.providers {

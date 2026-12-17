@@ -3,9 +3,10 @@ use std::sync::Arc;
 use protocol::capability::conversation::{ConversationIds, HistoryFormat, HistoryItem, Resume, Start};
 use protocol::capability::settings::Settings;
 use protocol::client::ErrorCode;
+use protocol::client::machines::ChooseLocalCli;
 use protocol::client::sessions::SessionSwitchAgent;
 use protocol::event::{AgentTask, ContentBlock, EventBody, TaskKind};
-use protocol::model::{AgentKind, Session};
+use protocol::model::{AgentKind, CliSource, Session};
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
@@ -45,6 +46,7 @@ async fn switching_back_starts_fresh_with_both_agents_work_and_keeps_the_mode() 
     let settings = Settings { mode: Some(protocol::fixtures::plan_mode()), ..Settings::default() };
     hub.session_configure(id.clone(), settings).await.unwrap();
     let first = a_turn(&hub, &asked, id, Prompt::new("plan"), None).await;
+    hub.choose_local_cli(ChooseLocalCli { agent: AgentKind::Codex, source: CliSource::System }).await.unwrap();
     let before = hub.session_get(id.clone()).await.unwrap();
     let switched = live.switch_agent(choose(&before, AgentKind::Codex)).await.unwrap();
     assert_eq!(switched.agent, AgentKind::Codex);
@@ -53,6 +55,7 @@ async fn switching_back_starts_fresh_with_both_agents_work_and_keeps_the_mode() 
     assert_eq!(switched.agent_opened, Some(false));
     assert_eq!(asked.launches(id).len(), 1);
     let codex = a_turn(&hub, &asked, id, Prompt::new("review"), None).await;
+    assert_eq!(codex.cli_source, CliSource::System);
     let user = |text: &str| HistoryItem::User { text: text.to_owned() };
     assert_eq!(codex.start, Start::Handoff { conversation: None, history: vec![user("plan")] });
     let answer = ContentBlock::Text { text: "keep the timeout".into(), images: Vec::new() };
@@ -68,6 +71,7 @@ async fn switching_back_starts_fresh_with_both_agents_work_and_keeps_the_mode() 
     let now = hub.session_get(id.clone()).await.unwrap();
     live.switch_agent(choose(&now, AgentKind::Claude)).await.unwrap();
     let back = a_turn(&hub, &asked, id, Prompt::new("continue"), None).await;
+    assert_eq!(back.cli_source, CliSource::Managed);
     let Start::Handoff { conversation: Some(new), history } = back.start else { panic!("expected a fresh fork") };
     assert_ne!(first.start, Start::New { conversation: Some(new.clone()) });
     assert_eq!(history, [user("plan"), user("review"), HistoryItem::Assistant { text: "keep the timeout".into() }]);

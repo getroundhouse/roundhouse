@@ -8,7 +8,6 @@ use tracing::{Instrument as _, warn};
 
 use super::Hub;
 use super::ready::ReadyWorkspace;
-use super::repo_source::workspace_env_for;
 use crate::spans;
 use crate::worker_link::WorkerLink;
 
@@ -123,17 +122,17 @@ impl Hub {
         let started = async {
             let placement = self.workspace_placement(&workspace.id).await?;
             let link = self.ensure_worker(&workspace.id).await?;
-            let script = self.machine_settings(&workspace.project_id, &workspace.provider).await?.setup;
-            Ok::<_, ApiError>((placement, link, script))
+            let (scripts, env) = self.workspace_scripts(workspace, &placement).await?;
+            Ok::<_, ApiError>((placement, link, scripts.setup, env))
         };
-        let (placement, link, script) = match started.await {
+        let (placement, link, script, env) = match started.await {
             Ok(started) => started,
             Err(e) => {
                 warn!(name: "setup.unstarted", workspace_id = %workspace.id, error = e.message, "Setup couldn't start");
                 return SetupStatus::Failed { code: None };
             }
         };
-        let (path, env) = (ready.path().to_owned(), workspace_env_for(workspace, &placement));
+        let path = ready.path().to_owned();
         let request =
             SetupWorkspace { script: (!script.is_empty()).then_some(script), source: placement.source, path, env };
         let finished = async {

@@ -2,9 +2,7 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{App, Div, IntoElement as _, ParentElement as _, Styled as _, Window, div, px};
 use look::on_boards::Undecided;
-use look::{
-    ButtonKind, CodeLines, ControlSize, IconSize, IconSizing as _, Lined as _, Space, TabWidth, Type, Typeset as _,
-};
+use look::{ButtonKind, CodeLines, ControlSize, IconSize, IconSizing as _, Space, TabWidth, Type, Typeset as _};
 
 use super::builds::{self, Build};
 use super::history;
@@ -17,8 +15,6 @@ pub enum ProviderPage {
     ConfirmRollback,
     RolledBack,
     HistoryAction,
-    Scripts,
-    Local,
 }
 
 pub fn provider_page(page: ProviderPage) -> Undecided {
@@ -47,18 +43,6 @@ pub(super) fn detail(page: ProviderPage, window: &Window, cx: &App) -> Div {
             history::page(page, window, cx)
         }
         ProviderPage::HistoryAction => builds::image(Build::Rebuilding, window, cx),
-        ProviderPage::Scripts => scripts(cx),
-        ProviderPage::Local => {
-            return column
-                .child(
-                    v_flex()
-                        .gap(Space::Small)
-                        .child(title("Local"))
-                        .child(label("Workspaces run directly on Mac Studio and share the tools installed there.")),
-                )
-                .child(div().typeset(Type::Heading, window).child("Workspace scripts"))
-                .child(script_rows(cx));
-        }
     };
     let about = v_flex().flex_1().gap(Space::Small).child(title("Linux sandbox")).child(
         h_flex().gap(Space::Small).child(div().emphasis().child("Microsandbox")).child(label("·  Ubuntu 24.04")),
@@ -77,8 +61,7 @@ fn navigation(page: ProviderPage) -> look::Bar {
             look::tab("image", "Base image", TabWidth::Fits)
                 .showing(matches!(page, ProviderPage::First | ProviderPage::Image(_) | ProviderPage::HistoryAction)),
         )
-        .children((page != ProviderPage::HistoryAction).then_some(history))
-        .child(look::tab("scripts", "Workspace scripts", TabWidth::Fits).showing(page == ProviderPage::Scripts));
+        .children((page != ProviderPage::HistoryAction).then_some(history));
     if page == ProviderPage::HistoryAction {
         let open =
             look::button("history", ButtonKind::Quiet, ControlSize::Regular, "Build history").icon(Lucide::Activity);
@@ -131,35 +114,4 @@ fn first(window: &Window, cx: &App) -> Div {
 
 pub(super) fn lines(window: &Window, cx: &App) -> Div {
     v_flex().typeset_code(window, cx).line_height(CodeLines::File.height(window))
-}
-
-fn scripts(cx: &App) -> Div {
-    v_flex()
-        .child(
-            div()
-                .line_under(cx)
-                .pb(Space::Large)
-                .text_color(look::colors(cx).text_muted)
-                .child("These scripts run in the workspace’s repository. Changing them leaves the base image alone."),
-        )
-        .child(script_rows(cx))
-}
-
-fn script_rows(cx: &App) -> Div {
-    let row = |name: &'static str, when: &'static str, action: &'static str| {
-        let text = v_flex()
-            .flex_1()
-            .gap(Space::XSmall)
-            .child(div().emphasis().child(name))
-            .child(div().text_color(look::colors(cx).text_muted).child(when));
-        h_flex().line_under(cx).gap(Space::Large).py(Space::Large).child(text).child(look::button(
-            name,
-            ButtonKind::Outlined,
-            ControlSize::Regular,
-            action,
-        ))
-    };
-    v_flex()
-        .child(row("Setup script", "Runs after the workspace checks out its branch.", "Add setup script"))
-        .child(row("Archive script", "Runs before the workspace is archived.", "Add archive script"))
 }

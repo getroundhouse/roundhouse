@@ -5,8 +5,8 @@ pub(crate) use followers::{Followed, Following};
 pub(crate) use terminals::Watcher;
 #[cfg(test)]
 pub(crate) use updates::ClientsInUse;
-pub(crate) use updates::InUse;
 pub use updates::UpdateFeed;
+pub(crate) use updates::{ActivityReports, InUse};
 
 mod accounts;
 mod activity;
@@ -45,6 +45,7 @@ mod ready;
 mod repo_links;
 #[cfg(test)]
 pub(crate) use repo_links::{linked_on_github, read_and_linked};
+mod machine_info;
 mod project_add;
 mod project_archive;
 #[cfg(test)]
@@ -72,6 +73,7 @@ mod updates;
 mod wall_clock;
 mod workers;
 mod workspace_lines;
+mod workspace_scripts;
 mod workspaces;
 mod worktree;
 

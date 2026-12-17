@@ -173,6 +173,7 @@ impl Kept {
         let stands = refused.map_or(FormStands::Open, FormStands::Refused);
         let form = Form { of, url, name, auth, stands };
         let focus = form.name.input.clone();
+        self.oauth.reset();
         self.form = Some(form);
         let kept = cx.entity();
         look::open_dialog(window, cx, move |window, cx| super::dialog::draw(&kept, window, cx));
@@ -193,6 +194,7 @@ impl Kept {
             },
             Of::New(_) => None,
         };
+        self.oauth.reset();
         let auth = match way {
             Way::SignIn => AuthFields::SignIn,
             Way::Key => key_fields(had.as_deref().unwrap_or(words::HEADER), had.is_some(), window, cx),
@@ -207,6 +209,7 @@ impl Kept {
     }
 
     fn typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.oauth.reset();
         if let Some(form) = self.form.as_mut() {
             form.stands.field_changed();
         }

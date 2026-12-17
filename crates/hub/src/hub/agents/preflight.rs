@@ -21,6 +21,7 @@ pub trait ModelPreflight: Send + Sync {
         project: RepoOrigin,
         agent: AgentKind,
         login: Option<AgentLogin>,
+        cli_source: protocol::model::CliSource,
     ) -> Result<ModelCatalog, ApiError>;
 }
 
@@ -43,6 +44,7 @@ impl ModelPreflight for PreflightProgram {
         project: RepoOrigin,
         agent: AgentKind,
         login: Option<AgentLogin>,
+        cli_source: protocol::model::CliSource,
     ) -> Result<ModelCatalog, ApiError> {
         let command =
             provider.open_preflight(&OpenPreflight { project, agent }).await.map_err(|e| provider_failed(&e))?;
@@ -50,7 +52,8 @@ impl ModelPreflight for PreflightProgram {
         let mut child = child_process::spawn(program, args, &command.env, &self.machine, Stderr::Hubs)
             .map_err(|e| failed(e.to_string()))?;
         let exchange = async {
-            let asked = Asked { version: protocol::preflight::VERSION, question: Question::Models { login } };
+            let asked =
+                Asked { version: protocol::preflight::VERSION, question: Question::Models { login, cli_source } };
             let frame = protocol::frame::encode(&asked).map_err(|e| failed(e.to_string()))?;
             child.writer.write_all(&frame).await.map_err(|e| failed(e.to_string()))?;
             let mut reply = Vec::new();

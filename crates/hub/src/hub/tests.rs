@@ -35,6 +35,7 @@ pub(super) fn described() -> AgentDescription {
         capabilities: claimed(),
         kind: AgentKind::Claude,
         name: "Claude".to_string(),
+        managed_version: None,
         usage_heading: "Claude usage".to_string(),
         login: Some(LoginDescription {
             made_with: "claude make-a-token".to_string(),

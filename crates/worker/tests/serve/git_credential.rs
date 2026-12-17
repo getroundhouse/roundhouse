@@ -58,13 +58,23 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     let Worker { read: hub_read, write: mut hub_write, running } =
         start_worker(config(dir.path(), Some(cli(dir.path(), &records))));
     let mut frames = BufReader::new(hub_read).lines();
-    let title = TitleFor { agent: AgentKind::Claude, prompt: "Fix it".into(), images: vec![], login: None };
+    let title = TitleFor {
+        cli_source: protocol::model::CliSource::Managed,
+        agent: AgentKind::Claude,
+        prompt: "Fix it".into(),
+        images: vec![],
+        login: None,
+    };
     let calls = [
         hello(),
         set(ada()),
         WorkerRequest::AgentStart(agent_start("s1", dir.path(), None)),
         WorkerRequest::TitleFor(title),
-        WorkerRequest::AccountFor(AccountFor { agent: AgentKind::Claude, login: None }),
+        WorkerRequest::AccountFor(AccountFor {
+            cli_source: protocol::model::CliSource::Managed,
+            agent: AgentKind::Claude,
+            login: None,
+        }),
     ];
 
     send(&mut hub_write, calls).await;

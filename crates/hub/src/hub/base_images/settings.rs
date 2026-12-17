@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::client::machines::{ChangeMachine, MachineChange};
-use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{MachineSettings, Project, ProjectId, ProviderName};
 use protocol::provider::{Capabilities, Feature};
 use tracing::warn;
@@ -28,17 +28,10 @@ impl Hub {
         settings.size.or_else(|| self.providers().settings(name).size(settings.preset.as_deref()))
     }
 
-    pub(super) async fn publish_images(&self, project: &ProjectId) -> Result<Project, ApiError> {
-        let id = project.clone();
-        let record = self.blocking(move |store| store.get_project(&id)).await?;
-        self.notify(HubNotice::Project(record.clone()));
-        Ok(record)
-    }
-
     /// Once a client sees the result, it can immediately roll back, retry or save another script.
     /// Publish only after cleanup has released this provider's build lock.
     pub(super) async fn publish_finished_build(&self, project: &ProjectId) {
-        if let Err(error) = self.publish_images(project).await {
+        if let Err(error) = self.publish_project(project).await {
             warn!(name: "base_image.publish_failed", error = error.message, "Couldn't publish image history");
         }
     }
@@ -58,7 +51,7 @@ impl Hub {
         let provider = self.project_provider(&project, &name)?;
         if matches!(request.change, MachineChange::Prefer { .. }) {
             self.apply_machine_change(request).await?;
-            return self.publish_images(&project).await;
+            return self.publish_project(&project).await;
         }
         let mut gate = self
             .base_image_gates
@@ -90,11 +83,11 @@ impl Hub {
         if let Some(image) = deletion {
             let result = self.finish_destroying_instance(provider.as_ref(), &image).await;
             self.refresh_provider_images(&name, provider.as_ref()).await;
-            let updated = self.publish_images(&project).await?;
+            let updated = self.publish_project(&project).await?;
             result?;
             return Ok(updated);
         }
-        let saved = self.publish_images(&project).await?;
+        let saved = self.publish_project(&project).await?;
         if let Some(reason) = reason {
             let hub = Arc::clone(self);
             tokio::spawn(async move {
@@ -138,11 +131,11 @@ fn validate(
             {
                 return Err(invalid("This provider can’t use that size."));
             }
-            for script in [&settings.image, &settings.setup, &settings.archive] {
-                if script.contains('\0') || script.len() > 64 * 1024 {
-                    return Err(invalid("Use a script of at most 64 KiB without null characters."));
-                }
+            // Goes at client protocol 8. A client on 6 would otherwise report success for scripts the hub ignores.
+            if !settings.setup.is_empty() || !settings.archive.is_empty() {
+                return Err(invalid("Update Roundhouse to edit workspace scripts on the project."));
             }
+            super::super::workspace_scripts::validate_script(&settings.image)?;
             if settings.image == old.image {
                 Ok(None)
             } else {

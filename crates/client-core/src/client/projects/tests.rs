@@ -36,6 +36,33 @@ fn timed_out(calls: flume::Sender<rrpc::Request>, hub: &str, caller: &str) -> Pr
 }
 
 #[test]
+fn a_lost_rename_can_follow_the_device_to_another_connection_only_on_the_original_protocol() {
+    use protocol::client::v7::ClientToHub;
+
+    let (calls, admitted) = flume::unbounded();
+    let application = || {
+        let client = ClientToHub::client(TimedOut(calls.clone()));
+        crate::Connection::application(client, stand_in_hub::Device, |_| panic!("unexpected read")).unwrap().0
+    };
+    let first = application();
+    let rename = first.prepare_project_rename(Rename { project: "a".into(), name: "Alpha".into() }).unwrap();
+    assert_eq!(first.send_project_rename(&rename), Err(Error::Timeout));
+    let sent = admitted.try_recv().unwrap();
+    first.disconnect();
+
+    let (older, heard) = stand_in_hub::pipe(|_| Does::HangsUp);
+    assert!(older.inner.projects.set(timed_out(calls.clone(), "hub", "phone")).is_ok());
+    assert_eq!(older.send_project_rename(&rename), Err(Error::Incompatible));
+    assert!(admitted.is_empty());
+    assert!(heard.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
+
+    assert_eq!(application().send_project_rename(&rename), Err(Error::Timeout));
+    let retried = admitted.try_recv().unwrap();
+    assert!(sent.id.as_ref() == Some(rename.id()) && sent.id == retried.id);
+    assert_eq!(sent.input, retried.input);
+}
+
+#[test]
 fn only_a_fresh_call_on_an_older_connection_can_use_json() {
     let (calls, admitted) = flume::unbounded();
     let (client, heard) = stand_in_hub::pipe(|_| Does::HangsUp);
@@ -153,7 +180,7 @@ fn older_hub(
         let outcome = ReplyOutcome::Response(ClientResponse::Hello(HelloReply {
             streams: true,
             durable_retries_v1: true,
-            rrpc: protocol::client::Rrpc { projects_v1: projects, zstd_v1: false },
+            rrpc: protocol::client::Rrpc { companion: false, projects_v1: projects, zstd_v1: false },
             protocol_version: CLIENT_PROTOCOL_VERSION,
             hub_version: "older".into(),
         }));

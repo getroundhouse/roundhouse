@@ -16,11 +16,11 @@ Open **Machine providers**. **Local** runs workspaces directly on the hub's comp
 
 Two connections can have the same name. Look for details such as the host or region to tell them apart. If a provider disconnects, you can still see the last details it reported.
 
-Leave **Available to** set to **All projects** to share the connection with existing and future projects on this hub. For a dedicated account, choose one project instead. Only that project can use the provider. Choose a shared provider as the hub default.
+Leave **Available to** set to **All projects** to share the connection with existing and future projects on this hub. For a dedicated account, choose one project instead. Only that project can use the provider. Open **Provider settings** to choose a shared provider as the hub default.
 
-Open a provider to test its connection or rename it. To rename it, change **Name** and press Return or click **Save**. Renaming the provider keeps each project's images and scripts.
+Open a provider to test its connection or rename it. To rename it, change **Name** and press Return or click **Save**. Renaming the provider keeps each project’s images and build history.
 
-To disconnect a provider, open it on the hub and choose **Remove provider**. If it’s the hub default, choose another one first. You can remove an unused provider even when it’s offline. Save any scripts you want to keep before you confirm. Removing the provider deletes its scripts and size settings across all projects. Projects that used it as their default follow the hub default again.
+To disconnect a provider, open it on the hub and choose **Remove provider**. If it’s the hub default, choose another one first. You can remove an unused provider even when it’s offline. Removing the provider deletes its size settings across all projects. Each project keeps its workspace scripts. Projects that used it as their default follow the hub default again.
 
 ## Choose where a project runs
 
@@ -28,11 +28,11 @@ Choose the project in the sidebar. In **General**, choose its GitHub account or 
 
 A new workspace uses the hub default unless you choose a different provider for this project. Select **Use hub default** to follow the hub’s choice again. A workspace keeps the provider it picked at the start, even if you change the default while it’s starting.
 
-Open a provider in the list to set up this project there. Opening it leaves the default alone. Two projects using the same provider share its connection. Each has separate images, build history and scripts.
+Open a provider in the list to set up this project there. Opening it leaves the default alone. Two projects using the same provider share its connection. Each has separate images, build history and size settings.
 
 On a provider that gives each workspace a new machine, Roundhouse keeps a copy of a prepared machine called a **base image**. Even without a script, it holds a clone and a worktree of every repository in the project.
 
-On **Local**, workspaces run directly on the hub's computer and use the tools installed there. You can set workspace scripts there too. There's no base image or machine size to choose.
+On **Local**, workspaces run directly on the hub's computer and use the tools installed there. Choose **Configure on hub** to see the hub’s GitHub logins or change its agent installations. There's no base image or machine size to choose.
 
 ## Ask an agent
 
@@ -69,7 +69,7 @@ Use the folder names shown with the script. [Adding another repository with the 
 
 ## What each workspace runs
 
-Use **Workspace scripts** for things that depend on the workspace. The setup script runs after the workspace checks out its branch. It could write the workspace's port to `.env.local`. The archive script can clean up what setup started. Each script you save here takes the place of the corresponding [repository script](../get-started/set-up-your-repository.md) on this provider. Clear the field and save to use the repository script again.
+Under the project, use [Workspace scripts](choose-agents-and-machines.md#run-a-script-on-every-provider) for things that depend on the workspace. The setup script runs after the workspace checks out its branch. It could write the workspace's port to `.env.local`. The archive script can clean up what setup started. Each script you save here takes the place of the corresponding [repository script](../get-started/set-up-your-repository.md) on every provider. Clear the field and save to use the repository script again.
 
 ## Give a project more memory
 

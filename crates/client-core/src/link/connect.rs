@@ -37,6 +37,8 @@ impl<F> Refused<F> {
 pub enum Lost {
     #[error(transparent)]
     Following(FollowError),
+    #[error(transparent)]
+    Application(ClientError),
     /// Catching up can fail with nothing to say, such as when the connection drops part way, so taking too long counts
     /// as failing.
     #[error("the hub didn't send its records")]
@@ -48,7 +50,9 @@ pub enum Lost {
 impl Lost {
     pub(super) fn refusal<F>(&self, failure: F) -> Refused<F> {
         match self {
-            Lost::Following(FollowError::Following(error) | FollowError::Asked(error)) => Refused::by(error, failure),
+            Lost::Application(error) | Lost::Following(FollowError::Following(error) | FollowError::Asked(error)) => {
+                Refused::by(error, failure)
+            }
             Lost::CatchingUp => Refused::retrying(failure),
             Lost::Unstarted(_) => Refused::for_a_person(failure),
         }

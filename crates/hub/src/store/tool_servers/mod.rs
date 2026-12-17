@@ -4,7 +4,9 @@
 mod tests;
 
 mod in_projects;
+mod oauth;
 mod rows;
 pub(crate) use in_projects::InProjects;
+pub(crate) use oauth::{Binding, OAuthClient};
 pub(crate) use rows::{AddingToolServer, EditingToolServer, KnownBy};
 pub(super) use rows::{remove_private_servers, tool_servers};

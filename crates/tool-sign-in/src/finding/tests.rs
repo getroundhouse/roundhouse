@@ -221,8 +221,8 @@ async fn what_to_ask_to_be_allowed_is_what_the_401_says_or_else_the_metadata_and
     let (said, supported) = (Some("read write"), Some(vec!["read", "admin"]));
     let offline = Some(vec!["openid", "offline_access"]);
     // More than are kept, of which the first are asked for, and the refresh token's at the end all the same.
-    let many: Vec<&'static str> = (0..40).map(|n| &*format!("scope:{n}").leak()).collect();
-    let first = many[..32].join(" ");
+    let many: Vec<&'static str> = (0..140).map(|n| &*format!("scope:{n}").leak()).collect();
+    let first = many[..128].join(" ");
     let many_then_offline = [many.clone(), vec!["offline_access"]].concat();
     let cases = [
         (said, supported.clone(), None, "read write", false),

@@ -1,0 +1,323 @@
+//! Hold the hub's ends of real app connections so either protocol can go away independently.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use client_core::{Connection, OnHub};
+use client_dial::PairedHub;
+use client_endpoint::{ClientKey, Route};
+use connection_iroh::Connection as Wire;
+use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
+use protocol::client::admin::ClientInUse;
+use protocol::client::projects::{Rename, RenameOutcome};
+use protocol::dialing::ClientProtocol::{self, V6, V7};
+use protocol::model::Rev;
+use protocol::paths::AUTHORIZED_CLIENTS_FILE;
+use tokio::sync::mpsc;
+use tokio::time::timeout;
+
+use super::{Endpoint, clients};
+use crate::hub::Hub;
+use crate::hub::tests::hub_in;
+
+const WITHIN: Duration = Duration::from_secs(10);
+
+struct Listener {
+    hub: Arc<Hub>,
+    endpoint: HubEndpoint,
+    address: PairedHub,
+    key: ClientKey,
+}
+
+impl Listener {
+    async fn new(dir: &Path, protocols: &'static [ClientProtocol]) -> Self {
+        Self::with_hub(dir, protocols, hub_in(dir)).await
+    }
+
+    async fn with_hub(dir: &Path, protocols: &'static [ClientProtocol], hub: Arc<Hub>) -> Self {
+        let key = ClientKey::make();
+        let clients = Clients { protocols, list: dir.join(AUTHORIZED_CLIENTS_FILE), pairing: false };
+        hub_endpoint::client_list::add(&clients.list, &key.public(), "phone").unwrap();
+        let endpoint =
+            HubEndpoint::bind(&dir.join("hub.key"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
+        let addr = endpoint.address().await;
+        let address =
+            PairedHub { hub_key: addr.key.into(), direct: addr.direct, relay: None, hub_name: "studio".into() };
+        Self { hub, endpoint, address, key }
+    }
+
+    fn window(&self) -> (OnHub, mpsc::UnboundedReceiver<Connection>) {
+        let (address, key) = (self.address.clone(), self.key.clone());
+        let (opened, connections) = mpsc::unbounded_channel();
+        let link = OnHub::connect(move || {
+            let connection = client_dial::connect(&address, &key, Route::Any, "desktop")?;
+            let _ = opened.send(connection.clone());
+            Ok(connection)
+        });
+        (link, connections)
+    }
+
+    fn dial(&self) -> tokio::task::JoinHandle<client_core::Result<Connection>> {
+        let (address, key) = (self.address.clone(), self.key.clone());
+        tokio::task::spawn_blocking(move || client_dial::connect(&address, &key, Route::Any, "phone"))
+    }
+
+    async fn accept(&self, expected: ClientProtocol) -> Wire {
+        let wire = timeout(WITHIN, async { self.endpoint.accept().await.unwrap().await.unwrap() }).await.unwrap();
+        assert_eq!(wire.alpn(), expected.alpn());
+        assert_eq!(connection_iroh::remote_key(&wire), self.key.public());
+        wire
+    }
+
+    async fn serve(&self, protocol: ClientProtocol) -> Wire {
+        let wire = self.accept(protocol).await;
+        tokio::spawn(clients::serve(self.hub.clone(), wire.clone(), Endpoint::Relayed, protocol));
+        wire
+    }
+
+    async fn pair(&self) -> [Wire; 2] {
+        [self.serve(V7).await, self.serve(V6).await]
+    }
+
+    async fn empty(&self) {
+        waiting::task::until(WITHIN, "a connection outlived the window", || {
+            self.hub.status().clients == 0
+                && self.hub.updates.clients.none()
+                && self.hub.remote.connection_count(&self.key.public().into()) == 0
+        })
+        .await;
+        self.endpoint.close().await;
+    }
+}
+
+async fn ready(window: &OnHub, connections: &mut mpsc::UnboundedReceiver<Connection>) -> Connection {
+    let connection = timeout(WITHIN, connections.recv()).await.unwrap().unwrap();
+    waiting::task::until(WITHIN, "never caught up", || window.hub().caught_up()).await;
+    let snapshot = window.hub().records().unwrap().snapshot();
+    assert!(snapshot.project(&"r".into()).is_some());
+    assert_eq!(snapshot.agents().described().len(), 1);
+    connection
+}
+
+async fn activity(window: &OnHub, active: bool) {
+    window.hub().set_in_use(active);
+    timeout(WITHIN, window.hub().commands().finished().recv_async()).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pair() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
+    let (other, mut second) = listener.window();
+    let _pair = listener.pair().await;
+    let idle = ready(&other, &mut second).await;
+    activity(&other, false).await;
+    assert!(listener.hub.updates.clients.none());
+    // A late control report cannot put the companion back in use.
+    idle.start(|c| c.call(ClientInUse { in_use: true })).recv().await.unwrap();
+    assert!(listener.hub.updates.clients.none());
+
+    // As after discovery, the endpoint knows a live path even if the pairing names no address.
+    listener.address.direct.clear();
+    let (window, mut connections) = listener.window();
+    let hub = window.hub();
+    let mut pair = listener.pair().await;
+    let mut client = ready(&window, &mut connections).await;
+    assert_eq!(hub.device().unwrap().as_str(), listener.key.public());
+    assert!(!listener.hub.updates.clients.none());
+    assert_eq!(hub.status().unwrap().snapshot().await.unwrap().clients, 2);
+    assert_eq!(listener.hub.remote.connection_count(&listener.key.public().into()), 4);
+    activity(&window, false).await;
+    assert!(listener.hub.updates.clients.none());
+
+    let edit = client.prepare_project_rename(Rename { project: "r".into(), name: "Alpha".into() }).unwrap();
+    let edit = Arc::new(edit);
+    let send = |c: &Connection| {
+        let edit = edit.clone();
+        c.start(move |c| Ok(c.send_project_rename(&edit)?))
+    };
+    let receipt = send(&client).recv().await.unwrap();
+    assert_eq!(receipt.value, RenameOutcome::Renamed { name: "Alpha".into() });
+    hub.rename_project("r".into(), "Beta".into()).recv().await.unwrap();
+    let names = hub.watch_projects();
+    for lost in [0, 1] {
+        let round = hub.round();
+        let mut status = hub.status().unwrap().watch().await.unwrap();
+        pair[lost].close(0u32.into(), b"lost");
+        timeout(WITHIN, pair[1 - lost].closed()).await.unwrap();
+        assert!(timeout(WITHIN, status.next()).await.unwrap().is_err());
+        assert!(client.is_disconnected());
+        assert!(client.start(Connection::agent_list).recv().await.is_err());
+        let late_failure = client.application_failed();
+        pair = listener.pair().await;
+        client = ready(&window, &mut connections).await;
+        late_failure(client_core::ClientError::NoKey("old credential prompt".into()));
+        assert_ne!(hub.round(), round);
+        assert_eq!(send(&client).recv().await.unwrap(), receipt);
+        waiting::task::until(WITHIN, "lost rename or stale watch", || {
+            names.current().unwrap().is_some_and(|list| list.fresh && list.value.projects[0].name == "Beta")
+                && listener.hub.updates.clients.none()
+        })
+        .await;
+        assert_eq!(idle.status().unwrap().snapshot().await.unwrap().clients, 2);
+    }
+    drop((client, window, idle, other));
+    listener.empty().await;
+}
+
+#[tokio::test]
+async fn a_six_only_hub_gets_one_dial_and_its_negotiated_projects_and_records_still_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::new(dir.path(), &[V6, ClientProtocol::Admin1, ClientProtocol::Legacy]).await;
+    let (window, mut connections) = listener.window();
+    let _control = listener.serve(V6).await;
+    let client = ready(&window, &mut connections).await;
+    assert_eq!(window.hub().status().err(), Some(rrpc::Error::Unsupported));
+    assert!(!window.hub().has_mcp_oauth());
+    assert!(window.hub().test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
+    assert!(window.hub().oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
+    let projects = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await.unwrap();
+    assert_eq!(projects.projects[0].id.as_str(), "r");
+    assert_eq!(listener.hub.status().clients, 1);
+    activity(&window, false).await;
+    assert!(listener.hub.updates.clients.none());
+    drop((window, client));
+    listener.empty().await;
+}
+
+#[tokio::test]
+async fn dropping_either_wire_during_hello_fails_the_dial_and_leaves_another_window_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
+    let (window, mut connections) = listener.window();
+    let _pair = listener.pair().await;
+    let client = ready(&window, &mut connections).await;
+    for lost in [0, 1] {
+        let connecting = listener.dial();
+        let pair = [listener.serve(V7).await, listener.accept(V6).await];
+        let (_send, mut recv) = timeout(WITHIN, pair[1].accept_bi()).await.unwrap().unwrap();
+        let first: protocol::client::ClientFrame = connection_iroh::read_frame(&mut recv).await.unwrap();
+        let protocol::client::ClientRequest::Hello(hello) = first.request else { panic!() };
+        assert!(hello.rrpc.companion && !hello.rrpc.projects_v1 && !hello.rrpc.zstd_v1);
+        pair[lost].close(0u32.into(), b"gone during hello");
+        timeout(WITHIN, pair[1 - lost].closed()).await.unwrap();
+        assert!(timeout(WITHIN, connecting).await.unwrap().unwrap().is_err());
+        assert!(client.status().unwrap().snapshot().await.is_ok());
+    }
+    drop((client, window));
+    listener.empty().await;
+}
+
+#[tokio::test]
+async fn refusing_the_opening_read_ends_only_that_dial_without_trying_six() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
+    let (window, mut connections) = listener.window();
+    let _pair = listener.pair().await;
+    let client = ready(&window, &mut connections).await;
+    // An immediate Timeout or Unsupported reply, or revocation before a reply.
+    for reply in [Some(1), Some(3), None] {
+        let connecting = listener.dial();
+        let wire = listener.accept(V7).await;
+        let (mut send, _recv) = timeout(WITHIN, wire.accept_bi()).await.unwrap().unwrap();
+        if let Some(code) = reply {
+            send.write_all(&[0, 0, 0, 5, 0x82, 1, 0xa1, 1, code]).await.unwrap();
+            send.finish().unwrap();
+        } else {
+            wire.close(protocol::dialing::REVOKED.into(), b"revoked");
+        }
+        assert!(timeout(WITHIN, wire.accept_bi()).await.unwrap().is_err(), "retried the opening read");
+        let error = timeout(WITHIN, connecting).await.unwrap().unwrap().err().unwrap();
+        match reply {
+            None => assert!(error.is_unauthorized(), "{error}"),
+            Some(1) => {
+                assert!(matches!(error, client_core::ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut));
+            }
+            Some(_) => assert!(error.is_unsupported(), "{error}"),
+        }
+        assert_eq!(client.status().unwrap().snapshot().await.unwrap().clients, 1);
+    }
+    drop((client, window));
+    listener.empty().await;
+}
+
+#[tokio::test]
+async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes() {
+    use protocol::client::records::ProjectRename;
+
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
+    let (window, mut connections) = listener.window();
+    let pair = listener.pair().await;
+    let client = ready(&window, &mut connections).await;
+    let (release, held) = std::sync::mpsc::channel();
+    let save = client.start(move |connection| {
+        held.recv_timeout(WITHIN).unwrap();
+        connection.call(ProjectRename { id: "r".into(), name: "Saved".into() })
+    });
+    let finished = window.hub().commands().finished();
+    drop((client, window));
+    // The connector is gone. Nothing can reconnect or finish the save on a different pair.
+    assert!(timeout(WITHIN, connections.recv()).await.unwrap().is_none());
+    assert!(finished.is_empty());
+    release.send(()).unwrap();
+    assert_eq!(timeout(WITHIN, save.recv()).await.unwrap().unwrap().name, "Saved");
+    timeout(WITHIN, finished.recv_async()).await.unwrap().unwrap();
+    assert_eq!(listener.hub.project_list().await.unwrap().projects[0].name, "Saved");
+    for wire in pair {
+        timeout(WITHIN, wire.closed()).await.unwrap();
+    }
+    listener.empty().await;
+}
+
+#[tokio::test]
+async fn a_window_tests_the_provider_from_its_records_on_one_binding() {
+    use std::fs;
+
+    use protocol::client::providers::TestOutcome;
+
+    use crate::provider_set::tests::{assert_one_launch, recording, recording_args};
+
+    let dir = tempfile::tempdir().unwrap();
+    let providers = recording(dir.path());
+    let program = providers.program(&"elsewhere".into()).unwrap().clone();
+    let hub = Arc::new(crate::hub::tests::hub_with_provider(dir.path(), program));
+    hub.publish_providers().await;
+    let listener = Listener::with_hub(dir.path(), ClientProtocol::SUPPORTED, hub).await;
+    let (window, mut connections) = listener.window();
+    let _pair = listener.pair().await;
+    let client = ready(&window, &mut connections).await;
+    let view = window.hub();
+    let round = view.round();
+    let records = view.records().unwrap().snapshot();
+    let saved = records.providers().iter().find(|p| p.name.as_str() == "elsewhere").unwrap();
+    let test = || view.test_provider(saved.name.clone());
+
+    // Listing local instances would fail. Only the remote connection requires a scan.
+    fs::write(dir.path().join("instances"), []).unwrap();
+    assert_eq!(view.test_provider("local".into()).recv().await.unwrap(), TestOutcome::Reachable);
+    assert_eq!(view.test_provider("missing".into()).recv().await.unwrap(), TestOutcome::Missing);
+    let root = dir.path().join("recording-provider");
+    let instances = root.join("instances");
+    fs::create_dir(&instances).unwrap();
+    assert_eq!(test().recv().await.unwrap(), TestOutcome::Reachable);
+
+    // Each child writes this at binding, even if the system reuses a PID.
+    fs::remove_file(root.join("made.binding")).unwrap();
+    fs::remove_dir(&instances).unwrap();
+    fs::write(&instances, []).unwrap();
+    assert_eq!(test().recv().await.unwrap(), TestOutcome::InventoryUnavailable);
+    fs::remove_file(&instances).unwrap();
+    fs::create_dir(&instances).unwrap();
+    assert_eq!(test().recv().await.unwrap(), TestOutcome::Reachable);
+    assert_eq!(view.round(), round);
+    for file in ["made.binding", "made", "made.started", "tickets"] {
+        assert!(!root.join(file).try_exists().unwrap(), "the provider wrote {file}");
+    }
+
+    drop((window, client));
+    listener.empty().await;
+    listener.hub.shut_down_providers().await;
+    assert_one_launch(&root, &recording_args(&root));
+}
