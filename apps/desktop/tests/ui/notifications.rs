@@ -69,6 +69,19 @@ fn clicking_a_notification_shows_its_chat_and_reads_no_other_on_the_way(cx: &mut
     assert_eq!(asked.count("session_mark_read"), 1, "the chat showing there wasn't read");
 }
 
+/// The system keeps a notification after the app that posted it has gone, such as when an update restarts it, so its
+/// tag, the chat's link, is all a later run has to go on.
+#[gpui_kit::test]
+fn clicking_a_notification_from_an_earlier_run_shows_its_chat(cx: &mut TestAppContext) {
+    let (_hub, mut ui, _asked, elsewhere, _, clicked) = open_with_two_chats_elsewhere(cx);
+
+    let tag = SharedString::from(format!("roundhouse://chat/{clicked}"));
+    ui.cx.simulate_system_notification_response(SystemNotificationResponse { tag, action_id: None });
+
+    ui.wait("its workspace to show", |ui| ui.view().selected() == Some(&elsewhere));
+    ui.wait("its chat to show", |ui| ui.active_chat() == clicked);
+}
+
 fn dock_badge(ui: &mut Ui<'_>) -> usize {
     ui.cx.read(desktop::dock_badge)
 }

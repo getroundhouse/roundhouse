@@ -195,6 +195,24 @@ fn background_hub_changes_notify_the_selected_hubs_view(cx: &mut TestAppContext)
     assert_eq!(notified.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
+#[gpui_kit::test]
+fn clicking_a_notification_of_a_hub_not_showing_switches_to_it(cx: &mut TestAppContext) {
+    let (_dir, window, host) = host(cx);
+    let paired = pick(Some(remote("other")), window, &host, cx);
+    let mut records = client_core::records::HubRecords::default();
+    let sessions = vec![protocol::fixtures::session("a-chat")];
+    records.apply_list(protocol::model::Records { sessions, ..Default::default() });
+    paired.update(cx, |view, _| view.records = records.snapshot());
+    pick(None, window, &host, cx);
+
+    cx.update(|cx| {
+        let response = gpui_kit::SystemNotificationResponse { tag: "roundhouse://chat/a-chat".into(), action_id: None };
+        crate::app::notification_clicked(&response, cx);
+    });
+
+    assert_eq!(cx.read(|cx| host.read(cx).active()), paired);
+}
+
 #[test]
 fn hub_source_with_direct_connects_to_in_process_test_hub() {
     use client_core::link::Connect as _;

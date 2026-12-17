@@ -78,6 +78,10 @@ impl Watch {
             .collect();
         let needing = open.iter().filter(|s| needs_the_person(s));
         self.workspaces_needing = needing.clone().map(|s| &s.workspace_id).collect::<HashSet<_>>().len();
+        // The system keeps a notification after the run of the app that posted it has gone, so one first seen needing
+        // the person may have been told of.
+        let fresh = needing.clone().filter(|s| !self.seen.contains_key(&s.id)).map(|s| s.id.clone());
+        self.told.extend(fresh);
         let still: HashSet<&SessionId> = needing.filter(|s| Some(&s.id) != reading).map(|s| &s.id).collect();
         let went: Vec<SessionId> = self.told.iter().filter(|id| !still.contains(id)).cloned().collect();
         for id in &went {

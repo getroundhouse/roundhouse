@@ -4,6 +4,6 @@
 mod tests;
 
 mod watch;
-pub(crate) use watch::{APP_ID, Came, Watch};
+pub(crate) use watch::{APP_ID, Watch};
 #[cfg(test)]
 pub(crate) use watch::{Changes, Why};

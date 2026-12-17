@@ -1,20 +1,15 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::notification::Notification;
-use gpui_kit::{Context, SharedString};
+use gpui_kit::{App, Context, SystemNotification, SystemNotificationResponse};
+use protocol::link::Link;
 use protocol::model::WorkspaceId;
 
 use super::AppView;
-use crate::notifications::{Came, Watch};
+use crate::notifications::Watch;
 
 /// The least time between sounds, so several chats coming to need the person together sound once.
 pub(super) const SOUNDS_APART: Duration = Duration::from_secs(2);
-
-/// The kind of notification that a chat needs the person. Each has the chat's ID, so a newer one for the chat replaces
-/// it.
-struct ChatNeedsYou;
 
 #[derive(Default)]
 pub(super) struct Telling {
@@ -47,51 +42,49 @@ impl AppView {
             self.telling.sounded_at = Some(now);
             crate::sounds::play(&settings.sound, cx);
         }
-        let notes: Vec<Notification> = if settings.notify {
-            changes.came.into_iter().filter_map(|came| self.notification(came, cx)).collect()
-        } else {
-            Vec::new()
-        };
-        let (went, handle) = (changes.went, self.window);
-        let view = cx.weak_entity();
-        // Showing one needs the window, which this can be called in the middle of updating.
-        cx.defer(move |cx| {
-            let _ = handle.update(cx, |_, window, cx| {
-                for chat in went {
-                    window.remove_notification1::<ChatNeedsYou>(SharedString::from(chat.to_string()), cx);
-                }
-                if view.upgrade().is_some_and(|view| view.read(cx).visible) {
-                    for note in notes {
-                        window.push_notification(note, cx);
-                    }
-                }
-            });
-        });
+        // The chat's link, which every release writes the same, so whichever run of the app hears a click on its
+        // notification, such as one an update restarted, can show the chat, and a newer one for the chat replaces it.
+        let tag = |chat| Link::Session(chat).to_string();
+        for chat in changes.went {
+            cx.dismiss_system_notification(&tag(chat)).detach();
+        }
+        if settings.notify {
+            for came in changes.came {
+                let Some(workspace) = self.records.workspace(&came.workspace) else { continue };
+                let body = match &came.title {
+                    Some(title) => format!("{}: {title}", came.why.said()),
+                    None => came.why.said().to_string(),
+                };
+                let title = workspace.label().to_string().into();
+                cx.show_system_notification(SystemNotification {
+                    tag: tag(came.chat).into(),
+                    title,
+                    body: body.into(),
+                    actions: Vec::new(),
+                });
+            }
+        }
     }
+}
 
-    /// `None` once its workspace has gone.
-    fn notification(&self, came: Came, cx: &mut Context<Self>) -> Option<Notification> {
-        let workspace = self.records.workspace(&came.workspace)?;
-        let said = match &came.title {
-            Some(title) => format!("{}: {title}", came.why.said()),
-            None => came.why.said().to_string(),
-        };
-        let (view, at, chat) = (cx.weak_entity(), came.workspace, came.chat);
-        let note = Notification::new()
-            .id1::<ChatNeedsYou>(SharedString::from(chat.to_string()))
-            .title(workspace.label().to_string())
-            .message(said)
-            .system()
-            .on_click(move |_, window, cx| {
-                // The window may be in the menu bar, and the chat shows in it.
-                crate::menu_bar::come_back(cx);
-                if let Some(view) = view.upgrade() {
-                    let remote = view.read(cx).hub.remote.clone();
-                    super::hubs::select(remote, window, cx);
-                }
-                let target = client_ui::Destination::Chat(at.clone(), chat.clone());
-                let _ = view.update(cx, |t, cx| t.go_to(target, window, cx));
-            });
-        Some(note)
-    }
+/// Shows the chat a notification told of, on whichever open hub has it, which the window may be in the menu bar for. A
+/// chat of a hub with no view open, or one that's gone, only brings the app forward.
+pub(crate) fn clicked(response: &SystemNotificationResponse, cx: &mut App) {
+    let Ok(Link::Session(chat)) = response.tag.parse() else { return };
+    // Some platforms keep a notification in their list once it is clicked.
+    cx.dismiss_system_notification(&response.tag).detach();
+    crate::menu_bar::come_back(cx);
+    let shown = super::hubs::shown_view(cx);
+    let others = shown.as_ref().map_or_else(Vec::new, |shown| super::hubs::other_views(shown.entity_id(), cx));
+    let found = shown.into_iter().chain(others).find_map(|view| {
+        let workspace = view.read(cx).records.session(&chat)?.workspace_id.clone();
+        Some((view, workspace))
+    });
+    let Some((view, workspace)) = found else { return };
+    let (handle, remote) = view.read_with(cx, |view, _| (view.window, view.hub.remote.clone()));
+    let _ = handle.update(cx, |_, window, cx| {
+        window.activate_window();
+        super::hubs::select(remote, window, cx);
+        view.update(cx, |view, cx| view.go_to(client_ui::Destination::Chat(workspace, chat), window, cx));
+    });
 }
