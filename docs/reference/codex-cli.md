@@ -107,9 +107,21 @@ The adapter names each child's subagent by its thread, which is one subagent how
 
 ## Steering and interruption
 
-**A steer or retry can leave a message unfinished.** With a scripted model on Codex 0.177.4, a `turn/steer` after the first `item/agentMessage/delta` brought a completed `userMessage` and a new `agentMessage`. The first message never got `item/completed`, even though the turn succeeded.
+**A steer can erase an answer in progress.** With a scripted HTTP model on Codex 0.178.0, `item/started` named the `agentMessage` phase before the first `item/agentMessage/delta`. The phase was `final_answer`, `partial_answer`, `commentary` or null when the model omitted it.
 
-Closing the response stream after the same delta with one retry enabled produced `error` with `willRetry: true`. Again, only the second message completed. The adapter ends unfinished live messages on the affected thread when Codex echoes the new prompt or announces the retry.
+In all four cases, sending `turn/steer` after the first delta brought a completed `userMessage` and a new `agentMessage`. The first message never got `item/completed`. Its text was absent from the next model request, even though the turn succeeded. A second `turn/start` during a `final_answer` did the same. Codex's [WebSocket test](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/core/tests/suite/pending_input.rs#L1771-L1782) expects a steer to interrupt with `discard_partial_items`.
+
+**A steer interrupts a model request and continues the turn.** Codex 0.178.0 enables [`instant_interrupt`](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/features/src/lib.rs#L1551-L1556) by default. The schema offers no switch per steer. In [Codex's tests](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/core/tests/suite/pending_input.rs#L2211-L2304), a steer makes Code Mode's `exec` or `wait` return early with the running cell's ID. The cell keeps running and a later `wait` gets its result.
+
+The app-server treats [every `turn/steer` as user input](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/app-server/src/request_processors/turn_processor.rs#L1344-L1355), including a Roundhouse follow update. Codex's internal [queue-only mail from a subagent](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/core/tests/suite/pending_input.rs#L1501-L1564) can wait until the next turn after a final answer.
+
+**Codex can finish the answer first.** With the same scripted model, three ways of delivering the prompt kept the full answer in the next request.
+
+- **Disable interruption for the thread.** With `features.instant_interrupt=false` in `thread/start.config`, Codex accepted the steer immediately and finished the answer before echoing the prompt. Both answers belonged to one turn. In the Code Mode test, `exec` waited for the tool to return with this setting.
+- **Queue in Codex.** The experimental `thread/queue/add` started a second turn automatically after the first succeeded. When the client interrupted the first turn instead, the prompt stayed queued even after restarting app-server and resuming the thread.
+- **Wait in the hub.** Sending `turn/start` after `turn/completed` gave each answer a separate turn. While the main thread streams a `final_answer`, the adapter returns `AfterTheTurn` so the hub sends the prompt then. Stop can drop the unread steer.
+
+**A retry can also leave a message unfinished.** On Codex 0.177.4, closing the response stream after the first delta with one retry enabled produced `error` with `willRetry: true`. Only the second message completed. The adapter ends unfinished live messages on the affected thread when Codex echoes a steer or announces a retry.
 
 | What | Observed behavior | What an adapter needs to account for |
 |---|---|---|

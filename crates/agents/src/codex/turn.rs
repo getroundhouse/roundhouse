@@ -13,12 +13,13 @@ pub(super) const END_WAIT: Duration = super::rpc::REPLY_WAIT;
 pub(super) async fn send(shared: &Shared, input: Vec<Value>, separate_turn: bool) -> Result<(), AgentError> {
     let (thread, active) = {
         let state = shared.state.lock();
+        // A steer makes Codex abandon the answer without completing its message.
+        if state.turn.is_some() && (separate_turn || state.writing_final_answer()) {
+            return Err(AgentError::AfterTheTurn);
+        }
         (state.thread.clone().ok_or(AgentError::Exited)?, state.turn.clone())
     };
     if let Some(active) = active {
-        if separate_turn {
-            return Err(AgentError::AfterTheTurn);
-        }
         let mut done = shared.turn_done.subscribe();
         match shared.rpc.ask("turn/steer", json!({"threadId":thread,"expectedTurnId":active,"input":input})).await {
             Ok(_) => return Ok(()),
