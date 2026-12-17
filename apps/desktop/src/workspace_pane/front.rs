@@ -27,6 +27,7 @@ impl WorkspacePane {
     /// pane behind the one on screen can change what it has in front too, such as when a terminal in it ends.
     pub(super) fn bring_to_front(&mut self, front: Showing, cx: &mut Context<Self>) {
         if let Some(diff) = &mut self.diff {
+            diff.drop_pending_link();
             if let Some(tab) = &mut diff.tab {
                 tab.in_front = front == Showing::File;
             }

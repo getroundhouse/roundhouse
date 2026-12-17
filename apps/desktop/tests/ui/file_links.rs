@@ -121,9 +121,18 @@ fn a_folder_link_opens_the_folder_in_all_files_and_leaves_the_file_tab(cx: &mut 
     hub.set_worktree_folder("build", listed(&[], &["build/out"]));
     hub.set_worktree_folder("build/out", listed(&["build/out/app.txt"], &[]));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    ui.wait("the folder link", |ui| ui.has(chip("build/out/")));
+    let other = hub.chat(ui.view().selected().unwrap(), SessionStatus::Idle, Vec::new());
+    ui.wait("the folder link and second chat", |ui| ui.has(chip("build/out/")) && ui.open_chats().contains(&other));
+    let held = hub.wire().hold(|r| matches!(r, protocol::client::ClientRequest::WorkspaceFolderRead(_)));
     ui.click(chip("build/out/"));
+    ui.wait("the folder lookup", |_| held.held() == 1);
+    ui.show_chat(&other);
+    held.let_go();
+    ui.wait_for_every_call();
+    assert_eq!(marked(&ui), None, "a late reply mustn't reveal the folder in another chat");
 
+    ui.show_chat(&chat);
+    ui.click(chip("build/out/"));
     ui.wait("the folder open in All files", |ui| ui.has("all-file-build/out/app.txt"));
     let pane = ui.pane().unwrap();
     let (tab, file_tab) = ui.cx.read_entity(&pane, |pane, _| (pane.sidebar_tab(), pane.file_tab()));
