@@ -10,7 +10,6 @@ use http_body_util::{BodyExt, Full};
 use hyper::Request;
 use hyper::body::Bytes;
 use hyper::header::{AUTHORIZATION, HOST};
-use protocol::Build;
 use protocol::model::{RunId, SessionId};
 use protocol::worker::ToolsToken;
 use serde_json::Value;
@@ -18,29 +17,21 @@ use tokio::sync::{oneshot, watch};
 
 use super::connection::{METHOD_HEADER, VERSION_HEADER, respond};
 use crate::HubLinkV7;
-use crate::tools::{Caller, ComputerHelper, Computers, Tools};
+use crate::tools::{Caller, Tools};
 
-pub struct TestToolsV7(Tools<watch::Receiver<Option<HubLinkV7>>>);
+#[derive(Clone)]
+pub struct TestToolsV7(pub(crate) Arc<Tools<watch::Receiver<Option<HubLinkV7>>>>);
 
 impl TestToolsV7 {
-    pub fn new(
-        connected: watch::Receiver<Option<HubLinkV7>>,
-        helper: ComputerHelper,
-        machine: process::Environment,
-        records: PathBuf,
-    ) -> Self {
-        let computers = Computers::new(helper, machine, records, computer::Limits::PRODUCT);
-        Self(Tools::new(connected, Build::UNSTAMPED, computers))
-    }
-
     pub fn launch(
         &self,
+        session: ToolsToken,
         session_id: SessionId,
         run: RunId,
         process: Arc<dyn AgentProcess>,
     ) -> (ToolsToken, impl Drop + use<>) {
         let caller = self.0.admit(
-            ToolsToken::new("session"),
+            session,
             Caller {
                 questions: agents::ChatQuestions::default(),
                 listings: tokio::sync::mpsc::channel(1).0,

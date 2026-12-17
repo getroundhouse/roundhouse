@@ -33,7 +33,7 @@ pub(crate) use computer::{Computers, Lease};
 #[cfg(any(test, feature = "testing"))]
 pub use http::TestToolsV7;
 use protocol::mcp::call_of;
-pub(crate) use server::{Addresses, Caller, Tools};
+pub(crate) use server::{Addresses, Caller, ServeError, Tools};
 use server::{BROWSER_PATH, COMPUTER_PATH, PATH};
 #[cfg(test)]
 use server::{Serving, answered, listen};

@@ -129,7 +129,7 @@ impl State {
     }
 }
 
-fn computers(config: &Config) -> Computers {
+pub(super) fn computers(config: &Config) -> Computers {
     let records = config.state_dir.join(AGENTS_DIR);
     Computers::new(config.computer_helper.clone(), config.machine.clone(), records, computer::Limits::PRODUCT)
 }

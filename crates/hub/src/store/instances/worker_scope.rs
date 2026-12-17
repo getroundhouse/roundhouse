@@ -1,5 +1,5 @@
 use protocol::model::{InstanceId, ProviderName, SessionId, WorkspaceId, WorkspaceStatus};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_of};
 use super::InstanceStage;
@@ -23,6 +23,15 @@ impl Store {
         key: &str,
         chat: Option<&SessionId>,
     ) -> Result<Option<(ProviderName, WorkerScope)>, StoreError> {
+        Self::scope_on(&lock(&self.reader), instance, key, chat)
+    }
+
+    pub(in crate::store) fn scope_on(
+        conn: &Connection,
+        instance: &InstanceId,
+        key: &str,
+        chat: Option<&SessionId>,
+    ) -> Result<Option<(ProviderName, WorkerScope)>, StoreError> {
         let sql = format!(
             "SELECT {} FROM instances i LEFT JOIN workspaces w
                    ON w.instance_id = i.id AND w.status = ?3 AND w.path IS NOT NULL AND i.stage = ?5
@@ -38,7 +47,7 @@ impl Store {
             text_of(&InstanceStage::Ready),
             chat.map(SessionId::as_str)
         ];
-        let scope = lock(&self.reader)
+        let scope = conn
             .query_row(&sql, args, |row| {
                 let c = ScopeColumns::at(0);
                 let scope = match row.at::<Option<String>>(c.workspace)? {

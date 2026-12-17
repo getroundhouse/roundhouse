@@ -16,7 +16,7 @@ impl WorkerV7 {
 pub const RPC_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[rrpc::protocol(profile = WorkerV7, caller = rrpc::Side::Responder)]
-pub trait HubToWorker: crate::worker::connection::Worker {}
+pub trait HubToWorker: crate::worker::connection::Worker + crate::worker::tool_proxy::ToolProxy {}
 
 #[rrpc::protocol(profile = WorkerV7, caller = rrpc::Side::Initiator)]
 pub trait WorkerToHub: crate::worker::computer::Computer {}
@@ -28,7 +28,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_worker_profile_has_two_callers_and_only_reads_can_be_repeated() {
+    fn one_worker_profile_has_two_callers_and_only_reads_and_listening_can_be_repeated() {
         let worker = HubToWorker::spec();
         let hub = WorkerToHub::spec();
         assert_eq!(WorkerV7::ALPN, b"roundhouse/worker/7");
@@ -39,6 +39,9 @@ mod tests {
         assert_eq!(worker.method("Worker.build").unwrap().kind, Kind::Query(Retry::Safe));
         assert_eq!(worker.method("Worker.bind_github").unwrap().kind, Kind::Command(Retry::Never));
         assert_eq!(worker.method("Worker.shutdown").unwrap().kind, Kind::Command(Retry::Never));
+        let listen = worker.method("ToolProxy.listen").unwrap();
+        assert_eq!(listen.kind, Kind::Command(Retry::Safe));
+        assert_eq!(listen.timeout, Some(RPC_TIMEOUT));
         assert_eq!(hub.method("Computer.allowed").unwrap().kind, Kind::Query(Retry::Safe));
         assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 6);
         assert!(crate::worker::HUB_SPEAKS.speaks(5));

@@ -2,6 +2,7 @@
 //! computer access. These links never enter the pool that can launch agents or deliver input.
 
 use std::collections::HashMap;
+use std::num::NonZeroU16;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -10,10 +11,12 @@ use connection_iroh::{Connection, remote_key};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, WorkerTicket};
-use protocol::model::{InstanceId, ProviderName, RunId, SessionId};
+use protocol::model::{InstanceId, ProviderName, RunId, SessionId, WorkspaceId};
 use protocol::provider::machines::GithubCredentials;
+use protocol::worker::ToolsToken;
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::connection::{StopOutcome, WorkerClient};
+use protocol::worker::tool_proxy::{ListenOutcome, ToolProxyClient};
 use protocol::worker::v7::{HubToWorker, RPC_TIMEOUT, WorkerToHub, WorkerV7};
 use rrpc::{Context, Error, HandlerResult};
 use rrpc_iroh::Iroh;
@@ -42,7 +45,29 @@ impl Links {
 }
 
 #[cfg(any(test, feature = "testing"))]
-type Pause = (tokio::sync::oneshot::Sender<bool>, tokio::sync::oneshot::Receiver<()>);
+type Paused<T> = (tokio::sync::oneshot::Sender<T>, tokio::sync::oneshot::Receiver<()>);
+
+#[cfg(any(test, feature = "testing"))]
+#[derive(Default)]
+struct Pause<T>(Mutex<Option<Paused<T>>>);
+
+#[cfg(any(test, feature = "testing"))]
+impl<T> Pause<T> {
+    fn next(&self) -> (tokio::sync::oneshot::Receiver<T>, tokio::sync::oneshot::Sender<()>) {
+        let (send, received) = tokio::sync::oneshot::channel();
+        let (resume, resumed) = tokio::sync::oneshot::channel();
+        *self.0.lock() = Some((send, resumed));
+        (received, resume)
+    }
+
+    async fn hold(&self, value: T) {
+        let pause = self.0.lock().take();
+        if let Some((send, resume)) = pause {
+            let _ = send.send(value);
+            let _ = resume.await;
+        }
+    }
+}
 
 struct Peer {
     hub: Arc<Hub>,
@@ -50,7 +75,9 @@ struct Peer {
     key: String,
     id: WorkerLinkId,
     #[cfg(any(test, feature = "testing"))]
-    pause: Mutex<Option<Pause>>,
+    pause: Pause<bool>,
+    #[cfg(any(test, feature = "testing"))]
+    listen: Pause<u16>,
 }
 
 pub struct WorkerLinkV7 {
@@ -102,7 +129,9 @@ impl Hub {
             key: remote_key(&wire),
             id,
             #[cfg(any(test, feature = "testing"))]
-            pause: Mutex::default(),
+            pause: Pause::default(),
+            #[cfg(any(test, feature = "testing"))]
+            listen: Pause::default(),
         });
         let mut links = self.worker_v7.0.lock();
         // A newer dial may have committed while this one was sending its reply.
@@ -131,14 +160,19 @@ impl Peer {
             .map_err(|_| Error::Timeout)?
             .map_err(|_| Error::Internal)?
             .ok_or(Error::Unauthorized)?;
+        self.connected()?;
+        Ok(scope)
+    }
+
+    fn connected(&self) -> rrpc::Result<()> {
         let links = self.hub.worker_v7.0.lock();
         let Some(Generation { id, wire: Some(wire) }) = links.get(&self.instance) else {
             return Err(Error::Disconnected);
         };
-        if *id != self.id || wire.close_reason().is_some() {
+        if *id != self.id || wire.close_reason().is_some() || self.hub.shutting_down.load(Ordering::SeqCst) {
             return Err(Error::Disconnected);
         }
-        Ok(scope)
+        Ok(())
     }
 }
 
@@ -149,13 +183,7 @@ impl Computer for Service {
         let (_, scope) = self.0.current(cx.deadline(), Some(chat.clone())).await?;
         let permission = self.0.hub.computer_permission(scope, self.0.id, &chat, run);
         #[cfg(any(test, feature = "testing"))]
-        {
-            let pause = self.0.pause.lock().take();
-            if let Some((decided, resume)) = pause {
-                let _ = decided.send(permission == Permission::Allowed);
-                let _ = resume.await;
-            }
-        }
+        self.0.pause.hold(permission == Permission::Allowed).await;
         cx.reply(permission)
     }
 }
@@ -164,10 +192,13 @@ impl WorkerLinkV7 {
     /// Hold the decision before sending it so a test can lose the reply or replace the agent.
     #[cfg(any(test, feature = "testing"))]
     pub fn pause_computer_reply(&self) -> (tokio::sync::oneshot::Receiver<bool>, tokio::sync::oneshot::Sender<()>) {
-        let (decided, decision) = tokio::sync::oneshot::channel();
-        let (resume, resumed) = tokio::sync::oneshot::channel();
-        *self.peer.pause.lock() = Some((decided, resumed));
-        (decision, resume)
+        self.peer.pause.next()
+    }
+
+    /// Hold a delivered reply while the test replaces the link or closes the chat.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn pause_listen_reply(&self) -> (tokio::sync::oneshot::Receiver<u16>, tokio::sync::oneshot::Sender<()>) {
+        self.peer.listen.next()
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -188,6 +219,45 @@ impl WorkerLinkV7 {
     pub async fn build(&self) -> rrpc::Result<String> {
         let (client, _) = self.client().await?;
         client.build().await
+    }
+
+    /// Ask this link's worker to listen. Remember the workspace port and chat token across redials
+    /// for resumed MCP tasks. Computer access still needs a separate token for one launch.
+    pub async fn tools_for(&self, workspace: &WorkspaceId, chat: &SessionId) -> rrpc::Result<(NonZeroU16, ToolsToken)> {
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        let hub = &self.peer.hub;
+        tokio::time::timeout_at(deadline.into(), async {
+            let id = workspace.clone();
+            let port = hub.blocking(move |store| store.tools_port(&id)).await.map_err(|_| Error::Internal)?;
+            let (_, scope) = self.peer.current(deadline, Some(chat.clone())).await?;
+            if !matches!(scope, WorkerScope::Workspace(id) if &id == workspace) {
+                return Err(Error::Unauthorized);
+            }
+            let client = ToolProxyClient::new(self.rpc.client::<HubToWorker>()?.until(deadline));
+            let port = match client.listen(port.and_then(NonZeroU16::new)).await? {
+                ListenOutcome::Listening(port) => port,
+                ListenOutcome::Stopping | ListenOutcome::Unavailable => return Err(Error::Unavailable),
+            };
+            #[cfg(any(test, feature = "testing"))]
+            self.peer.listen.hold(port.get()).await;
+            let (peer, workspace, chat) = (self.peer.clone(), workspace.clone(), chat.clone());
+            let token = hub
+                .blocking(move |store| {
+                    let made = ToolsToken::new(super::new_id());
+                    store.record_tools_if((&peer.instance, &peer.key), &chat, port.get(), &made, deadline, |owner| {
+                        *owner == workspace && peer.connected().is_ok()
+                    })
+                })
+                .await
+                .map_err(|_| Error::Internal)?;
+            if Instant::now() >= deadline {
+                return Err(Error::Timeout);
+            }
+            self.peer.connected()?;
+            Ok((port, token.ok_or(Error::Unauthorized)?))
+        })
+        .await
+        .map_err(|_| Error::Timeout)?
     }
 
     /// Required on each link before supplying credentials. Refusal leaves shutdown available.
