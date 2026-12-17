@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::{
     cell::{Cell, RefCell},
     ops::Range,
@@ -1177,7 +1178,7 @@ fn layout_measured_flow(
     let body_overflow_above = (body_line.ascent - body_baseline).max(Pixels::ZERO);
     let body_overflow_below = (body_line.descent - (line_height - body_baseline)).max(Pixels::ZERO);
 
-    for line_range in line_ranges {
+    for (line_range, wrapped_width) in line_ranges {
         let mut line_fragments = Vec::new();
         let mut line_width = Pixels::ZERO;
         let mut line_ascent = body_baseline;
@@ -1381,7 +1382,11 @@ fn layout_measured_flow(
             fragments.push(positioned);
         }
 
-        max_width = max_width.max(line_width);
+        // A line is as wide as it was when it was wrapped, its trailing
+        // spaces included, even though they aren't drawn, so the flow
+        // wraps the same at the width it gives: a box that shrinks to its
+        // text would otherwise lay it out again a line taller.
+        max_width = max_width.max(line_width).max(wrapped_width);
         y += line_ascent + line_descent;
     }
 
@@ -1611,6 +1616,8 @@ fn overlapping<'a, T>(
     &entries[first..first + len]
 }
 
+/// Each line, and how wide it was found to be when it was wrapped, which is
+/// zero when nothing wraps.
 fn line_ranges(
     flow: &FlowItems,
     image_sizes: &[Option<Size<Pixels>>],
@@ -1618,7 +1625,7 @@ fn line_ranges(
     text_style: &TextStyle,
     wrap_width: Option<Pixels>,
     window: &mut Window,
-) -> Vec<Range<usize>> {
+) -> Vec<(Range<usize>, Pixels)> {
     let mut hard_lines = Vec::new();
     let mut line_start = 0;
 
@@ -1634,7 +1641,10 @@ fn line_ranges(
     hard_lines.push(line_start..flow.len());
 
     let Some(wrap_width) = wrap_width else {
-        return hard_lines;
+        return hard_lines
+            .into_iter()
+            .map(|line| (line, Pixels::ZERO))
+            .collect();
     };
     let rem_size = window.rem_size();
     let font_size = text_style.font_size.to_pixels(rem_size);
@@ -1645,7 +1655,7 @@ fn line_ranges(
 
     for hard_line in hard_lines {
         if hard_line.is_empty() {
-            ranges.push(hard_line);
+            ranges.push((hard_line, Pixels::ZERO));
             continue;
         }
         let mut wrap_fragments = Vec::new();
@@ -1737,15 +1747,18 @@ fn line_ranges(
                     end = hard_line.start + ix;
                 }
             }
+            // A line that doesn't fit, as a word wider than the wrap is, is
+            // as wide as it's drawn.
+            let wrapped_width = spans.width(start..end).min(wrap_width);
             if end > start && end < hard_line.end {
                 end += hanging_len(flow, &fragments, hard_line.start, end, hard_line.end);
             }
-            ranges.push(start..end);
+            ranges.push((start..end, wrapped_width));
             start = end;
         }
 
         if hard_line.is_empty() {
-            ranges.push(hard_line.clone());
+            ranges.push((hard_line.clone(), Pixels::ZERO));
         }
     }
 
@@ -3231,6 +3244,41 @@ mod tests {
         assert_eq!(rows("aa bb. cc", 100., 28.), ["aa bb. ", "cc"]);
         assert_eq!(rows("aa bb. cc", 100., 26.), ["aa ", "bb. cc"]);
         assert_eq!(rows("aa (bb) cc", 100., 32.), ["aa (bb) ", "cc"]);
+    }
+
+    /// A box that shrinks to its text lays the flow out again at the width
+    /// the flow gave, and the text has to wrap there as it did: a box sized
+    /// for its lines would otherwise hold one more.
+    #[test]
+    fn a_flow_wraps_the_same_at_the_width_it_gives() {
+        use super::super::inline::test_fonts::{BODY, WideMonoTextSystem};
+        use gpui::{Empty, TestApp};
+
+        let mut app = TestApp::with_text_system(Arc::new(WideMonoTextSystem));
+        let mut window = app.open_window(|_, _| Empty);
+        let style = TextStyle {
+            font_family: BODY.into(),
+            font_size: AbsoluteLength::Pixels(px(10.)),
+            ..Default::default()
+        };
+        let items = vec![MeasureItem::Text {
+            text: SharedString::from("aa bb cc d"),
+            links: Arc::default(),
+            highlights: Arc::default(),
+        }];
+        let mut layout = |width: Pixels| {
+            window.update(|_, window, cx| {
+                layout_flow(&items, &[None], &style, Some(width), window, cx)
+            })
+        };
+
+        // 5px a character: "aa bb " fills the 30px, its space included.
+        let wrapped = layout(px(30.));
+        let again = layout(wrapped.size.width);
+
+        assert_eq!(row_texts(&wrapped), ["aa bb ", "cc d"]);
+        assert_eq!(row_texts(&again), row_texts(&wrapped));
+        assert_eq!(again.size, wrapped.size);
     }
 
     /// A paragraph with an inline object wraps its text where GPUI's plain
