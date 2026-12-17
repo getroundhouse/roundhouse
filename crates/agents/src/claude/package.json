@@ -4,44 +4,44 @@
   "version": "2.1.351",
   "platforms": {
     "macos-aarch64": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/darwin-arm64/claude",
-      "size": 325017088,
-      "sha256": "5dc9dac5dede526b8c9fc7b8cceebc3c8b731f0bf705ba59b569897412894e57"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/darwin-arm64/claude",
+      "size": 329482240,
+      "sha256": "0f19a841eeb28706d4264421655fdf2a456d256ec2f3a154ee7f0bce0171634c"
     },
     "macos-x86_64": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/darwin-x64/claude",
-      "size": 305036640,
-      "sha256": "39cf563e114bd99f1fddda6e12cd0732e2ca608aceafbe345ecfd48449dbea48"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/darwin-x64/claude",
+      "size": 308983008,
+      "sha256": "28fc772f11e3ca5e3f55a77067f1ddfdd4b388318c67daaad0f3fc835dd5940c"
     },
     "linux-aarch64": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/linux-arm64/claude",
-      "size": 335341208,
-      "sha256": "de4bc35db98b4fe09ebfb22ef405aa2f713b6fb51789540b82af90d765c34874"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/linux-arm64/claude",
+      "size": 339928728,
+      "sha256": "32892dd1415644a5d5ddf9ff3ff0a362ae8f33d93f35a6bbd01abbe520e3b8d9"
     },
     "linux-aarch64-musl": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/linux-arm64-musl/claude",
-      "size": 326661072,
-      "sha256": "61bf4c65ec7b9087c2d2b26e7e4b4c47563d10e833cb37c47d261d67289db370"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/linux-arm64-musl/claude",
+      "size": 331248592,
+      "sha256": "bb64b8f8806d6089755abe11ff3cd695fa9ae11cb334e5b66a5f7fa205655cee"
     },
     "linux-x86_64": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/linux-x64/claude",
-      "size": 313025280,
-      "sha256": "4e4eea994ca6eb684ac161b897e1871aa286d900b57cd7a0a813c96cdc394fb9"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/linux-x64/claude",
+      "size": 316924672,
+      "sha256": "cfd667c3c11e5d8678bc2230a69553bd3941332fb163b201dca7187584440850"
     },
     "linux-x86_64-musl": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/linux-x64-musl/claude",
-      "size": 303703176,
-      "sha256": "057f1f090033f2840b79e92b2807d01e02f2adaf585e7a99a6fc4b23b5d8a7af"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/linux-x64-musl/claude",
+      "size": 307606664,
+      "sha256": "604c19fa82ee07567e65b79e59395a23555572baaad9938d10554c53b58045f3"
     },
     "windows-aarch64": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/win32-arm64/claude.exe",
-      "size": 333506720,
-      "sha256": "82d18669e7130355f70e15b31f399a94f9c41aa1822874bedfed7ae078a4c07b"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/win32-arm64/claude.exe",
+      "size": 337983648,
+      "sha256": "ef63b9387dc71c2f53ab4154e25df9fc72c04af5a7bbc4a1ae630e0364235528"
     },
     "windows-x86_64": {
-      "url": "https://downloads.claude.ai/claude-code-releases/2.1.347/win32-x64/claude.exe",
-      "size": 315126432,
-      "sha256": "b5a0a64845ce97f00069a31c10278ac5eb66dab56f186e53cd33a12ff66ea7d6"
+      "url": "https://downloads.claude.ai/claude-code-releases/2.1.351/win32-x64/claude.exe",
+      "size": 319077536,
+      "sha256": "75202132ee12f652d018d711092243bbfce75c36b450b3d705ade897f6196f5a"
     }
   }
 }
