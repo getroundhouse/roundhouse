@@ -16,32 +16,44 @@ pub const MAX_BYTES_PER_FRAME: u64 = 128 * 1024 * 1024;
 
 /// The kinds an agent can be given in a prompt, the transcript draws or plays, or a client opens in the system's
 /// player. Anything else is `Other`, which an agent opens from the worktree.
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MediaType {
     #[serde(rename = "image/png")]
+    #[n(1)]
     Png,
     #[serde(rename = "image/jpeg")]
+    #[n(2)]
     Jpeg,
     #[serde(rename = "image/gif")]
+    #[n(3)]
     Gif,
     #[serde(rename = "image/webp")]
+    #[n(4)]
     Webp,
     /// A drawing, which is text, so an agent is given it as text, and the transcript draws it where the agent's text
     /// points to it, as it does a bitmap.
     #[serde(rename = "image/svg+xml")]
+    #[n(5)]
     Svg,
     #[serde(rename = "text/plain")]
+    #[n(6)]
     Text,
     /// VP8 or VP9, which the app plays.
     #[serde(rename = "video/webm")]
+    #[n(7)]
     Webm,
     #[serde(rename = "video/mp4")]
+    #[n(8)]
     Mp4,
     #[serde(rename = "video/quicktime")]
+    #[n(9)]
     Mov,
     #[serde(rename = "application/octet-stream")]
+    #[n(10)]
     Other,
     #[serde(other)]
+    #[n(11)]
     Unknown,
 }
 
@@ -259,12 +271,17 @@ pub fn describe_size(bytes: u64) -> String {
 }
 
 /// An image's bytes are kept apart, and read with `AttachmentRead`.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Attachment {
+    #[n(1)]
     pub id: AttachmentId,
     /// Without its folder.
+    #[n(2)]
     pub name: String,
+    #[n(3)]
     pub media_type: MediaType,
+    #[n(4)]
     pub size_bytes: u64,
 }
 

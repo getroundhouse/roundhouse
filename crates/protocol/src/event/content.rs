@@ -52,10 +52,13 @@ pub struct Denied {
 }
 
 /// The attachment's kind says whether it's an image or a video.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct LinkedImage {
     /// As the text's Markdown gives it, before any decoding.
+    #[n(1)]
     pub address: String,
+    #[n(2)]
     pub attachment: Attachment,
 }
 

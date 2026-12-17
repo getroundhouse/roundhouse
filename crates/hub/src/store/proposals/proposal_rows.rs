@@ -2,8 +2,8 @@ use protocol::attachment::Attachment;
 use protocol::client::listed::ProposalListing;
 use protocol::event::LinkedImage;
 use protocol::model::{
-    AnswerProblem, AskKey, ClientMessageId, ClientRequestId, Proposal, ProposalId, ProposalRevision, Proposed,
-    QueueIntent, QueuedPrompt, Response, RevisionNumber, RevisionStanding, SessionId, ToolUseId, Withdrawal,
+    AnswerProblem, AskKey, ClientMessageId, ClientRequestId, Proposal, ProposalId, Proposed, QueueIntent, QueuedPrompt,
+    Response, RevisionNumber, RevisionStanding, SessionId, ToolUseId, Withdrawal,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -11,10 +11,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::super::made::Made;
 use super::super::queue::{Queued, queue_on};
 use super::super::{Columns, Judged, OneValue, Saved, Store, StoreError, lock};
-use super::proposal_reads::{
-    PROPOSAL_WITH_NEWEST, RevisionColumns, proposal_columns, proposal_from_row, proposal_on, revision_from_row,
-    with_summaries,
-};
+use super::proposal_reads::{PROPOSAL_WITH_NEWEST, proposal_columns, proposal_from_row, proposal_on, with_summaries};
 
 pub enum Answering {
     /// It's answered now, and the prompt that tells its agent is queued.
@@ -283,28 +280,6 @@ impl Store {
 
     pub fn get_proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
         proposal_on(&lock(&self.reader), id)
-    }
-
-    /// Oldest first, at most `limit` of them, read in one transaction with the number of its newest.
-    pub fn proposal_revisions(
-        &self,
-        id: &ProposalId,
-        from: RevisionNumber,
-        limit: u32,
-    ) -> Result<(Vec<ProposalRevision>, RevisionNumber), StoreError> {
-        let mut conn = lock(&self.reader);
-        let tx = conn.transaction()?;
-        let newest = proposal_on(&tx, id)?.current.number;
-        let revisions = tx
-            .prepare_cached(&format!(
-                "SELECT {} FROM proposal_revisions r
-                     WHERE proposal_id = ? AND number >= ? ORDER BY number LIMIT ?",
-                RevisionColumns::LIST
-            ))?
-            .query_map(params![id.as_str(), from.0, limit], |row| revision_from_row(row, RevisionColumns::at(0)))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        tx.commit()?;
-        Ok((revisions, newest))
     }
 }
 

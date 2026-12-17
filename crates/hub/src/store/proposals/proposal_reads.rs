@@ -1,8 +1,9 @@
+use protocol::client::proposals::{History, ProposalRef};
 use protocol::model::{Proposal, ProposalId, ProposalRevision, Proposed, Response, RevisionNumber, RevisionSummary};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row};
 
-use super::super::{At, ByColumn, Column, Columns, StoreError, columns, json_at, rev_of};
+use super::super::{At, ByColumn, Column, Columns, Store, StoreError, columns, json_at, lock, rev_of};
 
 columns! {
     /// The columns of `proposals`, as `p`, which a read takes with its newest revision's [`RevisionColumns`] after
@@ -15,7 +16,7 @@ columns! {
 
 columns! {
     /// The columns of `proposal_revisions`, as `r`.
-    pub(super) struct RevisionColumns {
+    struct RevisionColumns {
         number = "r.number", call = "r.call", proposed = "r.proposed", made_at_ms = "r.made_at_ms",
         response = "r.response", images = "r.images", changed = "r.changed",
     }
@@ -54,7 +55,7 @@ fn proposed_at(row: &Row<'_>, column: Column) -> rusqlite::Result<Proposed> {
         .ok_or_else(|| rusqlite::Error::InvalidColumnType(column.index(), column.name().into(), Type::Text))
 }
 
-pub(super) fn revision_from_row(row: &Row<'_>, c: RevisionColumns) -> rusqlite::Result<ProposalRevision> {
+fn revision_from_row(row: &Row<'_>, c: RevisionColumns) -> rusqlite::Result<ProposalRevision> {
     let proposed = proposed_at(row, c.proposed)?;
     Ok(ProposalRevision {
         number: RevisionNumber(row.at(c.number)?),
@@ -126,4 +127,60 @@ pub(super) fn newest(conn: &Connection, id: &ProposalId) -> rusqlite::Result<Opt
 pub(super) fn proposal_on(conn: &Connection, id: &ProposalId) -> Result<Proposal, StoreError> {
     let proposal = newest(conn, id)?.ok_or_else(|| StoreError::NotFound { kind: "proposal", id: id.to_string() })?;
     with_summaries(conn, proposal)
+}
+
+columns! {
+    struct Reference { session_id = "p.session_id", rev = "p.rev", number = "r.number" }
+}
+
+impl Store {
+    /// Client 6 and agent tools read the rows oldest first and the newest number in the same snapshot.
+    pub fn proposal_revisions(
+        &self,
+        id: &ProposalId,
+        from: RevisionNumber,
+        limit: u32,
+    ) -> Result<(Vec<ProposalRevision>, RevisionNumber), StoreError> {
+        let page = self.read_revisions(id, from, limit)?;
+        Ok((page.items, page.proposal.number))
+    }
+
+    /// Keep the origin, newest number and record version in the same snapshot as the full answers.
+    pub(crate) fn read_revisions(
+        &self,
+        id: &ProposalId,
+        from: RevisionNumber,
+        limit: u32,
+    ) -> Result<History, StoreError> {
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let (proposal, session_id) = tx
+            .query_row(
+                &format!("SELECT {} FROM {PROPOSAL_WITH_NEWEST} WHERE p.id = ?", Reference::LIST),
+                [id.as_str()],
+                |row| {
+                    let c = Reference::at(0);
+                    let at = ProposalRef {
+                        id: id.clone(),
+                        number: RevisionNumber(row.at(c.number)?),
+                        rev: rev_of(row, c.rev)?,
+                    };
+                    Ok((at, row.at::<String>(c.session_id)?.into()))
+                },
+            )
+            .optional()?
+            .ok_or_else(|| StoreError::NotFound { kind: "proposal", id: id.to_string() })?;
+        let items = tx
+            .prepare_cached(&format!(
+                "SELECT {} FROM proposal_revisions r WHERE proposal_id = ? AND number >= ? ORDER BY number LIMIT ?",
+                RevisionColumns::LIST
+            ))?
+            .query_map(rusqlite::params![id.as_str(), from.0, limit], |row| {
+                revision_from_row(row, RevisionColumns::at(0))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        tx.commit()?;
+        let next = items.last().filter(|row| row.number < proposal.number).map(|row| row.number.next());
+        Ok(History { proposal, session_id, items, next })
+    }
 }
