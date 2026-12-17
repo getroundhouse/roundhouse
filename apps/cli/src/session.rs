@@ -70,19 +70,22 @@ pub(crate) fn session_command(client: &Connection, command: SessionCmd) -> anyho
     Ok(())
 }
 
-fn printer(client: &Connection, session: &SessionId) -> anyhow::Result<render::Printer> {
-    Ok(render::Printer::naming(held(client.records()?), session))
+fn printer(client: &Connection, session: &SessionId, json: bool) -> anyhow::Result<Option<render::Printer>> {
+    if json {
+        return Ok(None);
+    }
+    Ok(Some(render::Printer::naming(held(client.records()?), session)))
 }
 
 pub(crate) fn print_log(client: &Connection, session: &str, from: Seq, limit: u32, raw: bool) -> anyhow::Result<()> {
     let session = find_session(client, session)?;
     let (events, _) = client.session_read(&session.id, from, limit, raw)?;
-    let mut printer = printer(client, &session.id)?;
+    let mut printer = printer(client, &session.id, raw)?;
     for event in events {
-        if raw {
-            println!("{}", serde_json::to_string(&event)?);
-        } else {
+        if let Some(printer) = &mut printer {
             printer.event(&event);
+        } else {
+            println!("{}", serde_json::to_string(&event)?);
         }
     }
     Ok(())
@@ -134,7 +137,7 @@ pub(crate) fn follow(
     until_idle: bool,
     json: bool,
 ) -> anyhow::Result<()> {
-    let mut printer = printer(client, session_id)?;
+    let mut printer = printer(client, session_id, json)?;
     let mut following = Following::starting_at(from);
     // A status from a newer hub doesn't say it's done, so following goes on.
     let finished = |following: Following| -> anyhow::Result<bool> {
@@ -147,9 +150,7 @@ pub(crate) fn follow(
             let check = match item {
                 SubscriptionItem::Event(event) => {
                     following.saw(event.seq);
-                    if json {
-                        println!("{}", serde_json::to_string(&event)?);
-                    } else {
+                    if let Some(printer) = &mut printer {
                         // The workspace and its first chat may both have been made since we attached.
                         if let EventBody::UserPrompt { from: PromptFrom::Follow { news, .. }, .. } = &event.body
                             && let Some(words) = client_core::follows::words(news)
@@ -160,6 +161,8 @@ pub(crate) fn follow(
                             printer.records = held(records);
                         }
                         printer.event(&event);
+                    } else {
+                        println!("{}", serde_json::to_string(&event)?);
                     }
                     matches!(
                         event.body,
@@ -167,13 +170,13 @@ pub(crate) fn follow(
                     )
                 }
                 SubscriptionItem::Delta(delta) => {
-                    if !json {
+                    if let Some(printer) = &mut printer {
                         printer.delta(&delta);
                     }
                     false
                 }
                 SubscriptionItem::Tail(tail) => {
-                    if !json {
+                    if let Some(printer) = &mut printer {
                         printer.tail(&tail);
                     }
                     true
