@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{ProviderResponse, Reply, WorkerBuilds};
 use crate::dialing::WorkerTicket;
-use crate::model::InstanceId;
+use crate::model::{InstanceId, ids};
 
 /// Does nothing if it's there. Its only name is its workspace's ID, since a workspace's name can change while it's
 /// being made.
@@ -115,6 +115,13 @@ pub struct Size {
     pub memory_mib: u32,
 }
 
+ids!(
+    /// Issued for one lifetime of an instance. Compare only for the same name, hub and provider connection.
+    /// A different backend, a database reset or a restore can reuse an ID.
+    #[rrpc::message(transparent)]
+    AllocationId,
+);
+
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Instance {
@@ -125,6 +132,10 @@ pub struct Instance {
     #[serde(default)]
     #[n(3)]
     pub base_image: bool,
+    /// Provider 2 only. Without an epoch, two observations of this name may be different machines.
+    #[serde(skip)]
+    #[n(4)]
+    pub epoch: Option<AllocationId>,
 }
 
 #[rrpc::message]

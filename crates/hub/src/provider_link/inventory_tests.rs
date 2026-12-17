@@ -27,18 +27,34 @@ fn deadline() -> std::time::Instant {
 }
 
 #[tokio::test]
-async fn a_childs_watch_distinguishes_a_failed_scan_from_an_empty_replacement_and_loses_freshness_on_disconnect() {
+async fn a_childs_watch_distinguishes_recreation_failure_and_an_empty_scan_and_goes_stale_on_disconnect() {
     let dir = tempfile::tempdir().unwrap();
     let provider = linked("elsewhere", INVENTORY_READ_TIMEOUT, recording(dir.path()));
     let instances = dir.path().join("instances");
-    fs::create_dir_all(instances.join("first")).unwrap();
+    let machine = instances.join("first");
+    fs::create_dir_all(&machine).unwrap();
+    fs::write(machine.join("epoch"), "local:42").unwrap();
     let child = provider.connection().await.unwrap();
     let mut watch = child.inventory().unwrap().watch().await.unwrap();
     let Inventory::Snapshot(rows) = &watch.initial else { panic!() };
     assert_eq!(rows[0].instance_id.as_str(), "first");
+    assert_eq!(rows[0].epoch, Some("local:42".into()));
     let first = watch.through();
 
-    fs::remove_dir(instances.join("first")).unwrap();
+    // Recreate between scans, keeping both the name and the reported state.
+    fs::rename(&machine, dir.path().join("retired")).unwrap();
+    fs::create_dir(&machine).unwrap();
+    fs::write(machine.join("epoch"), "local:87").unwrap();
+    let replacement = child.inventory().unwrap().snapshot().await.unwrap();
+    let expected = providers::Instance { epoch: Some("local:87".into()), ..rows[0].clone() };
+    assert_eq!(replacement, Inventory::Snapshot(vec![expected]));
+    let change = timeout(INVENTORY_READ_TIMEOUT, watch.next()).await.unwrap().unwrap();
+    assert!(matches!(change, Update::Value(value) if value == replacement));
+    assert!(watch.through() > first);
+    let second = watch.through();
+
+    fs::remove_file(machine.join("epoch")).unwrap();
+    fs::remove_dir(&machine).unwrap();
     fs::remove_dir(&instances).unwrap();
     fs::write(&instances, b"not a directory").unwrap();
     let Err(ProbeError::Inventory(ProviderError::Answered(error))) = provider.probe(deadline()).await else {
@@ -47,7 +63,7 @@ async fn a_childs_watch_distinguishes_a_failed_scan_from_an_empty_replacement_an
     assert_eq!(error.code, ErrorCode::Unavailable);
     let change = timeout(INVENTORY_READ_TIMEOUT, watch.next()).await.unwrap().unwrap();
     assert!(matches!(change, Update::Value(Inventory::Unavailable)));
-    assert!(watch.through() > first);
+    assert!(watch.through() > second);
     assert!(watch.ready());
     assert!(matches!(&watch.initial, Inventory::Snapshot(rows) if rows[0].instance_id.as_str() == "first"));
 
@@ -67,6 +83,7 @@ async fn a_childs_watch_distinguishes_a_failed_scan_from_an_empty_replacement_an
     assert!(!watch.ready());
     assert!(matches!(watch.next().await, Err(Error::Disconnected)));
     assert_eq!(last[0].instance_id.as_str(), "restored");
+    assert_eq!(last[0].epoch, None);
 }
 
 /// Stop forwarding in the second 64 KiB page. Leave stdout open until the second child is ready,
@@ -106,6 +123,7 @@ async fn a_probe_interrupted_between_pages_never_finishes_on_a_replacement_child
     for i in 0..1024 {
         fs::create_dir(instances.join(format!("{i:0112}"))).unwrap();
     }
+    fs::write(instances.join(format!("{:0112}", 0)).join("epoch"), "local:42").unwrap();
     let (open, stalled) = interrupt_once(recording(dir.path()));
     let provider = Arc::new(linked("elsewhere", INVENTORY_READ_TIMEOUT, open));
     let caller = provider.clone();
@@ -221,6 +239,7 @@ fn snapshot(id: &str) -> Inventory {
         instance_id: id.into(),
         state: providers::InstanceState::Stopped,
         base_image: false,
+        epoch: None,
     }])
 }
 
@@ -245,11 +264,15 @@ async fn the_probe_shares_its_deadline_with_open_and_distinguishes_registration_
     assert_eq!(Instant::now(), end + OPEN_TIMEOUT);
     assert!(second.answer.is_closed());
 
-    let caller = provider.clone();
-    let probe = tokio::spawn(async move { caller.probe(deadline()).await });
-    let third = timeout(OPEN_TIMEOUT, incoming.recv()).await.unwrap().unwrap();
-    assert!(third.answer.send(Feed::new(snapshot(".."), 4)).is_ok());
-    assert!(matches!(probe.await.unwrap(), Err(ProbeError::Inventory(_))));
+    let Inventory::Snapshot(mut rows) = snapshot("here") else { panic!() };
+    rows[0].epoch = Some("".into());
+    for malformed in [snapshot(".."), Inventory::Snapshot(rows)] {
+        let caller = provider.clone();
+        let probe = tokio::spawn(async move { caller.probe(deadline()).await });
+        let read = timeout(OPEN_TIMEOUT, incoming.recv()).await.unwrap().unwrap();
+        assert!(read.answer.send(Feed::new(malformed, 4)).is_ok());
+        assert!(matches!(probe.await.unwrap(), Err(ProbeError::Inventory(_))));
+    }
     provider.shut_down(PROGRAM_GRACE).await;
 }
 

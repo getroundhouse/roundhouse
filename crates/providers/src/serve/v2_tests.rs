@@ -71,7 +71,7 @@ async fn bound() -> (Connection<ProviderV2>, InstancesClient, Scans) {
 }
 
 fn machine(id: &str) -> Instance {
-    Instance { instance_id: id.into(), state: InstanceState::Stopped, base_image: false }
+    Instance { instance_id: id.into(), state: InstanceState::Stopped, base_image: false, epoch: None }
 }
 
 #[tokio::test]
@@ -185,7 +185,9 @@ async fn an_ambiguous_scan_invalidates_the_reading_for_existing_watchers_too() {
     let mut watch = opening.await.unwrap().unwrap();
     let check = tokio::spawn(client.inventory().snapshot());
     let scan = timeout(OPEN_TIMEOUT, scans.recv()).await.unwrap().unwrap();
-    scan.send(vec![machine("new"), machine("new")]).unwrap();
+    let first = Instance { epoch: Some("one".into()), ..machine("new") };
+    let second = Instance { epoch: Some("two".into()), ..machine("new") };
+    scan.send(vec![first, second]).unwrap();
 
     assert_eq!(check.await.unwrap(), Ok(Inventory::Unavailable));
     let update = timeout(OPEN_TIMEOUT, watch.next()).await.unwrap().unwrap();
