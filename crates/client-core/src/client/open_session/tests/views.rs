@@ -139,6 +139,29 @@ fn an_open_view_reads_its_events_again_from_a_hub_of_another_build_once() {
     }
 }
 
+#[test]
+fn a_shorter_history_on_the_same_build_replaces_the_old_rows_and_cursor() {
+    let dir = tempfile::tempdir().unwrap();
+    let (before, after) = (dir.path().join("before.sock"), dir.path().join("after.sock"));
+    start_hub(&before, "1", LAST_SEQ);
+    let asked = start_hub(&after, "1", 1);
+    let client = stand_in_hub::connect_at(&before, "test").unwrap();
+    let hub = Hub::caught_up_on(&client);
+    let open = hub.open_session(&session(), View::Own);
+    wait_for(&open, &OWN);
+    let previous = open.version();
+
+    hub.carry_on_to(&stand_in_hub::connect_at(&after, "test").unwrap());
+    assert_eq!(first(&asked, subscribed_from), 1);
+    wait_for(&open, &[1]);
+    open.read(|log| {
+        assert_eq!(log.row_of(Seq::new(5)), None);
+        assert!(log.events_added() > previous.events_added());
+        assert!(log.outline_changes() > previous.outline_changes());
+    });
+    assert_eq!(previous.row_count(), OWN.len());
+}
+
 /// The new hub's events go more than a page further than those the view held, as when the agent went on while the
 /// hub restarted.
 #[test]
