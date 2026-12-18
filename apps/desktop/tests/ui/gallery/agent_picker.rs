@@ -7,7 +7,6 @@ use look::{Space, Type, Typeset as _};
 use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, ModelName, SwitchBlock};
 use spec_screens::{DESKTOP, report};
-use transcript::Sharing;
 
 use super::{codex_screens, headless};
 
@@ -18,7 +17,6 @@ struct Sheet {
     model: &'static str,
     effort: Effort,
     block: Option<SwitchBlock>,
-    sharing: Option<Sharing>,
 }
 
 impl Render for Sheet {
@@ -54,7 +52,7 @@ impl Render for Sheet {
             .p(Space::Large)
             .items_start()
             .justify_between()
-            .child(transcript::agent_change("Claude Code", &agent.name, self.sharing, window, cx))
+            .child(transcript::agent_change("Claude Code", &agent.name, window, cx))
             .child(picker)
     }
 }
@@ -63,27 +61,14 @@ impl Render for Sheet {
 fn a_long_catalog_background_work_and_a_model_without_effort_look_as_approved() {
     let text: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
     let cases = [
-        Sheet {
-            kind: AgentKind::Codex,
-            model: "gpt-5.6-luna",
-            effort: Effort::Medium,
-            block: None,
-            sharing: Some(Sharing::Messages),
-        },
+        Sheet { kind: AgentKind::Codex, model: "gpt-5.6-luna", effort: Effort::Medium, block: None },
         Sheet {
             kind: AgentKind::Antigravity,
             model: "gemini-4-hydrogen",
             effort: Effort::Xhigh,
             block: Some(SwitchBlock::Background),
-            sharing: None,
         },
-        Sheet {
-            kind: AgentKind::Codex,
-            model: "gpt-6.1-sol",
-            effort: Effort::Unset,
-            block: None,
-            sharing: Some(Sharing::Messages),
-        },
+        Sheet { kind: AgentKind::Codex, model: "gpt-6.1-sol", effort: Effort::Unset, block: None },
     ];
     let mut problems = Vec::new();
     for (name, sheet) in NAMES.into_iter().zip(cases) {
