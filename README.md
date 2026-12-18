@@ -110,7 +110,7 @@ On Windows and Linux, `Ctrl` takes the place of `Cmd`. In a terminal, every key 
 
 ### From a terminal
 
-The `roundhouse` command-line client is inside the app, and talks to the same hub, so a workspace made in one shows in the other.
+The `roundhouse` command is inside the app. It installs a hub as a service, on a server with nobody logged in, updates and stops it, and pairs devices with it.
 
 ```sh
 alias roundhouse=/Applications/Roundhouse.app/Contents/MacOS/roundhouse

@@ -1,23 +1,14 @@
 use anyhow::Context;
-use client_core::records::{HubRecords, Snapshot};
-use client_core::{Approval, Connection, ControlConnection, FileToSend, Introduction, Written};
+use client_core::{Connection, ControlConnection, Introduction};
 use local_hub::service::{self, Definition, Manager};
 use local_hub::{ConnectError, Daemon, Starting};
-use protocol::capability::approvals::Decision;
-use protocol::client::agent::PromptSent;
 use protocol::client::{HubStart, HubStatus};
-use protocol::event::SessionEvent;
-use protocol::model::{ApprovalId, Records, RepoOrigin, Session};
 use protocol::paths::Paths;
-use protocol::prompt::Prompt;
 use protocol::versions::Versions;
 
-use crate::agents::print_agents;
-use crate::args::{Acts, Args, Cmd, HubCmd, RepoCmd};
+use crate::args::{Acts, Args, Cmd, HubCmd};
 use crate::hubs_build;
-use crate::session::{find_session, follow, print_log, session_command};
 use crate::whose_hub::{self, Typed};
-use crate::workspace::workspace_command;
 
 /// Before starting a missing hub, check whether this machine's service belongs to someone else.
 fn connect(paths: &Paths, control: ControlConnection, starting: Starting) -> anyhow::Result<Connection> {
@@ -58,131 +49,18 @@ pub(crate) fn run(typed: Result<Args, clap::Error>) -> anyhow::Result<()> {
             Ok(paths)
         }),
     };
-    // Don't start a hub just to report that none is running, or to stop it.
-    if let Cmd::Hub(command) = &args.command {
-        return hub_command(own, command);
+    match args.command {
+        // Don't start a hub just to report that none is running, or to stop it.
+        Cmd::Hub(command) => hub_command(own, &command),
+        Cmd::Device(command) => {
+            crate::device::device_command(&connect(&own?, command.control(), Starting::IfNoneRuns)?, command)
+        }
     }
-    client_command(&connect(&own?, args.command.control(), Starting::IfNoneRuns)?, args.command)
 }
 
 fn owned(paths: Paths) -> anyhow::Result<Paths> {
     whose_hub::check_owner(&paths, &Typed::here())?;
     Ok(paths)
-}
-
-fn client_command(client: &Connection, command: Cmd) -> anyhow::Result<()> {
-    match command {
-        Cmd::Hub(_) => unreachable!("run without a client"),
-        Cmd::Repo(command) => repo_command(client, command)?,
-        Cmd::Workspace(command) => workspace_command(client, command)?,
-        Cmd::Session(command) => session_command(client, command)?,
-        Cmd::Agents => print_agents(client)?,
-        Cmd::Device(command) => crate::device::device_command(client, command)?,
-        Cmd::Send { session, prompt, no_follow, client_msg_id, attach } => {
-            let session = find_session(client, &session)?;
-            let files = attach.iter().map(|path| FileToSend::read(path)).collect::<Result<Vec<_>, _>>()?;
-            // Generated here rather than left to the hub, so a retry of this exact send is safe.
-            let msg_id = client_msg_id.unwrap_or_else(client_core::new_message_id);
-            let written = Written { client_msg_id: msg_id, prompt: Prompt::carrying(prompt, files) };
-            let from = match client.send_prompt(&session.id, &written)? {
-                PromptSent::Recorded { seq, duplicate } => {
-                    if duplicate {
-                        eprintln!("(already recorded as event {seq})");
-                    }
-                    seq
-                }
-                PromptSent::Queued { session: queued } => {
-                    eprintln!("(queued until the agent's turn ends)");
-                    queued.last_seq.next()
-                }
-                PromptSent::Unknown => anyhow::bail!("the hub answered in a form this client doesn't know"),
-            };
-            if !no_follow {
-                follow(client, &session.id, from, true, false)?;
-            }
-        }
-        Cmd::Attach { session, from, until_idle, json } => {
-            let session = find_session(client, &session)?;
-            follow(client, &session.id, from, until_idle, json)?;
-        }
-        Cmd::Log { session, from, limit, raw } => print_log(client, &session, from, limit, raw)?,
-        Cmd::Approve { session, approval_id, deny } => {
-            let session = find_session(client, &session)?;
-            let decision = approving(client, &session, &approval_id, deny)?;
-            client.session_decide(&session.id, &approval_id, decision)?;
-        }
-        Cmd::Answer { session, approval_id, question, answer } => {
-            let session = find_session(client, &session)?;
-            let asked = waiting(client, &session, &approval_id)?;
-            let approval = Approval::of(&asked.body).context("not a request")?;
-            let decision = approval
-                .answered_in_words(&question, &answer)
-                .with_context(|| format!("approval {approval_id} asks no question {question:?}"))?;
-            client.session_decide(&session.id, &approval_id, decision)?;
-        }
-        Cmd::Cancel { session } => {
-            let session = find_session(client, &session)?;
-            client.session_cancel(&session.id)?;
-        }
-        Cmd::Compact { session, keep } => {
-            let session = find_session(client, &session)?;
-            client.session_compact(&session.id, keep.as_deref())?;
-        }
-    }
-    Ok(())
-}
-
-fn waiting(client: &Connection, session: &Session, approval: &ApprovalId) -> anyhow::Result<SessionEvent> {
-    client.waiting_request(session, approval)?.with_context(|| format!("no approval {approval} is waiting"))
-}
-
-fn approving(
-    client: &Connection,
-    session: &Session,
-    approval: &ApprovalId,
-    deny: Option<String>,
-) -> anyhow::Result<Decision> {
-    let asked = waiting(client, session, approval)?;
-    let request = Approval::of(&asked.body).context("not a request")?;
-    if request.questions().is_some() {
-        anyhow::bail!("approval {approval} asks questions: answer them with answer");
-    }
-    if deny.is_some() {
-        return Ok(request.refuse(deny));
-    }
-    request.approve().with_context(|| format!("approval {approval} asks for more than a yes"))
-}
-
-fn repo_command(client: &Connection, command: RepoCmd) -> anyhow::Result<()> {
-    match command {
-        RepoCmd::Add { path } => {
-            let absolute = std::path::absolute(&path).with_context(|| format!("resolving {path}"))?;
-            let repo = client.repo_add(&absolute.to_string_lossy())?;
-            println!("{}  {}", repo.name, place(&repo.origin));
-        }
-        RepoCmd::List => {
-            for project in client.repository_selections()? {
-                let id = short(project.id.as_str());
-                if project.repositories.len() < 2 {
-                    println!("{}  {}  {}", id, project.name, place(&project.origin));
-                } else {
-                    println!("{}  {}", id, project.name);
-                    for repo in project.repositories {
-                        println!("  {}  {}  {}", short(repo.id.as_str()), repo.name, place(&repo.origin));
-                    }
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn place(origin: &RepoOrigin) -> String {
-    match origin {
-        RepoOrigin::Checkout { path } | RepoOrigin::Linked { path, .. } => path.clone(),
-        RepoOrigin::Remote { url } => url.to_string(),
-        RepoOrigin::Unknown => "somewhere this build can't say".to_owned(),
-    }
 }
 
 /// `own` is the caller's paths, or why they have none, for each command that acts on their hub to ask for.
@@ -275,12 +153,6 @@ fn no_hub(paths: &Paths) -> anyhow::Result<String> {
     }
 }
 
-pub(crate) fn held(list: Records) -> Snapshot {
-    let mut held = HubRecords::default();
-    held.apply_list(list);
-    held.snapshot()
-}
-
 fn started(start: HubStart) -> &'static str {
     match start {
         HubStart::ByHand => "started by hand",
@@ -310,54 +182,9 @@ fn stopped(agents: u32) -> String {
     }
 }
 
-pub(crate) fn short(id: &str) -> &str {
-    &id[..id.len().min(8)]
-}
-
 #[cfg(test)]
 mod tests {
-    use clap::Parser;
-    use protocol::client::ClientRequest;
-    use protocol::model::Level;
-
-    use super::{Args, client_command, stopped};
-
-    #[test]
-    fn printing_json_only_reads_the_requested_session() {
-        let hub = test_hub::TestHub::builder().runs_no_browser().build();
-        let workspace = hub.workspace(&hub.project("example"), "parser");
-        let (id, _) = test_hub::starts::delivered(&hub, &workspace);
-        let six = hub.connect("cli").unwrap();
-        let dual = hub.connector_with_seven()(&"cli".into()).unwrap();
-        let (sent, calls) = std::sync::mpsc::channel();
-        hub.wire().add_rule(move |request| {
-            // A stop can arrive after the command has returned.
-            if !matches!(request, ClientRequest::Subscribe(change) if change.start.is_empty()) {
-                sent.send(request.clone()).unwrap();
-            }
-            None
-        });
-
-        for client in [&dual, &six] {
-            let log = ["roundhouse", "log", id.as_str(), "--raw"];
-            let attach = ["roundhouse", "attach", id.as_str(), "--json", "--until-idle"];
-            for args in [&log[..], &attach] {
-                client_command(client, Args::try_parse_from(args).unwrap().command).unwrap();
-            }
-        }
-
-        let mut followed = Vec::new();
-        for call in calls.try_iter() {
-            match call {
-                ClientRequest::SessionGet(get) => assert_eq!(get.id, id),
-                ClientRequest::SessionRead(read) => assert_eq!(read.id, id),
-                ClientRequest::Subscribe(change) => followed.extend(change.start.iter().map(|s| s.subject.level())),
-                other => panic!("unexpected {other:?}"),
-            }
-        }
-        assert_eq!(hub.asked().count("session_read"), 2);
-        assert_eq!(followed, vec![Level::Session { id }; 2]);
-    }
+    use super::stopped;
 
     #[test]
     fn stopping_the_hub_says_how_many_agents_it_stopped() {

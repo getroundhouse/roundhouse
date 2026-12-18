@@ -187,7 +187,7 @@ impl Connection {
         Ok((subscription, refused))
     }
 
-    /// Every record and the hub's observations as they stand now, for what reads them once, such as the command line.
+    /// Every record and the hub's observations as they stand now, for what reads them once, such as a test.
     pub fn records(&self) -> Result<Records> {
         let subscription = self.follow(Subject::Hub)?;
         for item in &subscription.items {

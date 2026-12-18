@@ -1,6 +1,6 @@
 # The command line
 
-The `roundhouse` command talks to the same hub as the app, so a workspace made in one shows in the other.
+The `roundhouse` command looks after the hub: it installs, updates and stops it, and pairs other devices with it. Projects, workspaces and chats are in the app.
 
 ## Find it
 
@@ -21,72 +21,6 @@ A command acts on the hub of whoever runs it. Two cases are refused, each with w
 
 - **With `sudo` on a Mac,** a command would act as root on your own hub and leave root's files in its data, so it says to run it without. `hub install` and `hub uninstall` are the two that need `sudo`.
 - **On a machine whose hub is installed as a service for another user,** a command starts no hub for you. It says who the hub runs as and how to run the command as them, such as `sudo -u agent -H roundhouse device pair`, or to leave `sudo` out where the hub runs as you. If you already have your own hub running there, such as one the app started for you, the command uses that one.
-
-## A task from a terminal
-
-```sh
-roundhouse repo add ~/code/my-project
-roundhouse workspace create my-project      # Prints the new workspace's name, such as euston
-roundhouse session new euston
-roundhouse send euston "Fix the login redirect"
-```
-
-`send` follows the chat until the agent stops working. `--no-follow` returns as soon as the prompt is recorded.
-
-The command line says "repository" where the app says "project", and "session" where the app says "chat".
-
-## Naming a session
-
-Wherever a command takes a session, give it one of:
-
-- **A session's ID,** or the start of one.
-- **A workspace's name,** for that workspace's newest open session.
-
-## Repositories
-
-| Command | What it does |
-|---|---|
-| `roundhouse repo add <path>` | Adds a project with one local git repository |
-| `roundhouse repo list` | Lists projects and their repositories |
-
-## Workspaces
-
-`ws` is short for `workspace`.
-
-| Command | What it does |
-|---|---|
-| `roundhouse workspace create <project>` | Makes a worktree on a new branch. With several repositories, pass `--repository <name-or-id>`. `--name` names the workspace, `--base` branches from another ref and `--provider` runs it on a provider other than the project's, such as `local` |
-| `roundhouse workspace list` | Lists workspaces. `--all` includes archived ones |
-| `roundhouse workspace status <workspace>` | Prints the branch it's on, and the files it has changed |
-| `roundhouse workspace diff <workspace>` | Everything its branch changes against its base |
-| `roundhouse workspace rename <workspace> <title>` | Changes its title. Its name stays |
-| `roundhouse workspace archive <workspace>` | Removes the worktree and keeps the branch and history. `--force` archives even if that stops work in a chat or loses changes |
-| `roundhouse workspace restore <workspace>` | Brings back an archived workspace's worktree |
-
-## Sessions
-
-| Command | What it does |
-|---|---|
-| `roundhouse session new <workspace>` | Starts a session. Nothing runs until its first prompt. Takes `--model`, `--effort` and `--permission-mode` |
-| `roundhouse session list <workspace>` | Lists a workspace's sessions |
-| `roundhouse session set <session>` | Changes the model, effort or approval mode, on the running agent too |
-| `roundhouse session rename <session> <title>` | Changes its title |
-| `roundhouse session close <session>` | Stops its agent and hides it. The history stays |
-| `roundhouse session reopen <session>` | Brings a closed one back |
-
-`--permission-mode` is `plan`, or `bypassPermissions` for full access, which is what leaving it out gives. `roundhouse agents` lists the models an agent is offered, and the efforts of the one a chat starts on. `session new --agent claude` selects Claude, `--agent codex` selects Codex, and `--agent antigravity` selects Antigravity. Leaving out `--agent` uses the hub’s default.
-
-## Talking to an agent
-
-| Command | What it does |
-|---|---|
-| `roundhouse send <session> <prompt>` | Sends a prompt, then follows until the agent stops working. `--attach <path>` sends a file with it, and can be given more than once |
-| `roundhouse attach <session>` | Follows a session's events. `--from` starts partway, `--until-idle` stops once the agent does, and `--json` prints events as JSON |
-| `roundhouse log <session>` | Prints a range of a session's events and exits. Takes `--from`, `--limit` and `--raw` |
-| `roundhouse cancel <session>` | Stops the agent's current turn. The session stays usable |
-| `roundhouse compact <session>` | Asks the agent to compact now. `--keep` says what to keep |
-| `roundhouse approve <session> <approval-id>` | Allows the tool's use the agent is waiting on, once, or approves its plan. `--deny <message>` refuses either, with a message to the agent, and a plan refused goes on being planned. Use `answer` for questions in the composer’s place |
-| `roundhouse answer <session> <approval-id> <question> <answer>` | Answers a question in the composer’s place, by its text. Answer chat cards in the app. An answer that's an option's label chooses that option, and where several can be chosen, labels separated by a comma and a space choose each. Anything else is typed as the answer, where the question takes one |
 
 ## The hub
 

@@ -113,7 +113,7 @@ jobs:
           cli=target/debug/roundhouse.exe
           trap '"$cli" hub stop > /dev/null 2>&1 || true' EXIT
           # Needs a hub, so it starts one.
-          "$cli" repo list
+          "$cli" device list
           "$cli" hub status | tee "$RUNNER_TEMP/smoke/status.txt"
           grep -q "started on demand" "$RUNNER_TEMP/smoke/status.txt"
           "$cli" hub stop

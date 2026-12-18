@@ -171,10 +171,10 @@ fn a_starts_news_names_the_chat_when_it_has_one_and_keeps_setup_separate_from_de
 }
 
 #[test]
-fn failed_creation_keeps_the_last_name_without_offering_a_dead_link() {
+fn failed_creation_keeps_the_last_name() {
     let missing = FollowNews::NotMade { workspace: "w".into(), name: "lisbon".into(), why: "Branch missing".into() };
     let restart = FollowNews::CutOff { workspace: "w".into(), name: "lisbon".into() };
     let records = Snapshot::default();
-    assert_eq!(words(&missing).unwrap().with_link(&records), "Couldn’t create lisbon: Branch missing");
+    assert_eq!(words(&missing).unwrap().in_a_line(&records), "Couldn’t create lisbon: Branch missing");
     assert_eq!(words(&restart).unwrap().in_a_line(&records), "Couldn’t create lisbon ·\u{a0}hub restarted");
 }

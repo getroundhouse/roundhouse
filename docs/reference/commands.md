@@ -37,7 +37,6 @@ cargo run -p iphone -- install    # Builds the iPhone app, signs it for developm
 cargo run --locked -p agents-managed-sync -- codex 0.177.4   # Refreshes the packages for one agent (claude, codex or antigravity) on every supported platform. Omit the version to use its current pin.
 cargo run -p third-party-sync             # Brings each copy in third_party/<copy>/vendor, such as gpui-kit's, and its patches in third_party/<copy>/patches to the release it pins. `-- <copy>` brings only that one, `-- <copy> patch <name>` records a change, and `-- <copy> drop <name>` takes one out, as `third_party/README.md` says
 docker run --rm -v "$PWD":/src -w /src rust:1.100.1 tools/libvpx-sync.sh   # Makes third_party/libvpx again for the libvpx release it pins: the commit the build fetches, each target's config and the licenses, as third_party/README.md says
-tools/smoke/real-claude.sh        # The backend against the real CLI. About $0.42, mostly a plan and one reply on Sonnet, so run it by hand
 tools/smoke/capture_claude_fixture.py   # After a CLI upgrade: re-capture its output, then run `cargo test -p agents`
 cargo nextest run --locked -p agents-managed --test contracts   # The pinned harnesses against scripted models. Append scripted::codex::resume to run just that test
 cargo run --locked -p agents --example conformance   # On Unix, inspect a local CLI or record fixtures. See docs/reference/agent-contract-tests.md for --cli, --out, --save and --paid

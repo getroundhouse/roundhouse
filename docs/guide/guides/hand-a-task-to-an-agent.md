@@ -40,13 +40,3 @@ A new worktree runs the repository's [setup script](../get-started/set-up-your-r
 `Cmd-T` starts another chat in the workspace showing, with another agent in the same worktree. Use one for a side question, or for a second opinion on the first agent's work.
 
 For work that should be its own pull request, make another workspace. You can open the dialog while one is still being made.
-
-## From a terminal
-
-The same thing, from [the command line](../reference/command-line.md):
-
-```sh
-roundhouse workspace create my-project   # Prints the new workspace's name, such as euston
-roundhouse session new euston
-roundhouse send euston "Fix the login redirect"
-```

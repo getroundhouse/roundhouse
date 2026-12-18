@@ -84,7 +84,3 @@ When its plan is ready, the agent asks you to approve it, on a card in the chat.
 - **Its mark holds still,** and the working line goes, since what it asks says it's your turn.
 - **A notification says `Waiting on you`,** if you're elsewhere.
 - **Ordinary answers you've chosen and typed are kept by the hub,** so it's there when the app opens again, and wherever else the chat is open. A choice made there makes the panel here ignore keys for half a second, so an Enter you meant for your own choice can't send it.
-
-## From the command line
-
-Use `roundhouse approve` for approvals and `roundhouse answer` for questions in the composer’s place. Answer cards in the chat itself. See [The command line](../command-line.md).

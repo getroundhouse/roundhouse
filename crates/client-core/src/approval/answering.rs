@@ -78,17 +78,6 @@ impl<'a> Approval<'a> {
         Decision::Answer { answers }
     }
 
-    /// Answers `question` with what a person typed in a terminal, `said`, leaving any other question unanswered. Words
-    /// naming an option's label choose it, as do labels separated by ", " where several can be. Otherwise they're what
-    /// was typed.
-    pub fn answered_in_words(&self, question: &str, said: &str) -> Option<Decision> {
-        let questions = self.questions()?;
-        let at = questions.iter().position(|asked| asked.text == question)?;
-        let mut answers = vec![QuestionAnswer::default(); questions.len()];
-        answers[at] = in_words(&questions[at], said);
-        Some(self.answered(answers))
-    }
-
     pub fn into_owned(self) -> Approval<'static> {
         Approval { request: Cow::Owned(self.request.into_owned()) }
     }
@@ -102,22 +91,6 @@ pub fn claims_of_the_asker<'c>(
     kind: Option<&'c Capabilities>,
 ) -> Option<&'c Capabilities> {
     running.filter(|running| Some(running.run) == asked).map(|running| &*running.claims).or(kind)
-}
-
-fn in_words(question: &Question, said: &str) -> QuestionAnswer {
-    let at = |label: &str| {
-        let at = question.options.iter().position(|option| option.label == label)?;
-        u32::try_from(at).ok()
-    };
-    let picked = match at(said) {
-        Some(one) => Some(vec![one]),
-        None if question.several() => said.split(", ").map(at).collect(),
-        None => None,
-    };
-    match picked {
-        Some(picked) => QuestionAnswer { picked, typed: None },
-        None => QuestionAnswer { picked: Vec::new(), typed: Some(said.to_string()) },
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

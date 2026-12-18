@@ -81,32 +81,3 @@ fn what_was_answered_is_read_from_the_decision_that_closed_it() {
     assert_eq!(Answered::of(&decided("a", allow_once())), None, "a decision that answers nothing");
     assert_eq!(Answered::of(&cancelled("a")), None, "nor does nobody deciding");
 }
-
-#[test]
-fn an_answer_in_words_chooses_the_options_it_names_and_is_otherwise_what_was_typed() {
-    let asks = asking(vec![
-        question("Red or blue?", &["Red", "Blue"], false),
-        question("Which days?", &["Monday", "Wednesday", "Friday"], true),
-    ]);
-    let body: EventBody = approval_request("a", asks).into();
-    let approval = Approval::of(&body).unwrap();
-    let answers = |answers| Some(Decision::Answer { answers });
-    let left = QuestionAnswer::default;
-
-    assert_eq!(approval.answered_in_words("Red or blue?", "Blue"), answers(vec![answer(&[1], None), left()]));
-    assert_eq!(
-        approval.answered_in_words("Which days?", "Monday, Friday"),
-        answers(vec![left(), answer(&[0, 2], None)])
-    );
-    assert_eq!(
-        approval.answered_in_words("Which days?", "Monday, Sunday"),
-        answers(vec![left(), answer(&[], Some("Monday, Sunday"))]),
-        "words that name something it doesn't offer"
-    );
-    assert_eq!(
-        approval.answered_in_words("Red or blue?", "Red, Blue"),
-        answers(vec![answer(&[], Some("Red, Blue")), left()]),
-        "only one of these"
-    );
-    assert_eq!(approval.answered_in_words("Why?", "Because"), None, "a question it doesn't ask");
-}

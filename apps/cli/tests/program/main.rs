@@ -4,9 +4,6 @@
 
 mod application;
 mod auto_update;
-mod events;
-mod repositories;
-mod titles;
 
 use std::path::Path;
 
