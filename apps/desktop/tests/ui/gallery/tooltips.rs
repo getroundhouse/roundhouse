@@ -7,8 +7,8 @@ use gpui_kit::{
     Context, IntoElement, ParentElement as _, PlatformTextSystem, Render, Styled as _, Window, div, px, size,
 };
 use look::{Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 
 /// In `docs/spec/screens/`.

@@ -1,5 +1,5 @@
 // The Surfaces foundation pairs colours with the shape, emphasis and response of what they cover. Each sample draws
-// the proposed roles in look. The gallery pictures on Colours show the palette in use before this change.
+// the proposed roles in look. The scenes on Colours show the palette in use.
 
 use board::prelude::*;
 

@@ -9,10 +9,8 @@ How the product is designed before it's built: where a design is set out, what h
 A change to how the product looks, or to what a person sees and does, goes through three stages. Each starts once the one before is settled.
 
 1. **Design.** It's set out on a board, and what it does is decided with how it looks, because neither can be judged without the other. What the board shows of it is built, but not wired into the app. The owner marks it ready.
-2. **Gallery.** What was chosen moves out of `on_boards` into its place in `look`, or in the screen's app, and is drawn in the gallery from made-up data. The gallery shows what the board didn't, such as a long title, an empty list, or each width. A question it raises about how something looks goes back to the design. The owner approves the gallery's pictures.
+2. **Gallery.** Move the chosen option out of `on_boards` into the component the board and app share. Cover each visually distinct state, including cases the board may omit, such as an empty list or a long title. Take new design questions back to the board. The owner approves the pictures.
 3. **App.** It's wired to what the hub holds. Wiring adds nothing to how it looks. A gap it shows goes back to the design.
-
-**The gallery shows what's built, and a board what's being decided.** The gallery draws the app's screens and components from made-up data, each in every state that looks different. A test holds each drawing to its approved picture, so a change to how the app looks is seen in its PR. A board and the guide take their pictures of the app from it. A picture there shows what the code draws, and not that the owner decided it should.
 
 **Nothing about how the product looks goes into what the app draws unless a ready part of the design shows it, however small the change.** Code that chooses for itself is how many small choices, each sensible alone, add up to a product that isn't one design.
 
@@ -34,20 +32,19 @@ Each level is made only from the ones above it, and is settled before anything r
 | Screens | What each client shows, made of those, with made-up data | `apps/` and `transcript` |
 
 - **The foundations are designed to be right, not to record the app.** A foundation holds what everything else is made from. A value one place uses isn't a foundation because the app has it.
-- **A pattern is designed from every use of it at once.** The uses are gathered on one board first, each in its whole window as the gallery draws it, so that they're redesigned as one set.
+- **Design a pattern across all its uses.** Gather the scenes on one board first, each in its whole window or on the whole device.
 - **Two agents don't change the same settled level at once.** Agents design different parts at the same time once what they share is settled, and the owner says who designs what.
 
 ## Where it lives
 
-A design is set out on boards. A board is a Rust file in `design/boards`, in a folder for its area, such as `design/boards/foundations/colours.rs`. The `boards` program draws it with the engine the app is drawn with, from the checkout it's in. So a board shows what that branch's code draws, and it's branched, reviewed and merged with the rest of the repo.
+Each board is a Rust file under `design/boards/<area>/`. The `boards` program draws it from the current checkout.
 
-- **A board is written in `look`'s tokens and components.** A board can't define a colour, a size or a component, so it can't show something the app couldn't draw.
-- **How a part is now is never drawn by hand.** It's the gallery's approved picture of a screen, or a real component in a real state.
-- **A foundation's values come from one place, `look`.** The board draws them from what `look` holds as it's drawn, at a desk's sizes and at a handheld's. So a retuned value changes the board, and nothing on it is retyped. A ready board's frames are held to approved pictures, a foundation's too, as the owner decided on 2026-12-11, so a retuned value shows in the PR.
-- **What a board shows of the app is drawn by the app's code,** as the owner decided: a component, a gallery screen, or what's being designed, built in the `on_boards` module of the crate it would join. What lays out and explains the board never stands in for the app. *Not built* for what `client-ui` draws, and a screen from a build.
-- **A design for a handheld is shown with the iPhone gallery's screens,** and a component or a value at a handheld's sizes is drawn on the board with `each`, beside it at a desk's.
-- **What a part varies by is drawn from one line, with `each`,** as the owner decided. One list is columns, the part once for each value, as the Type board shows its kinds. Two are columns and rows, and a third draws the grid again for each of its values. With four, the board's author picks the cases worth showing. A list is a dimension's values, combinations, a question's options or a component's kinds, sizes and states.
-- **What's compared most closely is the columns, and what's compared least a third list,** so the closest comparisons sit side by side. The columns are named along the top and the rows down the left, and each copy is at its cell's top left. Combinations leave out a pairing no client draws yet, such as a desk with touch. A question's options are its columns. *Unconfirmed*
+- **For a component's states, call the same builder the app uses.** Pass plain values to show each state. If a board and the app build the same UI separately, extract a shared component as `docs/standards/area-components.md` describes.
+- **For context, use `scene(…)`.** It shows how the parts fit together in the app. Use a mobile scene for a handheld design.
+- **Build an option under discussion in `on_boards`** in the crate it would join. Use the board's layout and labels only to arrange and explain the design.
+- **Draw foundations directly from `look`.** A board uses its tokens and defines no colours, sizes or components.
+- **Show variations with `each`.** Compare components and foundation values at desk and handheld sizes side by side. With more than three lists of values, pick the cases worth showing.
+- **Put the closest comparisons in columns.** Use rows for the second list and repeat the grid for the third. Label columns across the top and rows down the left. Align each copy at the top left. Omit combinations no client draws. A question's options are its columns. *Unconfirmed*
 - **Content is made up,** as a fixture's is, since the repo is public.
 
 ## Deciding
@@ -92,11 +89,11 @@ Motion is shared between them. What moves, in what order, for how long and on wh
 ## Checking one against the other
 
 1. **Values.** A board draws with `look`'s tokens, so its values are the code's. Tests hold the tables in `docs/spec/` to `look`'s values, at each reach. A value only one component has belongs to that component in `look`, and becomes a foundation once a second component uses it.
-2. **Pictures.** A screen on a board is the gallery's approved picture, pixel for pixel, and an option is drawn by the code that would be built.
+2. **Pictures.** The app galleries compare scenes and component sheets with approved pictures. The board gallery does the same for components framed on ready boards, including foundation values. A gallery picture alone can't settle a design decision.
 
 ## Merging designs
 
 - **Git merges boards, as it merges code.** Where one conflicts, the branch that comes second settles it and draws the board again.
 - **A board that two branches changed is drawn and looked at** before it's committed.
-- **`cargo test -p boards` refuses a board that names a screen the gallery doesn't have,** and a board that names a component's state that's gone doesn't compile. So two branches that can't both stand don't merge quietly.
+- **`cargo test -p boards` checks scene names.** The compiler catches references to removed component states.
 - **A conflict in what was designed is the owner's to settle,** as any open question is, and never whichever side came last.

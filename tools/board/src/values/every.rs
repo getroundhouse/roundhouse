@@ -139,3 +139,10 @@ value!(
     marks,
     super::marks::drawn
 );
+
+value!(
+    /// Motion held still for each kind of background work.
+    TaskMarks,
+    task_marks,
+    super::marks::tasks
+);

@@ -1,6 +1,6 @@
 //! What each crate may depend on, from `docs/principles/layers.md`, and the pins that have to agree.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -8,50 +8,9 @@ use ring::digest::{SHA256, digest};
 use serde_json::{Value, json};
 use third_party_sync::{Git, Pin};
 
-use super::workspace::{built_by, built_by_any, is_proc_macro, metadata};
+use super::workspace::{Graph, built_by, built_by_any, metadata};
 
-/// Indexed view of `cargo metadata` for fast runtime-closure lookups across all layer checks.
-struct Graph<'a> {
-    metadata: &'a Value,
-    id_to_name: HashMap<&'a str, &'a str>,
-    name_to_id: HashMap<&'a str, &'a str>,
-    nodes: HashMap<&'a str, &'a Value>,
-    proc_macros: HashSet<&'a str>,
-    ours: Vec<&'a str>,
-}
-
-impl<'a> Graph<'a> {
-    fn new(metadata: &'a Value) -> Self {
-        let packages = metadata["packages"].as_array().unwrap();
-        let id_to_name: HashMap<_, _> =
-            packages.iter().map(|p| (p["id"].as_str().unwrap(), p["name"].as_str().unwrap())).collect();
-        let name_to_id: HashMap<_, _> = id_to_name.iter().map(|(&id, &name)| (name, id)).collect();
-        let nodes: HashMap<_, _> =
-            metadata["resolve"]["nodes"].as_array().unwrap().iter().map(|n| (n["id"].as_str().unwrap(), n)).collect();
-        let proc_macros = packages.iter().filter(|p| is_proc_macro(p)).map(|p| p["id"].as_str().unwrap()).collect();
-        let ours: Vec<&str> =
-            packages.iter().filter(|p| p["source"].is_null()).filter_map(|p| p["name"].as_str()).collect();
-        assert!(ours.contains(&"protocol"), "ours are the packages with no source, which come from paths");
-        Self { metadata, id_to_name, name_to_id, nodes, proc_macros, ours }
-    }
-
-    /// Follows normal dependencies, stopping before procedural macros and their build-time dependencies.
-    fn runtime_closure(&self, package: &str) -> HashSet<&'a str> {
-        let start = self.name_to_id[package];
-        let mut seen = HashSet::new();
-        let mut stack = vec![start];
-        while let Some(id) = stack.pop() {
-            for dep in self.nodes[id]["deps"].as_array().unwrap() {
-                let runtime = dep["dep_kinds"].as_array().unwrap().iter().any(|kind| kind["kind"].is_null());
-                let dep_id = dep["pkg"].as_str().unwrap();
-                if runtime && !self.proc_macros.contains(dep_id) && seen.insert(self.id_to_name[dep_id]) {
-                    stack.push(dep_id);
-                }
-            }
-        }
-        seen
-    }
-
+impl Graph<'_> {
     /// Checks `package` needs none of our crates but `but`, no async runtime and no UI.
     fn check_standalone(&self, package: &str, but: &[&str], violations: &mut Vec<String>) {
         let closure = self.runtime_closure(package);
@@ -63,32 +22,6 @@ impl<'a> Graph<'a> {
             }
         }
     }
-}
-
-#[test]
-fn a_dependency_of_a_procedural_macro_only_counts_when_a_library_also_uses_it() {
-    let package = |name: &str, kind: &str| json!({"id": name, "name": name, "targets": [{"kind": [kind]}]});
-    let node = |name: &str, dependencies: &[&str]| {
-        let deps: Vec<_> = dependencies.iter().map(|id| json!({"pkg": id, "dep_kinds": [{"kind": null}]})).collect();
-        json!({"id": name, "deps": deps})
-    };
-    let graph = json!({
-        "packages": [
-            package("protocol", "lib"),
-            package("derive", "proc-macro"),
-            package("parser", "lib"),
-            package("codec", "lib"),
-            package("shared", "lib")
-        ],
-        "resolve": {"nodes": [
-            node("protocol", &["derive", "codec"]),
-            node("derive", &["parser", "shared"]),
-            node("parser", &[]),
-            node("codec", &["shared"]),
-            node("shared", &[])
-        ]}
-    });
-    assert_eq!(Graph::new(&graph).runtime_closure("protocol"), HashSet::from(["codec", "shared"]));
 }
 
 /// Every layer rule from `docs/principles/layers.md` in one test so nextest runs `cargo metadata` once rather than
@@ -205,20 +138,54 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
     }
 }
 
-/// `test-hub` is dev-only: no workspace crate takes it as a runtime dependency, so neither clients nor `roundhoused`
-/// pull in its in-memory hub harness or Ghostty.
+/// Only Mac design tools draw the real apps on a test hub. A client pulling in a design tool must still fail.
 fn check_no_production_crate_depends_on_test_hub(graph: &Graph<'_>, violations: &mut Vec<String>) {
-    assert!(graph.ours.contains(&"test-hub"), "workspace contains test-hub");
-    assert!(graph.ours.contains(&"test-worker"), "workspace contains test-worker");
+    let harness = ["test-hub", "test-worker"];
+    assert!(harness.iter().all(|name| graph.ours.contains(name)));
     for &package in &graph.ours {
-        let closure = graph.runtime_closure(package);
-        if closure.contains("test-hub") {
-            violations.push(format!("{package} has a runtime dependency on test-hub"));
-        }
-        if package != "test-hub" && closure.contains("test-worker") {
-            violations.push(format!("{package} has a runtime dependency on test-worker"));
+        let design = matches!(package, "scenes" | "board" | "boards");
+        let closure = graph.follow(package, |from, to, kind| {
+            !(design && from == "scenes" && to == "test-hub" && kind["target"] == r#"cfg(target_os = "macos")"#)
+        });
+        for name in harness {
+            if closure.contains(name) && (package, name) != ("test-hub", "test-worker") {
+                violations.push(format!("{package} has a runtime dependency on {name}"));
+            }
         }
     }
+}
+
+#[test]
+fn only_the_mac_scene_renderer_can_bring_the_test_hub_into_a_board() {
+    let packages = ["protocol", "desktop", "boards", "board", "scenes", "test-hub", "test-worker"];
+    let node = |name, dependencies: &[&str]| {
+        let deps: Vec<_> = dependencies.iter().map(|id| json!({"pkg": id, "dep_kinds": [{"kind": null}]})).collect();
+        json!({"id": name, "deps": deps})
+    };
+    let mut data = json!({
+        "packages": packages.map(|name| json!({"name": name, "id": name, "targets": [{"kind": ["lib"]}]})),
+        "resolve": {"nodes": [
+            node("scenes", &["test-hub"]),
+            node("desktop", &["boards"]),
+            node("boards", &["board"]),
+            node("board", &["scenes"]),
+            node("test-hub", &["test-worker"]),
+            node("test-worker", &[]),
+            node("protocol", &[])
+        ]}
+    });
+    let violations = |data: &Value| {
+        let mut found = Vec::new();
+        check_no_production_crate_depends_on_test_hub(&Graph::new(data), &mut found);
+        found
+    };
+    assert!(violations(&data).contains(&"scenes has a runtime dependency on test-hub".to_owned()));
+
+    data["resolve"]["nodes"][0]["deps"][0]["dep_kinds"][0]["target"] = json!(r#"cfg(target_os = "macos")"#);
+    assert_eq!(
+        violations(&data),
+        ["desktop has a runtime dependency on test-hub", "desktop has a runtime dependency on test-worker"]
+    );
 }
 
 /// The app builds the kit only from its copy, so a change to the copy is what the app gets, and no dependency brings a

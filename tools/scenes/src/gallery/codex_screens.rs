@@ -1,0 +1,140 @@
+use protocol::capability::settings::Effort;
+use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, ModelName, Rev, Title};
+use test_hub::TestHub;
+
+use super::frame::{Frame, TABS_MENU};
+use super::screens::FOCUS;
+use super::steps::{Screen, Step};
+use super::worlds::{converse, sidebar};
+
+const MODELS: [(&str, &str, Effort, bool); 8] = [
+    ("gpt-6.1-sol", "GPT-6.1 Sol", Effort::Low, true),
+    ("gpt-6-astra", "GPT-6 Astra", Effort::Medium, true),
+    ("gpt-6.1-terra", "GPT-6.1 Terra", Effort::Low, true),
+    ("gpt-6-sol", "GPT-6 Sol", Effort::Medium, true),
+    ("gpt-6-luna", "GPT-6 Luna", Effort::Medium, false),
+    ("gpt-5.6-sol", "GPT-5.6 Sol", Effort::Low, true),
+    ("gpt-5.6-terra", "GPT-5.6 Terra", Effort::Medium, true),
+    ("gpt-5.6-luna", "GPT-5.6 Luna", Effort::Medium, false),
+];
+
+pub fn models() -> protocol::capability::settings::ModelCatalog {
+    use protocol::capability::settings::{Input, ModelCatalog, ModelOffer, Stage};
+    ModelCatalog {
+        default_model: Some(ModelName::named("gpt-6.1-sol")),
+        offered: MODELS
+            .into_iter()
+            .map(|(model, label, effort, ultra)| ModelOffer {
+                model: ModelName::named(model),
+                label: label.into(),
+                description: None,
+                model_provider: Some("OpenAI".into()),
+                efforts: Effort::ALL
+                    .into_iter()
+                    .filter(|level| ultra || *level != Effort::Ultra)
+                    .map(protocol::capability::settings::EffortOffer::Id)
+                    .collect(),
+                default_effort: Some(effort),
+                speeds: Vec::new(),
+                inputs: vec![Input::Images],
+                context_tokens: None,
+                price: None,
+                stage: Stage::Current,
+            })
+            .collect(),
+    }
+}
+
+#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
+fn titled_with_agents() -> TestHub {
+    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let focus = sidebar(&hub);
+    converse(&hub, &focus);
+    let titles = [
+        ("alder", "Fix the login redirect"),
+        ("birch", "Speed up opening a large diff"),
+        ("cedar", "Ask before deleting files"),
+        (FOCUS, "Show PR state in the sidebar"),
+        ("elm", "Retry a failed setup"),
+        ("fir", "Read settings from TOML"),
+    ];
+    for (name, title) in titles {
+        let id = hub.find_workspace(name).unwrap();
+        hub.update_workspace(&id, |w| w.title = Title::tidied(title));
+    }
+    hub
+}
+
+fn answered_unlisted() -> TestHub {
+    let hub = titled_with_agents();
+    for repo in hub.repositories() {
+        let key = ModelListKey::Preflight {
+            repository: Some(repo.id),
+            agent: AgentKind::Codex,
+            project: repo.project_id,
+            provider: "local".into(),
+            account: None,
+            cli_version: None,
+        };
+        hub.add_model_list(ModelList { key, lookup: ModelLookup::Answered, rev: Rev::default() }, None);
+    }
+    hub
+}
+
+fn offered() -> TestHub {
+    let hub = titled_with_agents();
+    hub.offer_models(AgentKind::Codex, &models());
+    hub
+}
+
+pub(super) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "new-workspace-agents",
+        hub: Some(offered),
+        frame: Frame::Dialog,
+        steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-agent")],
+    },
+    Screen {
+        name: "codex-models",
+        hub: Some(offered),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::Click("new-workspace-agent"),
+            Step::ClickItem("Codex"),
+            Step::WaitFor("new-workspace-model"),
+            Step::Click("new-workspace-model"),
+        ],
+    },
+    Screen {
+        name: "codex-models-loading",
+        hub: Some(answered_unlisted),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::Click("new-workspace-agent"),
+            Step::ClickItem("Codex"),
+            Step::WaitFor("load-models"),
+        ],
+    },
+    Screen {
+        name: "antigravity-models",
+        hub: Some(offered),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("new-in-repo-1"),
+            Step::Click("new-workspace-agent"),
+            Step::ClickItem("Antigravity"),
+            Step::Click("new-workspace-model"),
+        ],
+    },
+    Screen {
+        name: "new-chat-agents",
+        hub: Some(offered),
+        frame: TABS_MENU,
+        steps: &[Step::Select(FOCUS), Step::Click("new-tab")],
+    },
+];

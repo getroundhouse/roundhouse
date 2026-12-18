@@ -7,7 +7,7 @@ pub fn workspace_popover() -> Board {
         says("Rest the pointer on the workspace title to copy its name, path or link and see where the workspace runs."),
         section("Under the workspace title").id("placement").of([
             says("The card stays open as the pointer moves from the title to a button."),
-            holder("workspace", client_ui::on_boards::over_workspace()).of([screen("titles-in-the-sidebar").window()]),
+            holder("workspace", client_ui::on_boards::over_workspace()).of([scene("titles-in-the-sidebar").window()]),
             part("Opening and closing").width(1204).of([says(
                 "Passing over the title leaves the card closed. It opens after a pause and closes once the pointer has left both the title and the card. The card uses OPENS and CLOSES.",
             )]),
@@ -30,7 +30,7 @@ pub fn workspace_popover() -> Board {
                 ]),
                 part("Warnings come first").width(380).of([
                     says("A triangle beside the title signals a warning. Its message and actions appear above Name."),
-                    screen("workspace-card-warning").cut(16, 0, 380, 450),
+                    scene("workspace-card-warning").cut(16, 0, 380, 450),
                 ]),
             ]),
         ]),

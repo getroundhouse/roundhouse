@@ -46,7 +46,7 @@ fn back() -> Part {
         says("Choose Claude Code again to continue from the latest turn, including work Codex did. Keep Plan mode on across the switch."),
         part("With an unsent draft in Plan mode")
             .id("unsent")
-            .of([chat("again", 928, Handoff::BackInPlanMode), screen("plan-mode").id("draft")]),
+            .of([chat("again", 928, Handoff::BackInPlanMode), scene("plan-mode").id("draft")]),
         says("If the new agent can’t honor Plan mode, leave the chat as it is."),
     ])
 }
@@ -68,7 +68,7 @@ pub fn switching_agents() -> Board {
         says("Plan with one agent and have another pick up the work in the same chat."),
         section("In the composer").id("place").of([
             says("Open the model name below the draft. Choose the agent, model and effort from the same panel."),
-            screen("model-picker").id("today"),
+            scene("model-picker").id("today"),
         ]),
         choose(),
         handoff(),

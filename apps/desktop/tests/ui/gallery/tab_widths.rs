@@ -10,8 +10,8 @@ use gpui_kit::{
     Render, Styled as _, TestSupportExt as _, Window, div, px, size,
 };
 use look::{ButtonKind, ControlSize, IconSizing as _, TabWidth, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless::{self, Pointer};
 use super::places::{self, Places};
 

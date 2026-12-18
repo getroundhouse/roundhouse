@@ -8,12 +8,11 @@ use super::args::{Cli, Command};
 use super::commands::Repo;
 use super::failed::Failed;
 use crate::listed::Listed;
-use crate::screens::Screens;
 
-/// The program's `main`, given the boards its build found, the gallery's screens, which a board shows by name, and
+/// The program's `main`, given the boards its build found, and
 /// the arguments it was run with. It says what it did on stdout, and what's wrong on stderr.
-pub fn run(boards: &[Listed], screens: &Screens, args: impl IntoIterator<Item = OsString>) -> ExitCode {
-    let repo = Repo { boards, screens };
+pub fn run(boards: &[Listed], args: impl IntoIterator<Item = OsString>) -> ExitCode {
+    let repo = Repo { boards };
     let done = match Cli::parse_from(args).command {
         Command::Check { board } => repo.checked(&board).map(|_| ()),
         Command::Outline { board, only } => repo.outlined(&board, only.as_ref()),

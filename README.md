@@ -165,7 +165,7 @@ A build from a checkout keeps its own hub and data, in `.context/dev`, and can't
 
 - [`AGENTS.md`](AGENTS.md) has the rules for working here, for people as much as for agents, and [`docs/reference/commands.md`](docs/reference/commands.md) has every command.
 - [`docs/README.md`](docs/README.md) lists the docs, and [`docs/standards/documentation.md`](docs/standards/documentation.md) says what goes in a doc and what goes on GitHub.
-- [`docs/guide/`](docs/guide/README.md) is the product doc, written for people using Roundhouse. Detailed behaviour is held by tests, and the gallery checks every screen from made-up data against its picture in `docs/spec/screens/`.
+- [`docs/guide/`](docs/guide/README.md) is the product doc, written for people using Roundhouse. Tests cover detailed behaviour. The [galleries](docs/spec/README.md) compare drawings of the app and its components with approved pictures.
 
 ### Installing the current commit
 

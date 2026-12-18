@@ -8,8 +8,8 @@ use gpui_kit::{
     px, size,
 };
 use look::{BarKind, BarSize, CardKind, CardWidth, Lined as _, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 
 /// In `docs/spec/screens/`.

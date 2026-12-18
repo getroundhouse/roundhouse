@@ -83,6 +83,7 @@ members = [
     "tools/dictation-eval",
     "tools/speech-eval",
     "tools/iphone",
+    "tools/scenes",
     "tools/board",
     "tools/board-files",
     "design/boards",
@@ -256,6 +257,7 @@ windows-resources = { path = "crates/windows-resources" }
 waiting = { path = "crates/waiting" }
 written-counts = { path = "crates/written-counts" }
 spec-screens = { path = "crates/spec-screens" }
+scenes = { path = "tools/scenes" }
 headless = { path = "crates/headless" }
 terminal-state = { path = "crates/terminal-state" }
 terminal-view = { path = "crates/terminal-view" }

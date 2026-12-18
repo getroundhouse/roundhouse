@@ -45,8 +45,8 @@ fn address() -> Part {
             part("Correct an incomplete address").of([catalog("invalid", CatalogView::SearchOrPaste("https://"))]),
         ]),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Edit the details of Drive").of([screen("oauth-add-drive").id("drive").cut(404, 86, 512, 375)]),
-            part("Name a custom server and choose Key").of([screen("settings-mcp-key").id("manual").cut(404, 86, 512, 488)]),
+            part("Edit the details of Drive").of([scene("oauth-add-drive").id("drive").cut(404, 86, 512, 375)]),
+            part("Name a custom server and choose Key").of([scene("settings-mcp-key").id("manual").cut(404, 86, 512, 488)]),
         ]),
     ])
 }
@@ -116,7 +116,7 @@ pub fn mcp_catalog() -> Board {
         section("Return from the browser").id("return").of([
             says("The browser can acknowledge the approval as soon as it reaches Roundhouse. The hub still needs to exchange the code. Only the app can confirm that the server connected."),
             says("The page says “Approval received” and tells you to close the tab and return to the app. It loads no outside resources and shows nothing from the redirect. A refusal, a late reply or a mismatched sign-in must never show this page."),
-            part("Check for Signed in beside Drive").of([screen("oauth-project").id("connected").cut(520, 40, 790, 215)]),
+            part("Check for Signed in beside Drive").of([scene("oauth-project").id("connected").cut(520, 40, 790, 215)]),
         ]),
     ])
 }

@@ -110,21 +110,22 @@ crates/
   video/           Decoding the WebM videos agents make, with libvpx
   libvpx-build/    What video's build script compiles of libvpx, for a target
   waiting/         How tests wait
-  test-hub/        Dev-only in-process real hub harness for client, gallery and UI tests: in-memory SQLite, live host seams, `test-worker` with Ghostty, and cross-platform client pipe
-  test-worker/     Dev-only in-memory stand-in worker speaking the worker protocol over `tokio::io::duplex`, with worktree files, optional Ghostty terminals, and typed scripted agents
+  test-hub/        In-memory hub for tests and Mac design tools, with a fixed clock, SQLite and `test-worker`
+  test-worker/     In-memory worker for tests, with worktree files, optional Ghostty terminals and scripted agents
   written-counts/  A count as a person reads it, whole or shortened, for every client and for look
-  spec-screens/    Gallery screens for both apps: comparing a drawn picture against its approved image, and what the screens' chats say
-  headless/        Drawing a view into a picture with no screen, as the app draws it, for the gallery's sheets and a design's boards
+  spec-screens/    Picture comparisons for the app and board galleries, and shared chat fixtures
+  headless/        Drawing a view into a picture without opening a window on screen
 apps/
   daemon/          `roundhoused`, which runs as a hub or a worker
   cli/             `roundhouse`, the command that installs, updates and stops the hub and pairs devices
   desktop/         `roundhouse-desktop`, the desktop app
   mobile-ios/      `roundhouse-ios`, the iPhone app
   microsandbox-provider/  `roundhouse-microsandbox`, the provider that runs each workspace in a microVM
-design/boards/     `boards`, which holds a design's boards, each a Rust file in a folder for its area of the spec, and draws one
+design/boards/     Design boards by area and the `boards` command to check and draw them
 tools/             Checks, builds and packaging, as `docs/reference/commands.md` lists
-  board/           A board's parts, the Rust one is written in, the check that refuses one, and its renderer, which `boards` runs
-  board-files/     Finding the boards in design/boards and making each a module, for the build of `boards`
+  board/           The parts of a board and how to check and draw them
+  board-files/     Finding each board and making it a Rust module for `boards`
+  scenes/          App states that boards and galleries draw on a Mac
 third_party/       Copies of other projects' code, as `third_party/README.md` says
 ```
 

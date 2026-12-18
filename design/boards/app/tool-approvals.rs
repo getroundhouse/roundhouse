@@ -3,23 +3,20 @@ use board::prelude::*;
 use client_ui::on_boards::{ImageChange, Reason};
 use transcript::on_boards::{Placement, ToolRequest};
 
-// For the approval-draft build, plan-mode types “Also check what happens when the hub is offline.”
 fn draft() -> Part {
-    screen("plan-mode").built("approval-draft")
+    scene("approval-draft")
 }
 
-// The reviewing build draws the Codex chat running just before it requests the patch, and types
-// “Please send me the link when it’s filed.” in plan-mode.
 fn window(id: &'static str, base: &'static str, chat: Part) -> Part {
-    holder(id, transcript::on_boards::approval_window()).of([screen(base).window().cut(0, 0, 2208, 860), chat])
+    holder(id, transcript::on_boards::approval_window()).of([scene(base).window().cut(0, 0, 2208, 860), chat])
 }
 
 fn chat(id: &'static str, placement: Placement, source: &'static str, height: u16, review: Part, composer: Part) -> Part {
-    holder(id, transcript::on_boards::approval_chat(placement, height)).of([screen(source).window().cut(561, 80, 944, height), review, composer])
+    holder(id, transcript::on_boards::approval_chat(placement, height)).of([scene(source).window().cut(561, 80, 944, height), review, composer])
 }
 
 fn review(id: &'static str, request: ToolRequest, source: &'static str, y: u16, height: u16) -> Part {
-    holder(id, transcript::on_boards::tool_review(request, height)).of([screen(source).cut(33, y, 862, height)])
+    holder(id, transcript::on_boards::tool_review(request, height)).of([scene(source).cut(33, y, 862, height)])
 }
 
 fn tests(id: &'static str, writing: bool) -> Part {
@@ -117,7 +114,7 @@ fn other_requests() -> Part {
                     frame("read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
                 ]),
                 frame("change", client_ui::on_boards::project_image_approval(ImageChange::Fix, Reason::InReview)),
-                screen("working-background").window().cut(569, 678, 928, 182),
+                scene("working-background").window().cut(569, 678, 928, 182),
             ])]),
             part("One file").of([chat(
                 "edit",
@@ -125,7 +122,7 @@ fn other_requests() -> Part {
                 "approval-edit",
                 208,
                 review("edit-request", ToolRequest::Edit, "approval-edit", 104, 117),
-                screen("working-background").window().cut(569, 678, 928, 182),
+                scene("working-background").window().cut(569, 678, 928, 182),
             )]),
             part("A patch from Codex").of([chat(
                 "patch",
@@ -133,7 +130,7 @@ fn other_requests() -> Part {
                 "approval-patch",
                 100,
                 review("patch-request", ToolRequest::Patch, "approval-patch", 104, 161),
-                screen("approval-patch").built("reviewing").window().cut(569, 678, 928, 182),
+                scene("before-patch").window().cut(569, 678, 928, 182),
             )]),
             part("A tool on a GitHub server").of([chat(
                 "issue",
@@ -141,7 +138,7 @@ fn other_requests() -> Part {
                 "approval-mcp",
                 100,
                 review("issue-request", ToolRequest::Issue, "approval-mcp", 81, 152),
-                screen("plan-mode").built("reviewing"),
+                scene("approval-link"),
             )]),
         ]),
     ])
@@ -152,9 +149,9 @@ fn several() -> Part {
         says("Only the oldest request offers actions. While you read earlier messages, Review takes you to it. Each answer advances one request. No action approves the queue."),
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("The first request").of([holder("multiple", transcript::on_boards::approval_chat(Placement::InChat, 146)).of([
-                screen("approval-denying").window().cut(561, 92, 944, 146),
+                scene("approval-denying").window().cut(561, 92, 944, 146),
                 review("subagent", ToolRequest::Subagent, "approval-full-access", 81, 160),
-                screen("working-background").window().cut(569, 678, 928, 182),
+                scene("working-background").window().cut(569, 678, 928, 182),
             ])]),
             part("While the call is out of view").of([chat(
                 "away",
@@ -162,7 +159,7 @@ fn several() -> Part {
                 "approval-denied",
                 514,
                 holder("return", look::on_boards::transcript_card()).of([frame("waiting", transcript::on_boards::waiting_to_review("3 requests waiting", "Run the guide preview"))]),
-                screen("working-background").window().cut(569, 678, 928, 182),
+                scene("working-background").window().cut(569, 678, 928, 182),
             )]),
         ]),
     ])
@@ -170,18 +167,18 @@ fn several() -> Part {
 
 fn today() -> Part {
     section("Where approvals appear today").id("today").of([
-        says("The gallery shows tool approvals in the composer’s place. Plan approval already lives in the transcript. The computer use board covers its separate choices for one chat or a project."),
+        says("The app shows tool approvals in the composer’s place. Plan approval already lives in the transcript. The computer use board covers its separate choices for one chat or a project."),
         grid(3).gap(Space::XLarge).of([
-            screen("approval").window().id("current"),
-            screen("approval-full-access").window(),
-            screen("approval-denying").window(),
-            screen("approval-edit").window(),
-            screen("approval-patch").window(),
-            screen("approval-mcp").window(),
-            screen("approval-dictation").window(),
-            screen("queued-follow-news").window(),
-            screen("approval-denied").window(),
-            screen("plan-approval").window(),
+            scene("approval").window().id("current"),
+            scene("approval-full-access").window(),
+            scene("approval-denying").window(),
+            scene("approval-edit").window(),
+            scene("approval-patch").window(),
+            scene("approval-mcp").window(),
+            scene("approval-dictation").window(),
+            scene("queued-follow-news").window(),
+            scene("approval-denied").window(),
+            scene("plan-approval").window(),
         ]),
     ])
 }

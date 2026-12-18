@@ -3,17 +3,12 @@ use crate::model::{Length, Node, Part as Built};
 use crate::outline::Part;
 use crate::prelude::{
     Board, Canvas, ChipKind, ChipSize, Color, KeyKind, RowSize, Space, Status, Type, across, board, cost, decided,
-    frame, holder, look, note, option, question, recommend, reuse, says, screen, section, stack, text,
+    frame, holder, look, note, option, question, recommend, reuse, says, scene, section, stack, text,
 };
 use crate::refusal::{Problem, Refusal};
-use crate::screens::Screens;
-
-pub(super) fn no_screens() -> Screens {
-    Screens::in_folder("no screens")
-}
 
 pub(super) fn refused(board: Board) -> Vec<Refusal> {
-    board.built(&no_screens()).unwrap_err()
+    board.checked().unwrap_err()
 }
 
 fn question_of_two() -> Part {
@@ -42,7 +37,7 @@ fn a_board_is_put_together_from_its_parts() {
         decided("2026-11-28", "Names only.").name("What search finds"),
     ]);
 
-    let built = board.built(&no_screens()).unwrap();
+    let built = board.checked().unwrap();
 
     assert_eq!(
         (built.title.as_str(), built.says.as_ref().map(|says| says.words.as_str())),
@@ -83,7 +78,7 @@ fn what_a_part_cant_hold_or_take_is_refused_where_its_written() {
             (
                 1,
                 9,
-                "`option(…)` can't be in `section(…)`, which holds `says`, `part`, `screen`, `stack`, `across`, \
+                "`option(…)` can't be in `section(…)`, which holds `says`, `part`, `scene`, `stack`, `across`, \
                     `grid`, `panel`, `each`, `text`, `icon`, `shape`, `mark`, `frame`, `holder`, `words`, `note`"
                     .to_string()
             ),
@@ -137,7 +132,7 @@ fn a_ready_board_is_refused_for_an_entry_of_the_decided_log() {
     let found = refused(logged(Status::Ready));
 
     assert!(matches!(found.as_slice(), [Refusal { problem: Problem::DecidedOnAReadyBoard, .. }]), "{found:?}");
-    assert!(logged(Status::ReadyForReview).built(&no_screens()).is_ok());
+    assert!(logged(Status::ReadyForReview).checked().is_ok());
 }
 
 #[test]
@@ -147,7 +142,7 @@ fn the_later_of_the_apps_kind_of_text_and_the_boards_is_the_one_a_text_has() {
         text("b").canvas(Canvas::Label).typeset(Type::Detail),
     ])]);
 
-    let built = board.built(&no_screens()).unwrap();
+    let built = board.checked().unwrap();
 
     let Built::Section(section) = &built.parts[0] else { unreachable!() };
     let [Node::Text(first), Node::Text(second)] = section.content.as_slice() else { unreachable!() };
@@ -159,7 +154,7 @@ fn the_later_of_the_apps_kind_of_text_and_the_boards_is_the_one_a_text_has() {
 fn a_width_is_a_token_or_a_whole_number_of_points() {
     let board = board("S").of([section("S").of([stack().width(Length::Fill).height(44)])]);
 
-    let built = board.built(&no_screens()).unwrap();
+    let built = board.checked().unwrap();
 
     let Built::Section(section) = &built.parts[0] else { unreachable!() };
     let [Node::Box(boxed)] = section.content.as_slice() else { unreachable!() };
@@ -175,7 +170,7 @@ fn a_reused_part_has_its_own_ids_each_time_its_used() {
         note("york.row", "The second."),
     ]);
 
-    let built = board.built(&no_screens()).unwrap();
+    let built = board.checked().unwrap();
 
     let Built::Section(section) = &built.parts[0] else { unreachable!() };
     let ids: Vec<String> = section.content.iter().map(|node| node.id().unwrap().to_string()).collect();
@@ -193,43 +188,32 @@ fn a_part_used_twice_without_reuse_is_refused_for_its_ids() {
 }
 
 #[test]
-fn a_screen_is_one_the_gallery_has_by_name_whether_or_not_its_image_is_fetched() {
-    let folder = tempfile::tempdir().unwrap();
-    std::fs::create_dir(folder.path().join("phone")).unwrap();
-    for file in ["request-failed.png", "retrying.png", "phone/chat.png"] {
-        // What Git LFS leaves where a checkout hasn't fetched an image.
-        std::fs::write(folder.path().join(file), "version https://git-lfs.github.com/spec/v1\n").unwrap();
-    }
+fn a_scene_checks_its_cuts_rings_and_window() {
     let line = line!() + 2;
     let board = board("Search").of([section("Now").of([
-        screen("request-failed").id("now"),
-        screen("phone/chat").cut(0, 62, 402, 200),
-        screen("reqest-failed"),
-        screen("chat"),
-        screen("retrying").cut(0, 0, 0, 40),
+        scene("request-failed").id("now"),
+        scene("phone/chat").cut(0, 62, 402, 200),
+        scene("retrying").cut(0, 0, 0, 40),
         text("Hi").cut(0, 0, 40, 40),
-        screen("retrying").window().ring(0, 0, 40, 0),
+        scene("retrying").window().ring(0, 0, 40, 0),
         text("Hi").ring(0, 0, 40, 40),
-        screen("phone/chat").window(),
-        screen("added-by-it").built("red"),
-        screen("retrying").built("not a name"),
+        scene("phone/chat").window(),
+        scene("settings-pages/chatgpt-browser").window(),
     ])]);
 
-    let found = board.built(&Screens::in_folder(folder.path())).unwrap_err();
+    let found = board.checked().unwrap_err();
 
     let said: Vec<(u32, Problem)> =
         found.into_iter().map(|refusal| (refusal.at.line - line, refusal.problem)).collect();
     assert_eq!(
         said,
         [
-            (4, Problem::EmptyCut),
-            (5, Problem::NotFor { method: "cut", part: "text", goes_on: &["screen"] }),
-            (6, Problem::EmptyRing),
-            (7, Problem::NotFor { method: "ring", part: "text", goes_on: &["screen"] }),
-            (10, Problem::NotAnId { given_to: ".built", value: "not a name".into() }),
-            (2, Problem::NoSuchScreen { name: "reqest-failed".into(), nearest: vec!["request-failed".into()] }),
-            (3, Problem::NoSuchScreen { name: "chat".into(), nearest: Vec::new() }),
-            (8, Problem::OnlyTheDesktops { name: "phone/chat".into() }),
+            (2, Problem::EmptyCut),
+            (3, Problem::NotFor { method: "cut", part: "text", goes_on: &["scene"] }),
+            (4, Problem::EmptyRing),
+            (5, Problem::NotFor { method: "ring", part: "text", goes_on: &["scene"] }),
+            (6, Problem::OnlyTheDesktops { name: "phone/chat".into() }),
+            (7, Problem::OnlyTheDesktops { name: "settings-pages/chatgpt-browser".into() }),
         ]
     );
 }

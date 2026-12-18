@@ -1,6 +1,6 @@
 // The Motion foundation board: the principles, every duration as `look` holds it, and what's decided but not built
 // yet. No duration is written here outside the list of what isn't built, which is written by hand, and no test checks
-// it. The status mark is shown with a gallery screen, cut to a box written by hand.
+// it. The marks use the same builders as the sidebar.
 
 use board::prelude::*;
 
@@ -29,7 +29,12 @@ pub fn motion() -> Board {
                 "Work moves while it's happening",
                 "The status mark's light, a task's ring and a subagent's robot move while the work goes on, and stop when it does. Here they're held still.",
             )
-            .of([screen("mark-states").id("marks").cut(0, 48, 340, 344)]),
+            .of([stack().id("marks").gap(Space::Large).of([
+                each([Work::NoPr])
+                    .down([Signal::Idle, Signal::Working, Signal::SettingUp, Signal::Background, Signal::Failed])
+                    .draws(mark_sizes),
+                frame("tasks", values::task_marks()),
+            ])]),
             explained(
                 "What follows a pointer goes by the pointer",
                 "A list scrolling on under a drag, or anything else that follows a pointer or a finger, moves with it, not by a time.",

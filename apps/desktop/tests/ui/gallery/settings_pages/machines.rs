@@ -3,18 +3,17 @@ use std::rc::Rc;
 
 use client_core::records::Snapshot;
 use desktop::settings_pages::{
-    Cli, Commands, Connections, Installation, Machines, ProviderPage, ScriptContext, ScriptDraft, WorkspaceScripts,
+    Cli, Commands, Connections, Installation, ProviderPage, ScriptContext, ScriptDraft, WorkspaceScripts,
 };
 use gpui_kit::{Context, Div, IntoElement, Render, Window};
 use protocol::model::{AgentKind, ConfiguredProvider, HubId, ProviderSettings, ProviderStatus};
+use scenes::fixtures as worlds;
 
-use super::super::worlds;
 use super::picture::{draw, snapshot};
 
 enum View {
     Scripts { expanded: bool, empty: bool },
     Providers(ProviderPage),
-    Machines,
 }
 
 struct Settings {
@@ -28,7 +27,6 @@ impl Render for Settings {
         let width = window.viewport_size().width - look::Space::XXLarge.size() * 2.0;
         let hub = "Mac Studio";
         let records = &self.records;
-        let project = records.projects().iter().find(|p| p.name == "roundhouse").unwrap();
         match &self.view {
             View::Providers(selected) => {
                 let page = Connections {
@@ -41,20 +39,6 @@ impl Render for Settings {
                     handle: Rc::new(|_, _, _| {}),
                 };
                 page.draw(width, window, cx, |_, _, _| panic!("the general page is drawn in the provider gallery"))
-            }
-            View::Machines => {
-                let machines = Machines {
-                    providers: &records.provider_configurations(),
-                    project,
-                    hub,
-                    disabled: false,
-                    handle: Rc::new(|_, _, _| {}),
-                };
-                machines.draw(width, window, cx, |provider| {
-                    let size =
-                        if provider.name.as_str() == "remote" { "4 CPUs  ·  8 GiB" } else { "Provider default" };
-                    Some((size.into(), "Not built"))
-                })
             }
             View::Scripts { expanded, empty } => self.scripts(*expanded, *empty, window, cx),
         }
@@ -99,15 +83,6 @@ fn connections() -> protocol::model::Records {
     list
 }
 
-fn records(only_local: bool) -> Snapshot {
-    let mut list = connections();
-    if only_local {
-        list.providers.retain(|p| p.name.is_local());
-        list.providers[0].is_default = true;
-    }
-    snapshot(list)
-}
-
 #[test]
 fn the_provider_list_only_marks_connections_that_need_attention() {
     let mut list = connections();
@@ -150,7 +125,7 @@ fn installed() -> Vec<Installation> {
 #[test]
 fn a_shared_default_local_installations_and_a_missing_system_copy() {
     let mut differences = Vec::new();
-    let records = records(false);
+    let records = snapshot(connections());
     for (name, width, selected) in [
         ("provider-settings", 1032.0, ProviderPage::Settings),
         ("providers-small", 560.0, ProviderPage::List),
@@ -178,16 +153,18 @@ fn a_shared_default_local_installations_and_a_missing_system_copy() {
 fn a_projects_machines_and_its_shared_scripts() {
     look::preload_highlighting();
     let mut differences = Vec::new();
-    for (name, width, height, view, only) in [
-        ("machines", 800.0, 660.0, View::Machines, false),
-        ("machines-small", 520.0, 670.0, View::Machines, false),
-        ("machines-local", 800.0, 390.0, View::Machines, true),
-        ("scripts-empty", 800.0, 775.0, View::Scripts { expanded: false, empty: true }, false),
-        ("scripts", 800.0, 775.0, View::Scripts { expanded: false, empty: false }, false),
-        ("variables", 800.0, 1060.0, View::Scripts { expanded: true, empty: false }, false),
-        ("variables-small", 520.0, 1080.0, View::Scripts { expanded: true, empty: false }, false),
+    for (name, width, height) in [("machines", 800.0, 660.0), ("machines-small", 520.0, 670.0)] {
+        let view = scenes::settings::ProjectMachines(snapshot(connections()));
+        differences.extend(draw(name, width, height, view));
+    }
+    differences.extend(super::picture::page("settings-pages/machines-local"));
+    for (name, width, height, view) in [
+        ("scripts-empty", 800.0, 775.0, View::Scripts { expanded: false, empty: true }),
+        ("scripts", 800.0, 775.0, View::Scripts { expanded: false, empty: false }),
+        ("variables", 800.0, 1060.0, View::Scripts { expanded: true, empty: false }),
+        ("variables-small", 520.0, 1080.0, View::Scripts { expanded: true, empty: false }),
     ] {
-        let page = Settings { view, records: records(only), installations: vec![] };
+        let page = Settings { view, records: snapshot(connections()), installations: vec![] };
         differences.extend(draw(name, width, height, page));
     }
     spec_screens::report(&differences);

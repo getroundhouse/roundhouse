@@ -1,22 +1,10 @@
 //! Finds what's drawn by its label, for what a test can't know the ID of, such as a tool call's line.
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _};
 use gpui_kit::{App, AppContext as _, ElementId, SharedString, Window};
-#[cfg(target_os = "macos")]
-use look::Region;
+use scenes::support::open_menu_item;
 
 use super::Ui;
 use super::click::{click_at, pressable};
-
-/// The kit's ID for a popup menu.
-pub(crate) const MENU: &str = "popup-menu";
-
-/// The first thing labelled `label` in `region`, rather than anything outside it with the same label. One scrolled out
-/// of sight is skipped, since it can't be pointed at. For the gallery, which only a Mac draws.
-#[cfg(target_os = "macos")]
-pub(crate) fn first_labelled_in(window: &Window, region: Region, label: &str) -> Option<ElementSnapshot> {
-    let region = ElementId::Name(region.id().into());
-    window.find_all_by_label(label).into_iter().find(|found| found.visible() && found.path().contains(&region))
-}
 
 pub(crate) fn labelled(window: &Window, label: &str) -> ElementId {
     window.find_by_label(label).path().last().unwrap().clone()
@@ -26,21 +14,6 @@ fn click_menu_item_drawn(window: &mut Window, label: &str, cx: &mut App) {
     let item = open_menu_item(window, label);
     pressable(&item, label);
     click_at(window, item.bounds().center(), cx);
-}
-
-/// An item's ID is its place in its menu, which a submenu has again, so it's found by its label.
-pub(crate) fn open_menu_item(window: &Window, label: &str) -> ElementSnapshot {
-    let menu = ElementId::Name(MENU.into());
-    let mut items = window.find_all_by_label(label).into_iter().filter(|found| found.path().contains(&menu));
-    let item = items.next().unwrap_or_else(|| panic!("the open menu has nothing labelled {label}"));
-    assert!(items.next().is_none(), "the open menu has more than one item labelled {label}");
-    item
-}
-
-/// The ID of the item labelled `label` in the menu that's open, for the gallery, which only a Mac draws.
-#[cfg(target_os = "macos")]
-pub(crate) fn menu_item(window: &Window, label: &str) -> ElementId {
-    open_menu_item(window, label).path().last().unwrap().clone()
 }
 
 impl Ui<'_> {

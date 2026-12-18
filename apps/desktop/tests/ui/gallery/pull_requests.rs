@@ -17,8 +17,9 @@ use protocol::model::{
     Local, MergeState, Observed, OwnPullRequest, OwnSummary, PrState, PullRequestDetail, QueueState, RepositoryUnseen,
     Review, Standing, Summary, WorkspaceStatus,
 };
+use scenes::fixtures::{checked, open};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 
 /// In `docs/spec/screens/`.
@@ -30,19 +31,6 @@ const HEADER: f32 = 300.0;
 const ROW: f32 = 40.0;
 const GAP: f32 = 8.0;
 const MARGIN: f32 = 16.0;
-
-/// Each state changes one thing about it.
-pub(crate) fn open() -> OwnPullRequest {
-    let mut pull_request = protocol::fixtures::pull_request(327);
-    let about = &mut pull_request.summary.said.about;
-    about.url = "https://example.com/pull/327".to_string();
-    about.title = "Queue prompts with Cmd-Enter".to_string();
-    checked(OwnPullRequest { pull_request, local: Local::default() }, 9, 0, 0)
-}
-
-pub(crate) fn checked(own: OwnPullRequest, passed: usize, failed: usize, pending: usize) -> OwnPullRequest {
-    OwnPullRequest { pull_request: protocol::fixtures::checked(own.pull_request, passed, failed, pending), ..own }
-}
 
 fn with(change: impl FnOnce(&mut Summary)) -> Said {
     let mut own = open();
@@ -89,7 +77,7 @@ fn states() -> Vec<State> {
     let free = [
         Said::Looking,
         Said::NoPullRequest,
-        Said::Unseen(Box::new(super::unseen_screens::signed_in_unseen())),
+        Said::Unseen(Box::new(scenes::fixtures::signed_in_unseen())),
         merged(),
         with(|pr| pr.state = PrState::Closed),
         with(|pr| pr.queue = Some(QueueState::AwaitingChecks)),

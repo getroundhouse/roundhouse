@@ -30,7 +30,7 @@ impl SettingsPage {
     }
 }
 
-/// The gallery supplies the top of the sidebar, including the hub switcher and its open menu.
+/// The scene supplies the top of the sidebar, including the hub switcher and its open menu.
 #[derive(IntoElement)]
 pub struct SettingsWindow {
     chrome: Vec<AnyElement>,

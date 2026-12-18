@@ -1,7 +1,6 @@
 // Following pull requests: a chat following one until its checks pass, as the app would show it, at a desk and on a
 // phone. What's decided and not yet in the app is built as the app would draw it, in the `on_boards` of `look` and
-// `transcript`, until the feature is. The following chat's window is a gallery screen, and its rings are written by
-// hand, which no test checks.
+// `transcript`, until the feature is. The rings on the following chat's window are placed by hand.
 
 use board::prelude::*;
 
@@ -133,7 +132,7 @@ pub fn following_pull_requests() -> Board {
                 "Its light while it follows",
                 "A chat with a follow and no turn has the slower light, on the workspace's row in the sidebar and on the chat's tab, both ringed.",
             )
-            .of([screen("following-pull-request").window().ring(8, 293, 272, 35).ring(296, 42, 198, 36)]),
+            .of([scene("following-pull-request").window().ring(8, 293, 272, 35).ring(296, 42, 198, 36)]),
         ])]),
     ])
 }

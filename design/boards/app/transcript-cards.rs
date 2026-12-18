@@ -20,7 +20,7 @@ fn question_in_chat() -> Part {
                 frame("ask-read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
             ]),
             live("choice", Entry::Question),
-            screen("working-background").window().cut(569, 678, 928, 182),
+            scene("working-background").window().cut(569, 678, 928, 182),
         ]),
     ])
 }
@@ -35,7 +35,7 @@ fn review() -> Part {
                     frame("agreed", transcript::on_boards::history(History::BeforeChange)),
                 ]),
                 holder("indicator", look::on_boards::transcript_card()).of([frame("waiting", transcript::on_boards::waiting_to_review("Approval needed", "Save the base image script and rebuild"))]),
-                screen("dictation"),
+                scene("dictation"),
             ])]),
             part("Back at the change").of([holder("review", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
@@ -43,7 +43,7 @@ fn review() -> Part {
                     frame("read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
                 ]),
                 change("update"),
-                screen("dictation"),
+                scene("dictation"),
             ])]),
         ]),
     ])
@@ -85,18 +85,18 @@ fn today() -> Part {
     section("In the app today").id("today").of([
         says("Compare the current plan, tool approval and question flows. A compaction opens at a rule. An account choice and a proposal that opens in its own tab appear at the end."),
         grid(2).gap(Space::XXLarge).of([
-            screen("plan-approval").window(),
-            screen("approval").window(),
-            screen("question").window(),
-            screen("question-answered").window(),
-            screen("request-failed").window(),
-            screen("retrying").window(),
-            screen("compacted-summary").window(),
-            screen("approval-denied").window(),
-            screen("proposal-tab").window(),
-            screen("reply-diagram").window(),
-            screen("chat-needs-an-account-every-one-out").window(),
-            screen("proposal-line").window(),
+            scene("plan-approval").window(),
+            scene("approval").window(),
+            scene("question").window(),
+            scene("question-answered").window(),
+            scene("request-failed").window(),
+            scene("retrying").window(),
+            scene("compacted-summary").window(),
+            scene("approval-denied").window(),
+            scene("proposal-tab").window(),
+            scene("reply-diagram").window(),
+            scene("chat-needs-an-account-every-one-out").window(),
+            scene("proposal-line").window(),
         ]),
     ])
 }

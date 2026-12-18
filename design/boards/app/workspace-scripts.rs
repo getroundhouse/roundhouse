@@ -1,14 +1,6 @@
 // Hub defaults, local agent installations and the scripts each project runs on its providers.
 use board::prelude::*;
 
-fn hub_window(name: &str, label: &str) -> Part {
-    part(label).of([screen(name).built("provider-settings").window().id(name)])
-}
-
-fn project_window(name: &str, label: &str) -> Part {
-    part(label).of([screen(name).built("provider-order").window().id(name)])
-}
-
 fn provider_settings() -> Part {
     section("Choose the hub default").id("hub-default").of([
         says("Keep Provider settings above the connections. Its second line names the hub default, even when another connection is open. The picker inside offers providers available to every project. Keep Add provider in the page header."),
@@ -16,21 +8,17 @@ fn provider_settings() -> Part {
         says("Show Local first when available. Separate it from the other providers with a thin divider. Sort the rest by display name, ignoring case. Use the same order in the default menus. Changing the default updates the summary and leaves the rows in place."),
         says("When both panes fit, open the hub default on entry and bring its row into view. Keep Provider settings visible as the connections scroll. In a narrow window, open each row on its own page. Use the same list even when Local is the only provider."),
         grid(3).gap(Space::XXLarge).of([
-            hub_window("row-open", "Open Linux sandbox, the hub default"),
-            hub_window("row-prefs", "Open Provider settings"),
-            hub_window("row-prefs-menu", "Choose from providers available to every project"),
-            hub_window("row-prefs-switched", "Change the hub default to Build farm"),
-            hub_window("row-switched-release", "Inspect Release builds while Build farm stays the default"),
-            hub_window("row-switched-home", "Return to Machine providers with Build farm open"),
-            hub_window("row-open-small", "Start with the list in a narrow window"),
-            hub_window("row-prefs-small", "Go back to the list from Provider settings"),
-            part("Keep the list when Local is the only provider").of([screen("settings-local-alone").window()]),
+            part("Open Linux sandbox, the hub default").of([scene("provider-list").window().id("row-open")]),
+            part("Open Provider settings").of([scene("provider-settings").window().id("row-prefs")]),
+            part("Choose from providers available to every project").of([scene("provider-menu").window().id("row-prefs-menu")]),
+            part("Change the hub default to Build farm").of([scene("provider-changed").window().id("row-prefs-switched")]),
+            part("Inspect Release builds while Build farm stays the default").of([scene("provider-release").window().id("row-switched-release")]),
+            part("Return to Machine providers with Build farm open").of([scene("provider-farm").window().id("row-switched-home")]),
+            part("Start with the list in a narrow window").of([scene("provider-small").window().id("row-open-small")]),
+            part("Go back to the list from Provider settings").of([scene("provider-settings-small").window().id("row-prefs-small")]),
+            part("Keep the list when Local is the only provider").of([scene("settings-local-alone").window()]),
         ]),
     ])
-}
-
-fn machines_window(name: &str, label: &str) -> Part {
-    part(label).of([screen(name).built("machine-lines").window().id(name)])
 }
 
 fn project_machines() -> Part {
@@ -39,12 +27,12 @@ fn project_machines() -> Part {
         says("Keep one divider under Default provider. Give Local the same drive icon and left inset as in the provider list. Space separates it from the picker and the table headings. Configure on hub opens General on Local."),
         says("Only providers with project settings appear under the size and image headings. They keep their workspace sizes, base image scripts and build history here. Omit the table when only Local is available."),
         grid(3).gap(Space::XXLarge).of([
-            machines_window("free-page", "Follow the hub default"),
-            machines_window("free-override-menu", "Keep Use hub default above the project’s choices"),
-            machines_window("free-override", "Choose Release builds without moving it"),
-            machines_window("free-override-narrow", "Keep Configure on hub above the columns in a narrow window"),
-            machines_window("free-onlocal-only", "Show Local without a table when it’s the only provider"),
-            machines_window("free-away", "Go straight to the table when Local is unavailable"),
+            part("Follow the hub default").of([scene("settings-machine-providers").window().id("free-page")]),
+            part("Keep Use hub default above the project’s choices").of([scene("settings-project-default").window().id("free-override-menu")]),
+            part("Choose Release builds without moving it").of([scene("project-override").window().id("free-override")]),
+            part("Keep Configure on hub above the columns in a narrow window").of([scene("project-override-small").window().id("free-override-narrow")]),
+            part("Show Local without a table when it’s the only provider").of([scene("settings-pages/machines-local").id("free-onlocal-only")]),
+            part("Go straight to the table when Local is unavailable").of([scene("settings-pages/machines-away").id("free-away")]),
         ]),
     ])
 }
@@ -55,10 +43,10 @@ fn local_github() -> Part {
         says("Project accounts uses each project’s GitHub account for Git over HTTPS and for gh if installed. Show the hub default beside the choice. Name the project and login if one project uses another account, or give the count if several do."),
         says("The choice applies across projects when local workspaces start or restart. Git settings opens the hub’s accounts. Each project keeps its account picker on General."),
         grid(2).gap(Space::XXLarge).of([
-            part("Compare the computer’s logins").of([screen("settings-providers-key-differs").window()]),
-            part("Use Git without the GitHub CLI").of([screen("settings-providers-no-gh").window()]),
-            part("Use the hub default with one exception").of([screen("settings-local-project-accounts").window()]),
-            part("Go back to the list in a narrow window").of([screen("settings-local-project-accounts-narrow").window()]),
+            part("Compare the computer’s logins").of([scene("settings-providers-key-differs").window()]),
+            part("Use Git without the GitHub CLI").of([scene("settings-providers-no-gh").window()]),
+            part("Use the hub default with one exception").of([scene("settings-local-project-accounts").window()]),
+            part("Go back to the list in a narrow window").of([scene("settings-local-project-accounts-narrow").window()]),
         ]),
     ])
 }
@@ -69,18 +57,14 @@ fn local_installation() -> Part {
         says("Managed uses the version Roundhouse supplies. System uses the copy on the computer running the local worker, even on a paired device. Show the version when known and the system path when available. If the system copy goes missing, keep the choice visible and explain how to recover."),
         says("The choice applies to the next local launch of this agent across projects, including account checks, titles and model lookups. Running agents, other providers, logins and conversations stay as they are."),
         grid(3).gap(Space::XXLarge).of([
-            part("Start from Codex on Mac Studio").of([screen("nav-team").built("agents-studio-link").window().id("from-codex")]),
-            hub_window("row-cli", "Follow Local installation from Codex"),
-            part("Open Local from Machine providers").of([screen("settings-providers").window()]),
-            hub_window("row-cli-pick", "Compare the managed version with the system path"),
-            hub_window("row-cli-system", "Change only Codex"),
-            hub_window("row-cli-missing-small", "Keep System selected when Codex is missing"),
+            part("Start from Codex on Mac Studio").of([scene("agents-team").window().id("from-codex")]),
+            part("Follow Local installation from Codex").of([scene("local-installations").window().id("row-cli")]),
+            part("Open Local from Machine providers").of([scene("settings-providers").window()]),
+            part("Compare the managed installation with the system path").of([scene("local-picker").window().id("row-cli-pick")]),
+            part("Change only Codex").of([scene("local-system").window().id("row-cli-system")]),
+            part("Keep System selected when Codex is missing").of([scene("local-missing").window().id("row-cli-missing-small")]),
         ]),
     ])
-}
-
-fn scripts_window(name: &str) -> Part {
-    screen(name).built("workspace-scripts").window().id(name)
 }
 
 fn scripts() -> Part {
@@ -93,14 +77,14 @@ fn scripts() -> Part {
             says("Choose a provider under “Preview for” to see its values. The project default and both scripts stay the same. In this example Linux sandbox and Release builds both use Microsandbox. Only Linux sandbox starts a cache."),
         ]),
         grid(4).gap(Space::XXLarge).of([
-            project_window("local-empty", "Start with the repository scripts after upgrading"),
-            part("Set up every workspace").of([scripts_window("scripts-project")]),
-            project_window("local-branch", "Use the provider ID to start a cache only on Linux sandbox"),
-            part("Check the values for Linux sandbox").of([scripts_window("scripts-variables")]),
-            part("Preview the same script on Local").of([scripts_window("scripts-variables-local")]),
-            part("Copy the variable name or its value").of([scripts_window("scripts-variables-copy")]),
-            part("Compare a second Microsandbox connection").of([scripts_window("scripts-variables-release-narrow")]),
-            part("Copy the full project ID in a narrow window").of([scripts_window("scripts-variables-copy-narrow")]),
+            part("Start with the repository scripts after upgrading").of([scene("project-scripts-empty").window().id("local-empty")]),
+            part("Set up every workspace").of([scene("settings-workspace-scripts").window().id("scripts-project")]),
+            part("Use the provider ID to start a cache only on Linux sandbox").of([scene("project-scripts").window().id("local-branch")]),
+            part("Check the values for Linux sandbox").of([scene("script-variables").window().id("scripts-variables")]),
+            part("Preview the same script on Local").of([scene("script-variables-local").window().id("scripts-variables-local")]),
+            part("Copy the variable name or its value").of([scene("script-variables-copy").window().id("scripts-variables-copy")]),
+            part("Compare a second Microsandbox connection").of([scene("script-variables-narrow").window().id("scripts-variables-release-narrow")]),
+            part("Copy the full project ID in a narrow window").of([scene("script-project-copy").window().id("scripts-variables-copy-narrow")]),
         ]),
     ])
 }

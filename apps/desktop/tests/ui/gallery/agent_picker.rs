@@ -8,7 +8,7 @@ use protocol::capability::settings::Effort;
 use protocol::model::{AgentKind, ModelName, SwitchBlock};
 use spec_screens::{DESKTOP, report};
 
-use super::{codex_screens, headless};
+use super::headless;
 
 pub(super) const NAMES: [&str; 3] = ["agent-picker-scrolled", "agent-picker-background", "agent-picker-no-effort"];
 
@@ -24,7 +24,7 @@ impl Render for Sheet {
         let agents = agents::descriptions();
         let mut agent = agents.iter().find(|agent| agent.kind == self.kind).unwrap().clone();
         if self.kind == AgentKind::Codex {
-            let mut catalog = codex_screens::models();
+            let mut catalog = scenes::fixtures::models();
             if self.effort == Effort::Unset {
                 let first = &mut catalog.offered[0];
                 first.label = "Model with a long display name".to_owned();

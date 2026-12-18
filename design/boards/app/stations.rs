@@ -9,7 +9,7 @@ pub fn stations() -> Board {
             says("The train appears only for a matching station. A numbered name such as sants-4 still matches Barcelona Sants."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("Train at the far right").of([frame("train", client_ui::on_boards::workspace_popover(WorkspaceView::Station))]),
-                part("Hover over the train").of([screen("workspace-card-station-name").id("revealed").cut(16, 35, 380, 195)]),
+                part("Hover over the train").of([scene("workspace-card-station-name").id("revealed").cut(16, 35, 380, 195)]),
                 part("No matching station").of([frame("custom", client_ui::on_boards::workspace_popover(WorkspaceView::Custom))]),
             ]),
             part("Motion").width(1204).of([says(
@@ -32,9 +32,9 @@ pub fn stations() -> Board {
         section("Coordinates").id("coordinates").of([
             says("The crosshairs meet at the center of the pin. Latitude sits in the horizontal line on the left and longitude in the vertical line at the bottom. The city name stays to the right."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                part("Lines over land").width(380).of([screen("workspace-card-ogilvie").cut(16, 35, 380, 425)]),
-                part("South and west").width(380).of([screen("workspace-card-retiro").cut(16, 35, 380, 396)]),
-                part("Three digits of longitude").width(380).of([screen("workspace-card-embarcadero").cut(16, 35, 380, 396)]),
+                part("Lines over land").width(380).of([scene("workspace-card-ogilvie").cut(16, 35, 380, 425)]),
+                part("South and west").width(380).of([scene("workspace-card-retiro").cut(16, 35, 380, 396)]),
+                part("Three digits of longitude").width(380).of([scene("workspace-card-embarcadero").cut(16, 35, 380, 396)]),
             ]),
         ]),
     ])

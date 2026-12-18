@@ -7,30 +7,28 @@ use super::part::{Part, What};
 use super::parts::Board;
 use crate::id::Id;
 use crate::model::{
-    self, About, Arranged, BoxKind, Choice, For, Group, Node, Note, Question, Rail, Recommend, Said, Screen, Section,
+    self, About, Arranged, BoxKind, Choice, For, Group, Node, Note, Question, Rail, Recommend, Said, Scene, Section,
     Status, check, purpose,
 };
 use crate::refusal::{Place, Problem, Refusal};
-use crate::screens::Screens;
 
 const IN_A_BOARD: &[&str] =
     &["says", "section", "question", "note", "decided", "rail", "stack", "across", "grid", "panel"];
 const IN_AN_ARRANGEMENT: &[&str] =
     &["section", "question", "note", "decided", "rail", "stack", "across", "grid", "panel"];
 const CONTENT: &[&str] = &[
-    "says", "part", "screen", "stack", "across", "grid", "panel", "each", "text", "icon", "shape", "mark", "frame",
+    "says", "part", "scene", "stack", "across", "grid", "panel", "each", "text", "icon", "shape", "mark", "frame",
     "holder", "words", "note",
 ];
 const IN_A_QUESTION: &[&str] = &["says", "option", "recommend", "what the options are judged against"];
 const IN_AN_OPTION: &[&str] = &["cost", "what shows it"];
 
 impl Board {
-    /// The board it says, or every refusal of it, both of how it's written and of the board it says, whose screens
-    /// are each one of `screens`.
-    pub(crate) fn built(self, screens: &Screens) -> Result<model::Board, Vec<Refusal>> {
+    /// Check both the parts and the board they form, including the scenes it names.
+    pub(crate) fn checked(self) -> Result<model::Board, Vec<Refusal>> {
         let at = self.at;
         let (board, mut assembly) = self.assembled();
-        for (about, problem) in check(&board, &screens.names()) {
+        for (about, problem) in check(&board) {
             let at = match about {
                 About::Element(id) => assembly.places.get(&id).copied().unwrap_or(at),
                 About::Written(at) => at,
@@ -154,8 +152,8 @@ impl Assembly {
                 let (says, content) = purpose(self.content(children, "part"));
                 Node::Group(Group { id, title, says, content, sizing })
             }
-            What::Screen { id, name, drawn, cut, rings } => {
-                Node::Screen(Screen { id, name, drawn, cut, rings, written: at })
+            What::Scene { id, name, window, cut, rings } => {
+                Node::Scene(Scene { id, name, window, cut, rings, written: at })
             }
             What::Box { mut boxed, children } => {
                 boxed.children = self.content(children, name);
@@ -217,7 +215,7 @@ impl Assembly {
                 }
                 other @ (What::Says(_)
                 | What::Group { .. }
-                | What::Screen { .. }
+                | What::Scene { .. }
                 | What::Box { .. }
                 | What::Text(_)
                 | What::Icon(_)

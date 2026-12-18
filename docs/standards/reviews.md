@@ -115,6 +115,7 @@ Whether the change is built the way a strong engineer would build it, not only w
 - A fix in the wrong place, which patches a symptom whose cause is elsewhere.
 - A break in the dependency rules or the layers in `docs/principles/layers.md`, and new coupling between parts.
 - A second way to do what the repo already does: a mechanism, where `docs/standards/rust.md` says to change the mechanism instead, or a helper, type, constant, piece of wording or test fixture. It searches for it and says where it is.
+- A board duplicating app UI. Recommend sharing the component. Reserve scenes for showing it in context. See `docs/standards/design.md`.
 - A crate, module, file, trait or function that doesn't earn its place, or does more than one job, by "Crates and modules" in `docs/standards/rust.md`. A type for a value that means something specific always earns its place, as "Types" there says.
 - A requirement that makes the change harder than it's worth, where accepting a downside would be simpler.
 - A rule other work is built to that the change adds or rewrites, judged as part of its design, and, when no reviewer has the docs lane, one the change makes untrue.

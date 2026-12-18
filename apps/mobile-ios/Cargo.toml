@@ -69,6 +69,7 @@ waiting.workspace = true
 worker = { workspace = true, features = ["testing"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
+scenes.workspace = true
 gpui_platform_apple.workspace = true
 
 [lints]

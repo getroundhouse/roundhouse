@@ -8,8 +8,8 @@ use gpui_kit::{
     Render, Styled as _, TestSupportExt as _, Window, div, px, rgb, size,
 };
 use look::{BadgeKind, CountKind, LinesKind, PillKind, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 

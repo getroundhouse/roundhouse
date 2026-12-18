@@ -17,7 +17,14 @@ path = "src/lib.rs"
 [features]
 # What only tests use: showing that updating failed, or that a check is under way, without an installed app, and
 # dictating to a stand-in for the model, from audio the test gives it.
-testing = ["client-ui/testing", "conversation/testing", "dictation/testing", "dictation-ui/testing", "image-view/testing"]
+testing = [
+    "client-ui/testing",
+    "conversation/testing",
+    "dictation/testing",
+    "dictation-ui/testing",
+    "image-view/testing",
+    "transcript/testing",
+]
 
 [dependencies]
 protocol.workspace = true
@@ -110,6 +117,7 @@ zbus-secret-service-keyring-store.workspace = true
 windows-resources.workspace = true
 
 [dev-dependencies]
+scenes.workspace = true
 agents = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
 code-view = { workspace = true, features = ["testing"] }

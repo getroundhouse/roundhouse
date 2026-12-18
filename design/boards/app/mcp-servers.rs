@@ -2,7 +2,7 @@
 use board::prelude::*;
 
 fn card(id: &str, name: &str, height: u16) -> Part {
-    screen(name).id(id).cut(16, 16, 300, height)
+    scene(name).id(id).cut(16, 16, 300, height)
 }
 
 pub fn mcp_servers() -> Board {
@@ -12,15 +12,15 @@ pub fn mcp_servers() -> Board {
             says("A chevron opens the next view. Click the row or press Enter. Back returns to the same place. Press Escape or click outside to close the card."),
             across().id("inspect").gap(Space::XXLarge).align(Align::Start).of([
                 part("Choose a server").width(300).of([
-                    screen("mcp-servers").id("servers").cut(431, 16, 300, 321),
+                    scene("mcp-servers").id("servers").cut(431, 16, 300, 321),
                     says("Built-in servers come first, then the servers added in Roundhouse, then the agent’s own servers. Omit empty groups."),
                 ]),
                 part("Scan the tools").width(300).of([
-                    screen("mcp-tools").id("tools").cut(16, 16, 300, 449),
+                    scene("mcp-tools").id("tools").cut(16, 16, 300, 449),
                     says("List the exact tool names alphabetically, each with one line of its description when available. Keep the heading in view as the list scrolls."),
                 ]),
                 part("Inspect a tool").width(300).of([
-                    screen("mcp-tool").id("details").cut(16, 16, 300, 322),
+                    scene("mcp-tool").id("details").cut(16, 16, 300, 322),
                     says("Read what handle_dialog does without running it. Show the name, type and purpose of each input and whether it’s required."),
                 ]),
             ]),
@@ -51,8 +51,8 @@ pub fn mcp_servers() -> Board {
             says("Codex picks up a new server when the turn and any background commands finish. Connecting sooner requires a restart."),
             says("If restarting would interrupt work, explain what will stop. Choose “Keep working” to let the server connect automatically later."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                part("During a turn").of([screen("reload-question-working").id("confirm").cut(436, 86, 448, 172)]),
-                part("With background commands").of([screen("restart-question-background").id("background").cut(436, 86, 448, 172)]),
+                part("During a turn").of([scene("reload-question-working").id("confirm").cut(436, 86, 448, 172)]),
+                part("With background commands").of([scene("restart-question-background").id("background").cut(436, 86, 448, 172)]),
             ]),
         ]),
         section("Several failed connections").id("grouped").of([
@@ -96,15 +96,15 @@ pub fn mcp_servers() -> Board {
             says("Closing the card leaves the sign-in running. The card and Settings share the same attempt."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("Opening the page").width(300).of([
-                    screen("mcp-servers-starting-sign-in").id("starting-sign-in").cut(431, 16, 300, 126),
+                    scene("mcp-servers-starting-sign-in").id("starting-sign-in").cut(431, 16, 300, 126),
                     says("Offer Cancel as soon as sign-in starts. There’s no link until the browser has a page to open."),
                 ]),
                 part("Waiting for approval").width(300).of([
-                    screen("mcp-servers-signing-in").id("pending").cut(431, 16, 300, 126),
+                    scene("mcp-servers-signing-in").id("pending").cut(431, 16, 300, 126),
                     says("While the page is waiting for approval, the link opens it again. Its tooltip says “Open sign-in page again”."),
                 ]),
                 part("After Cancel").width(300).of([
-                    screen("mcp-servers-sign-in").id("cancelled").cut(431, 16, 300, 126),
+                    scene("mcp-servers-sign-in").id("cancelled").cut(431, 16, 300, 126),
                     says("Cancel ends the attempt and keeps the card open. Choose Sign in on the same row to start again."),
                 ]),
             ]),
@@ -113,15 +113,15 @@ pub fn mcp_servers() -> Board {
             says("Only show a chevron when there’s a view to open. Sign in stays on the server row."),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("Names only").width(300).of([
-                    screen("mcp-tool-names").id("names").cut(16, 16, 300, 153),
+                    scene("mcp-tool-names").id("names").cut(16, 16, 300, 153),
                     says("A tool with no details takes one line and has no chevron."),
                 ]),
                 part("Sign-in and tool count").width(300).of([
-                    screen("mcp-servers-sign-in").id("sign-in").cut(431, 16, 300, 126),
+                    scene("mcp-servers-sign-in").id("sign-in").cut(431, 16, 300, 126),
                     says("Sign in to Linear from its row. Notion has a tool count but no list to open."),
                 ]),
                 part("Reload without a tool list").width(300).of([
-                    screen("mcp-servers-reload").id("reload").cut(431, 16, 300, 126),
+                    scene("mcp-servers-reload").id("reload").cut(431, 16, 300, 126),
                     says("If the agent supports Reload and there’s no list to open, show the shortcut on hover or keyboard focus."),
                 ]),
             ]),

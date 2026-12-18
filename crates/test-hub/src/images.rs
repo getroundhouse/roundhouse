@@ -1,8 +1,8 @@
 //! Two images on the stand-in provider so a person can compare builds and roll back in the desktop preview.
 use std::time::Duration;
 
-use protocol::client::machines::{ChangeMachine, MachineChange};
-use protocol::model::{ImageState, MachineSettings, ProjectId};
+use protocol::client::machines::{ChangeMachine, ChangeProvider, MachineChange, ProviderChange};
+use protocol::model::{ImageState, MachineSettings, ProjectId, ProviderSettings};
 use waiting::thread::{until, until_ok};
 
 use crate::TestHub;
@@ -11,8 +11,20 @@ use crate::TestHub;
 impl TestHub {
     /// A shared connection with two reusable sizes and a separate provider reserved for one project.
     pub fn prepare_preview_providers(&self, project: &ProjectId) {
-        use protocol::client::machines::{ChangeProvider, ProviderChange};
-        use protocol::model::ProviderSettings;
+        self.prepare_preview_sizes();
+        let client = self.connect("provider preview").unwrap();
+        let settings = ProviderSettings { project: Some(project.clone()), ..Default::default() };
+        client
+            .call(ChangeProvider {
+                name: "Release builds".into(),
+                expected: None,
+                change: ProviderChange::AddMicrosandbox { settings },
+            })
+            .unwrap();
+    }
+
+    /// Make Linux sandbox the default and give it the Standard and Large sizes.
+    pub fn prepare_preview_sizes(&self) {
         use protocol::provider::Size;
         let client = self.connect("provider preview").unwrap();
         let feed = client_core::RecordsFeed::start(&client);
@@ -43,14 +55,6 @@ impl TestHub {
                 name: "remote".into(),
                 expected: Some(remote().unwrap().rev),
                 change: ProviderChange::MakeDefault,
-            })
-            .unwrap();
-        let settings = ProviderSettings { project: Some(project.clone()), ..Default::default() };
-        client
-            .call(ChangeProvider {
-                name: "Release builds".into(),
-                expected: None,
-                change: ProviderChange::AddMicrosandbox { settings },
             })
             .unwrap();
     }

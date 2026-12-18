@@ -1,12 +1,12 @@
 # The iPhone app
 
-`docs/spec/mobile.md` says what it does. It runs on an iPad too, with the phone's screens at the iPad's size. It's a Rust binary, `roundhouse-ios`, drawn with GPUI's iOS backend and the same kit, theme and transcript as the desktop app. `docs/decisions/zed-ios-backend.md` says why. Everything but the start-up in `src/main.rs` also builds on the Mac, which is where its tests run.
+The app runs on an iPad too, with the phone's screens at the iPad's size. It's a Rust binary, `roundhouse-ios`, drawn with GPUI's iOS backend and the same kit, theme and transcript as the desktop app. `docs/decisions/zed-ios-backend.md` says why. Everything but the start-up in `src/main.rs` also builds on the Mac, which is where its tests run.
 
 ## Testing
 
 ```sh
 cargo test -p mobile-ios                                    # The app in a phone-sized window, against a real hub with the fake agent
-cargo test -p mobile-ios --test ui gallery                  # Every screen, from made-up data, against its image in docs/spec/screens/phone
+cargo test -p mobile-ios --test ui gallery                  # iPhone and iPad scenes and handheld component sheets
 cargo test -p desktop --test ui the_phone_icon              # The app icon, against the asset catalog's
 IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo clippy -p mobile-ios --target aarch64-apple-ios -- -D warnings   # What only builds for the phone
 ```
@@ -15,7 +15,7 @@ The UI tests tap what someone would tap. The app pairs and connects as it does o
 
 The Mac tests start with an image on GPUI's clipboard. To check the iOS pasteboard, copy a screenshot on an iPhone or iPad, touch and hold the composer and tap **Paste**. Send the image without typing and check that it appears in the chat.
 
-The gallery draws each screen on an in-memory real hub (`test-hub`) seeded with fixed data, in a window the size of a phone's screen, or for a few an iPad's on its side, kept clear of its status bar and home indicator, and checks it against its image, as the desktop's gallery does. `docs/spec/mobile.md` shows each beside its rule, and `.context/gallery/phone/` has how each looks now. The app is told how to connect and what its safe area is there, since `test-hub` connects over an in-memory pipe rather than the network, and a window that's never on screen has no status bar.
+The gallery draws scenes from `tools/scenes/src/phone/` with the device's size and safe area. It compares those drawings and the component sheets with approved pictures in `docs/spec/screens/phone/`. See `.context/gallery/phone/` for the latest drawings.
 
 ## Running it on a phone
 

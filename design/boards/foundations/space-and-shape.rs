@@ -1,7 +1,6 @@
 // The Space and shape foundation board: the principles, and every step of space, corner and size as the app draws it.
 // Sizes are drawn from `look` as the board is drawn, at a desk's sizes and a handheld's, and three principles are shown
-// with gallery screens. An option that changes a size is built in the `on_boards` of the crate it would join. The boxes
-// the screens are cut to are written by hand, and no test checks them.
+// with two app scenes and the components that draw the lines.
 
 use board::prelude::*;
 
@@ -26,7 +25,7 @@ pub fn space_and_shape() -> Board {
                 "Related things sit closer together",
                 "A project's row and its workspaces are closer to each other than to the next project, so space shows what goes together.",
             )
-            .of([screen("cache-expiring").id("sidebar").cut(0, 252, 290, 290)]),
+            .of([scene("cache-expiring").id("sidebar").cut(0, 252, 290, 290)]),
             explained("Six steps of space", "Every gap, padding and margin is one of six steps on a 4px grid, chosen by name."),
             explained(
                 "Not every length is a space",
@@ -36,12 +35,19 @@ pub fn space_and_shape() -> Board {
                 "Corners match what they're on",
                 "A control has a control's corners and a card a card's, and a row inside a card a smaller one that fits. Each is named for what it's on, so two that match today can change apart.",
             )
-            .of([screen("phone/questions-further-up").id("card").cut(16, 164, 370, 358)]),
+            .of([scene("phone/questions-further-up").id("card").cut(16, 164, 370, 358)]),
             explained(
                 "Edges are drawn inside",
                 "So the room inside starts inside the edge. A line on one side only, such as a quote's rule, the line under the showing tab or the bar beside a changed line, is twice an edge's width.",
             )
-            .of([screen("lines").id("edges").cut(476, 32, 420, 284)]),
+            .of([stack().id("edges").width(420).gap(Space::XLarge).pad(Space::Large).of([
+                frame(
+                    "context",
+                    look::card(CardKind::Over, CardWidth::Fills).heading(look::card_heading("Context")).rule().child("42% of 200k tokens"),
+                ),
+                frame("stopped", look::card(CardKind::Stopped, CardWidth::Fills).child("The request failed").rule().child("Tried 3 times")),
+                frame("compacted", look::line().middle("Compacted")),
+            ])]),
             explained(
                 "Sizes match where something sits",
                 "Controls, bars, rows and icons come in a few sizes, by the kind of place they're in, so the same kind of place looks the same everywhere. An icon at the start of a row, a tab, a bar, a card or a call's line, saying what it is, is large, as big as a status mark beside text.",

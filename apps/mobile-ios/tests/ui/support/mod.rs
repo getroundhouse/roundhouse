@@ -8,7 +8,7 @@ mod phone;
 mod test_daemon;
 
 pub(crate) use hub::{a_workspace, den, paired};
-#[cfg(target_os = "macos")]
-pub(crate) use phone::microphones;
 pub(crate) use phone::{Phone, TIMEOUT, asleep, id, paired_vault};
+#[cfg(target_os = "macos")]
+pub(crate) use scenes::microphones;
 pub(crate) use test_daemon::TestDaemon;

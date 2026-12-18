@@ -5,10 +5,9 @@ use std::rc::Rc;
 
 use desktop::file_diff::{FileDiff, LineAt};
 use desktop::review::{Review, ReviewEvent};
-use desktop::sidebar_tabs::SidebarTab;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
-use gpui_kit::{App, AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, TestAppContext, Window};
+use gpui_kit::{AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, TestAppContext, Window};
 use protocol::model::{DiffSide, SessionStatus, WorkspaceId};
 use test_hub::TestHub;
 
@@ -34,15 +33,6 @@ pub(crate) fn open_on_changes(
 pub(crate) struct Diff {
     pub(crate) review: Entity<Review>,
     pub(crate) file: Entity<FileDiff>,
-}
-
-/// The changes, or all the files where there are none.
-pub(crate) fn sidebar_loaded(pane: &WorkspacePane, cx: &App) -> bool {
-    pane.diff.as_ref().is_some_and(|diff| match pane.sidebar_tab() {
-        Some(SidebarTab::Changes) => true,
-        Some(SidebarTab::AllFiles) => diff.all_files.read(cx).is_listed(),
-        None => false,
-    })
 }
 
 impl Ui<'_> {

@@ -8,7 +8,7 @@ use super::layout::{Align, Edge, Justify, Sizing};
 use crate::id::Id;
 use crate::refusal::Place;
 
-/// What's in a section, an option or a box: a real component, a screen, or what lays out and explains the board, which
+/// What's in a section, an option or a box: a real component, a scene, or what lays out and explains the board, which
 /// is called a layout part here. A layout part's ID is `None` unless it's given one, since only what a note is pinned
 /// to needs one.
 #[derive(Clone, Debug)]
@@ -17,8 +17,8 @@ pub(crate) enum Node {
     Says(Said),
     /// A part of a section, under its own heading.
     Group(Group),
-    /// How it is now: the gallery's approved picture of one of the app's screens, at its true size.
-    Screen(Screen),
+    /// An app scene at its true size.
+    Scene(Scene),
     Box(Boxed),
     Text(Text),
     Icon(Icon),
@@ -37,7 +37,7 @@ impl Node {
     pub(crate) fn id(&self) -> Option<&Id> {
         match self {
             Node::Group(group) => group.id.as_ref(),
-            Node::Screen(screen) => screen.id.as_ref(),
+            Node::Scene(scene) => scene.id.as_ref(),
             Node::Box(boxed) => boxed.id.as_ref(),
             Node::Text(text) => text.id.as_ref(),
             Node::Icon(icon) => icon.id.as_ref(),
@@ -56,7 +56,7 @@ impl Node {
             Node::Group(group) => &group.content,
             Node::Component(component) => &component.children,
             Node::For(each) => &each.content,
-            Node::Screen(_)
+            Node::Scene(_)
             | Node::Says(_)
             | Node::Text(_)
             | Node::Icon(_)
@@ -91,12 +91,12 @@ pub(crate) struct Group {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Screen {
+pub(crate) struct Scene {
     pub id: Option<Id>,
-    /// As the gallery names it, such as `request-failed`, or `phone/chat` for the iPhone's.
+    /// As the scene catalog names it, such as `request-failed`, or `phone/chat` for the iPhone's.
     pub name: String,
-    /// Which of the gallery's pictures of it is shown.
-    pub drawn: Drawn,
+    /// Whether to show the whole desktop window before cropping.
+    pub window: bool,
     /// The part of it that's shown, or `None` for all of it.
     pub cut: Option<Cut>,
     /// Each place in what's shown that has a ring round it, as a box from the top left of what's shown.
@@ -105,24 +105,7 @@ pub(crate) struct Screen {
     pub written: Place,
 }
 
-/// Which of the gallery's pictures of a screen a board shows. The approved one unless it says.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub(crate) struct Drawn {
-    /// The whole window the gallery drew the screen in, before it cropped it to the screen's frame.
-    pub window: bool,
-    /// The build it was drawn from, by the name it was drawn under, or `None` for the checkout as it is. A picture
-    /// from a build is as the gallery crops it, unless `window` says the whole window.
-    pub built: Option<Id>,
-}
-
-impl Drawn {
-    /// Whether it's the approved picture, which every checkout has.
-    pub(crate) fn approved(&self) -> bool {
-        !self.window && self.built.is_none()
-    }
-}
-
-/// A box in whole points of a screen, from its top left.
+/// A box in whole points of a scene, from its top left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Cut {
     pub x: u16,
@@ -220,7 +203,7 @@ pub enum Canvas {
     Headline,
     /// What the board says, and a principle's or a rule's explanation.
     Prose,
-    /// A value's name over its copy, and a screen's caption.
+    /// A value's name over its copy, and a scene's caption.
     Label,
 }
 

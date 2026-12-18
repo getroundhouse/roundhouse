@@ -3,10 +3,10 @@
 use desktop::sidebar_tabs::SidebarTab;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{
-    AppContext as _, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString,
-    TestAppContext, point, px,
+    AppContext as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, TestAppContext, point, px,
 };
 use protocol::model::{FileContents, SessionStatus, WorktreeFiles};
+use scenes::support::chip;
 use test_hub::events::{text, user_prompt};
 
 use crate::all_files::{rendered, show_all_files, shown_text, viewer};
@@ -15,10 +15,6 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 
 const GUIDE: &str = "docs/guide/file guide.md";
 const WORKER_PATH: &str = "/workspaces/ledger/docs/guide/file guide.md";
-
-pub(crate) fn chip(path: &str) -> ElementId {
-    ElementId::NamedInteger(format!("file-link/{path}").into(), 0)
-}
 
 #[gpui_kit::test]
 fn a_reply_opens_the_workers_file_at_its_line_and_the_preview_follows_links_from_that_file(cx: &mut TestAppContext) {

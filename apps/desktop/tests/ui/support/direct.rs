@@ -1,15 +1,14 @@
 #![cfg(test)]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use desktop::app::HubSource;
 use desktop::checkout::Checkout;
 use gpui_kit::{AppContext as _, TestAppContext};
-use local_hub::Daemon;
-use local_hub::service::{Definition, Manager};
 use protocol::capability::settings::Effort;
 use protocol::event::EventBody;
 use protocol::model::{ModelName, Seq, SessionId, SessionStatus};
+use scenes::support::hub_source;
 use tempfile::TempDir;
 use test_hub::TestHub;
 
@@ -17,24 +16,6 @@ use super::Ui;
 
 /// The model and effort Claude starts with, as its adapter describes them.
 pub(crate) const CLAUDE_STARTS_WITH: (ModelName, Effort) = (ModelName::named("opus"), Effort::Xhigh);
-
-/// A daemon that doesn't exist, so the app can't start a real hub in its place. Its path is the same every run, since
-/// the app shows it when it can't start one.
-pub(crate) fn hub_source(dir: &Path) -> HubSource {
-    let paths = protocol::paths::resolve(|name| match name {
-        protocol::paths::ENV_HOME => Some(dir.join("home").to_string_lossy().into_owned()),
-        protocol::paths::ENV_WORKSPACES => Some(dir.join("workspaces").to_string_lossy().into_owned()),
-        _ => None,
-    })
-    .unwrap();
-    // A service in its own directory, which a test writes there, rather than where launchd keeps one.
-    let service = Definition { manager: Manager::Launchd, path: dir.join(super::SERVICE) };
-    let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(service);
-    let mut source = HubSource::local(paths, daemon, protocol::Build::UNSTAMPED);
-    source.build_number = Some(test_hub::BUILD_NUMBER);
-    source.build_version = test_hub::BUILD;
-    source
-}
 
 /// Allocates a temporary desktop client data directory wired directly to `hub` (useful when a test needs to write
 /// `settings.json` or model files before opening the window).
@@ -52,7 +33,7 @@ pub(crate) fn direct_source_as(hub: &TestHub, key: &str) -> (TempDir, HubSource)
 
 fn data_dir() -> (TempDir, HubSource) {
     let dir = tempfile::Builder::new().prefix("test-hub-").tempdir().unwrap();
-    let source = hub_source(dir.path());
+    let source = hub_source(dir.path(), test_hub::BUILD, test_hub::BUILD_NUMBER);
     std::fs::create_dir_all(&source.paths.data_dir).unwrap();
     (dir, source)
 }

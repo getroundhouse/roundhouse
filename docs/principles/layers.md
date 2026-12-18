@@ -7,8 +7,9 @@
 - `protocol` and `terminal-state` have no I/O or UI. Only workers and test harnesses build `terminal-state` and Ghostty. Clients render rows without needing Zig.
 - `hub` and `worker` communicate only through the worker protocol. Neither depends on the other. The hub also excludes `agents`. Only `apps/daemon` builds both roles.
 - Clients reach the hub through `protocol`. They never depend on `hub`, `github`, `tool-sign-in`, `tool-server-http`, `worker`, `agents` or `providers`.
-- Keep GPUI and gpui-kit in `transcript`, `client-ui`, `dictation-ui`, `terminal-view`, `code-view`, `image-view`, `look` and the graphical apps.
-- `test-worker` and `test-hub` are development dependencies only. `test-worker` implements the worker protocol in memory without `hub` or `client-core`. `test-hub` connects all three for tests and galleries.
+- In the product, keep GPUI and gpui-kit in `transcript`, `client-ui`, `dictation-ui`, `terminal-view`, `code-view`, `image-view`, `look` and the graphical apps.
+- `test-hub` connects `hub`, `client-core` and `test-worker`. `test-worker` implements the worker protocol in memory without depending on `hub` or `client-core`.
+- Use the harness only in tests and the Mac design tools. On macOS, `scenes` may depend directly on `test-hub`. The only tools that may reach it through `scenes` are `board` and `boards`.
 
 ## rrpc services
 

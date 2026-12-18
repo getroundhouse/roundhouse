@@ -1,9 +1,12 @@
 // The Colours foundation board: the principles, how each colour is made, and every colour as the app draws it. No
 // colour value is written here. The greys, what each text colour, tint and wash is set to, every role and every
-// strength are drawn from `look` as the board is drawn. Principles are shown with gallery screens and real components.
-// The crop boxes are written by hand, and no test checks them.
+// strength are drawn from `look` as the board is drawn. Scenes and components show the colours in use.
 
 use board::prelude::*;
+
+fn field(kind: FieldKind, state: Variant<look::on_boards::FieldState>) -> Part {
+    stack().width(184).of([frame("field", look::on_boards::field_sample(kind, ControlSize::Regular, state.value()))])
+}
 
 // A pull request's chip in each state, in GitHub's colours but the open one, which is the app's green.
 fn pull_requests() -> Part {
@@ -32,7 +35,7 @@ pub fn colours() -> Board {
                 "Lighter inside a surface",
                 "A distinct inner surface is lighter than its container. Neighbouring panes can differ in either direction. A menu keeps one fill as it crosses darker and lighter backgrounds.",
             )
-            .of([screen("model-picker").id("over").cut(30, 0, 300, 230)]),
+            .of([scene("model-picker").id("over").cut(30, 0, 300, 230)]),
             explained(
                 "Status colours only mean status",
                 "Amber draws attention to something that needs you. Red marks where the agent stopped short. In the transcript, the shape of a copper icon tells you what the agent is asking.",
@@ -41,12 +44,15 @@ pub fn colours() -> Board {
                 "Familiar where people know it",
                 "Diffs, code and pull requests take the colours people know from review tools, the Dark+ theme and GitHub. Where the app already has a colour for the same thing, such as its green, it uses that.",
             )
-            .of([screen("diff").id("diff").cut(0, 162, 560, 102), pull_requests()]),
+            .of([scene("diff").id("diff").cut(0, 162, 560, 102), pull_requests()]),
             explained(
                 "Dividers and outlines",
                 "One thin edge separates adjacent panes. Soften that edge around a stationary panel. A control such as a text field has a lighter outline.",
             )
-            .of([screen("field-states").id("edges").cut(0, 0, 500, 176)]),
+            .of([each(FieldKind::ALL)
+                .down(variants([look::on_boards::FieldState::Empty, look::on_boards::FieldState::Filled]))
+                .draws(field)
+                .id("edges")]),
             explained("One soft shadow", "Only what opens over the rest has a shadow, and it's always the same one.").of([frame("shadow", values::shadow())]),
         ])]),
         section("Ink and fill").id("surfaces").of([
@@ -60,7 +66,7 @@ pub fn colours() -> Board {
                     "A small mark can carry the reminder",
                     "When a question waiting for you scrolls out of sight, an amber icon above the composer points you back to it. The question and the reminder both keep the neutral fill of a transcript card.",
                 )
-                .of([screen("phone/questions-further-up").id("reminder").cut(4, 650, 394, 81)]),
+                .of([scene("phone/questions-further-up").id("reminder").cut(4, 650, 394, 81)]),
                 explained(
                     "Choose the ink on its own ground",
                     "A tint that reads on the pane can fade into a lighter control. Measure on the lightest state of a dark fill, then keep the same ink through the press. Light fills still take dark ink. Surfaces shows the measured pairs.",
@@ -91,9 +97,9 @@ pub fn colours() -> Board {
                 .of([frame("tints", values::tints())]),
                 explained(
                     "The prompt in use",
-                    "The gallery shows the current wash over the pane. Surfaces shows the lighter touch proposed for long prompts.",
+                    "The chat shows the current wash over the pane. Surfaces shows the lighter touch proposed for long prompts.",
                 )
-                .of([screen("conversation").id("prompt").cut(420, 82, 440, 80), frame("washes", values::washes())]),
+                .of([scene("conversation").id("prompt").cut(420, 82, 440, 80), frame("washes", values::washes())]),
                 explained(
                     "Fixed colours",
                     "Copper, the status colours, GitHub's and Dark+'s colours and the Windows close button are values people know, or that no scale fits. None is held to a contrast, so an error's red can read below muted text.",

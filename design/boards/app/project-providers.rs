@@ -3,7 +3,7 @@ use board::prelude::*;
 use client_ui::on_boards::{Build, ImageChange, ProviderPage, Reason, SettingsPage};
 
 fn settings(id: &'static str, page: SettingsPage) -> Part {
-    holder(id, client_ui::on_boards::settings_window(page).on_studio()).of([screen("sidebar-on-home").built("studio").cut(0, 0, 289, 80)])
+    holder(id, client_ui::on_boards::settings_window(page).on_studio()).of([scene("sidebar-on-studio").cut(0, 0, 289, 80)])
 }
 
 fn detail(id: &'static str, page: ProviderPage) -> Part {

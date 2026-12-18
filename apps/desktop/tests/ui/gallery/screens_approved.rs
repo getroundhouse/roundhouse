@@ -2,20 +2,14 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use diff_screens::DIFF_SCREENS;
 use gpui_kit::PlatformTextSystem;
+use scenes::{Scene, desktop as screens};
 use spec_screens::{DESKTOP, report};
-use tool_screens::TOOL_SCREENS;
-use update_screens::UPDATE_SCREENS;
 
-use super::screens::SCREENS;
 use super::{
-    approval_chats, background_chats, banner_kinds, bar_kinds, baselines, button_states, cache_screens, call_screens,
-    capture, cards, compaction_chats, component_screens, context_screens, conversation_chats, dialog_widths,
-    dictation_screens, diff_screens, elsewhere_strip, empty_kinds, failure_chats, failures_in_a_row, field_states,
-    home_screens, key_kinds, lines, list_rows, mark_states, menu_rows, own_turn_chats, proposal_chats, pull_requests,
-    settings_screens, sidebar_screens, small_things, steps, subagent_chats, switch_kinds, tab_widths, terminal_screens,
-    toggle_states, tool_screens, tooltips, turn_screens, update_screens, workspace_screens,
+    banner_kinds, bar_kinds, baselines, button_states, cards, dialog_widths, elsewhere_strip, empty_kinds,
+    field_states, key_kinds, lines, list_rows, mark_states, menu_rows, pull_requests, small_things, switch_kinds,
+    tab_widths, toggle_states, tooltips,
 };
 
 #[test]
@@ -67,7 +61,7 @@ fn text_of_every_kind_sits_on_body_texts_baseline_at_every_scale() {
 
 fn check_all_screens() -> Vec<String> {
     look::preload_highlighting();
-    let all: Vec<&'static steps::Screen> = screens().collect();
+    let all: Vec<Scene> = screens().collect();
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get).min(all.len().max(1));
     let mut per_screen: Vec<Vec<String>> = vec![Vec::new(); all.len()];
@@ -84,7 +78,7 @@ fn check_all_screens() -> Vec<String> {
                     let ix = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&screen) = all.get(ix) else { break };
                     let _checking = CheckingScreen(screen.name);
-                    let (picture, capture_problems) = capture::take(screen, &text_system);
+                    let scenes::Capture { picture, problems: capture_problems, .. } = screen.draw(&text_system);
                     let screen_problems = if capture_problems.is_empty() {
                         DESKTOP.look_at(screen.name, &picture)
                     } else {
@@ -163,50 +157,4 @@ fn every_screen_has_a_different_name() {
         .map(|name| format!("{name} is the name of more than one screen"))
         .collect();
     report(&twice);
-}
-
-/// Every screen the gallery captures from the app. A sheet a gallery draws by itself isn't one.
-pub(super) fn screens() -> impl Iterator<Item = &'static steps::Screen> {
-    SCREENS
-        .iter()
-        .chain(super::codex_screens::SCREENS)
-        .chain(context_screens::SCREENS)
-        .chain(approval_chats::SCREENS)
-        .chain(DIFF_SCREENS)
-        .chain(TOOL_SCREENS)
-        .chain(subagent_chats::SCREENS)
-        .chain(proposal_chats::SCREENS)
-        .chain(background_chats::SCREENS)
-        .chain(own_turn_chats::SCREENS)
-        .chain(compaction_chats::SCREENS)
-        .chain(conversation_chats::SCREENS)
-        .chain(failure_chats::SCREENS)
-        .chain(failures_in_a_row::SCREENS)
-        .chain(super::reference_screens::SCREENS)
-        .chain(super::restart_screens::SCREENS)
-        .chain(cache_screens::SCREENS)
-        .chain(terminal_screens::SCREENS)
-        .chain(UPDATE_SCREENS)
-        .chain(workspace_screens::SCREENS)
-        .chain(super::unseen_screens::SCREENS)
-        .chain(turn_screens::SCREENS)
-        .chain(call_screens::SCREENS)
-        .chain(sidebar_screens::SCREENS)
-        .chain(super::add_project_screens::SCREENS)
-        .chain(super::archive_screens::SCREENS)
-        .chain(home_screens::SCREENS)
-        .chain(super::palette_screens::SCREENS)
-        .chain(settings_screens::SCREENS)
-        .chain(super::git_screens::SCREENS)
-        .chain(super::git_app_screens::SCREENS)
-        .chain(super::provider_screens::SCREENS)
-        .chain(super::tool_server_screens::SCREENS)
-        .chain(super::oauth_screens::SCREENS)
-        .chain(dictation_screens::SCREENS)
-        .chain(super::microphone_screens::SCREENS)
-        .chain(component_screens::SCREENS)
-        .chain(super::prompt_screens::SCREENS)
-        .chain(super::goal_screens::SCREENS)
-        .chain(super::steps_screens::SCREENS)
-        .chain(super::tall_image::SCREENS)
 }

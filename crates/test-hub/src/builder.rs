@@ -86,6 +86,7 @@ pub struct TestHubBuilder {
     scripted_agent: bool,
     no_browser: bool,
     image_provider: bool,
+    microsandboxes: Vec<ProviderName>,
 }
 
 impl TestHubBuilder {
@@ -93,6 +94,13 @@ impl TestHubBuilder {
     #[must_use]
     pub fn with_image_provider(mut self) -> Self {
         self.image_provider = true;
+        self
+    }
+
+    /// Start with this connection already configured so examples that display its ID stay reproducible.
+    #[must_use]
+    pub fn with_microsandbox(mut self, id: &str) -> Self {
+        self.microsandboxes.push(id.into());
         self
     }
 
@@ -162,7 +170,7 @@ impl TestHubBuilder {
         let browser_dir = (!self.no_browser).then(|| tempfile::tempdir().unwrap());
         // Its listing is where nothing listens, so a hub whose browser is turned on asks nobody for a build.
         let browser = browser_dir.as_ref().and_then(|dir| BrowserBuilds::from_env(|_| None).kept_in(dir.path().into()));
-        let config = build_hub_config(
+        let mut config = build_hub_config(
             self.build,
             Store::in_memory(clock.clone(), hub::store::migrated_for_memory()).unwrap(),
             agents,
@@ -171,6 +179,10 @@ impl TestHubBuilder {
             &stand_ins,
             browser,
         );
+        for id in self.microsandboxes {
+            let provider = config.create_provider.as_ref().unwrap()(id.as_str());
+            config.extra_providers.push((provider, Some("microsandbox")));
+        }
         let files = config.files.clone();
         let hub = runtime::block_on(Hub::in_memory(config)).unwrap();
         let credential_notices = {

@@ -8,10 +8,9 @@ use std::collections::BTreeMap;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ElementId, Window};
+use scenes::to_pixels;
 use serde::Serialize;
 use spec_screens::{DESKTOP, UPDATE};
-
-use super::frame::to_pixels;
 
 pub(crate) fn id(kind: &str, name: &str) -> ElementId {
     ElementId::Name(format!("{kind}::{name}").into())

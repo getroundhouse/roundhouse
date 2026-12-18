@@ -11,8 +11,8 @@ use gpui_kit::{
     Window, div, px, size,
 };
 use look::{IconSizing as _, RowSize, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless::{self, Pointer};
 
 /// In `docs/spec/screens/`.

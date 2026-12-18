@@ -2,7 +2,7 @@
 //! to look like a piece of the app, which a board shows as the app's code draws it.
 
 use gpui_kit::assets::IconName;
-use look::{Color, IconSize, Signal, Work};
+use look::{Color, IconSize, Signal, Size, Space, Work};
 
 use super::part::{Part, What};
 use crate::model::{BoxKind, Boxed, Icon, Layout, Mark, Shape as Drawn, ShapeKind, Sizing, Surface, Text, TextStyle};
@@ -97,6 +97,13 @@ pub fn shape(kind: Shape, ink: Color) -> Part {
 #[track_caller]
 pub fn mark(signal: Signal) -> Part {
     Part::new(What::Mark(Mark { id: None, signal, work: Work::NoPr, size: look::Size::Row }))
+}
+
+/// The same activity in a sidebar row and inline.
+pub fn mark_sizes(work: Work, signal: Signal) -> Part {
+    across()
+        .gap(Space::Medium)
+        .of([mark(signal).work(work).size(Size::Row), mark(signal).work(work).size(Size::Inline)])
 }
 
 /// How big an icon, a shape or a mark is: an icon's and a shape's an `IconSize`, and a mark's a `look::Size`.

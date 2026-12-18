@@ -24,8 +24,7 @@ use objc2_core_video::{
     kCVReturnSuccess,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
-
-use crate::gallery::steps::FPS;
+use scenes::clips::FPS;
 
 /// Bits a second the encoder aims for. Text has hard edges, which take more than film does to keep sharp.
 const BITS_A_SECOND: i64 = 16_000_000;

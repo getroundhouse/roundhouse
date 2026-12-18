@@ -3,20 +3,18 @@ use board::prelude::*;
 use client_ui::on_boards::{Build, ProviderPage, SettingsPage};
 
 fn settings(id: &'static str, page: SettingsPage) -> Part {
-    holder(id, client_ui::on_boards::settings_window(page)).of([screen("sidebar-on-home").cut(0, 0, 289, 80)])
+    holder(id, client_ui::on_boards::settings_window(page)).of([scene("sidebar-on-home").cut(0, 0, 289, 80)])
 }
 
-// For the studio build of sidebar-on-home, the gallery takes OnAPairedHub before clicking Home.
-// The paired fixture uses the menu’s name for the hub, Mac Studio.
 fn on_studio(id: &'static str, page: SettingsPage) -> Part {
-    holder(id, client_ui::on_boards::settings_window(page).on_studio()).of([screen("sidebar-on-home").built("studio").cut(0, 0, 289, 80)])
+    holder(id, client_ui::on_boards::settings_window(page).on_studio()).of([scene("sidebar-on-studio").cut(0, 0, 289, 80)])
 }
 
 fn switching() -> Part {
     section("Switch hubs from a project").id("switching").of([
         says("The switcher changes the hub for the whole window. Settings stays open. On your first visit to another hub from a project, choose a project there, even if the same name appears on both hubs."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Open the same menu as above Home").of([holder("menu", client_ui::on_boards::settings_window(SettingsPage::SwitchingHubs)).of([screen("hub-switcher-menu").cut(0, 0, 289, 231)])]),
+            part("Open the same menu as above Home").of([holder("menu", client_ui::on_boards::settings_window(SettingsPage::SwitchingHubs)).of([scene("hub-switcher-menu").cut(0, 0, 289, 231)])]),
             part("Choose Mac Studio for the first time").of([on_studio("studio", SettingsPage::StudioProjects)]),
         ]),
         says("Choose This Mac again to return to the image you left. If that project is gone, show this hub’s projects. Closing Settings takes you to the selected hub’s workspaces."),
@@ -49,16 +47,16 @@ pub fn settings_navigation() -> Board {
         section("Open Settings").id("sidebar").of([
             says("Give search 16 points of space above and below. Highlight App settings while one of its pages is open, as a project’s row is, and the open page in the middle column."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                part("The usual width").of([screen("settings").cut(0, 0, 510, 560)]),
-                part("The narrowest sidebar").of([screen("settings-sidebar-narrow").cut(0, 0, 220, 560)]),
+                part("The usual width").of([scene("settings").cut(0, 0, 510, 560)]),
+                part("The narrowest sidebar").of([scene("settings-sidebar-narrow").cut(0, 0, 220, 560)]),
             ]),
         ]),
         section("Keep the current page in view").id("narrow").of([
             says("Reserve 480 points for the page including its margins. Below 920 points, list the project or app pages in the first column. All settings returns to search, hubs and projects."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                part("One sidebar").of([screen("settings-mcp-one-sidebar")]),
-                part("Below 700 points").of([screen("settings-mcp-smallest")]),
-                part("Back to the project").of([screen("settings-project-smallest")]),
+                part("One sidebar").of([scene("settings-mcp-one-sidebar")]),
+                part("Below 700 points").of([scene("settings-mcp-smallest")]),
+                part("Back to the project").of([scene("settings-project-smallest")]),
             ]),
             says("When the page fills the window, Back opens its list. Keep the current page and its edits as the window changes size. Search always opens the full list."),
         ]),

@@ -223,7 +223,7 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
     let dir = process::testing::tmp_dir("ahui-service-");
-    let mut hub = crate::support::hub_source(dir.path());
+    let mut hub = crate::support::hub_source(dir.path(), test_hub::BUILD, test_hub::BUILD_NUMBER);
     let definition = install_a_service(&hub.paths, &dir.path().join(crate::support::SERVICE));
     let daemon = hub.daemon_mut().unwrap();
     *daemon = daemon.clone().with_service_defined_at(definition);
