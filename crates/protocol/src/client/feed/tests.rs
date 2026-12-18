@@ -16,6 +16,7 @@ fn hub_settings(rev: u64) -> HubSettings {
         codex_apps_on: None,
         project_tool_servers: false,
         auto_update: None,
+        local_project_github: None,
         github: None,
         rev: Rev::new(rev),
     }

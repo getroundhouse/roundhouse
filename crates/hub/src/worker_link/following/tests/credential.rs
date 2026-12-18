@@ -137,6 +137,16 @@ async fn a_worker_that_never_answers_holds_up_no_other_link_nor_a_change_and_is_
     assert!(answering.is_open());
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_local_worker_that_cannot_apply_the_project_login_cannot_start_with_the_machines_login() {
+    let link = WorkerLink::answering(|_| Some(Err(ApiError::new(ErrorCode::Unavailable, "git is older than 2.31"))));
+    let (_, worker) = watch::channel(account("first"));
+    let mut following = Following::new(link, Credential::Workspace { worker, local: true });
+    let answer = following.queue().await.unwrap();
+    let error = following.answered(answer, tokio::time::Instant::now() + SET_WITHIN).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::Unavailable);
+}
+
 /// Nothing logs a token, nor who an account is.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_doesnt_apply_a_set_is_said_and_used_on_and_no_token_is_logged() {

@@ -38,6 +38,10 @@ fn every_change_to_the_hubs_settings_keeps_its_form() {
         HubSettingsChange { auto_update: Some(false), ..unchanged() },
         r#"{"method":"hub_configure","auto_update":false}"#,
     );
+    configures(
+        HubSettingsChange { local_project_github: Some(true), ..unchanged() },
+        r#"{"method":"hub_configure","local_project_github":true}"#,
+    );
     configures(unchanged(), r#"{"method":"hub_configure"}"#);
 }
 
@@ -53,6 +57,7 @@ fn a_hubs_settings_keep_their_form() {
         codex_apps_on: None,
         project_tool_servers: false,
         auto_update: None,
+        local_project_github: None,
         github,
         rev: Rev::new(3),
     };
@@ -94,6 +99,10 @@ fn a_hubs_settings_keep_their_form() {
             HubSettings { auto_update: Some(true), ..settings(None) },
             r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"auto_update":true,"rev":3}"#,
         ),
+        (
+            HubSettings { local_project_github: Some(false), ..settings(None) },
+            r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"local_project_github":false,"rev":3}"#,
+        ),
     ];
     for (reply, expected) in cases {
         answered(ClientResponse::HubSettings(reply), expected);
@@ -114,6 +123,7 @@ fn hub_settings_that_say_nothing_of_allowing_tools_the_browser_apps_updating_or_
         codex_apps_on: None,
         project_tool_servers: false,
         auto_update: None,
+        local_project_github: None,
         github: None,
         rev: Rev::new(3),
     };

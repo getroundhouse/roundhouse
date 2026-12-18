@@ -61,16 +61,14 @@ impl Connections<'_> {
     ) -> Div {
         let providers = navigation::ordered(&self.providers.items);
         let default = providers.iter().copied().find(|p| p.is_default);
-        let alone = matches!(providers.as_slice(),[only] if only.name.is_local());
-        let beside = !alone && layout::fits_beside_list(width);
-        let settings = !alone && self.selected == &ProviderPage::Settings;
+        let beside = layout::fits_beside_list(width);
+        let settings = self.selected == &ProviderPage::Settings;
         let selected = match self.selected {
             ProviderPage::General(id) => providers.iter().copied().find(|p| &p.name == id),
             ProviderPage::Installations(_) => providers.iter().copied().find(|p| p.name.is_local()),
             ProviderPage::List | ProviderPage::Settings => None,
         };
-        let active =
-            selected.or_else(|| (beside || alone).then(|| default.or_else(|| providers.first().copied())).flatten());
+        let active = selected.or_else(|| beside.then(|| default.or_else(|| providers.first().copied())).flatten());
         let summary = default.map_or_else(|| "Choose a default".into(), |p| format!("Default · {}", p.label()));
         let prefs = navigation::settings(
             "Provider settings",
@@ -99,9 +97,6 @@ impl Connections<'_> {
             let rows = self.rows(&providers, None, Some(width), window, cx);
             return page.gap(Space::XLarge).child(header).child(div().line_under(cx).child(prefs)).child(rows);
         };
-        if alone {
-            return page.child(header).child(body);
-        }
         if !beside {
             let back = look::button("all-connections", ButtonKind::Quiet, ControlSize::Regular, "Machine providers")
                 .icon(IconName::ArrowLeft)

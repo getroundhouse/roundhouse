@@ -38,6 +38,23 @@ A worker's watch of a worktree reads these, in `crates/worker/src/git/ignored.rs
 - **A `GIT_CONFIG_COUNT` of 1 with no `GIT_CONFIG_KEY_0` fails every `git`,** with "missing config key GIT_CONFIG_KEY_0". `docs/reference/codex-cli.md` has a Codex setting that leaves a command like that.
 - **A `GIT_CONFIG_COUNT` that isn't a number fails every `git` too,** with "bogus count in GIT_CONFIG_COUNT", and an empty one reads as none. Seen on git 2.54.
 
+## Which address Git uses
+
+On Apple Git 2.54, two linked worktrees could use different URL rewrites through `GIT_CONFIG_COUNT` while another process used the checkout's original SSH address. All three shared the same remote in `.git/config`.
+
+- **Git applies `insteadOf` once.** With a global rule from HTTPS to SSH and a command rule from SSH to HTTPS, an HTTPS remote used SSH. An SSH remote used HTTPS.
+- **The longest matching prefix wins.** A command rule mapping a full HTTPS URL to itself beat a global rule for the host. When both matched the full URL, the earlier global rule won. The same held for `pushInsteadOf`.
+- **Fetch and push can take different routes.** A `pushInsteadOf` rule sent a push to an SSH alias while the fetch used HTTPS. Two explicit `remote.origin.pushurl` entries kept both destinations even with a `pushInsteadOf` rule.
+
+Use `git remote get-url --all origin` and `git remote get-url --push --all origin` in the process's environment to see both sets of addresses without connecting. The addresses can contain credentials.
+
+## HTTP credentials
+
+Git [2.46](https://github.com/git/git/blob/v2.46.0/Documentation/config/http.txt) added `http.proactiveAuth`. With Apple Git 2.54 and a local HTTP server that challenged requests for Basic authentication, the order mattered.
+
+- **A credential helper can be too late.** Git answered the challenge with the login in `.netrc` even with a helper configured to return a different login or stop with `quit=1`.
+- **With `http.<url>.proactiveAuth=basic` and `http.<url>.emptyAuth=false`, Git asked the helper first.** The server saw only the helper's login. When the helper answered `quit=1`, Git sent no request, even for a public repository.
+
 ## Upstreams
 
 The hub finds a workspace's pull request through its branch's upstream, as `%(upstream)` in `git for-each-ref` gives it, in `crates/worker/src/git/branches/watching.rs`. Seen on git 2.54, against a local bare repository.
@@ -57,6 +74,13 @@ A worker's git config sets who commits are by only in a repository with a remote
 - **A worktree's remotes are its repository's,** so the condition holds in a worktree as it does in the checkout.
 - **A file included under the condition can't hold a remote's address.** Every git fails on one, as git 2.54 does.
 - **git skips a missing include but can reject one that disappears as it reads the config.** On a Mac, git 2.54 reported a bad config line when the identity file disappeared between the check and the open. The worker atomically replaces it with an empty file when the credential has no identity or the account disconnects.
+
+## Who a new commit names
+
+On Apple Git 2.54, `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` gave the names and emails that a plain `git commit` recorded.
+
+- **Global `author.*` and `committer.*` settings beat `user.name` and `user.email` supplied through `GIT_CONFIG_COUNT`.** Setting the names and emails under `author` and `committer` there too overrode the global ones.
+- **An inherited `GIT_AUTHOR_NAME` overrode even `author.name` supplied that way.** The committer and both email addresses stayed the same.
 
 ## A repository's variables
 

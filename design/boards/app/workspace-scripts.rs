@@ -14,7 +14,7 @@ fn provider_settings() -> Part {
         says("Keep Provider settings above the connections. Its second line names the hub default, even when another connection is open. The picker inside offers providers available to every project. Keep Add provider in the page header."),
         says("Reserve connection icons in the list for failed and disconnected providers. Show Connected as plain text in the Status column. Keep the green check beside Connected in the provider details."),
         says("Show Local first when available. Separate it from the other providers with a thin divider. Sort the rest by display name, ignoring case. Use the same order in the default menus. Changing the default updates the summary and leaves the rows in place."),
-        says("When both panes fit, open the hub default on entry and bring its row into view. Keep Provider settings visible as the connections scroll. In a narrow window, open each row on its own page. With only Local and no other hub settings, open Local directly."),
+        says("When both panes fit, open the hub default on entry and bring its row into view. Keep Provider settings visible as the connections scroll. In a narrow window, open each row on its own page. Use the same list even when Local is the only provider."),
         grid(3).gap(Space::XXLarge).of([
             hub_window("row-open", "Open Linux sandbox, the hub default"),
             hub_window("row-prefs", "Open Provider settings"),
@@ -24,7 +24,7 @@ fn provider_settings() -> Part {
             hub_window("row-switched-home", "Return to Machine providers with Build farm open"),
             hub_window("row-open-small", "Start with the list in a narrow window"),
             hub_window("row-prefs-small", "Go back to the list from Provider settings"),
-            hub_window("row-solo", "Open Local directly when it’s the only choice"),
+            part("Keep the list when Local is the only provider").of([screen("settings-local-alone").window()]),
         ]),
     ])
 }
@@ -49,6 +49,20 @@ fn project_machines() -> Part {
     ])
 }
 
+fn local_github() -> Part {
+    section("Choose GitHub access on Local").id("local-github").of([
+        says("Put both choices on General. Start with the hub computer’s Git settings. Show the logins for gh and SSH together when they match and separately when they differ."),
+        says("Project accounts uses each project’s GitHub account for Git over HTTPS and for gh if installed. Show the hub default beside the choice. Name the project and login if one project uses another account, or give the count if several do."),
+        says("The choice applies across projects when local workspaces start or restart. Git settings opens the hub’s accounts. Each project keeps its account picker on General."),
+        grid(2).gap(Space::XXLarge).of([
+            part("Compare the computer’s logins").of([screen("settings-providers-key-differs").window()]),
+            part("Use Git without the GitHub CLI").of([screen("settings-providers-no-gh").window()]),
+            part("Use the hub default with one exception").of([screen("settings-local-project-accounts").window()]),
+            part("Go back to the list in a narrow window").of([screen("settings-local-project-accounts-narrow").window()]),
+        ]),
+    ])
+}
+
 fn local_installation() -> Part {
     section("Choose a local CLI for each agent").id("local-installation").of([
         says("Only Local has an Agent installations tab beside General. Open Local from Machine providers or Configure on hub to start on General. Follow Local installation from Agents to go straight to that agent’s picker."),
@@ -57,7 +71,7 @@ fn local_installation() -> Part {
         grid(3).gap(Space::XXLarge).of([
             part("Start from Codex on Mac Studio").of([screen("nav-team").built("agents-studio-link").window().id("from-codex")]),
             hub_window("row-cli", "Follow Local installation from Codex"),
-            hub_window("row-general", "Open Local from Machine providers"),
+            part("Open Local from Machine providers").of([screen("settings-providers").window()]),
             hub_window("row-cli-pick", "Compare the managed version with the system path"),
             hub_window("row-cli-system", "Change only Codex"),
             hub_window("row-cli-missing-small", "Keep System selected when Codex is missing"),
@@ -96,6 +110,7 @@ pub fn workspace_scripts() -> Board {
         says("Set a default provider and choose local agent installations on the hub. Each project chooses where its workspaces start and shares one pair of scripts across its providers."),
         provider_settings(),
         project_machines(),
+        local_github(),
         local_installation(),
         scripts(),
     ])

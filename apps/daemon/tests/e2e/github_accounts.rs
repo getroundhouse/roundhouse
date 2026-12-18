@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use hub::{GithubAnswer, GithubGate, GithubRepositories, GithubScript, GithubStandIn, Watchers};
 use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect, HubMachineLogins};
 use protocol::client::github_apps::{GithubAppMake, GithubManifestCode};
+use protocol::client::switches::Switch;
 use protocol::model::{
     GhLogin, GhLoginWorks, GithubRepositoryName, GithubToken, MachineLogins, Observation, Observed, Reach, SetupStatus,
     SshLogin,
@@ -34,7 +35,20 @@ fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
     let mut daemon = TestDaemon::prepared_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
     daemon.make_through_a_provider();
-    commit_settings(&daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT}\n'''\n"));
+    check_login_and_disconnect(&daemon);
+}
+
+#[test]
+fn local_git_uses_the_project_login_and_loses_it_on_disconnect() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
+    let daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    daemon.client().set_switch(Switch::LocalProjectGithub, true).unwrap().unwrap();
+    check_login_and_disconnect(&daemon);
+}
+
+fn check_login_and_disconnect(daemon: &TestDaemon) {
+    commit_settings(daemon, &format!("[scripts]\nsetup = '''\n{ASKS_GIT}\n'''\n"));
     let client = daemon.client();
     // The first account the hub has a record of becomes the default.
     let account = client.call(GithubAccountConnect { token: GithubToken::new(TOKEN), id: None }).unwrap();
@@ -55,10 +69,8 @@ fn a_workspaces_git_gets_the_default_github_accounts_token_and_a_block_once_its_
 /// none.
 const GIVEN: &str = r#"printf '%s\n%s\n' "$(git config --get include.path)" "$GH_CONFIG_DIR" > given"#;
 
-/// On the local provider, Roundhouse leaves GitHub to the machine, so the worker gives its processes none of the
-/// default, and their git and `gh` use the machine's login and config.
 #[test]
-fn a_workspaces_git_on_the_local_provider_is_given_nothing_of_the_default() {
+fn local_git_and_gh_keep_the_machines_login_by_default() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
     // The stand-in serves HTTP, so connecting the account needs no certificates from the machine.

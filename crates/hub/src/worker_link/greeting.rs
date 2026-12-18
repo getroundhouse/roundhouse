@@ -29,13 +29,19 @@ impl Followings {
         reconnect: bool,
     ) -> Result<Self, ApiError> {
         let name = ProviderName::from(provider.name());
-        let managed = provider.capabilities().has(protocol::provider::Feature::ProjectGithub);
+        let supplied = provider.capabilities().has(protocol::provider::Feature::ProjectGithub);
         let credential = match serves {
-            Serves::Workspace { id, .. } if !name.is_local() => {
-                Credential::Workspace(hub.worker_credential(id.clone(), managed, reconnect).await?)
+            Serves::Workspace { id, .. } => {
+                // Reconnects take the saved assignment. Local workers started before assignments used machine logins.
+                let managed =
+                    if name.is_local() { !reconnect && !hub.leaves_github_to_machine(&name) } else { supplied };
+                let worker = hub.worker_credential(id.clone(), managed, reconnect).await?;
+                Credential::Workspace { worker, local: name.is_local() }
             }
-            Serves::BaseImage { project } if managed => Credential::Project(project.clone(), hub.project_credentials()),
-            Serves::Workspace { .. } | Serves::BaseImage { .. } | Serves::ProjectGit => Credential::Machine,
+            Serves::BaseImage { project } if supplied => {
+                Credential::Project(project.clone(), hub.project_credentials())
+            }
+            Serves::BaseImage { .. } | Serves::ProjectGit => Credential::Machine,
         };
         let tool_servers = match serves {
             Serves::Workspace { project, .. } => Servers::new(hub.sent_tool_servers(), project.clone()),

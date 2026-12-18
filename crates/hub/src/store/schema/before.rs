@@ -1,5 +1,7 @@
 //! How many migrations there were before some of them, counting the floor's, so a test can make an older database.
 
+pub(crate) const BEFORE_LOCAL_PROJECT_GITHUB: usize = 146;
+
 pub(crate) const BEFORE_WORKSPACE_SCRIPTS: usize = 143;
 
 pub(crate) const AT_THE_FLOOR: usize = super::migration::STARTS_AT.migrations;

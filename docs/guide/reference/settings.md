@@ -184,7 +184,7 @@ The GitHub accounts Roundhouse reads GitHub as, and agents push and open pull re
 
 ![Git, with three accounts added](../../spec/screens/settings-git.png)
 
-- **Git** lists the hub’s accounts with the default first. The hub reads pull requests as the account chosen for each project. **Local** uses the hub computer’s login for Git and `gh`.
+- **Git** lists the hub’s accounts with the default first. The hub reads pull requests as the account chosen for each project. **Local** uses the hub computer’s login for Git and `gh` by default. You can change it under [Machine providers](#machine-providers).
 - **With none added,** Roundhouse can’t read pull requests. Connect an account for managed workspaces and restart any that began without one.
 - **Each row** says how the account was connected, `Signed in`, `Token` or `App`, and only what else needs saying, such as when a token ends, or where an app is installed.
 
@@ -217,7 +217,7 @@ When a login stops working, **Git** says why and how to fix it. You might need t
 
 Choose where workspaces run on the selected hub. **Local** runs them on the hub's computer. **Add provider** sets up Microsandbox to run each workspace in its own Linux virtual machine.
 
-Open **Provider settings** to choose the default for new workspaces. The list shows Local first, then the other providers in alphabetical order. Select a provider to see its connection details. Selecting a provider leaves the default alone.
+Open **Provider settings** to choose the default for new workspaces. The list shows Local first, then the other providers in alphabetical order. The list stays beside the details even when Local is the only provider. In a narrow window, select a provider to open its details and use **Machine providers** to go back. Selecting a provider leaves the default alone.
 
 Choose **Test connection** to check the selected provider. The result appears in place of the connection status. After **Test passed**, the live status returns. Choose **Test failed** to see the error.
 
@@ -231,8 +231,8 @@ In a project’s **Machines** settings, choose a provider to override the hub de
 
 Open [Workspace scripts](../guides/choose-agents-and-machines.md#run-a-script-on-every-provider) under the project to set the setup and archive scripts for all its providers.
 
-- **Local** shows the selected hub’s name, the account its terminal uses for `gh` and the SSH key GitHub accepts. Compare those logins with the account the hub uses to read pull requests. Under **Agent installations**, choose the managed or system CLI for each agent across all projects on Local.
-- Each provider declares whether Roundhouse supplies the project’s GitHub credentials to its workers.
+- On **Local → General**, [GitHub access](../concepts/who-agents-are-on-github.md#github-access-on-local) lets you choose the hub computer’s login or **Project accounts** for new and restarted local workspaces. **Git settings** opens the hub’s accounts. Under **Agent installations**, choose the managed or system CLI for each agent across all projects on Local.
+- Other providers declare whether Roundhouse supplies the project’s GitHub credentials to their workers.
 
 ![Providers, with gh and the SSH key on this Mac both ada's](../../spec/screens/settings-providers.png)
 

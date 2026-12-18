@@ -94,7 +94,8 @@ Git gives GitHub an installation's token with the username `x-access-token`, as 
 
 The hub reads the `gh` login on its own machine, for an account that's `gh`'s login, and for Settings' Providers (`crates/hub/src/gh/`), and these decide how.
 
-- **`gh` uses a `GH_TOKEN` or `GITHUB_TOKEN` from its environment over its own login.** Every process a worker starts on a provider left to its machines inherits the worker's environment, so such a token is who those processes push as. The hub takes both out of what it gives the `gh` it reads, so an account that's `gh`'s login is the login `gh auth login` and `gh auth switch` change.
+- **`gh` uses `GH_TOKEN` or `GITHUB_TOKEN` ahead of the login in `GH_CONFIG_DIR`.** The hub removes both variables when reading a connected `gh` login. A Git push over SSH uses the SSH key independently of that login.
+- **A shell can restore a token removed before launch.** On macOS, `gh` 2.107 used a token exported in `.zprofile` for a login shell or `.zshrc` for an interactive shell. Exporting it only when `GH_CONFIG_DIR` was unset preserved both the worker's login and the outside shell's token.
 - **`gh auth status` names the login from `gh`'s own config, even when GitHub can't be reached.** `gh` 2.81 is the first to print it as JSON.
 - **`gh` 2.103 renews a token that it renews by itself whenever it reads the token.** Renewing rotates the refresh token, and `gh` forgets the login if GitHub refuses it. So reading the login could change it. `--no-refresh`, on `gh auth status` and `gh auth token`, reads without renewing.
 - **GitHub answers 401 for such a token once its time is up, until `gh` next runs and renews it.** So that 401 doesn't mean `gh` needs logging in again, and the hub has `gh` renew it and asks again (`Hub::whose`).

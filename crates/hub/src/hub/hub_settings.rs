@@ -20,6 +20,7 @@ impl Hub {
         self.browser.turn(settings.browser_on == Some(true));
         self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
         self.codex_apps_on.store(settings.codex_apps_on == Some(true), Ordering::Relaxed);
+        self.local_project_github.store(settings.local_project_github == Some(true), Ordering::Relaxed);
     }
 
     /// What a client sees of them, as the hub lists them, tells of a change or answers with them: no switch for what
@@ -37,7 +38,11 @@ impl Hub {
         match setting {
             Switch::Browser => self.browser.can_run() == HubBrowser::CanRun,
             Switch::AutomaticUpdates => self.updates.updates_itself(),
-            Switch::KeepAwake | Switch::AllowAskedInFullAccess | Switch::Computer | Switch::CodexApps => true,
+            Switch::KeepAwake
+            | Switch::AllowAskedInFullAccess
+            | Switch::Computer
+            | Switch::CodexApps
+            | Switch::LocalProjectGithub => true,
         }
     }
 

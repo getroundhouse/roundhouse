@@ -12,7 +12,7 @@ fn provider_layout() -> Part {
         ]),
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("Switch tabs with the list in view").of([screen("row-sizes").built("provider-settings").window()]),
-            part("Open a lone provider directly and keep Add provider in the header").of([screen("row-solo").built("provider-settings").window()]),
+            part("Keep the list with one provider and Add provider in the header").of([screen("settings-local-alone").window()]),
         ]),
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("In a narrow window the whole row opens a page").of([screen("row-open-narrow").built("provider-settings").window()]),
@@ -24,10 +24,10 @@ fn provider_layout() -> Part {
 
 fn github_logins() -> Part {
     section("GitHub logins and running workspaces").id("github-logins").of([
-        says("A name is a label. Providers can identify a connection with up to two details. Git shows the login method beside each username. Local names the hub that supplies Git and SSH credentials."),
+        says("A name is a label. Providers can identify a connection with up to two details. Git shows the login method beside each username. Local compares the hub computer’s logins with the project accounts."),
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("Two connections with the same name").of([screen("row-prefs-duplicate").built("provider-settings").window()]),
-            part("Local on the selected hub").of([screen("row-general").built("provider-settings").window()]),
+            part("Local on the selected hub").of([screen("settings-local-project-accounts").window()]),
             part("Choose the hub default").of([screen("settings-git-default").built("provider-finish").window()]),
         ]),
         says("General holds the project name and GitHub account. The project can follow the hub default or use a specific account. Save the choice immediately. If running workspaces would switch on their next start, show the count and an optional Apply now action under the setting."),
@@ -100,6 +100,7 @@ pub fn settings_rows() -> Board {
             "C · Keep the selected provider beside its settings so people can switch without going back. Open a lone provider directly. In narrow windows, open a separate page.",
         )
         .name("Q4 · Layout for Machine providers"),
+        decided("2026-12-17", "Keep the list even with one provider so navigation works the same way as in Agents.").name("Q4 · One provider"),
         section("What the menu offers").id("menus").of([
             says("View build log opens the output under the build. Roll back and Delete image each ask you to confirm. Deleting the image in use tells you which image takes over or when Roundhouse will build again."),
             across().gap(Space::XXLarge).align(Align::Start).of([
@@ -129,7 +130,7 @@ pub fn settings_rows() -> Board {
                 screen("settings-mcp").built("settings-consistent").window(),
                 screen("settings-project-general").built("settings-consistent").window(),
                 screen("settings-project").built("settings-consistent").window(),
-                screen("row-general").built("provider-settings").window(),
+                screen("settings-local-project-accounts").window(),
                 screen("settings-notifications").built("settings-consistent").window(),
                 screen("settings-permissions").built("settings-consistent").window(),
                 screen("settings-voice").built("settings-consistent").window(),

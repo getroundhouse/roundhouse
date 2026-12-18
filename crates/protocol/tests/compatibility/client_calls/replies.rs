@@ -319,6 +319,7 @@ fn every_reply_that_holds_a_model_type_keeps_its_result() {
                 codex_apps_on: Some(false),
                 project_tool_servers: false,
                 auto_update: None,
+                local_project_github: None,
                 github: None,
                 rev: Rev::new(1),
             }),

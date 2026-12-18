@@ -139,6 +139,7 @@ impl Hub {
             allows_asked_in_full_access: AtomicBool::new(false),
             computer_on: AtomicBool::new(false),
             codex_apps_on: AtomicBool::new(false),
+            local_project_github: AtomicBool::new(false),
             configuring: Mutex::new(()),
             switch_changes: watch::Sender::new(()),
             feed: Feed::new(),

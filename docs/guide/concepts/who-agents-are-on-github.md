@@ -4,7 +4,7 @@ Choose a default GitHub account for the hub in **Settings → Git**. Projects fo
 
 The account applies to every repository in the project. Roundhouse uses it to read pull requests, check push access and answer agents’ GitHub requests through Roundhouse tools. On machines where Roundhouse supplies credentials, it also uses that account to build base images and start workspaces.
 
-**Local** uses the hub computer’s Git configuration, `gh` login and SSH key. Each [machine provider](../reference/settings.md#machine-providers) declares whether workers use the machine’s credentials. Where Roundhouse supplies credentials, it sends GitHub pushes over HTTPS even for an SSH remote.
+**Local** uses the hub computer’s login by default. You can [choose project accounts for Local](#github-access-on-local) across the hub. Other [machine providers](../reference/settings.md#machine-providers) determine whether their workspaces use project accounts or the machine’s credentials.
 
 ## An account you add
 
@@ -38,11 +38,18 @@ Only the hub holds the app’s key. It uses the key to issue a token for each in
 
 Removing the app, from its row's `…` menu, has the hub forget its key, and deletes nothing on GitHub. Delete it there, in the developer settings of your account or the organization, to be rid of it.
 
-## Your own machine's login
+## GitHub access on Local
 
-On **Local**, agents use the hub computer’s login. If your profile exports `GH_TOKEN`, `gh` uses that token ahead of its stored login. In **Settings**, open **Machine providers** and choose **Local**. The page names the selected hub and checks which account `gh` uses and whose SSH key GitHub accepts. Compare them with the account Roundhouse uses to read pull requests.
+In **Settings → Machine providers → Local**, open **General**. Under **GitHub access**, compare the computer’s logins with the hub default and choose which to use.
 
-![Providers, with gh and the SSH key on this Mac both ada's](../../spec/screens/settings-providers.png)
+- **This Mac** uses the computer’s Git settings. Roundhouse shows who’s signed in to `gh` and whose SSH key GitHub accepts. They can differ. When you connect to another hub, look for its name here.
+- **Project accounts** gives each local workspace its project’s account for Git and for `gh` if installed. Git works without `gh`. Choose **Git settings** to change the hub default, or choose an account in a project’s **General** settings.
+
+![Local using the hub’s bot by default and a different account for signal-box](../../spec/screens/settings-local-project-accounts.png)
+
+The choice applies across projects on this hub when local workspaces start or restart. It leaves your own terminal and the accounts the hub uses to read pull requests alone.
+
+With **Project accounts**, Git uses HTTPS for standard github.com addresses, including SSH remotes. Local needs Git 2.31 or later to apply the login. Custom URL rewrites, SSH aliases and credentials in `.netrc` can bypass it. A shell that exports `GH_TOKEN` or `GITHUB_TOKEN` can override the login for `gh`.
 
 ## With no account
 
@@ -66,7 +73,7 @@ If GitHub refuses, the line above the composer describes the problem with the pr
 
 If no connected account can see a project’s GitHub repository, the hub can’t link it. Check the address and connect an account with access.
 
-A workspace using the machine’s credentials has no push warning. Its login can differ from the project’s account.
+Roundhouse hides the warning when the provider is set to use the machine’s login. If you change the setting on Local, the warning follows the setting immediately. Running workspaces keep their login until they restart.
 
 ![A line above the composer saying GitHub refuses pushes as the project’s account](../../spec/screens/push-refused.png)
 
@@ -96,4 +103,4 @@ Renewing a login updates workspaces using it. Disconnecting an account blocks ac
 - **A few repositories, or an organization that hasn't approved Roundhouse:** a fine-grained token.
 - **Agents' work told apart from yours, in pull requests you can approve:** a GitHub App.
 - **An organization's repositories, as the organization's bot:** a GitHub App, made under it.
-- **Whatever your own machine is already logged in as:** nothing to choose, since agents there use it anyway.
+- To keep using your own Git configuration on **Local**, leave the hub computer selected under **GitHub access**.

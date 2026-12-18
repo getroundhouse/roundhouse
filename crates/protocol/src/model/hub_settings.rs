@@ -32,6 +32,9 @@ pub struct HubSettings {
     /// as one a client started, or from before it could, which a client shows no switch for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
+    /// Local workers take their project's GitHub login at startup. Older hubs omit this choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_project_github: Option<bool>,
     /// `None` where they're not known, which shows no row to choose them in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_defaults: Option<Vec<AccountDefault>>,
@@ -79,6 +82,8 @@ pub struct HubSettingsChange {
     pub codex_apps_on: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_project_github: Option<bool>,
 }
 
 /// The account a chat of one agent kind on none is put on as its agent first launches.

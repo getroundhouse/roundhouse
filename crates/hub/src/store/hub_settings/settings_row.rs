@@ -10,7 +10,7 @@ use super::super::{
 columns! {
     struct SettingsColumns {
         keep_awake, allow_asked_in_full_access, browser_on, computer_on, codex_apps_on, auto_update, rev,
-        github_account_id, github_sent, github_left_to_machine, github_set_up, clones,
+        github_account_id, github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
     }
 }
 
@@ -46,6 +46,7 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
             codex_apps_on: Some(row.at(c.codex_apps_on)?),
             project_tool_servers: true,
             auto_update: Some(row.at(c.auto_update)?),
+            local_project_github: Some(row.at(c.local_project_github)?),
             github: Some(GithubSettings {
                 account: row.at::<Option<String>>(c.github_account_id)?.map(GithubAccountId::from),
                 sent: json_at(row, c.github_sent)?,

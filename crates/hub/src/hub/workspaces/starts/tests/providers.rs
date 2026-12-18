@@ -270,3 +270,38 @@ async fn wait_for_revocation(asked: &Asked, workers: [&Workspace; 2]) {
     })
     .await;
 }
+
+#[tokio::test]
+async fn local_project_github_changes_only_the_next_worker_and_follows_the_project() {
+    use protocol::client::switches::Switch;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let start = |name: &str| hub.workspace_create("r".into(), Some(name.to_owned()), None, None);
+    let first = start("birch").await.unwrap();
+    assert_eq!(asked.credentials(&first.instance_id), [GithubCredential::MachineLogin]);
+    hub.hub_configure(Switch::LocalProjectGithub.change(true)).await.unwrap();
+    let blocked = start("pine").await.unwrap();
+    assert!(matches!(asked.credentials(&blocked.instance_id).as_slice(), [GithubCredential::Blocked { .. }]));
+    connect_github(&hub, 7, "ada", "ada");
+    let grace = connect_github(&hub, 8, "grace", "grace");
+    let project = hub.store.get_project(&first.project_id).unwrap();
+    hub.project_github_set(ProjectGithubSet {
+        project: project.id,
+        expected: project.rev,
+        account: Some(grace.clone()),
+        apply_to: vec![],
+    })
+    .await
+    .unwrap();
+    let managed = start("oak").await.unwrap();
+    assert!(matches!(asked.credentials(&managed.instance_id).as_slice(),
+        [GithubCredential::Account(login)] if login.token == GithubToken::new("grace")));
+    assert_eq!(asked.credentials(&first.instance_id), [GithubCredential::MachineLogin]);
+    hub.hub_configure(Switch::LocalProjectGithub.change(false)).await.unwrap();
+    let last = start("fir").await.unwrap();
+    assert_eq!(asked.credentials(&last.instance_id), [GithubCredential::MachineLogin]);
+    let choices = hub.store.worker_logins().unwrap();
+    assert_eq!(choices[&managed.id], WorkerLogin::Hub(Some(grace)));
+    assert_eq!(choices[&first.id], WorkerLogin::Machine);
+}

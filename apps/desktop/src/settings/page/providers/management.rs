@@ -21,17 +21,41 @@ pub(super) struct State {
 
 #[derive(Clone)]
 pub(super) struct Editor {
-    pub(super) hub_name: String,
+    pub(super) within: super::super::Within,
     pub(super) records: Snapshot,
     pub(super) providers: std::sync::Arc<protocol::client::providers::Configurations>,
     pub(super) asking: Option<Asking>,
-    pub(super) selection: Entity<super::super::screens::ProviderPage>,
+    pub(super) local_github: Option<(Option<client_core::Round>, bool)>,
     pub(super) state: Entity<State>,
 }
 
 impl Editor {
     pub(super) fn disabled(&self, cx: &App) -> bool {
         self.asking.is_none() || self.state.read(cx).feedback.busy()
+    }
+
+    pub(super) fn choose_github(&self, project: bool, cx: &mut App) {
+        let Some((Some(round), on)) = self.local_github else { return };
+        if project == on || self.disabled(cx) {
+            return;
+        }
+        let setting = protocol::client::switches::Switch::LocalProjectGithub;
+        let Some(reply) = self.within.linked.set_switch(round, setting, project) else { return };
+        self.state.update(cx, |state, cx| {
+            state.feedback = Feedback::Working;
+            cx.notify();
+            state.action = Some(cx.spawn(async move |this, cx| {
+                let answer = reply.recv().await;
+                let _ = this.update(cx, |state, cx| {
+                    state.feedback = match answer {
+                        Ok(Some(_)) => Feedback::Idle,
+                        Ok(None) => Feedback::Error("This hub can’t change the GitHub login on Local.".into()),
+                        Err(error) => Feedback::Error(error.to_string()),
+                    };
+                    cx.notify();
+                });
+            }));
+        });
     }
 
     pub(super) fn save(&self, p: &ConfiguredProvider, settings: ProviderSettings, cx: &mut App) {
@@ -80,7 +104,7 @@ impl Editor {
     }
 
     pub(super) fn open(&self, name: super::super::screens::ProviderPage, cx: &mut App) {
-        self.selection.update(cx, |selection, cx| {
+        self.within.provider.update(cx, |selection, cx| {
             *selection = name;
             cx.notify();
         });

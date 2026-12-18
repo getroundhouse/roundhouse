@@ -74,7 +74,7 @@ fn a_local_connection_test_replaces_the_live_status_on_both_tabs(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn a_lone_provider_opens_directly_with_add_provider_in_reach(cx: &mut TestAppContext) {
+fn a_lone_provider_keeps_the_list_and_opens_on_its_own_page_only_when_narrow(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
@@ -82,20 +82,26 @@ fn a_lone_provider_opens_directly_with_add_provider_in_reach(cx: &mut TestAppCon
     ui.click("provider-remote");
     ui.click("remove-provider");
     ui.click("confirm-remove-provider");
-    ui.wait("Local on its own", |ui| {
+    ui.wait("Local beside the list", |ui| {
         matches!(ui.view().records().providers(), [only] if only.name.is_local())
             && !ui.has("provider-remote")
             && ui.on("add-provider")
             && !ui.has("hub-default")
             && ui.on("test-provider")
     });
-    assert!(!ui.has("provider-local"));
+    assert!(ui.has("provider-local"));
+    assert!(ui.has("preferences"));
     assert!(!ui.has("all-connections"));
     assert!(!ui.has("Machine sizes"));
     ui.cx.simulate_window_resize(ui.handle, size(px(1040.0), px(760.0)));
-    ui.frame();
+    ui.wait("just the list", |ui| ui.has("provider-local") && !ui.has("test-provider"));
+    ui.click("provider-local");
+    ui.wait("Local with a way back", |ui| ui.on("test-provider") && ui.has("all-connections"));
     assert!(!ui.has("provider-local"));
-    assert!(ui.on("test-provider"));
+    ui.click("all-connections");
+    ui.wait("the list and Add provider", |ui| ui.has("provider-local") && ui.on("add-provider"));
+    ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(860.0)));
+    ui.wait("Local beside the list again", |ui| ui.has("provider-local") && ui.on("test-provider"));
     ui.click("add-provider");
     ui.click("confirm-add-provider");
     ui.wait("a choice of providers", |ui| {
@@ -235,4 +241,23 @@ fn the_script_picker_and_both_machine_pages_work_without_provider_records(cx: &m
     ui.click("General");
     ui.wait("the old default can now be restricted", |ui| ui.has("provider-access"));
     assert!(ui.view().records().providers().is_empty());
+}
+
+#[gpui_kit::test]
+fn local_chooses_a_github_login_for_the_hub_and_links_to_git_settings(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let mut ui = Ui::open_with_provider_list(cx, &hub);
+    open_settings(&mut ui);
+    ui.click("settings-page-providers");
+    ui.wait("the machine login", |ui| ui.has("local-github-machine") && ui.on("local-use-project"));
+    ui.click("local-use-project");
+    ui.wait("project accounts", |ui| ui.has("local-github-project") && ui.on("local-use-machine"));
+    assert_eq!(hub.hub_settings().local_project_github, Some(true));
+    ui.click("local-git-settings");
+    ui.wait("Git settings", |ui| ui.has("git-default"));
+    ui.click("settings-page-providers");
+    ui.wait("the saved login", |ui| ui.has("local-github-project") && ui.on("local-use-machine"));
+    ui.click("local-use-machine");
+    ui.wait("the machine login again", |ui| ui.has("local-github-machine"));
+    assert_eq!(hub.hub_settings().local_project_github, Some(false));
 }
