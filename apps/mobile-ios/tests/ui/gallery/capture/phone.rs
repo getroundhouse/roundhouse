@@ -206,6 +206,12 @@ impl Phone {
                 });
             }
         }
+        if matches!(step, Step::OpenChat(_) | Step::Tap("back")) {
+            // A tap leaves no pointer hovering over a control in the chat or the list it came from.
+            self.cx
+                .update_window(self.handle, |_, window, cx| window.simulate_mouse_move(point(px(0.0), px(0.0)), cx))
+                .unwrap();
+        }
     }
 
     /// What isn't here can't be downloaded, since there's nowhere to download it from, but for a stalled download.

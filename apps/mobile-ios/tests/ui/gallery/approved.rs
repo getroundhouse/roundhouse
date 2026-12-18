@@ -14,7 +14,7 @@ use super::screens::{Device, ON_AN_IPAD, SCREENS, Screen};
 use super::voice_screens::VOICE;
 
 fn phone_screens() -> impl Iterator<Item = &'static Screen> {
-    SCREENS.iter().chain(QUESTIONS).chain(CHANGES).chain(VOICE)
+    SCREENS.iter().chain(QUESTIONS).chain(CHANGES).chain(VOICE).chain(super::drawer::DRAWER)
 }
 
 fn names() -> impl Iterator<Item = &'static str> {

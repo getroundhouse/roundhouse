@@ -57,6 +57,8 @@ fn the_app_opens_on_the_chat_it_was_left_on_until_someone_goes_back_to_the_list(
     assert_eq!(phone.chat_title().as_deref(), Some(workspace.label()));
 
     phone.tap("back");
+    assert!(phone.has("return-to-chat"));
+    phone.tap("drawer-back");
     let made_since = daemon.client().workspace_create(&workspace.project_id, None, None, None).unwrap();
     phone.wait("the list, with one made since", |phone| phone.has(row(&workspace)) && phone.has(row(&made_since)));
     assert!(!phone.has("composer"), "the records changing doesn't open it again");

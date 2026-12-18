@@ -12,10 +12,10 @@ use gpui_kit::{
 use protocol::model::{HubKey, ProjectId, WorkspaceId};
 
 use super::asking::Asking;
-use super::open::{OneAtATime, Open, OpenChat};
+use super::open::Open;
+use super::search::Search;
 use super::workspace_menu::Renaming;
 use super::{Pairing, Panel};
-use crate::chat::{ChatEvent, ChatView};
 use crate::hub_link::{self, ConnectTo, HubLink};
 use crate::paired_hubs::PairedHubs;
 use crate::settings::{self, Settings};
@@ -72,6 +72,7 @@ fn open(
 pub(super) struct Followed {
     pub(super) link: Entity<HubLink>,
     pub(super) reopens: bool,
+    pub(super) recent: Vec<WorkspaceId>,
     pub(super) creating: Option<Creating>,
     pub(super) asking: Option<Asking>,
     pub(super) renaming: Option<Renaming>,
@@ -100,6 +101,7 @@ pub struct MobileApp {
     pub(super) followed: HashMap<HubKey, Followed>,
     pub(super) open: Open,
     pub(super) pairing: Pairing,
+    pub(super) search: Search,
     pub(super) link_input: Entity<InputState>,
     pub(super) error: Option<SharedString>,
     /// By the wall clock, since an `Instant` on Apple's platforms stops while the phone sleeps.
@@ -147,6 +149,7 @@ impl MobileApp {
             open: Open::default(),
             pairing: Pairing::Idle,
             link_input,
+            search: Search::new(window, cx),
             error: None,
             left_at: None,
             _performance: window.on_multi_finger_tap(4, 2, |window, _| client_ui::performance::toggle(window)),
@@ -186,6 +189,7 @@ impl MobileApp {
         let followed = Followed {
             link,
             reopens: true,
+            recent: Vec::new(),
             creating: None,
             asking: None,
             renaming: None,
@@ -195,6 +199,7 @@ impl MobileApp {
             _events: events,
         };
         self.followed.insert(key, followed);
+        self.cancel_search(window, cx);
         self.open = Open::default();
         cx.notify();
     }
@@ -241,34 +246,6 @@ impl MobileApp {
 
     pub(super) fn say(&mut self, error: String, cx: &mut Context<Self>) {
         self.error = Some(error.into());
-        cx.notify();
-    }
-
-    pub(super) fn open_chat(&mut self, chat: Entity<ChatView>, window: &mut Window, cx: &mut Context<Self>) {
-        let events = cx.subscribe_in(&chat, window, |app, _, event: &ChatEvent, window, cx| match event {
-            ChatEvent::Back => {
-                app.open.chat = None;
-                app.left_on(None);
-                cx.notify();
-            }
-            ChatEvent::GoTo(client_ui::Destination::Project(id)) => {
-                app.open = Open::project(id.clone());
-                app.left_on(None);
-                cx.notify();
-            }
-            ChatEvent::GoTo(client_ui::Destination::Workspace(workspace)) => {
-                app.open_workspace(workspace, None, window, cx);
-            }
-            ChatEvent::GoTo(client_ui::Destination::Chat(workspace, chat)) => {
-                app.open_workspace(workspace, Some((chat, None)), window, cx);
-            }
-            ChatEvent::GoTo(client_ui::Destination::Proposal(workspace, chat, proposal)) => {
-                app.open_workspace(workspace, Some((chat, Some(proposal))), window, cx);
-            }
-        });
-        self.left_on(Some(chat.read(cx).workspace()));
-        self.open = Open { chat: Some(OpenChat { chat, _events: events }), ..Open::default() };
-        self.error = None;
         cx.notify();
     }
 
@@ -356,14 +333,14 @@ impl Render for MobileApp {
         let (pane, text) = (colors.pane, colors.text);
         // A link opened while paired is followed on the pairing screen, over whatever's open.
         let pairing = !matches!(self.pairing, Pairing::Idle);
+        self.finish_dismissal(cx);
         let screen: AnyElement = match self.followed() {
-            Some(followed) if !pairing => match self.open.one_at_a_time() {
-                OneAtATime::List => self.workspaces_screen(followed, window, cx),
-                OneAtATime::Panel(Panel::Hub) => self.hub_screen(followed, window, cx),
-                OneAtATime::Panel(Panel::NewWorkspace) => self.new_workspace_screen(followed, window, cx),
-                OneAtATime::Panel(Panel::Pairing) => self.pairing_screen(window, cx),
-                OneAtATime::Panel(Panel::Settings) => Self::settings_screen(window, cx),
-                OneAtATime::Chat(chat) => chat.clone().into_any_element(),
+            Some(followed) if !pairing => match self.open.panel {
+                None => self.navigation(followed, window, cx),
+                Some(Panel::Hub) => self.hub_screen(followed, window, cx),
+                Some(Panel::NewWorkspace) => self.new_workspace_screen(followed, window, cx),
+                Some(Panel::Pairing) => self.pairing_screen(window, cx),
+                Some(Panel::Settings) => Self::settings_screen(window, cx),
             },
             Some(_) | None => self.pairing_screen(window, cx),
         };

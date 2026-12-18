@@ -5,11 +5,12 @@ use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    StatefulInteractiveElement, Styled as _, TestSupportExt as _, Window, div,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{RowSize, Space, Type, Typeset as _};
-use protocol::model::{Project, Session, SessionId, Workspace, WorkspaceId};
+use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
 
+use super::drawer::Place;
 use super::{Followed, MobileApp, Panel};
 use crate::chat::ChatView;
 use crate::chrome;
@@ -28,16 +29,23 @@ impl MobileApp {
         let new = chrome::icon_button("new-workspace", IconName::Plus, "New workspace")
             .off(!ready)
             .on_click(cx.listener(|app, _, _, cx| app.show_panel(Some(Panel::NewWorkspace), cx)));
+        let back = self.drawer_header().then(|| {
+            chrome::back(cx, |app: &mut Self, window, cx| app.settle(Place::Home, window, cx))
+                .named("drawer-back", "Back to Home")
+        });
         let header = chrome::header(
             name.clone().into(),
             Some(chrome::connection(link.state())),
-            None,
-            vec![settings, hub, new],
+            back.as_ref(),
+            if back.is_some() { vec![settings, new] } else { vec![settings, hub, new] },
             window,
             cx,
         )
         .menu("hubs", self.hubs_menu(cx));
-        let body = match link.snapshot() {
+        let records = link.snapshot();
+        let search = records.as_ref().map(|_| self.search_bar(cx).into_any_element());
+        let body = match records {
+            Some(records) if self.open.searching => self.results(&records, followed, ready, window, cx),
             None => chrome::empty(format!("Connecting to {name}"), "The workspaces show once it's connected."),
             Some(records) if self.open.project.is_none() && !records.workspaces().iter().any(listed) => {
                 chrome::empty("No workspaces", "Tap + to start one.")
@@ -47,7 +55,7 @@ impl MobileApp {
             }
         };
         let error = self.error.clone().map(chrome::error);
-        v_flex().size_full().child(header).children(error).child(body).into_any_element()
+        v_flex().size_full().child(header).children(search).children(error).child(body).into_any_element()
     }
 
     fn list(
@@ -60,19 +68,22 @@ impl MobileApp {
     ) -> AnyElement {
         let muted = look::colors(cx).text_muted;
         let mut sections = Vec::new();
-        let mut scroll = None;
         let workspaces = records.workspaces();
         for project in records.projects() {
             let in_project = |&w: &usize| workspaces[w].project_id == project.id && listed(&workspaces[w]);
             let mut shown: Vec<usize> = (0..workspaces.len()).filter(in_project).collect();
             let target = self.open.project.as_ref().filter(|target| target.id == project.id);
             if let Some(target) = target {
-                scroll = Some(target.reveal(sections.len()));
+                target.reveal(&self.open.scroll, sections.len());
             } else if shown.is_empty() {
                 continue;
             }
             Sort::default().sort(&mut shown, workspaces);
-            let mut section = v_flex().w_full().px(look::ROWS_INSET).child(heading(project, muted, window));
+            let mut section = v_flex().w_full().px(look::ROWS_INSET).child(
+                heading(&project.name, muted, window)
+                    .id(ElementId::Name(format!("project-{}", project.id).into()))
+                    .test_support(),
+            );
             for workspace in shown.into_iter().map(|w| &workspaces[w]) {
                 section = section.child(self.row(workspace, records, ready, window, cx));
             }
@@ -84,7 +95,8 @@ impl MobileApp {
             .min_h_0()
             .w_full()
             .overflow_y_scroll()
-            .when_some(scroll, StatefulInteractiveElement::track_scroll)
+            .restrict_scroll_to_axis()
+            .track_scroll(&self.open.scroll)
             .children(sections)
             .child(div().h(bottom))
             .test_support()
@@ -105,24 +117,39 @@ impl MobileApp {
         let signal = client_ui::workspace_signal(workspace, chats);
         let needs_a_look = client_core::marking::needs_a_look(workspace, chats, Session::unread);
         let id = workspace.id.clone();
+        let selected = self.selected(cx) == Some(&id);
         let name = div()
             .flex_1()
             .min_w_0()
             .typeset(Type::Body, window)
             .truncate()
-            .text_color(if needs_a_look { colors.text } else { colors.text_muted })
+            .text_color(if needs_a_look || selected { colors.text } else { colors.text_muted })
             .when(needs_a_look, look::Typeset::emphasis)
             .child(workspace.label().to_string());
         look::list_row(ElementId::Name(format!("workspace-{}", workspace.id).into()), ROW)
+            .chosen(selected)
             .off(!ready)
             .child(look::mark(signal, work, look::Size::Row, cx))
             .child(name)
             .opens()
-            .on_click(cx.listener(move |app, _, window, cx| app.open_workspace(&id, None, window, cx)))
+            .on_click(cx.listener(move |app, _, window, cx| app.choose_workspace(&id, window, cx)))
             .when(ready, |row| {
                 row.right_click_menu(self.workspace_menu(workspace, records.sessions(&workspace.id), cx))
             })
             .into_any_element()
+    }
+
+    pub(super) fn selected<'a>(&self, cx: &'a gpui_kit::App) -> Option<&'a WorkspaceId> {
+        self.open.chat.as_ref().map(|open| open.chat.read(cx).workspace())
+    }
+
+    pub(super) fn choose_workspace(&mut self, id: &WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected(cx) == Some(id) {
+            self.cancel_search(window, cx);
+            self.settle(Place::Chat, window, cx);
+        } else {
+            self.open_workspace(id, None, window, cx);
+        }
     }
 
     /// Needs a connection, since the chat reads its history from the hub.
@@ -153,9 +180,8 @@ impl MobileApp {
     }
 }
 
-fn heading(project: &Project, muted: gpui_kit::Hsla, window: &Window) -> AnyElement {
+pub(super) fn heading(name: &str, muted: gpui_kit::Hsla, window: &Window) -> gpui_kit::Div {
     div()
-        .id(ElementId::Name(format!("project-{}", project.id).into()))
         .h(RowSize::Small.height(window))
         .flex()
         .items_end()
@@ -164,7 +190,5 @@ fn heading(project: &Project, muted: gpui_kit::Hsla, window: &Window) -> AnyElem
         .typeset(Type::Detail, window)
         .emphasis()
         .text_color(muted)
-        .child(project.name.clone())
-        .test_support()
-        .into_any_element()
+        .child(name.to_owned())
 }

@@ -11,7 +11,7 @@ What's built, and what's designed and not built. The order things are built in, 
 | **Linux** | A first preview, as an AppImage for amd64 and ARM64 |
 | **Agents** | Claude, Codex and Antigravity, through their CLIs; Codex and Antigravity are exercised on macOS |
 | **The hub** | Runs on your machine. A paired desktop can connect over the internet or [on a shared network](guides/reach-a-nearby-hub.md) |
-| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with hubs and reaches them over the internet or a shared network, switches between them as the desktop does, lists a hub's workspaces, starts workspaces and chats with any agent the hub runs, works in their chats and [shows workspace diffs](guides/review-its-changes.md#on-an-iphone-or-ipad). A chat's prompt can be dictated, from the microphone in the composer, with a model that hears it on the phone, which it downloads once dictation is turned on. An iPad shows the phone's screens, at its own size |
+| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with hubs and reaches them over the internet or a shared network, switches between them as the desktop does, [switches workspaces from a chat](guides/switch-workspaces-on-iphone.md), starts workspaces and chats with any agent the hub runs, works in their chats and [shows workspace diffs](guides/review-its-changes.md#on-an-iphone-or-ipad). A chat's prompt can be dictated, from the microphone in the composer, with a model that hears it on the phone, which it downloads once dictation is turned on. An iPad shows the phone's screens, at its own size |
 
 [Install](get-started/install.md) says what each preview needs, and how it differs from the Mac.
 

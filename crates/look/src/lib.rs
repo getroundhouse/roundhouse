@@ -121,7 +121,7 @@ pub use mark::{Signal, Size, chat_mark, mark, template_mark, template_mark_size}
 pub use menus::shown_menu;
 pub use menus::{Menu, MenuRow, NoteKind, OpenMenu, RightClickMenu, menu, menu_row};
 pub use moving::{Moving, MovingMarks};
-pub use over::over;
+pub use over::{over, sliding_panel};
 pub use pills::{Pill, PillKind, pill};
 pub use pixels::pixels;
 pub use plan::{plan_colors, plan_texture};

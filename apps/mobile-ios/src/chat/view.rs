@@ -318,9 +318,11 @@ impl Render for ChatView {
             Some(shown) => read(&shown.transcript, window, cx),
             None => chrome::empty("Opening the chat", ""),
         };
-        back.by_swiping(v_flex().size_full())
+        v_flex()
+            .size_full()
             .child(
                 chrome::header(title, branch, Some(&back), Vec::new(), window, cx)
+                    .transparent()
                     .when(self.shown.is_some(), |bar| bar.menu("chats", chats_menu(cx.weak_entity()))),
             )
             .when_some(self.error.clone(), |d, error| {

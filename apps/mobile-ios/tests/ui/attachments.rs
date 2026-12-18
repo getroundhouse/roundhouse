@@ -78,6 +78,7 @@ fn a_screenshot_stays_with_the_draft_and_comes_back_after_a_refused_send(cx: &mu
     assert_eq!(saved.text, "What changed?");
     assert_eq!(saved.files[0].name, "Pasted image.png");
     assert!(phone.swipe_back(BackGesturePhase::Committed));
+    phone.tap("drawer-back");
     phone.open_chat(&workspace);
     phone.wait("the screenshot to come back", |phone| phone.has("composer-attachments"));
     phone.tap("send");

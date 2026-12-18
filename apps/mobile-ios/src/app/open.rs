@@ -1,10 +1,11 @@
 //! What's open is kept apart from how it's laid out, so a change of width opens nothing again.
 
-use std::cell::OnceCell;
+use std::cell::Cell;
 
 use gpui_kit::{Entity, ScrollHandle, Subscription};
 use protocol::model::ProjectId;
 
+use super::drawer::{Drawer, Pan};
 use crate::chat::ChatView;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -18,6 +19,7 @@ pub(super) enum Panel {
 
 pub(super) struct OpenChat {
     pub(super) chat: Entity<ChatView>,
+    pub(super) drawer: Drawer,
     pub(super) _events: Subscription,
 }
 
@@ -26,39 +28,26 @@ pub(super) struct Open {
     pub(super) chat: Option<OpenChat>,
     pub(super) panel: Option<Panel>,
     pub(super) project: Option<ProjectInList>,
+    pub(super) scroll: ScrollHandle,
+    pub(super) searching: bool,
+    pub(super) pan: Option<Pan>,
 }
 
 pub(super) struct ProjectInList {
     pub(super) id: ProjectId,
-    scroll: OnceCell<ScrollHandle>,
+    revealed: Cell<bool>,
 }
 
 impl ProjectInList {
-    pub(super) fn reveal(&self, index: usize) -> &ScrollHandle {
-        self.scroll.get_or_init(|| {
-            let scroll = ScrollHandle::new();
+    pub(super) fn reveal(&self, scroll: &ScrollHandle, index: usize) {
+        if !self.revealed.replace(true) {
             scroll.scroll_to_top_of_item(index);
-            scroll
-        })
+        }
     }
-}
-
-pub(super) enum OneAtATime<'a> {
-    List,
-    Panel(Panel),
-    Chat(&'a Entity<ChatView>),
 }
 
 impl Open {
     pub(super) fn project(id: ProjectId) -> Self {
-        Self { project: Some(ProjectInList { id, scroll: OnceCell::new() }), ..Self::default() }
-    }
-
-    pub(super) fn one_at_a_time(&self) -> OneAtATime<'_> {
-        match (self.panel, &self.chat) {
-            (Some(panel), _) => OneAtATime::Panel(panel),
-            (None, Some(open)) => OneAtATime::Chat(&open.chat),
-            (None, None) => OneAtATime::List,
-        }
+        Self { project: Some(ProjectInList { id, revealed: Cell::new(false) }), ..Self::default() }
     }
 }

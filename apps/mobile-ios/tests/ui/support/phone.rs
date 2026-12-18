@@ -81,6 +81,7 @@ impl<'a> Phone<'a> {
         // A hub answers on real threads, which the scheduler otherwise reports as nondeterminism.
         cx.executor().allow_parking();
         cx.update(gpui_kit::init);
+        cx.update(|cx| cx.set_reduce_motion(true));
         cx.update(|cx| mobile::the_retry_waits_are(RETRY_WAITS, cx));
         let (links, opened) = flume::unbounded();
         // An iPhone's screen, in points.

@@ -10,6 +10,7 @@ mod chat;
 #[cfg(target_os = "macos")]
 mod dictating;
 mod dictation;
+mod drawer;
 mod flows;
 mod follows;
 #[cfg(target_os = "macos")]

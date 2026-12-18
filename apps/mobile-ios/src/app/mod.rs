@@ -1,11 +1,14 @@
 mod asking;
+mod drawer;
 mod hub_info;
 mod hubs;
 mod mobile_app;
 mod new_workspace;
 mod open;
+mod opening;
 mod pairing;
 mod reopening;
+mod search;
 mod settings_screen;
 mod workspace_menu;
 mod workspaces;

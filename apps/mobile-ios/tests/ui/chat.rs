@@ -49,6 +49,8 @@ fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppC
     assert!(phone.swipe_back(BackGesturePhase::Cancelled), "the chat takes a swipe in from its edge");
     assert!(phone.has("composer"), "and stays when it's let go short");
     assert!(phone.swipe_back(BackGesturePhase::Committed));
+    assert!(phone.has("return-to-chat"));
+    phone.tap("drawer-back");
     assert!(phone.has("hub"), "the list");
     assert!(!phone.swipe_back(BackGesturePhase::Committed), "which has nothing to go back to");
 }

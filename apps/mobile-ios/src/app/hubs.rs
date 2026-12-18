@@ -34,6 +34,7 @@ impl MobileApp {
     pub(super) fn hubs_menu(&self, cx: &Context<Self>) -> impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static {
         let this = cx.weak_entity();
         let shown = self.shown_key();
+        let drawer = self.drawer_header();
         let hubs: Vec<(HubKey, String)> =
             self.hubs.all().iter().map(|hub| (hub.hub_key.clone(), hub.hub_name.clone())).collect();
         move |mut menu, _, _| {
@@ -42,6 +43,13 @@ impl MobileApp {
                 let row = look::menu_row(name.clone()).chosen(shown.as_ref() == Some(&key));
                 menu = menu.row(row.on_choose(move |window, cx| {
                     let _ = this.update(cx, |app, cx| app.show_hub(&key, window, cx));
+                }));
+            }
+            if drawer {
+                let details = this.clone();
+                let info = look::menu_row("Hub details").icon(IconName::Server);
+                menu = menu.separator().row(info.on_choose(move |_, cx| {
+                    let _ = details.update(cx, |app, cx| app.show_panel(Some(Panel::Hub), cx));
                 }));
             }
             let this = this.clone();
@@ -56,6 +64,7 @@ impl MobileApp {
     fn show_hub(&mut self, key: &HubKey, window: &mut Window, cx: &mut Context<Self>) {
         let Some(hub) = self.hubs.show(key).cloned() else { return };
         self.error = self.vault.save(&self.hubs).err().map(|e| format!("Couldn't keep which hub shows: {e}").into());
+        self.cancel_search(window, cx);
         self.open = Open::default();
         if self.followed.contains_key(key) {
             // One that caught up while another showed opens where it was left now, rather than at its next change.
@@ -98,6 +107,7 @@ impl MobileApp {
         })
         .detach();
         self.error = None;
+        self.cancel_search(window, cx);
         self.open = Open::default();
         self.pairing = Pairing::Idle;
         if let Some(next) = self.hubs.shown().cloned()

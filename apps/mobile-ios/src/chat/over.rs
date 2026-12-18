@@ -80,7 +80,7 @@ impl ChatView {
     }
 
     pub(super) fn show_links(&self, visible: bool, cx: &mut Context<Self>) {
-        let over = self.over.in_front();
+        let over = self.over.in_front() || self.read.behind_drawer;
         let linked = visible && self.over.front == Front::Linked;
         if self.links.set_shown(visible && !over) {
             cx.notify();
