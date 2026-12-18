@@ -1,7 +1,3 @@
----
-published: false
----
-
 # Review a tool request
 
 An agent can propose a change to your [project’s image script](set-up-a-projects-providers.md) from an ordinary workspace. You can finish typing in the composer while the request waits. Pressing Enter there never approves it.

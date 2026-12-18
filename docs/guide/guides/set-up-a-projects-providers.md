@@ -1,7 +1,3 @@
----
-published: false
----
-
 # Set up a project on a provider
 
 Your [hub](../concepts/the-hub.md) can offer several ways to run a workspace. For example, a hub on a Mac Studio can run workspaces directly on that Mac or give each one a separate Linux virtual machine. Each way is a **provider**.
