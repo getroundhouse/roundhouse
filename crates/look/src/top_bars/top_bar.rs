@@ -37,6 +37,7 @@ pub fn top_bar(title: impl Into<SharedString>) -> TopBar {
         start: Vec::new(),
         end: Vec::new(),
         clear: px(0.0),
+        transparent: false,
         id: None,
         menu: None,
     }
@@ -51,6 +52,7 @@ pub struct TopBar {
     start: Vec<Button>,
     end: Vec<Button>,
     clear: Pixels,
+    transparent: bool,
     id: Option<ElementId>,
     menu: Option<(ElementId, Build)>,
 }
@@ -80,6 +82,12 @@ impl TopBar {
     /// under.
     pub fn clear(mut self, top: Pixels) -> Self {
         self.clear = top;
+        self
+    }
+
+    /// Let the surface behind the bar show through, including its rounded corners.
+    pub fn transparent(mut self) -> Self {
+        self.transparent = true;
         self
     }
 
@@ -157,8 +165,14 @@ impl RenderOnce for TopBar {
             .child(side().children(start))
             .child(title)
             .child(side().justify_end().children(end));
-        let drawn =
-            div().flex_none().w_full().pt(self.clear).bg(colors.pane).text_color(colors.text).line_under(cx).child(row);
+        let drawn = div()
+            .flex_none()
+            .w_full()
+            .pt(self.clear)
+            .when(!self.transparent, |bar| bar.bg(colors.pane))
+            .text_color(colors.text)
+            .line_under(cx)
+            .child(row);
         match self.id {
             Some(id) => drawn.id(id).test_support().into_any_element(),
             None => drawn.into_any_element(),

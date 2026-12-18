@@ -1,7 +1,6 @@
+use client_core::workspace_order::search::rank;
 use protocol::fixtures;
 use protocol::model::WorkspaceStatus;
-
-use super::choices::rank;
 
 #[test]
 fn an_active_partial_match_beats_an_archived_exact_one_and_exact_beats_recent_within_each() {

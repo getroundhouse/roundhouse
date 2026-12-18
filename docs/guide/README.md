@@ -48,6 +48,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Review its changes](guides/review-its-changes.md): read the diff, and comment on it for the agent
 - [Take a pull request to merge](guides/take-a-pull-request-to-merge.md): the one thing in the way, and what to do about it
 - [Watch context and limits](guides/watch-context-and-limits.md): how full a chat is, and what's left of your plan
+- [Switch workspaces on iPhone](guides/switch-workspaces-on-iphone.md) and return to your place in a chat
 - [Switch workspaces, run commands and search transcripts](guides/search.md)
 - [Archive a project](guides/archive-a-project.md) and bring it back, remove a repository or delete archived work
 - [Archive and restore](guides/archive-and-restore.md): put a finished workspace away, and bring one back

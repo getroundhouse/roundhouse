@@ -115,7 +115,7 @@ impl ChatView {
 
     pub(super) fn dictation_follows_the_composer(&mut self, cx: &mut Context<Self>) {
         let question = self.shown.as_ref().is_some_and(|shown| shown.transcript.read(cx).question().is_some());
-        let shows = self.shown.is_some() && !question && !self.over.in_front();
+        let shows = self.shown.is_some() && !question && !self.read.behind_drawer && !self.over.in_front();
         self.composer.dictation.update(cx, |field, cx| field.set_enabled(shows, cx));
     }
 
