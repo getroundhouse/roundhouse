@@ -46,10 +46,10 @@ pub(super) fn type_in(ui: &mut Ui<'_>, id: &'static str, typed: &str) {
 
 pub(super) fn fill_in(ui: &mut Ui<'_>, name: &str, url: &str) {
     ui.click("mcp-add");
+    ui.paste_text(url);
     assert_eq!(label_of(ui, SIGN_IN_WAY), SIGN_IN_CHOSEN);
-    ui.paste_text(name);
-    assert!(ui.off("mcp-panel-go"), "until there's a URL");
-    type_in(ui, "mcp-url", url);
+    assert!(ui.off("mcp-panel-go"), "until there's a name");
+    type_in(ui, "mcp-name", name);
 }
 
 pub(super) fn choose(ui: &mut Ui<'_>, way: &'static str) {
@@ -180,8 +180,9 @@ fn escape_closes_the_dialog_then_settings(cx: &mut TestAppContext) {
     assert!(!ui.has("mcp-panel"), "the key's field: the panel closes");
     assert!(settings_showing(&mut ui), "the key's field: Settings stays");
     ui.click("mcp-add");
+    assert!(ui.has("mcp-url"));
     ui.press("escape");
-    assert!(!ui.has("mcp-panel"), "the name's field: the panel closes");
+    assert!(!ui.has("mcp-url") && settings_showing(&mut ui), "only the search dialog closes");
     ui.press("escape");
     assert!(!settings_showing(&mut ui), "no panel: Settings closes");
 }

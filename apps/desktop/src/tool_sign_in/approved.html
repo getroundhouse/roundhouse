@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+    <title>Approval received · Roundhouse</title>
+    <style>
+      :root {
+        --paper: #fbf8f5;
+        --ink: #261f1b;
+        --muted: #655a52;
+        --copper: #a45829;
+        --glint: #e39d61;
+        --glow: rgb(212 132 69 / 14%);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #140f0c;
+          --ink: #eee6e1;
+          --muted: #b8b1ac;
+          --copper: #d08a5c;
+          --glint: #ffe4c8;
+          --glow: rgb(208 138 92 / 14%);
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        place-items: center;
+        background: var(--paper);
+        color: var(--ink);
+        font: 1rem/1.55 system-ui, sans-serif;
+        text-align: center;
+      }
+      main {
+        box-sizing: border-box;
+        width: 100%;
+        padding: min(2rem, 5vh) 1.5rem min(4rem, 10vh);
+        max-width: 32rem;
+      }
+      .mark {
+        position: relative;
+        display: grid;
+        place-items: center;
+        isolation: isolate;
+        color: var(--copper);
+      }
+      .mark::before, .mark::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: -10rem 0 -5rem;
+        pointer-events: none;
+        mask-image: radial-gradient(ellipse closest-side, black, transparent);
+      }
+      .mark::before {
+        background: var(--glow);
+      }
+      .mark::after {
+        background: radial-gradient(currentColor 0.7px, transparent 1px) center / 5px 5px;
+        opacity: 0.32;
+      }
+      svg {
+        width: 10rem;
+        max-width: 100%;
+        display: block;
+      }
+      h1 {
+        margin: 1.5rem 0 0.75rem;
+        font-size: clamp(1.75rem, 5vw, 2.5rem);
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+        text-wrap: balance;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+        text-wrap: balance;
+      }
+      strong {
+        font-weight: 550;
+        color: var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="-80 -80 160 100" fill="none" stroke-linecap="round">
+          <defs>
+            <linearGradient id="copper" gradientTransform="rotate(18 .5 .5)">
+              <stop stop-color="currentColor"/>
+              <stop offset=".38" stop-color="currentColor"/>
+              <stop offset=".61" style="stop-color:var(--glint)"/>
+              <stop offset=".86" stop-color="currentColor"/>
+            </linearGradient>
+          </defs>
+          <g stroke="url(#copper)" stroke-width="3.8" stroke-dasharray="0 1">
+            <path d="M-76 0a76 76 0 0 1 152 0" pathLength="40"/>
+            <path d="M-68.4 0a68.4 68.4 0 0 1 136.8 0" pathLength="36"/>
+            <path d="M-60.8 0a60.8 60.8 0 0 1 121.6 0" pathLength="32"/>
+            <path d="M-53.2 0a53.2 53.2 0 0 1 106.4 0" pathLength="28"/>
+            <path d="M-45.6 0a45.6 45.6 0 0 1 91.2 0" pathLength="24"/>
+            <path d="M-38 0a38 38 0 0 1 76 0" pathLength="20"/>
+            <path d="M-30.4 0a30.4 30.4 0 0 1 60.8 0" pathLength="16"/>
+          </g>
+          <circle r="17" stroke="currentColor" fill="var(--paper)" stroke-width="2"/>
+          <path d="M-7 0l5 5 9-10" stroke="currentColor" stroke-width="2.75" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1>Approval received</h1>
+      <p><strong>Roundhouse</strong> is finishing sign-in.</p>
+      <p>You can close this tab and return to the app.</p>
+    </main>
+  </body>
+</html>

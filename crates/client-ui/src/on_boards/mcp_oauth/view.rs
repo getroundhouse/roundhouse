@@ -4,10 +4,11 @@ use client_core::mcp_oauth::{Draft, Permissions as Choices, REJECTED_CLIENT, SER
 use gpui_kit::{AnyElement, App, IntoElement as _, Window};
 use look::Dialog;
 use look::on_boards::Undecided;
-use protocol::client::mcp_oauth::{Review, Saved};
+use protocol::client::mcp_oauth::{OAuthErrorCode, Review, Saved};
 use protocol::client::tool_sign_ins::REDIRECT_PORTS;
 
 use super::examples::input;
+use super::refusal::Refusal;
 use crate::mcp_oauth::{Screen, View, problem};
 
 #[derive(Clone, Copy)]
@@ -16,6 +17,9 @@ pub enum OAuthView {
     Clients(Example),
     Empty(Example),
     Filled(Example),
+    GoogleBranding,
+    DriveSetup,
+    RefusedSignIn(Refusal),
     Entered(Example),
     GmailReady,
     CalendarReady,
@@ -29,6 +33,7 @@ pub enum OAuthView {
 
 #[derive(Clone, Copy)]
 pub enum Example {
+    Analysis,
     Drive,
     Gmail,
     Calendar,
@@ -39,6 +44,7 @@ pub enum Example {
 
 #[derive(Clone, Copy)]
 pub enum Permissions {
+    Analysis,
     Drive,
     DriveAll,
     Calendar,
@@ -58,7 +64,36 @@ pub(super) struct Sample {
 }
 
 impl Sample {
-    pub(super) fn show(&self, screen: &Screen, show: Show, window: &Window, cx: &App) -> AnyElement {
+    fn drive_setup(&mut self, entered: bool) -> Screen {
+        let mut draft = Example::Drive.draft();
+        draft.settings.selected.clone_from(&draft.settings.offered);
+        if entered {
+            draft.client = Some(Example::Drive.entered());
+        }
+        self.draft = Some(draft);
+        Screen::Settings
+    }
+
+    fn setup(&mut self, example: Example, view: OAuthView, window: &mut Window, cx: &mut App) -> Screen {
+        let mut draft = example.draft();
+        let initial = matches!(view, OAuthView::Settings(_) | OAuthView::Clients(_));
+        if initial && !matches!(example, Example::Existing | Example::Notion | Example::Analysis) {
+            draft.settings.selected.clear();
+        }
+        if matches!(view, OAuthView::Entered(_)) {
+            draft.client = Some(example.entered());
+        }
+        self.draft = Some(draft);
+        if matches!(view, OAuthView::Clients(_)) {
+            Screen::Choose
+        } else if matches!(view, OAuthView::Filled(_) | OAuthView::Empty(_)) {
+            example.details(matches!(view, OAuthView::Filled(_)), window, cx)
+        } else {
+            Screen::Settings
+        }
+    }
+
+    pub(super) fn dialog(&self, screen: &Screen, window: &Window, cx: &App) -> Dialog {
         let view = View {
             project: "roundhouse",
             clients: &self.clients,
@@ -71,7 +106,7 @@ impl Sample {
             window,
             cx,
         };
-        show(view.dialog(screen), window, cx)
+        view.dialog(screen)
     }
 }
 
@@ -84,24 +119,15 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
             | V::Clients(example)
             | V::Entered(example)
             | V::Filled(example)
-            | V::Empty(example) => {
-                let mut draft = example.draft();
-                if matches!(view, V::Settings(_) | V::Clients(_))
-                    && !matches!(example, Example::Existing | Example::Notion)
-                {
-                    draft.settings.selected.clear();
-                }
-                if matches!(view, V::Entered(_)) {
-                    draft.client = Some(example.entered());
-                }
-                sample.draft = Some(draft);
-                if matches!(view, V::Clients(_)) {
-                    Screen::Choose
-                } else if matches!(view, V::Filled(_) | V::Empty(_)) {
-                    example.details(matches!(view, V::Filled(_)), window, cx)
-                } else {
-                    Screen::Settings
-                }
+            | V::Empty(example) => sample.setup(example, view, window, cx),
+            V::GoogleBranding => sample.setup(Example::Drive, V::Filled(Example::Drive), window, cx),
+            V::DriveSetup => sample.drive_setup(false),
+            V::RefusedSignIn(refusal) => {
+                let screen = sample.drive_setup(true);
+                let code = OAuthErrorCode::parse(refusal.code());
+                sample.problem =
+                    sample.draft.as_ref().zip(code).map(|(draft, code)| client_core::mcp_oauth::refusal(draft, &code));
+                screen
             }
             V::GmailReady | V::CalendarReady => {
                 sample.draft =
@@ -133,18 +159,22 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
                 Screen::Settings
             }
         };
-        sample.show(&screen, show, window, cx)
+        show(sample.dialog(&screen, window, cx), window, cx)
     })
 }
 
 fn picker(which: Permissions, sample: &mut Sample, window: &mut Window, cx: &mut App) -> Screen {
     let (example, query) = match which {
+        Permissions::Analysis => (Example::Analysis, ""),
         Permissions::Drive | Permissions::DriveAll | Permissions::Required => (Example::Drive, ""),
         Permissions::Calendar => (Example::Calendar, "events"),
         Permissions::Slack | Permissions::SlackResults => (Example::Slack, "users:read"),
         Permissions::Custom => return Screen::Custom(input("tasks:read", "Scope name", false, window, cx)),
     };
     let mut draft = example.draft();
+    if matches!(which, Permissions::Analysis) {
+        draft.settings.selected.truncate(1);
+    }
     if matches!(which, Permissions::Required) {
         draft.target.name = "Reports".into();
         draft.settings.offered = vec!["reports:read".into(), "reports:export".into()];

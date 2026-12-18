@@ -1,4 +1,4 @@
-use client_core::mcp_oauth::Draft;
+use client_core::mcp_oauth::{Draft, GOOGLE, SLACK};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{App, AppContext as _, Entity, Window};
 use protocol::client::mcp_oauth::{ClientSecret, Registration, Saved, Selection, Settings, Setup, Target};
@@ -6,8 +6,6 @@ use protocol::client::mcp_oauth::{ClientSecret, Registration, Saved, Selection, 
 use super::view::Example;
 use crate::mcp_oauth::Screen;
 
-pub(super) const GOOGLE: &str = "https://accounts.google.com";
-pub(super) const SLACK: &str = "https://mcp.slack.com";
 pub(super) const OFFICE: &str = "472918630521-6d4m2r9n1q5c8k3s7v0b4j2f9h6p1ta8.apps.googleusercontent.com";
 pub(super) const PLANNING: &str = "472918630521-89pq2ha38n5k7w3t2m9f9hc1jj2d67ke.apps.googleusercontent.com";
 
@@ -49,6 +47,7 @@ impl Example {
             Self::Calendar => ("Planning", PLANNING, "example-secret"),
             Self::Slack => ("Internal", "123456789.987654321", ""),
             Self::Notion => ("Notes", "notes-desktop", ""),
+            Self::Analysis => ("Benchmarks", "benchmarks-desktop", ""),
         }
     }
 
@@ -78,11 +77,22 @@ impl Example {
             Self::Notion => {
                 ("Notion", "mcp.notion.com/mcp", "https://mcp.notion.com", &["default"][..], &["default"][..])
             }
+            Self::Analysis => (
+                "Artificial Analysis",
+                "mcp.artificialanalysis.ai/mcp",
+                "https://artificialanalysis.ai",
+                ANALYSIS_SCOPES,
+                ANALYSIS_SCOPES,
+            ),
         };
         let editing = matches!(self, Self::Existing);
         let mut settings = Settings {
             issuer: issuer.into(),
-            setup: if matches!(self, Self::Notion) { Setup::ClientDocument } else { Setup::Registered },
+            setup: if matches!(self, Self::Notion | Self::Analysis) {
+                Setup::ClientDocument
+            } else {
+                Setup::Registered
+            },
             clients: Vec::new(),
             offered: offered.iter().map(|s| (*s).into()).collect(),
             selected: selected.iter().map(|s| (*s).into()).collect(),
@@ -97,7 +107,7 @@ impl Example {
                 settings.clients.push(app);
                 Some(selected)
             }
-            Self::Notion => Some(Selection::Automatic),
+            Self::Notion | Self::Analysis => Some(Selection::Automatic),
             Self::Drive | Self::Slack => None,
         };
         let target = Target {
@@ -111,6 +121,7 @@ impl Example {
     }
 }
 
+const ANALYSIS_SCOPES: &[&str] = &["language:read", "media:read", "hardware:read", "offline_access"];
 const DRIVE_SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/drive.file",

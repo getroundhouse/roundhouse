@@ -88,6 +88,10 @@ impl Asked {
 }
 
 impl Query {
+    pub(crate) fn has(&self, name: &str) -> bool {
+        form_urlencoded::parse(self.as_str().as_bytes()).any(|(named, _)| named == name)
+    }
+
     /// The value of `name`, as a form's encoding has it, or `None` where the query gives it twice, or not at all.
     pub(crate) fn value(&self, name: &str) -> Option<String> {
         let mut said = form_urlencoded::parse(self.as_str().as_bytes()).filter(|(named, _)| named == name);

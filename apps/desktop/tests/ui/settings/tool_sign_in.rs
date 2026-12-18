@@ -162,7 +162,7 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
     let answered = back.follow();
 
     assert_eq!(answered.status, 200);
-    assert!(answered.body.contains("Go back to Roundhouse"), "{}", answered.body);
+    assert!(answered.body.contains("Approval received"), "{}", answered.body);
     ui.wait("the server", |ui| auth_of(ui, "Linear") == Some(WORKS) && !ui.has("mcp-panel"));
     let linear = named(&ui, "Linear").unwrap();
     assert!(!ui.has(row(&linear.id)));
@@ -212,10 +212,16 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     let (hub, serving) = (project_hub(), TestHub::start_tool_server(script));
     hub.project("other");
     let mut ui = in_servers(cx, &hub);
-    fill_in(&mut ui, "Linear", "mcp.example.com/mcp");
+    ui.click("mcp-add");
+    ui.paste_text("https://");
     ui.press("enter");
-    let not_a_url = "Couldn't sign in: an MCP server's URL starts with http:// or https://";
-    assert_eq!(refused(&mut ui), not_a_url, "before the hub asks anyone");
+    assert!(!ui.has("mcp-panel-go") && !ui.has("mcp-name"));
+    type_in(&mut ui, "mcp-url", "Linear");
+    ui.click("Linear");
+    ui.click("catalog-edit");
+    type_in(&mut ui, "mcp-url", "mcp.linear.app/mcp");
+    ui.press("enter");
+    assert_eq!(refused(&mut ui), "Couldn't sign in: an MCP server's URL starts with http:// or https://");
     type_in(&mut ui, "mcp-url", serving.server().as_str());
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);

@@ -1,9 +1,9 @@
-use client_core::mcp_oauth::{Draft, REJECTED_CLIENT, busy, problem};
+use client_core::mcp_oauth::{DECLINED, Draft, REJECTED_CLIENT, busy, problem, refusal};
 use client_core::records::Snapshot;
 use client_core::tool_sign_ins::{Begun, begun, couldnt_finish, couldnt_start};
 use client_core::{ClientError, Hub, new_tool_sign_in_id};
 use gpui_kit::Context;
-use protocol::client::mcp_oauth::{Finish, Finished, Problem, Started, Target};
+use protocol::client::mcp_oauth::{Finish, Finished, OAuthErrorCode, Problem, Started, Target};
 use protocol::client::tool_sign_ins::{
     REDIRECT_PORTS, SIGN_IN_WAITS, ToolSignInCancel, ToolSignInFinish, ToolSignInPage, ToolSignInReturned,
     ToolSignInStart, redirect,
@@ -19,7 +19,6 @@ use crate::timers::Timers;
 #[derive(Default)]
 pub(crate) struct ToolSigningIn {
     hub: Option<Hub>,
-    records: Snapshot,
     under_way: Option<UnderWay>,
 }
 
@@ -41,7 +40,6 @@ impl ToolSigningIn {
 
     /// A project or server removed elsewhere no longer has a page to cancel from.
     pub(crate) fn follow(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
-        self.records = records.clone();
         if self.under_way().is_some_and(|current| current.project(records).is_none()) {
             self.put_away(cx);
         }
@@ -55,10 +53,11 @@ impl ToolSigningIn {
         if let SignInTo::Again { id, .. } = &to
             && let Some(hub) = self.hub.as_ref().filter(|hub| hub.has_mcp_oauth())
         {
-            let Some(server) = self.records.tool_server(id) else {
+            let Some(records) = hub.records().map(|feed| feed.snapshot()) else { return false };
+            let Some(server) = records.tool_server(id) else {
                 return false;
             };
-            let Some(project) = self.records.projects().iter().find(|p| p.has_tool_server(id)) else {
+            let Some(project) = records.projects().iter().find(|p| p.has_tool_server(id)) else {
                 return false;
             };
             let target = Target {
@@ -217,7 +216,7 @@ impl ToolSigningIn {
         };
         let Stands::Starting(Starting { bound: Some(bound) }) = stands else { return };
         let stands = match answer {
-            Ok(Begun::Page(page)) => self.wait(&id, &page, bound, seven, cx),
+            Ok(Begun::Page(page)) => self.wait(&id, &page, bound, oauth.as_ref(), cx),
             Ok(Begun::NoPage(no_page)) => Stands::NoWay(no_page),
             Err(e) => Stands::Failed(couldnt_start(&e)),
         };
@@ -230,18 +229,20 @@ impl ToolSigningIn {
         id: &ToolSignInId,
         page: &ToolSignInPage,
         bound: Bound,
-        seven: bool,
+        draft: Option<&Draft>,
         cx: &mut Context<Self>,
     ) -> Stands {
         let failed = |why: String| {
-            self.cancel_at_hub(id.clone(), seven);
+            self.cancel_at_hub(id.clone(), draft.is_some());
             Stands::Failed(why)
         };
         let Some(page) = SignInPage::checked(page) else { return failed(words::NO_PAGE.to_string()) };
-        let listening = match sent_back::listen(bound, page.state().clone(), Timers::of(cx).tool_sign_in_sends_back) {
-            Ok(listening) => listening,
-            Err(e) => return failed(words::couldnt_listen(&e)),
-        };
+        let flow = sent_back::Flow::Tools { issuer: draft.map(|d| d.settings.issuer.clone()) };
+        let listening =
+            match sent_back::listen(bound, page.state().clone(), flow, Timers::of(cx).tool_sign_in_sends_back) {
+                Ok(listening) => listening,
+                Err(e) => return failed(words::couldnt_listen(&e)),
+            };
         cx.open_url(page.url());
         let (id, ended) = (id.clone(), listening.ended());
         let sent_back = cx.spawn(async move |this, cx| {
@@ -288,11 +289,18 @@ impl ToolSigningIn {
         finishing.sent = Some((round, answering));
     }
 
+    fn refused(&mut self, id: &ToolSignInId, code: &OAuthErrorCode, cx: &mut Context<Self>) {
+        if let Some(draft) = self.under_way.as_ref().filter(|u| &u.id == id).and_then(|u| u.oauth.as_ref()) {
+            self.failed(id, refusal(draft, code), cx);
+        }
+    }
+
     /// One the connection lost is sent again on the next connection.
     fn finished(&mut self, id: &ToolSignInId, answer: client_core::Result<Finished>, cx: &mut Context<Self>) {
         match answer {
-            Ok(Finished::Failed(why)) => self.oauth_failed(id, why, cx),
-            Ok(Finished::Declined) => self.failed(id, "You didn’t approve access. Nothing changed.".into(), cx),
+            Ok(Finished::Failed(why, None)) => self.oauth_failed(id, why, cx),
+            Ok(Finished::Failed(_, Some(code))) => self.refused(id, &code, cx),
+            Ok(Finished::Declined) => self.failed(id, DECLINED.into(), cx),
             Ok(Finished::RejectedClient) => self.failed(id, REJECTED_CLIENT.into(), cx),
             Ok(Finished::SignedIn(_)) => {
                 self.under_way.take_if(|under_way| under_way.id == *id);

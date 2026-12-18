@@ -1,4 +1,4 @@
-use client_core::mcp_oauth::{Draft, description, provider, saved};
+use client_core::mcp_oauth::{Draft, GOOGLE, description, provider, saved};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{Div, ParentElement as _, Styled as _, div};
@@ -114,7 +114,12 @@ impl View<'_> {
     pub(super) fn details(&self, draft: &Draft, name: &Field, id: &Field, secret: &Field) -> Dialog {
         let (window, cx) = (self.window, self.cx);
         look::dialog(format!("Client details for {}", draft.target.name))
-            .lead("Enter the details of an app you registered. If the service asks for a redirect URI, copy it below.")
+            .lead(if draft.settings.issuer == GOOGLE {
+                "If Google asks for a redirect URI, copy it below. Client name is local to this project. Google shows the \
+                 app name from Google Auth Platform → Branding."
+            } else {
+                "Enter the details of an app you registered. If the service asks for a redirect URI, copy it below."
+            })
             .child(
                 v_flex()
                     .gap(Space::Small)

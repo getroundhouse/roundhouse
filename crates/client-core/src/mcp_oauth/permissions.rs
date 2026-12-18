@@ -65,8 +65,8 @@ impl Permissions {
 /// A familiar identifier can mean something different at another issuer. Keep the exact scope visible.
 pub fn description<'a>(issuer: &str, id: &'a str) -> &'a str {
     match issuer {
-        "https://accounts.google.com" => google(id),
-        "https://mcp.slack.com" => slack(id),
+        super::GOOGLE => google(id),
+        super::SLACK => slack(id),
         _ => id,
     }
 }

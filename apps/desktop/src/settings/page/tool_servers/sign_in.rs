@@ -4,6 +4,7 @@
 use gpui_kit::{App, Context, Window};
 use protocol::model::ToolServer;
 
+use super::going::FormStands;
 use super::kept::Kept;
 use super::words;
 use crate::tool_sign_in::{SignInTo, Stands, ToolSigningIn, UnderWay};
@@ -20,13 +21,10 @@ impl Kept {
     }
 
     pub(super) fn put_away_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let restore = self.signing_in_here(cx).and_then(|under| {
-            let draft = under.oauth.as_ref()?;
-            (!matches!(under.to(), SignInTo::Again { .. })).then(|| (under.to().clone(), draft.clone()))
-        });
+        let restore = self.signing_in_here(cx).and_then(|under| Some((under.to().clone(), under.setup()?.clone())));
         self.signing_in.update(cx, ToolSigningIn::put_away);
         if let Some((to, draft)) = restore {
-            self.open_sign_in_refused(to, "Sign-in cancelled.".into(), window, cx);
+            self.reopen_form(to, window, cx);
             self.show_review(draft, None);
         }
     }
@@ -47,11 +45,15 @@ impl Kept {
     }
 
     pub(super) fn follow_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((to, why)) = self.signing_in_here(cx).and_then(came_to_nothing) {
-            let draft = self.signing_in_here(cx).and_then(|under| under.oauth.clone());
-            self.open_sign_in_refused(to, why.clone(), window, cx);
+        if let Some(under) = self.signing_in_here(cx)
+            && let Some((to, why)) = came_to_nothing(under)
+        {
+            let draft = under.setup().cloned();
+            self.reopen_form(to, window, cx);
             if let Some(draft) = draft {
                 self.show_review(draft, Some(why));
+            } else if let Some(form) = &mut self.form {
+                form.stands = FormStands::Refused(why);
             }
             self.signing_in.update(cx, ToolSigningIn::put_away);
         }

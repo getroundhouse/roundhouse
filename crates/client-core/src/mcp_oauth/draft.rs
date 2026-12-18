@@ -3,6 +3,9 @@ use protocol::model::ToolSignInId;
 
 use super::words::problem;
 
+pub const GOOGLE: &str = "https://accounts.google.com";
+pub const SLACK: &str = "https://mcp.slack.com";
+
 #[derive(Clone)]
 pub struct Draft {
     pub target: Target,
@@ -13,8 +16,8 @@ pub struct Draft {
 
 pub fn provider(issuer: &str) -> &str {
     match issuer {
-        "https://accounts.google.com" => "Google",
-        "https://mcp.slack.com" => "Slack",
+        GOOGLE => "Google",
+        SLACK => "Slack",
         "https://mcp.notion.com" => "Notion",
         _ => issuer.strip_prefix("https://").unwrap_or(issuer),
     }
@@ -52,11 +55,8 @@ impl Draft {
             }
         };
         let client = choose(&settings);
-        if settings.selected.is_empty() && settings.offered.len() == 1 && settings.setup != Setup::Registered {
-            settings.selected = settings.offered.clone();
-        }
         let allows_defaults = settings.offered.is_empty() && settings.required.is_empty();
-        for id in &settings.selected {
+        for id in settings.required.iter().chain(&settings.selected) {
             if !settings.offered.contains(id) {
                 settings.offered.push(id.clone());
             }

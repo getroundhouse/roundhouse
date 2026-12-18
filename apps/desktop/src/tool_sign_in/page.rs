@@ -62,7 +62,8 @@ pub(crate) fn listen_for_plan(
     {
         return Err(words::NO_PAGE.to_string());
     }
-    sent_back::listen(bound, checked.state().clone(), limit).map_err(|e| words::couldnt_listen(&e))
+    sent_back::listen(bound, checked.state().clone(), sent_back::Flow::Plan, limit)
+        .map_err(|e| words::couldnt_listen(&e))
 }
 
 #[cfg(test)]

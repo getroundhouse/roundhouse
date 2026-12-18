@@ -101,8 +101,8 @@ impl Kept {
             url: form.url.value(cx),
             existing: form.had().map(|s| s.rev),
         };
-        if self.oauth.draft.as_ref().is_some_and(|d| d.target == target) {
-            self.oauth.screens.push(Screen::Settings);
+        if let Some(draft) = self.oauth.draft.as_ref().filter(|d| d.target == target) {
+            self.proceed(draft.clone(), direct, window, cx);
             cx.notify();
             return;
         }
@@ -144,11 +144,18 @@ impl Kept {
             .map_err(|e| words::couldnt("check OAuth settings", &e))
             .and_then(|review| Draft::reviewed(target, review));
         match reviewed {
-            Ok(draft) if direct && draft.ready() && !draft.supplied() => self.launch(draft, window, cx),
-            Ok(draft) => self.show_review(draft, None),
+            Ok(draft) => self.proceed(draft, direct, window, cx),
             Err(why) => form.stands = FormStands::Refused(why),
         }
         cx.notify();
+    }
+
+    fn proceed(&mut self, draft: Draft, direct: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if direct && draft.ready() && !draft.supplied() {
+            self.launch(draft, window, cx);
+        } else {
+            self.show_review(draft, None);
+        }
     }
 
     pub(in super::super) fn show_review(&mut self, draft: Draft, why: Option<String>) {

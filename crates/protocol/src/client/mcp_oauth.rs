@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use rrpc::minicbor::{Decoder, decode};
+
 use super::tool_sign_ins::{REDIRECT_PORTS, ToolSignInPage, ToolSignInReturned, redirect};
 use crate::model::{ProjectId, Rev, ToolServerId, ToolSignInId};
 
@@ -237,7 +239,32 @@ pub enum Finished {
     #[n(3)]
     Declined,
     #[n(4)]
-    Failed(#[n(1)] Problem),
+    /// Older desktops use the recovery alone. Only a short OAuth identifier can accompany it.
+    Failed(#[n(1)] Problem, #[n(2)] Option<OAuthErrorCode>),
+}
+
+/// Only the short identifier from `error` can be shown. Descriptions and URLs can contain credentials.
+#[rrpc::message(transparent)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OAuthErrorCode(#[cbor(decode_with = "validated")] String);
+
+impl OAuthErrorCode {
+    pub fn parse(value: &str) -> Option<Self> {
+        let valid = value.len() <= 64
+            && value.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            && value.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+        valid.then(|| Self(value.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+fn validated<C>(decoder: &mut Decoder<'_>, _: &mut C) -> Result<String, decode::Error> {
+    OAuthErrorCode::parse(decoder.str()?)
+        .map(|code| code.0)
+        .ok_or_else(|| decode::Error::message("invalid OAuth error code"))
 }
 
 // Discovery can take 30 seconds, plus registration. Token exchange and local edits have shorter bounds.
@@ -264,4 +291,50 @@ pub trait McpOAuth {
 
     #[rpc(timeout = LOCAL, retry = never)]
     fn manage(request: Manage) -> Command<Clients>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[rrpc::message]
+    #[derive(Debug, PartialEq, Eq)]
+    enum Earlier {
+        #[n(4)]
+        Failed(#[n(1)] Problem),
+    }
+
+    #[test]
+    fn only_short_oauth_identifiers_survive_the_wire() {
+        let code = OAuthErrorCode::parse("unapproved_scope").unwrap();
+        let bytes = rrpc::encode("unapproved_scope".to_owned()).unwrap();
+        assert_eq!(rrpc::encode(code.clone()).unwrap(), bytes);
+        assert_eq!(rrpc::decode::<OAuthErrorCode>(&bytes).unwrap(), code);
+        assert!(OAuthErrorCode::parse(&"a".repeat(64)).is_some());
+        for bad in [
+            "",
+            "_code",
+            "aB",
+            "a2",
+            "a-b",
+            "https://example.com",
+            "one two",
+            "x=secret",
+            "error\ncode",
+            &"a".repeat(65),
+        ] {
+            assert!(OAuthErrorCode::parse(bad).is_none(), "{bad:?}");
+            assert!(rrpc::decode::<OAuthErrorCode>(&rrpc::encode(bad.to_owned()).unwrap()).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn peers_without_an_error_identifier_still_read_the_recovery() {
+        let old = Earlier::Failed(Problem::StartAgain);
+        let new = Finished::Failed(Problem::StartAgain, Some(OAuthErrorCode::parse("invalid_scope").unwrap()));
+        let read: Earlier = rrpc::decode(&rrpc::encode(new).unwrap()).unwrap();
+        assert_eq!(read, old);
+        let read: Finished = rrpc::decode(&rrpc::encode(old).unwrap()).unwrap();
+        assert_eq!(read, Finished::Failed(Problem::StartAgain, None));
+    }
 }

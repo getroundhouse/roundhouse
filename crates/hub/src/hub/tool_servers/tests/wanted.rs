@@ -1,16 +1,58 @@
 use std::sync::Arc;
 
+use protocol::client::mcp_oauth::{Review, Target};
+use protocol::client::tool_server_saves::SaveWhen;
+use protocol::client::tool_servers::ToolServerAdd;
 use protocol::client::tool_sign_ins::ToolSignInTo;
-use protocol::model::{ToolScopes, ToolServerAuth, ToolSignInStatus};
+use protocol::model::{ToolScopes, ToolServerAuth, ToolServerAuthGiven, ToolServerKey, ToolSignInStatus};
 use protocol::worker::{AskForToolAccess, AskReply, TokenNumber, ToolAccess, WorkerAsk};
 use tool_sign_in::{Script, StandIn};
 
-use super::support::{WORKS, page, servers, signed_in, start, told, visited};
+use super::support::{WORKS, finished, in_project, page, save, servers, signed_in, start, told, visited};
 use crate::hub::Hub;
 use crate::hub::tests::hub_in;
 use crate::worker_link::WorkerLink;
 
 const NEEDS_MORE_ACCESS: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsMoreAccess };
+
+async fn selected(hub: &Hub, target: &Target) -> Vec<String> {
+    let Review::Settings(review) = hub.oauth_inspect(target.clone()).await.unwrap() else { panic!() };
+    review.selected
+}
+
+#[tokio::test]
+async fn only_a_reconnect_to_the_same_server_and_issuer_keeps_a_narrower_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let script = Script { challenge_scope: Some("read"), server_scopes: Some(vec!["write"]), ..Script::default() };
+    let service = StandIn::with(script.clone()).await;
+    let mut target = Target {
+        project: "r".into(),
+        server: "t".into(),
+        name: "Reports".into(),
+        url: service.server().to_string(),
+        existing: None,
+    };
+    assert_eq!(selected(&hub, &target).await, ["read", "write"]);
+
+    let auth = ToolServerAuthGiven::Key { header: "Authorization".into(), key: ToolServerKey::new("made-up-key") };
+    let add = ToolServerAdd { id: target.server.clone(), name: target.name.clone(), url: target.url.clone(), auth };
+    let saving = save(&hub, "add", in_project(add), SaveWhen::Anyway).unwrap();
+    saving.saved.await.unwrap().unwrap();
+    target.existing = Some(servers(&hub)[0].rev);
+    assert_eq!(selected(&hub, &target).await, ["read", "write"], "switching from a key");
+
+    let to = ToolSignInTo::Edit { id: target.server.clone(), name: None, url: None };
+    let signed = finished(&hub, &service, start("sign-in", to)).await.unwrap();
+    target.existing = Some(signed.rev);
+    assert_eq!(selected(&hub, &target).await, ["read"], "the previous request when the grant was omitted");
+
+    service.change(|s| s.issuer_path = "/another");
+    assert_eq!(selected(&hub, &target).await, ["read", "write"], "new issuer");
+    let other = StandIn::with(script).await;
+    target.url = other.server().to_string();
+    assert_eq!(selected(&hub, &target).await, ["read", "write"], "new server");
+}
 
 async fn asked(hub: &Arc<Hub>, refused: TokenNumber) -> ToolAccess {
     let wants = ToolScopes::of(["admin", "write"]);

@@ -86,7 +86,7 @@ impl ToolSignIn {
         let answer = renewable.method.exchange(&calls, &endpoint, &renewable.client_id, secret, &form).await?;
         if let Some(Refusal { error }) = refused(&answer) {
             let of_document = renewable.client_id == self.document;
-            if matches!(error.as_str(), INVALID_GRANT | "invalid_refresh_token")
+            if matches!(error.code(), Some(INVALID_GRANT | "invalid_refresh_token"))
                 || (error.is_invalid_client() && !of_document && secret.is_none())
             {
                 return Ok(Renewal::SignInAgain(error));
