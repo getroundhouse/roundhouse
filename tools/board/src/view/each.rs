@@ -75,7 +75,7 @@ fn names(copy: &Node) -> &[String] {
         Node::For(each) => &each.names,
         Node::Says(_)
         | Node::Group(_)
-        | Node::Screen(_)
+        | Node::Scene(_)
         | Node::Box(_)
         | Node::Text(_)
         | Node::Icon(_)

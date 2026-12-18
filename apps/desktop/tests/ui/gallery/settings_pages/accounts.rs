@@ -1,65 +1,11 @@
 #![cfg(test)]
-use std::rc::Rc;
-
-use client_core::records::Snapshot;
-use client_ui::chatgpt::Panel;
-use desktop::settings_pages::{AccountForm, AgentPage, Agents, Login, MachineLogin};
-use gpui_kit::component::input::InputState;
-use gpui_kit::{Context, IntoElement, Render, Window};
-use protocol::model::{Account, AgentKind, Reserve};
+use desktop::settings_pages::{AgentPage, Login, MachineLogin};
+use protocol::model::{Account, AgentKind};
+use scenes::fixtures as worlds;
+use scenes::settings::{Edit, Logins};
 use test_hub::{HOUR_MS, NOW_MS};
 
-use super::super::worlds;
 use super::picture::{draw, snapshot};
-
-#[derive(Clone, Copy)]
-enum Edit {
-    Token,
-    Reserve,
-    Plan(Panel<'static>),
-}
-
-struct Logins {
-    records: Snapshot,
-    agent: AgentKind,
-    page: AgentPage,
-    edit: Option<Edit>,
-    machines: Vec<MachineLogin>,
-}
-
-impl Render for Logins {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let token = window.use_keyed_state("token", cx, |window, cx| {
-            InputState::new(window, cx).masked(true).default_value("made-up-token")
-        });
-        let name = window
-            .use_keyed_state("name", cx, |window, cx| InputState::new(window, cx).default_value("Build machines"));
-        let form = self.edit.map(|edit| match edit {
-            Edit::Token => {
-                AccountForm::Token { token: &token, name: (self.page == AgentPage::Connect).then_some(&name) }
-            }
-            Edit::Reserve => AccountForm::Reserve(Reserve::new(25)),
-            Edit::Plan(plan) => AccountForm::ChatGpt(plan),
-        });
-        let agents = agents::descriptions();
-        let defaults = self.records.hub_settings().and_then(|s| s.account_defaults.as_deref()).unwrap_or_default();
-        let page = Agents {
-            records: &self.records,
-            agents: &agents,
-            agent: self.agent,
-            machines: &self.machines,
-            defaults,
-            page: &self.page,
-            local: true,
-            skip_checks: Some(false),
-            codex_apps: Some(false),
-            now_ms: NOW_MS,
-            disabled: false,
-            handle: Rc::new(|_, _, _| {}),
-        };
-        page.draw(window.viewport_size().width - look::Space::XXLarge.size() * 2.0, form, window, cx)
-    }
-}
 
 fn local(agent: AgentKind) -> MachineLogin {
     MachineLogin {
@@ -174,36 +120,14 @@ fn codex_sign_in_and_renewal() {
     let mut differences = Vec::new();
     let hub = worlds::with_plan();
     let mut list = hub.connect("plans").unwrap().records().unwrap();
-    for (name, panel) in [
-        ("chatgpt-first", Panel::Connect),
-        ("chatgpt-browser", Panel::Waiting),
-        ("chatgpt-declined", Panel::Declined),
-        ("chatgpt-connected", Panel::Confirm("ada@example.com")),
-        ("chatgpt-renew", Panel::Renew("ada@example.com")),
+    for name in [
+        "settings-pages/chatgpt-first",
+        "settings-pages/chatgpt-browser",
+        "settings-pages/chatgpt-declined",
+        "settings-pages/chatgpt-connected",
+        "settings-pages/chatgpt-renew",
     ] {
-        let mut state = list.clone();
-        let page = if matches!(panel, Panel::Renew(_)) {
-            AgentPage::Login(Login::Hub("codex-login-0001".into()))
-        } else {
-            state.accounts.retain(|a| a.login_agent != Some(AgentKind::Codex));
-            state
-                .hub_settings
-                .as_mut()
-                .unwrap()
-                .account_defaults
-                .as_mut()
-                .unwrap()
-                .retain(|d| d.agent != AgentKind::Codex);
-            AgentPage::Connect
-        };
-        let view = Logins {
-            records: snapshot(state),
-            agent: AgentKind::Codex,
-            page,
-            edit: Some(Edit::Plan(panel)),
-            machines: vec![],
-        };
-        differences.extend(draw(name, 872.0, 600.0, view));
+        differences.extend(super::picture::page(name));
     }
     let plan = list.accounts.iter().find(|a| a.login_agent == Some(AgentKind::Codex)).unwrap().clone();
     list.accounts.push(Account { id: "codex-login-0002".into(), name: Some("studio@example.com".into()), ..plan });

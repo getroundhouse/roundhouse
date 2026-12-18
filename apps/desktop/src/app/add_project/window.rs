@@ -41,6 +41,34 @@ impl AppView {
 
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
+    /// The dialog can receive a folder check or intermediate progress without touching the filesystem.
+    pub fn prepare_project_dialog(
+        &self,
+        update: impl FnOnce(
+            &mut client_core::add_project::AddProject,
+            &mut std::collections::HashMap<String, protocol::client::records::ProjectFolder>,
+        ),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(dialog) = self.add_project.as_ref().and_then(WeakEntity::upgrade) {
+            dialog.update(cx, |dialog, cx| {
+                update(&mut dialog.state, &mut dialog.folders);
+                dialog.suggest(window, cx);
+            });
+        }
+    }
+
+    /// Supply a previously chosen parent folder on the hub computer.
+    pub fn project_clone_folder(&self, settings: protocol::model::CloneSettings, cx: &mut App) {
+        if let Some(dialog) = self.add_project.as_ref().and_then(WeakEntity::upgrade) {
+            dialog.update(cx, |dialog, cx| {
+                dialog.clones = Some(settings);
+                cx.notify();
+            });
+        }
+    }
+
     /// The gallery has no system folder picker.
     pub fn picked_project_folder(&self, path: &std::path::Path, window: &mut Window, cx: &mut App) {
         let Some(adding) = self.add_project.as_ref().and_then(WeakEntity::upgrade) else { return };

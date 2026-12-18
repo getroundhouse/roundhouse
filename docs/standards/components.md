@@ -40,7 +40,7 @@ A new size or option of a component goes through these steps as a kind does, and
 1. Write its rules, its table and its sheet's caption in `docs/spec/components.md`, as its design shows it.
 2. Make its type in `look`, with its kinds in a `named!` enum, the way to make one that takes what it can't be without, and its options.
 3. Hold the spec's table to the names with a test, and test what's built in.
-4. Draw its sheet, on its board or in `apps/desktop/tests/ui/gallery` with each kind's place for the design system's page, and accept it as `docs/reference/commands.md` says.
+4. Draw its sheet with the app's builder on the board or in `apps/desktop/tests/ui/gallery/`. For a gallery sheet, record each kind's position for the design system's page. See `docs/reference/commands.md` for accepting pictures.
 5. Move every place that draws it with the kit onto it, and have the policy check refuse the kit's part outside `look`.
 
 ## Buttons

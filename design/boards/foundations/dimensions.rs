@@ -1,6 +1,6 @@
 // The Dimensions foundation board: the principles every client is designed by, then reach, input and width, each
 // shown at its values with a line on what it decides. Each dimension's values and where each width starts are drawn
-// from `look` as the board is drawn. Two gallery screens, cut by hand, show what needs room at each width.
+// from `look` as the board is drawn. Two scenes show what needs room at each width.
 
 use board::prelude::*;
 
@@ -39,8 +39,8 @@ fn pointer(shape: Lucide, over: &str) -> Part {
 // one.
 fn needs_room(width: Width) -> Part {
     match width {
-        Width::Compact => screen("phone/new-workspace").id("compact").cut(0, 40, 402, 190),
-        Width::Regular | Width::Wide => screen("new-workspace").id("wide").cut(297, 84, 724, 256),
+        Width::Compact => scene("phone/new-workspace").id("compact").cut(0, 40, 402, 190),
+        Width::Regular | Width::Wide => scene("new-workspace").id("wide").cut(297, 84, 724, 256),
     }
 }
 

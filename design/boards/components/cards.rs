@@ -72,7 +72,7 @@ pub fn cards() -> Board {
                 "A panel stays in place",
                 "Use the panel fill for a checkout note or a proposal choice. Blend the soft border over that fill. Only the controls inside need a stronger edge.",
             )
-            .of([screen("checkout-note").id("checkout").cut(0, 650, 290, 210)]),
+            .of([scene("checkout-note").id("checkout").cut(0, 650, 290, 210)]),
             explained(
                 "An inset groups a form",
                 "Use an inset when the surrounding rows make it hard to see where a form ends. When a divider, alignment and space already group the fields, let the form share the page.",

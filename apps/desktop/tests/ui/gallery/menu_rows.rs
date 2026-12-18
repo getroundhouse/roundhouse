@@ -9,8 +9,8 @@ use gpui_kit::{
     Styled as _, TestSupportExt as _, Window, actions, div, px, size,
 };
 use look::{NoteKind, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless::{self, Pointer};
 use super::places::{self, Places};
 

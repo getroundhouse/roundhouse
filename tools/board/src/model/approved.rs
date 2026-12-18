@@ -1,4 +1,4 @@
-//! A board with only the screens every checkout has.
+//! A board prepared for comparing its components with their approved pictures.
 
 use super::board::{Board, Part};
 use super::layout::Sizing;
@@ -6,10 +6,9 @@ use super::node::{BoxKind, Boxed, Layout, Node, Surface, TextStyle};
 use crate::id::Id;
 
 impl Board {
-    /// The board with each screen the gallery draws only when it's asked, a window or a screen from a build, left as
-    /// an empty box with the screen's ID, so a note pinned to it still finds it. A checkout may not have drawn those,
-    /// or drew them from another time, so what's left is drawn the same in every checkout.
-    pub(crate) fn with_approved_screens_only(mut self) -> Board {
+    /// Leave out whole windows when comparing a component with its approved image. Keep the ID
+    /// on an empty box so that a note pinned to the window still has somewhere to land.
+    pub(crate) fn without_windows(mut self) -> Board {
         parts(&mut self.parts);
         self
     }
@@ -34,9 +33,9 @@ fn parts(parts_in: &mut [Part]) {
 fn nodes(nodes_in: &mut [Node]) {
     for node in nodes_in {
         match node {
-            Node::Screen(screen) => {
-                if !screen.drawn.approved() {
-                    let id = screen.id.take();
+            Node::Scene(scene) => {
+                if scene.window {
+                    let id = scene.id.take();
                     *node = Node::Box(empty(id));
                 }
             }

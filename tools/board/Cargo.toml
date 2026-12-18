@@ -25,10 +25,11 @@ transcript.workspace = true
 
 # Sets text as a Mac does, so a board's picture is the app's.
 [target.'cfg(target_os = "macos")'.dependencies]
+scenes.workspace = true
 gpui_platform_apple.workspace = true
 
-[dev-dependencies]
-tempfile.workspace = true
+[build-dependencies]
+syn.workspace = true
 
 [lints]
 workspace = true

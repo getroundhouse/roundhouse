@@ -1510,9 +1510,9 @@ dependencies = [
  "image",
  "look",
  "proc-macro2",
+ "scenes",
  "strsim",
  "syn 3.0.10",
- "tempfile",
  "thiserror 2.0.21",
  "transcript",
 ]
@@ -3465,6 +3465,7 @@ dependencies = [
  "qrcode",
  "raw-window-handle",
  "ring",
+ "scenes",
  "serde",
  "serde_json",
  "sound",
@@ -9084,6 +9085,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "process",
  "protocol",
+ "scenes",
  "serde",
  "serde_json",
  "sound",
@@ -13346,6 +13348,42 @@ checksum = "5d5f8ca67c4f6208caf824037a6a9df0211b4e0937fccc4f543441f294d04511"
 dependencies = [
  "saa",
  "sdd",
+]
+
+[[package]]
+name = "scenes"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "client-core",
+ "client-dial",
+ "client-ui",
+ "conversation",
+ "desktop",
+ "dictation",
+ "dictation-ui",
+ "fetching",
+ "flume",
+ "gpui-kit",
+ "gpui_platform_apple",
+ "headless",
+ "image",
+ "image-view",
+ "local-hub",
+ "look",
+ "mobile-ios",
+ "models",
+ "protocol",
+ "ring",
+ "serde_json",
+ "sound",
+ "spec-screens",
+ "tempfile",
+ "terminal-view",
+ "test-hub",
+ "transcript",
+ "video",
+ "waiting",
 ]
 
 [[package]]

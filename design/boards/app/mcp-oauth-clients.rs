@@ -17,7 +17,7 @@ fn pair(id: &'static str, left: Part, right: Part) -> Part {
 fn management() -> Part {
     section("Manage saved clients").id("management").of([
         says("In project settings, open MCP servers. Show OAuth clients beside Add server when the project has saved registrations. Only connecting a server can add one."),
-        screen("oauth-project").id("project"),
+        scene("oauth-project").id("project"),
         pair(
             "browse",
             example("1   Choose a provider", "providers", Scene::Providers),

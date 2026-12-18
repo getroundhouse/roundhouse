@@ -14,15 +14,15 @@ fn contained() -> Part {
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("1 · Add project").width(496).of([
                 says("The name field and repository picker sit directly on the dialog. Search shares the picker’s fill. A line separates it from the results."),
-                screen("add-project").id("project").cut(412, 64, 496, 696),
+                scene("add-project").id("project").cut(412, 64, 496, 696),
             ]),
             part("2 · Connect an account").width(764).of([
                 says("The form shares the page background. Only the command and fields have their own fills. The action ends at the right edge of the fields."),
-                screen("settings-agents-connecting").id("form").cut(556, 178, 764, 500),
+                scene("settings-agents-connecting").id("form").cut(556, 178, 764, 500),
             ]),
             part("3 · Update ready").width(290).of([
                 says("The update sits two grey steps above the sidebar, just as a small status sits two above Settings. Its button stands out in copper."),
-                screen("update-ready").id("update-panel").cut(0, 606, 290, 254),
+                scene("update-ready").id("update-panel").cut(0, 606, 290, 254),
             ]),
         ]),
     ])
@@ -36,22 +36,22 @@ fn floating() -> Part {
                 stack()
                     .height(100)
                     .of([says("Open Help at the foot of the sidebar. The menu is a little lighter than the area behind it.")]),
-                screen("help-menu").id("help").cut(0, 560, 290, 300),
-                screen("sidebar-on-home").id("sidebar").cut(0, 560, 290, 300),
+                scene("help-menu").id("help").cut(0, 560, 290, 300),
+                scene("sidebar-on-home").id("sidebar").cut(0, 560, 290, 300),
             ]),
             part("5 · Menu over a pull request").width(432).of([
                 stack().height(100).of([says(
                     "Hover over a pull request in chat and open its menu. The fills match. The edge and shadow show where the menu covers the text.",
                 )]),
-                screen("reference-card-menu").id("overlap").cut(0, 90, 432, 300),
-                screen("reference-card-pull-request").id("hover").cut(0, 90, 432, 300),
+                scene("reference-card-menu").id("overlap").cut(0, 90, 432, 300),
+                scene("reference-card-pull-request").id("hover").cut(0, 90, 432, 300),
             ]),
             part("6 · Help over Update ready").width(290).of([
                 stack().height(100).of([says(
                     "Open Help with an update waiting. The menu and card share a grey. The menu’s edge and shadow show where it covers Restart to update.",
                 )]),
-                screen("help-over-update").id("over-panel").cut(0, 560, 290, 300),
-                screen("update-ready").id("panel").cut(0, 560, 290, 300),
+                scene("help-over-update").id("over-panel").cut(0, 560, 290, 300),
+                scene("update-ready").id("panel").cut(0, 560, 290, 300),
             ]),
         ]),
     ])
@@ -63,15 +63,15 @@ fn anchors() -> Part {
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("An anchor outside the popup").width(320).of([
                 says("The info icon opens Update details. The update card sits in the sidebar. The details float above it, with a gap between the two. Neither one sets the other’s colour."),
-                screen("update-details").id("update").cut(0, 496, 290, 364),
+                scene("update-details").id("update").cut(0, 496, 290, 364),
             ]),
             part("A menu across three backgrounds").width(464).of([
                 says("The model menu opens from the composer and crosses the pane and a code block. It keeps one background along its entire length."),
-                screen("model-picker").id("menu").cut(0, 0, 464, 420),
+                scene("model-picker").id("menu").cut(0, 0, 464, 420),
             ]),
             part("On a phone").width(402).of([
                 says("A menu can cover much of the screen. Keep the same quiet fill as it grows."),
-                screen("phone/model-menu").id("touch"),
+                scene("phone/model-menu").id("touch"),
             ]),
         ]),
     ])
@@ -83,11 +83,11 @@ fn beside() -> Part {
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("The main pane and sidebar").of([
                 says("The file tree meets two rows of controls. The divider shows where those rows end and where to drag to resize the sidebar."),
-                screen("all-files").window().id("workspace"),
+                scene("all-files").window().id("workspace"),
             ]),
             part("Transcript search").of([
                 says("The preview can be darker than the results beside it. The same divider separates these panes even though the split is fixed."),
-                screen("transcript-search").window().id("palette"),
+                scene("transcript-search").window().id("palette"),
             ]),
         ]),
     ])
@@ -99,11 +99,11 @@ fn alignment() -> Part {
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("Machine providers").of([
                 says("The list and details share the page. The details start XXLarge from the divider."),
-                screen("settings-provider-connection").window().id("providers"),
+                scene("settings-provider-connection").window().id("providers"),
             ]),
             part("Connect an account").of([
                 says("Use the same gap. Align the headings and keep actions within the field width."),
-                screen("settings-agents-connecting").window().id("aligned"),
+                scene("settings-agents-connecting").window().id("aligned"),
             ]),
         ]),
     ])
@@ -117,18 +117,18 @@ fn panel_edges() -> Part {
                 stack()
                     .height(100)
                     .of([says("The border is softer than the divider above both the build note and the restart prompt.")]),
-                screen("checkout-note").id("checkout").cut(0, 650, 290, 210),
-                screen("restart-to-update-question").id("restart").cut(0, 596, 290, 264),
+                scene("checkout-note").id("checkout").cut(0, 650, 290, 210),
+                scene("restart-to-update-question").id("restart").cut(0, 596, 290, 264),
             ]),
             part("Under a popup").width(290).of([
                 stack().height(100).of([says("Only the panel below has a softer border. The popup keeps its usual edge and shadow.")]),
-                screen("update-details").id("details").cut(0, 460, 290, 400),
+                scene("update-details").id("details").cut(0, 460, 290, 400),
             ]),
             part("Several answers together").width(388).of([
                 stack()
                     .height(100)
                     .of([says("The choices and the written answer share one border style. The buttons keep their own outlines.")]),
-                screen("proposal-writing").window().id("answers").cut(500, 187, 388, 456),
+                scene("proposal-writing").window().id("answers").cut(500, 187, 388, 456),
             ]),
         ]),
     ])
@@ -140,11 +140,11 @@ fn edges() -> Part {
         across().align(Align::Start).gap(Space::XXLarge).of([
             part("Repository picker").width(464).of([
                 says("One control edge encloses the search field and its results. A quieter line separates them."),
-                screen("add-project").id("picker-control").cut(428, 88, 464, 392),
+                scene("add-project").id("picker-control").cut(428, 88, 464, 392),
             ]),
             part("Command and output").width(880).of([
                 says("The outer edge and the divider inside the block use the same colour. They show which output goes with the command."),
-                screen("tool-commands").id("command-edge").cut(0, 52, 880, 192),
+                scene("tool-commands").id("command-edge").cut(0, 52, 880, 192),
             ]),
         ]),
     ])

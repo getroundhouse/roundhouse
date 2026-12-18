@@ -7,24 +7,24 @@ pub fn mcp_tool_output() -> Board {
         section("Matching JSON").id("matching").of([
             says("When the text repeats the structured value, show it once. Show original keeps the spacing the tool sent. Show formatted returns to the indented view."),
             across().align(Align::Start).gap(Space::XXLarge).of([
-                part("When the call opens").of([screen("tool-mcp-matching")]),
-                part("After Show original").of([screen("tool-mcp-original")]),
+                part("When the call opens").of([scene("tool-mcp-matching")]),
+                part("After Show original").of([scene("tool-mcp-original")]),
             ]),
         ]),
         section("When the two differ").id("different").of([
             says("Keep the text visible and indent Structured data below it. Start with both in view. Find opens the data to show a match, and copying includes only the parts in view."),
             across().align(Align::Start).gap(Space::XXLarge).of([
-                part("When the call opens").of([screen("tool-mcp-different")]),
-                part("After collapsing Structured data").of([screen("tool-mcp-folded")]),
+                part("When the call opens").of([scene("tool-mcp-different")]),
+                part("After collapsing Structured data").of([scene("tool-mcp-folded")]),
             ]),
         ]),
         section("One field").id("one").of([
             says("With only text or only structured data, keep the plain Output heading. Check each text block separately for JSON."),
-            screen("tool-repeated-open"),
+            scene("tool-repeated-open"),
         ]),
         section("On a phone").id("phone").of([across()
             .align(Align::Start)
             .gap(Space::XXLarge)
-            .of([screen("phone/tool-mcp-matching"), screen("phone/tool-mcp-different")])]),
+            .of([scene("phone/tool-mcp-matching"), scene("phone/tool-mcp-different")])]),
     ])
 }

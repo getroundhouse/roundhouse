@@ -13,6 +13,6 @@ An agent does the work from the first step. The owner brings the idea, and revie
 3. **The owner reviews the whole design.** A review finds what's wrong or missing anywhere in it, and settles none of its choices. The agent changes the design, and the owner reviews it again.
 4. **The owner decides the choices one at a time, the biggest first,** since a big choice can undo a small one. Each is shown with its options side by side, in the screen they're part of. The agent changes the design to the answer before it asks the next.
 5. **The design is agreed once the owner has reviewed it and no choice in it is open.** Nothing of the feature is wired into the app before then.
-6. **The feature is built from the design.** Its code moves out of `on_boards`, and is wired into the app. The owner approves the gallery's screens.
+6. **The feature is built from the design.** Move the chosen code out of `on_boards`. Once the owner approves the gallery pictures, wire it into the app.
 
 **The guide page merges with the feature's design, and isn't published until the feature merges.** `tools/guide/README.md` says how a page is kept off the site. Until then, the roadmap lists the feature as designed and not built. The feature's PR publishes the page, changed to match what was built.

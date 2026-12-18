@@ -4,14 +4,13 @@
 use board::outline::Checked;
 use board::outline::source::{Source, check};
 use board::prelude::*;
-use board::{Id, RenderError, Rendered, Screens};
+use board::{Id, RenderError, Rendered};
 use image::RgbaImage;
 
 use crate::laid_out::laid_out;
 
-/// A board that shows none of the gallery's screens, checked.
 pub(crate) fn checked(made: fn() -> Board) -> Checked {
-    Checked::new(made, &Screens::in_folder("no screens")).unwrap()
+    Checked::new(made).unwrap()
 }
 
 fn rendered(made: fn() -> Board, only: Option<&str>) -> Result<Rendered, RenderError> {

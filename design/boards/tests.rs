@@ -6,7 +6,6 @@ use std::process::Command;
 use board::outline::Checked;
 use board::outline::source::check;
 
-use super::SCREENS;
 use super::found::BOARDS;
 
 /// Each refusal as `file:line:column: what's wrong`, as the program says it.
@@ -29,10 +28,7 @@ fn every_boards_file_is_the_boards_parts_and_nothing_that_makes_it_code() {
 
 #[test]
 fn every_board_passes_its_check() {
-    let screens = board::Screens::in_folder(SCREENS);
-
-    let refused: Vec<_> =
-        BOARDS.iter().filter_map(|listed| Some((listed, Checked::new(listed.made, &screens).err()?))).collect();
+    let refused: Vec<_> = BOARDS.iter().filter_map(|listed| Some((listed, Checked::new(listed.made).err()?))).collect();
 
     assert!(refused.is_empty(), "\n{}", said(&refused));
 }

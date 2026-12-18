@@ -1,7 +1,7 @@
 //! What `each` makes: a copy of what its helper makes for each value, laid out as columns, rows and grids, and a
 //! question's options as a grid's columns.
 
-use super::tests::{no_screens, refused};
+use super::tests::refused;
 use crate::model::{BoxKind, Node, Part as Built, options_as_columns};
 use crate::outline::Part;
 use crate::prelude::*;
@@ -30,7 +30,7 @@ type Copied = (Vec<String>, Vec<String>);
 /// What `each` drew in the board's first section, as the box that lays it out and each copy, in the order they're laid
 /// out.
 fn copies(board: Board) -> (BoxKind, Vec<Copied>) {
-    let built = board.built(&no_screens()).unwrap();
+    let built = board.checked().unwrap();
     let Built::Section(section) = &built.parts[0] else { unreachable!() };
     let [Node::Box(drawn)] = section.content.as_slice() else { panic!("{:?}", section.content) };
     let copies = drawn
@@ -178,7 +178,7 @@ fn asking(a: Part, b: Part) -> Board {
 
 /// What the question's options are drawn as columns for, where its options hold `a` and `b`.
 fn columns_for(a: Part, b: Part) -> Option<Vec<String>> {
-    let built = asking(a, b).built(&no_screens()).unwrap();
+    let built = asking(a, b).checked().unwrap();
     let Built::Question(question) = &built.parts[0] else { unreachable!() };
     options_as_columns(question)
 }

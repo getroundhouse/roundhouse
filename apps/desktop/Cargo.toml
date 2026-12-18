@@ -110,6 +110,7 @@ zbus-secret-service-keyring-store.workspace = true
 windows-resources.workspace = true
 
 [dev-dependencies]
+scenes.workspace = true
 agents = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
 code-view = { workspace = true, features = ["testing"] }

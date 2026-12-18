@@ -1,10 +1,9 @@
 #![cfg(test)]
 
 use gpui_kit::px;
+use scenes::clips::{Clip, FOCUS, Frames, Shot, Step, Target};
 
 use super::folder::record_into_its_folder;
-use crate::gallery::screens::FOCUS;
-use crate::gallery::steps::{Clip, Frames, Shot, Step, Target};
 
 const BACK_TO_THE_END_TO_WRITE: Clip = Clip {
     name: "back-to-the-end-to-write",

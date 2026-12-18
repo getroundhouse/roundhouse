@@ -1,7 +1,6 @@
 // The Type foundation board: the principles, how a kind of text is built, and every kind as the app draws it. No size
 // is written here. Every kind, Markdown's sizes and code's line spacings are drawn from `look` as the board is drawn,
-// at a desk's sizes and a handheld's. Two principles are shown with gallery screens. The boxes the screens are cut to
-// are written by hand, and no test checks them.
+// at a desk's sizes and a handheld's. Two crops of the same app scene illustrate the principles.
 
 use board::prelude::*;
 
@@ -46,13 +45,13 @@ pub fn r#type() -> Board {
                     sample("Regular", text("The plan is ready").typeset(Type::Body).ink(Color::text())),
                     sample("Medium", text("The plan is ready").typeset(Type::Body).emphasis(true).ink(Color::text())),
                 ]),
-                screen("cache-expiring").id("semibold").cut(306, 276, 580, 146),
+                scene("cache-expiring").id("semibold").cut(306, 276, 580, 146),
             ]),
             explained(
                 "A name only changes when it needs you",
                 "In a list of names, such as workspaces or tabs, one is brighter only for something that needs you, such as an unread reply. What's selected shows by its background, so a change of weight always reads as news.",
             )
-            .of([screen("cache-expiring").id("sidebar").cut(0, 252, 290, 290)]),
+            .of([scene("cache-expiring").id("sidebar").cut(0, 252, 290, 290)]),
             explained("Letters as the font draws them", "macOS's font thickening is turned off, so a weight looks the same in every colour."),
             explained(
                 "One baseline per line",

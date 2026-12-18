@@ -18,15 +18,18 @@ cargo test --locked -p PACKAGE FILTER   # Tests whose names contain FILTER
 cargo test --locked               # The backend, with a fake agent. Needs no GPUI
 cargo build -p daemon && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, and the hub it starts, which `cargo run` alone doesn't build. Its sidebar and title name this checkout and say the note
 cargo run -p desktop --example look -- <workspace> diff --note "What it shows"   # The app, opened on a view, for screenshots
-cargo test -p desktop --test ui gallery   # Every screen, from made-up data, against its image in docs/spec/screens, and every size of both styles of the app icon. No hub, no window
-ROUNDHOUSE_UPDATE_SCREENS=1 cargo test -p desktop --test ui gallery   # Accepts how they look now. A confirmed screen needs the owner
-cargo test -p desktop --test ui gallery::clips:: -- --ignored   # Records every clip, a short video of the app from made-up data, a frame at a time, into .context/clips/, as the gallery's clips/mod.rs says. Add the end of a clip's test's name to record only it. On a Mac, and never in CI
-ROUNDHOUSE_WINDOWS=request-failed,retrying cargo test -p desktop --test ui gallery::windows -- --ignored   # Draws those screens' whole windows, before the gallery crops them, into .context/gallery/windows/, for a design board to show, as docs/reference/boards.md says. With ROUNDHOUSE_BUILT=red set too, into .context/gallery/built/red/, for a checkout with a change a board shows as an option
-cargo test -p mobile-ios --test ui gallery   # Every screen of the iPhone app, and the handheld's components, against its image in docs/spec/screens/phone. Accepted the same way
-cargo test -p boards gallery                  # What each ready board frames, against its image in docs/spec/screens/boards, as docs/reference/boards.md says. Accepted the same way
+cargo test --locked -p scenes                        # On a Mac, check that extra board scenes draw and settle
+
+# Galleries run on a Mac, outside CI. See docs/spec/README.md for the approved pictures.
+# Prefix a gallery test with ROUNDHOUSE_UPDATE_SCREENS=1 to update pictures. Changing a confirmed picture needs the owner.
+cargo test --locked -p desktop --test ui gallery     # Desktop scenes, component sheets and icons
+cargo test --locked -p mobile-ios --test ui gallery  # Mobile scenes and component sheets
+cargo test --locked -p boards gallery                # Components framed on ready boards
+cargo test --locked -p desktop --test ui gallery::clips:: -- --ignored   # Record clips in .context/clips/. For one clip, append its module and test name to gallery::clips::
+
 cargo run -p guide -- OUT         # Builds docs/guide in a new directory. Fails on missing links or pictures
-cargo run -p boards -- render components/chip-kinds OUT.png   # Draws a board, a Rust file in design/boards, named by its folder and file, into a PNG as the app draws it, at two pixels to a point. On a Mac. Written over a picture, it says which elements changed
-cargo run -p boards -- check components/chip-kinds   # Says what's wrong with a board without drawing it, each as file:line:column, on any machine. `outline`, `look`, `overview` and `compare` read a board a part at a time, as docs/reference/boards.md says
+cargo run -p boards -- render components/chip-kinds OUT.png   # Draw a board on a Mac. Over an existing picture, report which elements changed
+cargo run -p boards -- check components/chip-kinds   # Check a board and its scene names on any platform. See docs/reference/boards.md for reading a board
 tools/install.sh                  # Installs this commit as the app to use every day, outside target/. Run it by hand
 git rev-list --reverse main | sed -n 50p   # The commit a published version was built from, here 0.1.50's, which is the 50th on main
 tools/package/package.sh          # Packages this commit as Roundhouse.app, unsigned, in target/package. Needs the .NET SDK
@@ -89,4 +92,4 @@ cargo nextest run --profile mac --workspace --locked -E "($(cargo run --quiet --
 
 Roundhouse can be developed from inside Roundhouse, so nothing run from a checkout can reach the installed app's hub. `cargo run` and `cargo test` use this checkout's own hub, in `.context/dev`, through `.cargo/config.toml`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data, which is what `tools/install.sh` installs. Set `ROUNDHOUSE_HOME` and `ROUNDHOUSE_WORKSPACES` to choose another.
 
-This checkout's tools write to four folders of `.context/`: `dev`, for its own hub's data and worktrees, `gallery`, for the screens and icons as the gallery last drew them, and the windows and the screens from a build it drew when asked, `clips`, for the clips as they were last recorded, and `site`, for the site as `tools/guide/README.md` builds it. Leave them to those tools: put nothing in them, and don't move or delete what's in them.
+This checkout's tools write to four folders of `.context/`: `dev`, for its own hub's data and worktrees, `gallery`, for the screens and icons as the gallery last drew them, `clips`, for the clips as they were last recorded, and `site`, for the site as `tools/guide/README.md` builds it. Leave them to those tools: put nothing in them, and don't move or delete what's in them.

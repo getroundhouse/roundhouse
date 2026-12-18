@@ -1,13 +1,11 @@
 #![cfg(test)]
 
 use protocol::model::SessionStatus;
+use scenes::clips::{Clip, FOCUS, Frames, Shot, Step, chat_world};
 use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
 
 use super::folder::record_into_its_folder;
-use crate::gallery::screens::FOCUS;
-use crate::gallery::steps::{Clip, Frames, Shot, Step};
-use crate::gallery::worlds::chat_world;
 
 /// `Option-Up` is pressed while the chat is still on its way to a match far down a long reply, and takes over from
 /// bringing the match into view.

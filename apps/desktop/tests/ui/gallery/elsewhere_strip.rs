@@ -10,8 +10,8 @@ use gpui_kit::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, PlatformTextSystem, Render, Styled as _, Window,
     div, px, size,
 };
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 
 /// In `docs/spec/screens/`.

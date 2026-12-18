@@ -1,34 +1,15 @@
 #![cfg(test)]
 
-use std::path::Path;
 use std::process::Command;
 
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, ElementId};
 use local_hub::Daemon;
-use local_hub::service::launchd::launch_daemon;
-use local_hub::service::{Definition, Manager, Service};
+use local_hub::service::{Definition, Manager};
 use protocol::client::admin::HubStatus;
-use protocol::paths::Paths;
+use scenes::support::SERVICE;
 
 use super::{TestDaemon, Ui, click};
-
-/// A test's app looks for it in the test's own directory, where an app looks where launchd keeps it.
-pub(crate) const SERVICE: &str = "dev.getroundhouse.hub.plist";
-
-/// Writes a service definition at `at`, as `roundhouse hub install` writes one.
-pub(crate) fn install_a_service(paths: &Paths, at: &Path) -> Definition {
-    let data_dir = &paths.data_dir;
-    let service = Service {
-        user: "ada".to_owned(),
-        program: data_dir.join("service/current/roundhoused"),
-        working_dir: data_dir.clone(),
-        log: paths.log.clone(),
-        environment: vec![(protocol::paths::ENV_HOME, data_dir.to_string_lossy().into_owned())],
-    };
-    std::fs::write(at, launch_daemon(&service)).unwrap();
-    Definition { manager: Manager::Launchd, path: at.to_path_buf() }
-}
 
 impl TestDaemon {
     /// Kills the hub with no chance to tidy up. Returns the pid it had.
@@ -44,7 +25,7 @@ impl TestDaemon {
         std::mem::replace(self.hub.daemon_mut().unwrap(), Daemon::in_place("/nonexistent/roundhoused"))
     }
 
-    /// There's none until [`install_a_service`] writes one where this says.
+    /// There's none until [`scenes::support::install_a_service`] writes one where this says.
     pub(crate) fn look_for_a_service(&mut self) -> std::path::PathBuf {
         let at = self.dir.path().join(SERVICE);
         let definition = Definition { manager: Manager::Launchd, path: at.clone() };

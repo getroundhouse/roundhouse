@@ -8,7 +8,7 @@ use super::each::grids;
 use super::measured::holding;
 use super::parts::note_box;
 use super::pins::Pins;
-use super::screens::screen;
+use super::scenes::scene;
 use crate::model::{
     Address, Align, BoxKind, Boxed, Build, Flex, Justify, Length, Node, Said, Scope, Shape, ShapeKind, Sides, Sizing,
     Step, TextStyle,
@@ -41,7 +41,7 @@ pub(super) fn node(node: &Node, address: &Address, pins: &Pins, window: &mut Win
     match node {
         Node::Says(says) => said(says, SAYS_WIDTH, address, &colors, window).into_any_element(),
         Node::Group(group) => super::parts::group(group, address, pins, window, cx),
-        Node::Screen(each) => screen(each, window, cx),
+        Node::Scene(each) => scene(each, window, cx),
         Node::Box(boxed) => match boxed.kind {
             BoxKind::Rule => rule(boxed, address, pins, window, cx),
             BoxKind::Each { columns, rows } => {

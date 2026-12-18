@@ -301,7 +301,7 @@ pub fn following_a_workspace_start() -> Board {
             ]),
             section("In the desktop queue").id("queue").of([
                 says("While the calling agent waits for approval, the news waits in its queue. You can send or remove it. The outline uses the same words and the command line prints the name and link."),
-                screen("queued-workspace-start"),
+                scene("queued-workspace-start"),
             ]),
             section("A newer hub").id("newer").of([
                 says("You can stop a follow this app doesn’t recognise. For unfamiliar news, the bell and the hub’s words take the place of a more specific line."),

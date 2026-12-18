@@ -207,3 +207,47 @@ pub(super) fn account(page: P, window: &mut Window, cx: &mut App) -> Div {
         .child(connection(page, window, cx))
         .child(footer)
 }
+
+/// Installing a provider and making a connection are separate choices.
+pub(super) fn software(page: P, window: &Window, cx: &App) -> Div {
+    let browse = page == P::Browse;
+    let title = if browse { "Browse providers" } else { "Provider settings" };
+    let mut body =
+        v_flex().gap(Space::XLarge).child(h_flex().child(back("Machine providers"))).child(super::title(title, window));
+    if !browse {
+        body = body
+            .child(setting(
+                "Default provider",
+                "Available to every project.",
+                select("default", "Linux sandbox", window),
+                window,
+                cx,
+            ))
+            .child(h_flex().child(heading("Installed providers", window).flex_1()).child(button(
+                "browse",
+                ButtonKind::Outlined,
+                "Browse providers",
+            )));
+    }
+    let mut list = v_flex().line_over(cx);
+    let connect = |id| button(id, ButtonKind::Outlined, "Add connection");
+    list = list.child(setting(
+        "Microsandbox",
+        "2 connections · Linux sandbox and Release builds",
+        connect("sandbox"),
+        window,
+        cx,
+    ));
+    if browse {
+        list = list.child(setting(
+            "Amazon EC2",
+            "Run workspaces on Amazon EC2 instances.",
+            button("install", ButtonKind::Main, "Install"),
+            window,
+            cx,
+        ));
+    } else if page == P::Downloaded {
+        list = list.child(setting("Amazon EC2", "No connections", connect("ec2"), window, cx));
+    }
+    body.child(list)
+}

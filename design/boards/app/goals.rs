@@ -23,7 +23,7 @@ fn placement() -> Part {
         across()
             .align(Align::Start)
             .gap(Space::XXLarge)
-            .of([screen("goal-steps").window().id("desktop"), screen("phone/goal").id("phone")]),
+            .of([scene("goal-steps").window().id("desktop"), scene("phone/goal").id("phone")]),
     ])
 }
 
@@ -47,15 +47,15 @@ fn running() -> Part {
     section("While Codex works").id("running").of([
         says("A running goal goes at the top of the tray. The current step follows it and the queue stays next to the composer."),
         grid(2).gap(Space::XXLarge).align(Align::Start).of([
-            part("Goal alone").of([screen("goal-active").id("alone")]),
-            part("With queued prompts").of([screen("goal-queued").id("with-queue")]),
-            part("With steps").of([screen("goal-checklist").id("with-steps")]),
-            part("With both").of([screen("goal-steps").id("with-both")]),
+            part("Goal alone").of([scene("goal-active").id("alone")]),
+            part("With queued prompts").of([scene("goal-queued").id("with-queue")]),
+            part("With steps").of([scene("goal-checklist").id("with-steps")]),
+            part("With both").of([scene("goal-steps").id("with-both")]),
         ]),
         says("Open the goal and steps independently. Queued prompts run when the chat is ready."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Steps open").of([screen("goal-expanded").id("steps-open")]),
-            part("Goal open").of([screen("goal-detailsboth").id("goal-open")]),
+            part("Steps open").of([scene("goal-expanded").id("steps-open")]),
+            part("Goal open").of([scene("goal-detailsboth").id("goal-open")]),
         ]),
     ])
 }
@@ -205,14 +205,14 @@ fn continuation() -> Part {
 
 fn window() -> Part {
     holder("window", transcript::on_boards::approval_window()).of([
-        screen("goal-blocked").window().cut(0, 0, 2208, 860),
+        scene("goal-blocked").window().cut(0, 0, 2208, 860),
         holder("chat", transcript::on_boards::approval_chat(Placement::InChat, 60)).of([
-            screen("goal-blocked").window().cut(561, 80, 944, 60),
+            scene("goal-blocked").window().cut(561, 80, 944, 60),
             stack()
                 .width(896)
                 .pad_x(Space::Large)
                 .of([frame("exchange", transcript::on_boards::goal_thread(GoalProgress::Finished))]),
-            screen("goal-blocked").window().cut(569, 678, 928, 182),
+            scene("goal-blocked").window().cut(569, 678, 928, 182),
         ]),
     ])
 }
@@ -236,7 +236,7 @@ pub fn goals() -> Board {
                     card("met-card", 848, GoalCard::Met),
                     says("Revisit satin in the colour foundations. Compare the same icon in copper, soft amber and green at both sizes to decide when a highlight helps."),
                 ]),
-                part("In the transcript").of([screen("goal-met").id("met")]),
+                part("In the transcript").of([scene("goal-met").id("met")]),
             ]),
             says("Keep the objective and final usage in the transcript. The next /goal starts fresh without asking the person to clear the last one."),
         ]),

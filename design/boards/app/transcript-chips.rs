@@ -190,20 +190,20 @@ fn destinations() -> Part {
 
 fn screens() -> Part {
     section("In the app").id("screens").of([
-        says("The chip replaces Open wherever both go to the same destination. This includes the compact arrow on a phone. The gallery below shows the screens that use this pattern."),
+        says("The chip replaces Open wherever both go to the same destination. This includes the compact arrow on a phone. The scenes below show where the app uses this pattern."),
         grid(3).gap(Space::XXLarge).of([
-            part("Proposal and response").of([screen("proposal-answered").window(), screen("phone/proposal-line")]),
-            part("Another chat answers").of([screen("answered-a-proposal").window(), screen("phone/answered-a-proposal")]),
-            part("Sending the answer").of([screen("answering-a-proposal").window(), screen("phone/answering-a-proposal")]),
-            part("Reading an image").of([screen("tool-read-image").window()]),
-            part("Reading and editing files").of([screen("tool-files").window()]),
-            part("Starting a chat").of([screen("started-chat").window(), screen("phone/started-chat")]),
-            part("A subagent’s work").of([screen("tool-subagent").window(), screen("phone/subagent-line")]),
-            part("News from another chat").of([screen("following-chat").window(), screen("phone/following-chat")]),
-            part("Links in a reply").of([screen("roundhouse-links").window(), screen("reply-file-chip").window()]),
-            part("Revising and withdrawing").of([screen("proposal-revised-line").window(), screen("proposal-withdrawn-line").window()]),
-            part("Searching a folder").of([screen("tool-search").window()]),
-            part("Websites and tools").of([screen("tool-web").window(), screen("tool-any").window()]),
+            part("Proposal and response").of([scene("proposal-answered").window(), scene("phone/proposal-line")]),
+            part("Another chat answers").of([scene("answered-a-proposal").window(), scene("phone/answered-a-proposal")]),
+            part("Sending the answer").of([scene("answering-a-proposal").window(), scene("phone/answering-a-proposal")]),
+            part("Reading an image").of([scene("tool-read-image").window()]),
+            part("Reading and editing files").of([scene("tool-files").window()]),
+            part("Starting a chat").of([scene("started-chat").window(), scene("phone/started-chat")]),
+            part("A subagent’s work").of([scene("tool-subagent").window(), scene("phone/subagent-line")]),
+            part("News from another chat").of([scene("following-chat").window(), scene("phone/following-chat")]),
+            part("Links in a reply").of([scene("roundhouse-links").window(), scene("reply-file-chip").window()]),
+            part("Revising and withdrawing").of([scene("proposal-revised-line").window(), scene("proposal-withdrawn-line").window()]),
+            part("Searching a folder").of([scene("tool-search").window()]),
+            part("Websites and tools").of([scene("tool-web").window(), scene("tool-any").window()]),
         ]),
     ])
 }

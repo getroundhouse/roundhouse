@@ -80,18 +80,18 @@ pub fn computer_use() -> Board {
     board("Computer use").status(Status::Ready).of([
         says("What a chat shows while an agent works in the apps on the computer its workspace runs on: its steps, the question that lets it use an app and what follows it, a step that failed, and a chat waiting for an app. Settings' parts join the board once a board can draw them."),
         section("Where it sits").id("where").of([
-            says("Computer use adds to two places a chat already has, each shown as the gallery draws it today."),
+            says("These scenes show the two places in a chat where computer use adds controls."),
             stack().of([
                 explained(
                     "A turn's steps",
                     "Each step in an app is a line in the turn, as each step in the browser is. It opens to what it was given and what came back, with a picture where the agent took a screenshot.",
                 )
-                .of([screen("tool-browser-opened").window().cut(561, 80, 944, 780)]),
+                .of([scene("tool-browser-opened").window().cut(561, 80, 944, 780)]),
                 explained(
                     "The question in the composer's place",
                     "The first time an agent wants an app in a chat, the chat asks, in the panel that asks to use a tool.",
                 )
-                .of([screen("approval-mcp").window().cut(561, 80, 944, 780)]),
+                .of([scene("approval-mcp").window().cut(561, 80, 944, 780)]),
             ]),
         ]),
         section("A turn's steps").id("steps").of([

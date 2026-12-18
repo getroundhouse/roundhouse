@@ -60,3 +60,12 @@ pub(super) fn drawn(window: &Window, cx: &App) -> Div {
         cx,
     )
 }
+
+pub(super) fn tasks(_window: &Window, cx: &App) -> Div {
+    let row = || h_flex().gap(Space::Medium);
+    gpui_kit::component::v_flex()
+        .gap(Space::Medium)
+        .child(row().child(look::task_ring(look::TaskRing::Running, cx)).child("A background task running"))
+        .child(row().child(look::task_ring(look::TaskRing::Watching, cx)).child("A monitor watching"))
+        .child(row().child(look::robot_at_work(cx)).child("A subagent at work"))
+}

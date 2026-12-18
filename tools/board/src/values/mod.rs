@@ -22,7 +22,7 @@ mod widths;
 
 pub use every::{
     CodeLineSpacings, Colours, Controls, Corners, Curve, Durations, Greys, Heights, Icons, KindsOfText, Markdown,
-    Marks, Shadow, Spaces, Strengths, TextColours, Tints, Washes, Widths, code_lines, colours, controls, corners,
-    curve, durations, greys, heights, icons, kinds_of_text, markdown, marks, shadow, spaces, strengths, text_colours,
-    tints, washes, widths,
+    Marks, Shadow, Spaces, Strengths, TaskMarks, TextColours, Tints, Washes, Widths, code_lines, colours, controls,
+    corners, curve, durations, greys, heights, icons, kinds_of_text, markdown, marks, shadow, spaces, strengths,
+    task_marks, text_colours, tints, washes, widths,
 };

@@ -24,7 +24,10 @@ impl View {
                         .child((self.dialog)(form, window, cx)),
                 );
             }
-            P::Connection
+            P::Installed
+            | P::Browse
+            | P::Downloaded
+            | P::Connection
             | P::Sizes
             | P::Saved
             | P::Kind

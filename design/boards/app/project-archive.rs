@@ -10,12 +10,12 @@ fn in_settings() -> Part {
     section("Archived projects in Settings").id("in-settings").of([
         says("When the hub has archived projects, point anywhere on the Projects heading or use Tab to reveal Archived. Keep it visible while the archive is open and on touch screens."),
         across().gap(Space::XXLarge).of([
-            part("At rest").of([screen("settings-project-general").id("at-rest-heading").cut(0, 384, 290, 196)]),
-            part("Hover").of([screen("archived-projects-hover").id("hover-heading").cut(0, 384, 290, 196)]),
-            part("Open").of([screen("archived-projects").id("open-heading").cut(0, 384, 290, 196)]),
+            part("At rest").of([scene("settings-project-general").id("at-rest-heading").cut(0, 384, 290, 196)]),
+            part("Hover").of([scene("archived-projects-hover").id("hover-heading").cut(0, 384, 290, 196)]),
+            part("Open").of([scene("archived-projects").id("open-heading").cut(0, 384, 290, 196)]),
         ]),
         says("Settings search also finds Archived projects."),
-        screen("settings-project-general").id("general"),
+        scene("settings-project-general").id("general"),
     ])
 }
 
@@ -31,9 +31,9 @@ fn archived() -> Part {
     section("Find it again").id("find").of([
         says("Archived opens a single list for this hub. Restore brings a project back to General with its settings and repositories. Its workspaces stay archived. The menu can open Home filtered to this project."),
         across().gap(Space::XXLarge).of([
-            screen("archived-projects").id("archived-settings"),
-            screen("archived-projects-menu").id("project-menu-settings"),
-            screen("archived-projects-empty").id("empty-settings"),
+            scene("archived-projects").id("archived-settings"),
+            scene("archived-projects-menu").id("project-menu-settings"),
+            scene("archived-projects-empty").id("empty-settings"),
         ]),
         says("The last restore or deletion can leave this page empty. Hide the entry when the person leaves it and there are no more archived projects."),
     ])
@@ -43,9 +43,9 @@ fn repositories() -> Part {
     section("Take a repository out").id("repositories").of([
         says("Open the row menu in Repositories or change several selections in Manage repositories. The rows keep their height. A change to the checkboxes waits for Save."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("One repository").of([screen("repository-actions").id("quick")]),
-            part("Manage repositories").of([screen("repository-replacement").id("manage-selection")]),
-            part("Last repository").of([screen("repository-required").id("last-selection")]),
+            part("One repository").of([scene("repository-actions").id("quick")]),
+            part("Manage repositories").of([scene("repository-replacement").id("manage-selection")]),
+            part("Last repository").of([scene("repository-required").id("last-selection")]),
         ]),
         says("Archive each workspace that uses a removed repository as a whole, including its work in any other repository. Keep its history searchable and leave other projects alone."),
         each(variants([ArchivePrompt::Remove, ArchivePrompt::Replace, ArchivePrompt::LastRepository])).draws(confirmation),
@@ -58,7 +58,7 @@ fn workspaces() -> Part {
         says("Read an archived workspace without restoring it. The menu beside Restore workspace is also where a person can delete just this workspace."),
         across()
             .gap(Space::XXLarge)
-            .of([screen("archived-workspace").id("history-workspace"), screen("archived-workspace-menu").id("history-menu-workspace")]),
+            .of([scene("archived-workspace").id("history-workspace"), scene("archived-workspace-menu").id("history-menu-workspace")]),
         says("Restore normally needs no question. Ask before bringing back a project or adding a missing repository. Restore only the workspace the person chose."),
         each(variants([ArchivePrompt::RestoreProject, ArchivePrompt::RestoreRepository, ArchivePrompt::RestoreBoth])).draws(confirmation),
     ])

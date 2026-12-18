@@ -1,5 +1,5 @@
 //! Draws a board with the app's own engine: its parts from `look`'s values, its layout parts from the tokens they name,
-//! its components with `look`'s builders, and its screens from the gallery's approved pictures.
+//! its components with `look`'s builders, and its scenes from the apps.
 
 mod board;
 mod canvas;
@@ -9,9 +9,9 @@ mod nodes;
 mod parts;
 mod pins;
 mod question;
-mod screens;
+mod scenes;
 
 pub(crate) use board::{BoardView, DRAWN};
 pub(crate) use measured::Measured;
 pub(crate) use pins::{Line, Pins};
-pub(crate) use screens::{ScreenImage, ScreenImages, points, shown};
+pub(crate) use scenes::{SceneImage, SceneImages, points, shown};

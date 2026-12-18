@@ -19,7 +19,7 @@ anyhow.workspace = true
 board-files.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-# Compares the gallery's sheet drawn as a board with its approved picture, which is exact to a Mac.
+# Compares components on ready boards with their approved pictures on a Mac.
 spec-screens.workspace = true
 
 [lints]

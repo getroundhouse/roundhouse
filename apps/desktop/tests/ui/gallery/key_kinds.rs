@@ -8,8 +8,8 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, px, size,
 };
 use look::{KeyKind, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 

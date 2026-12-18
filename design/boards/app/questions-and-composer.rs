@@ -11,14 +11,14 @@ fn badge_reminder(location: CardLocation) -> Part {
 fn questions_on_phone(_: Combination, _: Width) -> Part {
     across().id("phone-states").gap(Space::XXLarge).align(Align::Start).of([
         holder("phone-question", transcript::on_boards::approval_chat(Placement::InChat, 240)).of([
-            screen("phone/chat-working").cut(0, 0, 402, 240),
+            scene("phone/chat-working").cut(0, 0, 402, 240),
             frame("phone-choice", transcript::on_boards::badge_question(None)),
-            screen("phone/chat-steering").cut(0, 707, 402, 167),
+            scene("phone/chat-steering").cut(0, 707, 402, 167),
         ]),
         holder("phone-away", transcript::on_boards::approval_chat(Placement::AboveComposer, 600)).of([
-            screen("phone/goal-review").cut(0, 0, 402, 600),
+            scene("phone/goal-review").cut(0, 0, 402, 600),
             badge_reminder(CardLocation::Above),
-            screen("phone/chat-steering").cut(0, 707, 402, 167),
+            scene("phone/chat-steering").cut(0, 707, 402, 167),
         ]),
     ])
 }
@@ -28,11 +28,11 @@ fn while_working() -> Part {
         says("You’ve selected Status only. The agent keeps reading code while you type or dictate a separate message. You can send that message and come back to the question later."),
         across().gap(Space::XXLarge).align(Align::Start).of([
             part("At the question").of([holder("desk-question", transcript::on_boards::approval_chat(Placement::InChat, 180)).of([
-                screen("steered").window().cut(561, 80, 944, 180),
+                scene("steered").window().cut(561, 80, 944, 180),
                 frame("desk-choice", transcript::on_boards::badge_question(None)),
-                screen("dictation"),
+                scene("dictation"),
             ])]),
-            part("Reading earlier messages").of([holder("desk-away", transcript::on_boards::approval_chat(Placement::AboveComposer, 525)).of([screen("goal-review").window().cut(561, 80, 944, 525), badge_reminder(CardLocation::Below), screen("dictation")])]),
+            part("Reading earlier messages").of([holder("desk-away", transcript::on_boards::approval_chat(Placement::AboveComposer, 525)).of([scene("goal-review").window().cut(561, 80, 944, 525), badge_reminder(CardLocation::Below), scene("dictation")])]),
         ]),
         says("Show Review as soon as either end of the question card scrolls out of view. It jumps to the top of the card. Keep the answer buttons within reach while they fit. The draft and your selection stay put."),
         says("If the card is taller than the chat, hide Review while the card fills the chat, including the small gap above the card after a jump. Show it again when the card starts to scroll away."),
@@ -40,14 +40,14 @@ fn while_working() -> Part {
         part("After sending a separate message").of([
             says("Sending the message clears the composer. Your answer stays selected until you send it, skip the question or another agent answers."),
             holder("desk-window", transcript::on_boards::approval_window()).of([
-                screen("steered").window().cut(0, 0, 2208, 860),
+                scene("steered").window().cut(0, 0, 2208, 860),
                 holder("desk-steer", transcript::on_boards::approval_chat(Placement::InChat, 96)).of([
-                    screen("steered").window().cut(561, 80, 944, 96),
+                    scene("steered").window().cut(561, 80, 944, 96),
                     frame(
                         "steering",
                         transcript::on_boards::badge_question(Some("In the sidebar, let the name shrink and keep the badge visible.")),
                     ),
-                    screen("steered").window().cut(569, 678, 928, 182),
+                    scene("steered").window().cut(569, 678, 928, 182),
                 ]),
             ]),
         ]),
@@ -143,7 +143,7 @@ fn phone_pages(_: Combination, _: Width) -> Part {
         pages(370),
         stack().gap(Space::XLarge).of([
             holder("together-in-chat", transcript::on_boards::approval_chat(Placement::InChat, 240)).of([
-                screen("phone/chat-working").cut(0, 0, 402, 240),
+                scene("phone/chat-working").cut(0, 0, 402, 240),
                 frame("step-two", transcript::on_boards::answer(Answer::Second)),
                 draft(),
             ]),
@@ -176,18 +176,18 @@ fn shortcut(count: &'static str, title: &'static str, location: CardLocation) ->
 }
 
 fn draft() -> Part {
-    screen("phone/chat-steering").cut(0, 707, 402, 167)
+    scene("phone/chat-steering").cut(0, 707, 402, 167)
 }
 
 fn navigate(_: Combination, _: Width) -> Part {
     across().id("navigation").gap(Space::XLarge).align(Align::Start).of([
         part("Three questions above").of([holder("all-away", transcript::on_boards::approval_chat(Placement::AboveComposer, 600)).of([
-            screen("phone/goal-review").cut(0, 0, 402, 600),
+            scene("phone/goal-review").cut(0, 0, 402, 600),
             reuse("oldest", shortcut("3 questions", "What should the PR badge show?", CardLocation::Above)),
             draft(),
         ])]),
         part("Review jumps to the first").of([holder("at-first", transcript::on_boards::approval_chat(Placement::InChat, 240)).of([
-            screen("phone/chat-working").cut(0, 0, 402, 240),
+            scene("phone/chat-working").cut(0, 0, 402, 240),
             stack().width(370).gap(Space::Large).of([
                 frame("selected", transcript::on_boards::answer(Answer::Selected)),
                 frame(
@@ -203,7 +203,7 @@ fn navigate(_: Combination, _: Width) -> Part {
             draft(),
         ])]),
         part("After answering the second").of([holder("at-third", transcript::on_boards::approval_chat(Placement::InChat, 106)).of([
-            screen("phone/chat-working").cut(0, 0, 402, 106),
+            scene("phone/chat-working").cut(0, 0, 402, 106),
             stack().width(370).gap(Space::Large).of([
                 frame("answered-places", transcript::on_boards::past_question(PastQuestion::Places, QuestionView::Closed)),
                 frame(
@@ -228,10 +228,10 @@ fn separate() -> Part {
         says("Each question stays where it was asked. One row above the composer counts the questions on cards partly or entirely out of view. Review jumps to the oldest, then the next in the conversation. From the last it goes back to the first."),
         each([Combination::PHONE]).down([Width::Compact]).draws(navigate),
         part("At the second question on desktop").of([holder("at-second", transcript::on_boards::approval_chat(Placement::InChat, 180)).of([
-            screen("steered").window().cut(561, 80, 944, 180),
+            scene("steered").window().cut(561, 80, 944, 180),
             frame("locations", transcript::on_boards::answer(Answer::Several)),
             reuse("later", shortcut("2 more questions", "What should the tooltip say?", CardLocation::Below)),
-            screen("dictation"),
+            scene("dictation"),
         ])]),
         says("Here one question is above and one is below. The arrow points to the next one. Send or Skip settles only the card you’re on. When as much of each remaining card as fits is in view, the shortcut disappears."),
     ])
@@ -240,7 +240,7 @@ fn separate() -> Part {
 fn mixed_on_phone(_: Combination, _: Width) -> Part {
     across().id("mixed").gap(Space::XLarge).align(Align::Start).of([
         part("Inside the group").of([holder("at-group", transcript::on_boards::approval_chat(Placement::InChat, 106)).of([
-            screen("phone/chat-working").cut(0, 0, 402, 106),
+            scene("phone/chat-working").cut(0, 0, 402, 106),
             stack().width(370).gap(Space::Large).of([
                 frame(
                     "read-places",
@@ -252,7 +252,7 @@ fn mixed_on_phone(_: Combination, _: Width) -> Part {
             draft(),
         ])]),
         part("At the separate question").of([holder("at-title", transcript::on_boards::approval_chat(Placement::InChat, 106)).of([
-            screen("phone/chat-working").cut(0, 0, 402, 106),
+            scene("phone/chat-working").cut(0, 0, 402, 106),
             stack().width(370).gap(Space::Large).of([
                 frame("review-changes", transcript::call_line("changes", Lucide::GitBranch, "Check the current branch").pill("git status -sb")),
                 frame("pr-title", transcript::on_boards::answer(Answer::PrTitle)),
@@ -270,12 +270,12 @@ fn mixed() -> Part {
         says("You’ve drafted two answers when the agent asks about the title. Review jumps to that question. All three questions in the group stay open. Review brings you back to page two with both answers intact. Skip all 3 leaves the title alone."),
         each([Combination::PHONE]).down([Width::Compact]).draws(mixed_on_phone),
         part("Both cards in view on desktop").of([holder("both-visible", transcript::on_boards::approval_chat(Placement::InChat, 96)).of([
-            screen("steered").window().cut(561, 80, 944, 96),
+            scene("steered").window().cut(561, 80, 944, 96),
             stack().width(896).gap(Space::Large).of([
                 frame("group-start", transcript::on_boards::answer(Answer::Start)),
                 frame("other-ask", transcript::on_boards::answer(Answer::PrTitle)),
             ]),
-            screen("steered").window().cut(569, 678, 928, 182),
+            scene("steered").window().cut(569, 678, 928, 182),
         ])]),
     ])
 }
@@ -284,18 +284,18 @@ fn blocked_phone(id: &str, which: Reminders) -> Part {
     reuse(
         id,
         holder("phone", transcript::on_boards::approval_chat(Placement::AboveComposer, 600).composer_height(143)).of([
-            screen("phone/goal-review").cut(0, 0, 402, 600),
+            scene("phone/goal-review").cut(0, 0, 402, 600),
             frame("row", client_ui::on_boards::goal_and_questions(which)),
-            screen("phone/goal-review").cut(0, 731, 402, 143),
+            scene("phone/goal-review").cut(0, 731, 402, 143),
         ]),
     )
 }
 
 fn running_phone(_: Combination, _: Width) -> Part {
     holder("running-goal", transcript::on_boards::approval_chat(Placement::AboveComposer, 540).composer_height(188)).of([
-        screen("phone/goal").cut(0, 0, 402, 540),
+        scene("phone/goal").cut(0, 0, 402, 540),
         frame("running-row", client_ui::on_boards::goal_and_questions(Reminders::Running)),
-        screen("phone/goal").cut(0, 686, 402, 188),
+        scene("phone/goal").cut(0, 686, 402, 188),
     ])
 }
 
@@ -323,14 +323,14 @@ fn desktop_reminders(id: &str, which: Reminders) -> Part {
     reuse(
         id,
         holder("chat", transcript::on_boards::approval_chat(Placement::AboveComposer, 432).composer_height(174)).of([
-            screen("goal-review").window().cut(561, 173, 944, 432),
+            scene("goal-review").window().cut(561, 173, 944, 432),
             stack()
                 .id("reminders")
                 .width(896)
                 .fill(Color::pane())
                 .ink(Color::text())
                 .of([frame("controls", client_ui::on_boards::goal_and_questions(which))]),
-            screen("goal-review").window().cut(569, 686, 928, 174),
+            scene("goal-review").window().cut(569, 686, 928, 174),
         ]),
     )
 }
@@ -382,7 +382,7 @@ fn activity(id: &str, beside: TrayContents) -> Part {
 }
 
 fn running_composer() -> Part {
-    holder("composer", transcript::on_boards::excerpt(166)).of([screen("goal-active").cut(0, 56, 928, 166)])
+    holder("composer", transcript::on_boards::excerpt(166)).of([scene("goal-active").cut(0, 56, 928, 166)])
 }
 
 fn active_goal() -> Part {

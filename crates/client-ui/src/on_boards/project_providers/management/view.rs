@@ -13,6 +13,9 @@ use super::{hub, lists, project};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ProviderView {
+    Installed,
+    Browse,
+    Downloaded,
     Connection,
     Sizes,
     SaveSize,
@@ -82,6 +85,7 @@ impl View {
     ) -> Div {
         use ProviderView as P;
         let content = match self.page {
+            P::Installed | P::Browse | P::Downloaded => hub::software(self.page, window, cx),
             P::Saved | P::Connection | P::Sizes | P::SaveSize => hub::linux(self.page, window, cx),
             P::Kind => hub::kind(window, cx),
             P::Add | P::Tested | P::Availability | P::Denied | P::Account | P::Remove => {

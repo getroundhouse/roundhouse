@@ -4,10 +4,8 @@
 #![cfg(test)]
 
 use image::{Rgba, RgbaImage};
-
-use crate::gallery::capture::Pointer;
-use crate::gallery::frame::to_pixels;
-use crate::gallery::steps::Frames;
+use scenes::clips::{Frames, Pointer};
+use scenes::to_pixels;
 
 /// To its outside, in points.
 const RADIUS: f32 = 9.0;

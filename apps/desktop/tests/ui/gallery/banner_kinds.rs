@@ -8,8 +8,8 @@ use gpui_kit::{
     Styled as _, TestSupportExt as _, Window, div, px, size,
 };
 use look::{BannerKind, ButtonKind, ControlSize, Type, Typeset as _};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 

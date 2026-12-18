@@ -2,7 +2,7 @@ use std::panic::Location;
 
 use crate::id::Id;
 use crate::model::{
-    Arrange, At, Boxed, Component, Cut, Decided, Drawn, Icon, Mark, Said, Scope, Shape, Sizing, Text, TextStyle,
+    Arrange, At, Boxed, Component, Cut, Decided, Icon, Mark, Said, Scope, Shape, Sizing, Text, TextStyle,
 };
 use crate::refusal::{Place, Problem, Refusal};
 
@@ -31,11 +31,11 @@ pub(super) enum What {
         children: Vec<Part>,
         sizing: Sizing,
     },
-    /// One of the gallery's screens, by its name.
-    Screen {
+    /// A scene, by name.
+    Scene {
         id: Option<Id>,
         name: String,
-        drawn: Drawn,
+        window: bool,
         cut: Option<Cut>,
         rings: Vec<Cut>,
     },
@@ -97,7 +97,7 @@ impl What {
             What::Says(_) => "says",
             What::Section { .. } => "section",
             What::Group { .. } => "part",
-            What::Screen { .. } => "screen",
+            What::Scene { .. } => "scene",
             What::Question { .. } => "question",
             What::Choice { .. } => "option",
             What::Cost(_) => "cost",
@@ -140,7 +140,7 @@ impl What {
     #[expect(clippy::wildcard_enum_match_arm, reason = "only those an ID is optional for take `.id(…)`")]
     pub(super) fn id_slot(&mut self) -> Option<&mut Option<Id>> {
         match self {
-            What::Section { id, .. } | What::Group { id, .. } | What::Note { id, .. } | What::Screen { id, .. } => {
+            What::Section { id, .. } | What::Group { id, .. } | What::Note { id, .. } | What::Scene { id, .. } => {
                 Some(id)
             }
             What::Box { boxed, .. } => Some(&mut boxed.id),
@@ -206,7 +206,7 @@ impl Part {
         match &mut self.what {
             What::Section { id, .. }
             | What::Group { id, .. }
-            | What::Screen { id, .. }
+            | What::Scene { id, .. }
             | What::Question { id, .. }
             | What::Choice { id, .. } => with(id),
             What::Recommend { option, .. } => with(option),

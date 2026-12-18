@@ -1,0 +1,66 @@
+use protocol::terminal::TerminalSize;
+use test_hub::TestHub;
+
+use super::frame::{TABS_MENU, TERMINAL};
+use super::screens::FOCUS;
+use super::steps::{Screen, Step};
+use super::worlds::{conversation, converse, sidebar};
+use crate::support::Cells;
+
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen {
+        name: "new-tab-menu",
+        hub: Some(conversation),
+        frame: TABS_MENU,
+        steps: &[Step::Select(FOCUS), Step::Click("new-tab"), Step::MoveAway],
+    },
+    Screen {
+        name: "terminal",
+        hub: Some(with_a_terminal),
+        frame: TERMINAL,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("terminal-term-1"),
+            Step::WaitFor(terminal_view::SHOWN_ID),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "terminal-selection",
+        hub: Some(with_a_terminal),
+        frame: TERMINAL,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("terminal-term-1"),
+            Step::WaitFor(terminal_view::SHOWN_ID),
+            // From the name of the first test that ran to partway through the third's.
+            Step::SelectInTerminal { from: Cells { along: 5.1, row: 6 }, to: Cells { along: 40.9, row: 8 } },
+            Step::MoveAway,
+        ],
+    },
+];
+
+/// The gallery's hub doesn't let the view change it.
+const SIZE: TerminalSize = TerminalSize { cols: 100, rows: 16 };
+
+const TEST_RUN: &[u8] = b"\x1b[1;32maspen\x1b[0m $ cargo test -p hub\r\n\
+\x20  \x1b[1;32mCompiling\x1b[0m hub v0.1.0 (/workspaces/aspen/crates/hub)\r\n\
+\x20   \x1b[1;32mFinished\x1b[0m `test` profile [unoptimized + debuginfo] target(s) in 4.21s\r\n\
+\x20    \x1b[1;32mRunning\x1b[0m unittests src/lib.rs\r\n\
+\r\n\
+running 3 tests\r\n\
+test hub::terminals::tests::a_terminal_opens_in_the_worktree ... \x1b[32mok\x1b[0m\r\n\
+test server::terminals::tests::whats_typed_reaches_the_worker_in_order ... \x1b[32mok\x1b[0m\r\n\
+test store::tests::a_record_keeps_its_revision ... \x1b[32mok\x1b[0m\r\n\
+\r\n\
+test result: \x1b[32mok\x1b[0m. 3 passed; 0 failed; 0 ignored\r\n\
+\r\n\
+\x1b[1;32maspen\x1b[0m $ ";
+
+fn with_a_terminal() -> TestHub {
+    let hub = TestHub::new();
+    let focus = sidebar(&hub);
+    converse(&hub, &focus);
+    hub.terminal(&focus, SIZE, TEST_RUN);
+    hub
+}

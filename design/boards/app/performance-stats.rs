@@ -48,16 +48,15 @@ fn from_settings(_: Combination, _: Width) -> Part {
     across()
         .align(Align::Start)
         .gap(Space::XXLarge)
-        .of([screen("phone/workspaces").id("gear").ring(268, 62, 44, 44), screen("phone/settings").id("show-stats")])
+        .of([scene("phone/workspaces").id("gear").ring(268, 62, 44, 44), scene("phone/settings").id("show-stats")])
 }
 
 fn shortcut(_: Combination, _: Width) -> Part {
     across().align(Align::Start).gap(Space::XXLarge).of([
-        part("In a chat").of([screen("phone/chat").id("before-shortcut")]),
-        part("After a four-finger double tap").of([stack().width(402).of([
-            screen("phone/chat"),
-            stack().width(378).at(12, 370).of([popover("from-shortcut", StatsArea::Overview, StatsTime::Live)]),
-        ])]),
+        part("In a chat").of([scene("phone/chat").id("before-shortcut")]),
+        part("After a four-finger double tap").of([stack()
+            .width(402)
+            .of([scene("phone/chat"), stack().width(378).at(12, 370).of([popover("from-shortcut", StatsArea::Overview, StatsTime::Live)])])]),
     ])
 }
 
@@ -65,7 +64,7 @@ fn phone(_: Combination, _: Width) -> Part {
     across().align(Align::Start).gap(Space::XXLarge).of([
         stack()
             .width(402)
-            .of([screen("phone/chat"), stack().width(378).at(12, 370).of([popover("chat-stats", StatsArea::Network, StatsTime::Paused)])]),
+            .of([scene("phone/chat"), stack().width(378).at(12, 370).of([popover("chat-stats", StatsArea::Network, StatsTime::Paused)])]),
         part("Overview on a 375-point phone").of([stack().width(375).pad_x(Space::Medium).gap(Space::XLarge).of([
             popover("phone-live", StatsArea::Overview, StatsTime::Live),
             popover("phone-paused", StatsArea::Overview, StatsTime::Paused),
@@ -125,8 +124,8 @@ fn interrupted(_: Combination, _: Width) -> Part {
 
 fn reconnect(_: Combination, _: Width) -> Part {
     across().align(Align::Start).gap(Space::XXLarge).of([
-        part("The shared network drops").of([stack().width(402).of([screen("phone/chat"), stack().width(378).at(12, 346).of([path("retry", RouteSample::Retrying)])])]),
-        part("The phone reconnects nearby").of([stack().width(402).of([screen("phone/chat"), stack().width(378).at(12, 346).of([path("nearby", RouteSample::Nearby)])])]),
+        part("The shared network drops").of([stack().width(402).of([scene("phone/chat"), stack().width(378).at(12, 346).of([path("retry", RouteSample::Retrying)])])]),
+        part("The phone reconnects nearby").of([stack().width(402).of([scene("phone/chat"), stack().width(378).at(12, 346).of([path("nearby", RouteSample::Nearby)])])]),
         part("A custom relay on a narrow phone").of([stack().width(375).pad_x(Space::Medium).of([path("long-relay", RouteSample::CustomRelay)])]),
     ])
 }

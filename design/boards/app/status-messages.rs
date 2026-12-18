@@ -7,17 +7,17 @@ pub fn status_messages() -> Board {
         section("Inside a popup or sheet").id("progress").of([
             says("Let the icon, message and progress bar share the background. Align them with the rest of the content. Keep space before the explanation."),
             across().align(Align::Start).gap(Space::XXLarge).of([
-                screen("dictation-not-ready").window().id("popup"),
-                screen("phone/dictation-downloading").id("downloading"),
-                screen("phone/dictation-waiting").id("waiting"),
+                scene("dictation-not-ready").window().id("popup"),
+                scene("phone/dictation-downloading").id("downloading"),
+                scene("phone/dictation-waiting").id("waiting"),
             ]),
         ]),
         section("Under a setting").id("settings").of([
             says("Keep the inset fill. On a computer, blend the panel border over that fill. On a phone, the fill alone separates the message from the page."),
             across().align(Align::Start).gap(Space::XXLarge).of([
-                screen("settings-dictation-downloading").window().id("progress-setting"),
-                screen("settings-dictation-failed").window().id("retry"),
-                screen("phone/settings").id("phone-settings"),
+                scene("settings-dictation-downloading").window().id("progress-setting"),
+                scene("settings-dictation-failed").window().id("retry"),
+                scene("phone/settings").id("phone-settings"),
             ]),
         ]),
         section("Inside a dialog").id("pairing").of([
@@ -25,7 +25,7 @@ pub fn status_messages() -> Board {
             across()
                 .align(Align::Start)
                 .gap(Space::XXLarge)
-                .of([screen("connect-hub").window().id("hub"), screen("pair-device-paired").window().id("device")]),
+                .of([scene("connect-hub").window().id("hub"), scene("pair-device-paired").window().id("device")]),
         ]),
     ])
 }

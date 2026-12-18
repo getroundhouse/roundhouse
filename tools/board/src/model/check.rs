@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use super::board::{Board, Question};
 use super::each::{Options, options_of};
-use super::node::{Node, Screen};
+use super::node::{Node, Scene};
 use super::walk::{Element, elements};
 use crate::id::Id;
 use crate::nearest::nearest;
@@ -17,9 +17,8 @@ pub(crate) enum About {
 }
 
 /// What's wrong with a board, each with what it's about: two elements with one ID, a note pinned to nothing, a second
-/// rail, a question whose options don't add up or each show `each` for different values, or a screen that's none of
-/// `screens`, the gallery's by name, and isn't from a build.
-pub(crate) fn check(board: &Board, screens: &[String]) -> Vec<(About, Problem)> {
+/// rail, options that show `each` for different values, or a missing scene.
+pub(crate) fn check(board: &Board) -> Vec<(About, Problem)> {
     let all = elements(board);
     let ids: Vec<&Id> = all.iter().filter_map(|walked| walked.element.id()).collect();
     let mut seen = HashSet::new();
@@ -51,9 +50,9 @@ pub(crate) fn check(board: &Board, screens: &[String]) -> Vec<(About, Problem)> 
                     problems.push((About::Written(rail.written), Problem::TwoRails));
                 }
             }
-            Element::Node(Node::Screen(screen)) => {
-                let problem = screen_problem(screen, screens);
-                problems.extend(problem.map(|problem| (About::Written(screen.written), problem)));
+            Element::Node(Node::Scene(scene)) => {
+                let problem = scene_problem(scene);
+                problems.extend(problem.map(|problem| (About::Written(scene.written), problem)));
             }
             Element::Section(_) | Element::Choice(_) | Element::Note(_) | Element::Arranged(_) | Element::Node(_) => {}
         }
@@ -61,17 +60,17 @@ pub(crate) fn check(board: &Board, screens: &[String]) -> Vec<(About, Problem)> 
     problems
 }
 
-/// A screen is one of the gallery's by name, unless it's from a build, which may be what adds it. Only the desktop's
-/// gallery draws a window or a build.
-fn screen_problem(screen: &Screen, screens: &[String]) -> Option<Problem> {
-    if !screen.drawn.approved() && screen.name.contains('/') {
-        return Some(Problem::OnlyTheDesktops { name: screen.name.clone() });
+const SCENES: &str = include_str!(concat!(env!("OUT_DIR"), "/scenes.txt"));
+
+fn scene_problem(scene: &Scene) -> Option<Problem> {
+    if scene.window && scene.name.contains('/') {
+        return Some(Problem::OnlyTheDesktops { name: scene.name.clone() });
     }
-    if screen.drawn.built.is_some() || screens.contains(&screen.name) {
-        return None;
+    if !SCENES.lines().any(|name| name == scene.name) {
+        let nearest = nearest(&scene.name, SCENES.lines());
+        return Some(Problem::NoSuchScene { name: scene.name.clone(), nearest });
     }
-    let nearest = nearest(&screen.name, screens.iter().map(String::as_str));
-    Some(Problem::NoSuchScreen { name: screen.name.clone(), nearest })
+    None
 }
 
 /// Enough to choose between, and few enough to weigh side by side.
@@ -107,4 +106,12 @@ fn question_problems(question: &Question) -> Vec<Problem> {
 fn nothing_with(named_by: &'static str, id: &Id, names: &[&str]) -> Problem {
     let nearest = nearest(id.as_str(), names.iter().copied());
     Problem::NothingWithId { named_by, id: id.clone(), nearest }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn the_checker_knows_exactly_the_scenes_the_apps_can_draw() {
+    let mut names: Vec<_> = scenes::names().collect();
+    names.sort_unstable();
+    assert_eq!(SCENES, names.join("\n"));
 }

@@ -3,20 +3,16 @@ use board::prelude::*;
 use client_ui::on_boards::ProviderView;
 
 fn settings(id: &'static str, page: ProviderView) -> Part {
-    holder(id, client_ui::on_boards::machine_providers(page, look::shown_menu, look::shown_dialog)).of([screen("sidebar-on-home").built("studio").cut(0, 0, 289, 80)])
-}
-
-fn settings_window(name: &str, label: &str) -> Part {
-    part(label).of([screen(name).built("provider-settings").window().id(name)])
+    holder(id, client_ui::on_boards::machine_providers(page, look::shown_menu, look::shown_dialog)).of([scene("sidebar-on-studio").cut(0, 0, 289, 80)])
 }
 
 fn provider_software() -> Part {
     section("Exploration · Provider downloads").id("future-software").of([
         says("These examples explore a future catalog beyond the Workspace scripts and Local design. One installation on the hub can serve several named connections. Add provider and Browse providers lead to the same choices. Installing software leaves connections and defaults alone. Amazon EC2 illustrates a possible download."),
         grid(3).gap(Space::XXLarge).of([
-            settings_window("row-future-prefs", "See which software the hub has installed"),
-            settings_window("row-future-browse", "Set up another connection or install software"),
-            settings_window("row-future-prefs-installed", "See an installation with no connections yet"),
+            part("See which software the hub has installed").of([settings("row-future-prefs", ProviderView::Installed)]),
+            part("Set up another connection or install software").of([settings("row-future-browse", ProviderView::Browse)]),
+            part("See an installation with no connections yet").of([settings("row-future-prefs-installed", ProviderView::Downloaded)]),
         ]),
     ])
 }
@@ -27,7 +23,7 @@ pub fn machine_providers() -> Board {
         section("Sharing a connection").id("shared-settings").of([
             says("Set up a machine provider once on Mac Studio. The hub default must be available to all projects. A project can choose a different provider."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                settings_window("row-open", "See the hub default in Provider settings"),
+                part("See the hub default in Provider settings").of([scene("provider-list").window().id("row-open")]),
                 part("Check the shared connection").of([settings("connection", ProviderView::Connection)]),
             ]),
         ]),
@@ -52,8 +48,8 @@ pub fn machine_providers() -> Board {
         section("Review access on the hub").id("manage-account").of([
             says("The hub lists all providers, including those limited to one project. Removing an unused connection clears its image scripts and size settings. Each project keeps its workspace scripts. Projects that used it as their default follow the hub default again."),
             across().gap(Space::XXLarge).align(Align::Start).of([
-                settings_window("row-open-narrow", "See who has access"),
-                settings_window("row-prefs-menu", "Choose from shared providers"),
+                part("See who has access").of([scene("provider-narrow").window().id("row-open-narrow")]),
+                part("Choose from shared providers").of([scene("provider-menu").window().id("row-prefs-menu")]),
                 part("Check a dedicated account").of([settings("account", ProviderView::Account)]),
                 part("Remove an unused provider").of([settings("remove", ProviderView::Remove)]),
             ]),

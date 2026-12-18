@@ -11,8 +11,8 @@ use gpui_kit::{
 };
 use image::imageops::{FilterType, crop_imm, resize};
 use look::{Signal, Size, TaskRing, Typeset as _, Work};
+use spec_screens::Picture;
 
-use super::capture::Picture;
 use super::headless;
 
 /// In `docs/spec/screens/`.

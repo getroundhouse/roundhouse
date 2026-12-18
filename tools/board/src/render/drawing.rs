@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, Context, ElementId, HeadlessAppContext, Pixels, Point, Size, point, px, size};
 use image::RgbaImage;
@@ -8,7 +6,7 @@ use super::error::RenderError;
 use super::icons::Icons;
 use super::laid::Laid;
 use super::placed::{Placed, placed};
-use super::screens::{ages, cuts_fit, images};
+use super::scenes::{cuts_fit, images};
 use super::text_system::text_system;
 use super::warnings::{Warning, warnings};
 use crate::id::Id;
@@ -106,12 +104,6 @@ pub fn outlined(board: &Checked, only: Option<&Id>) -> Result<String, RenderErro
     Ok(super::outlined::outlined(&made, &laid, only.as_ref()))
 }
 
-/// How long ago the gallery drew each picture the board shows that it draws only when asked, a window or a screen from
-/// a build, oldest first. Each is named as it's said, such as `request-failed's window`.
-pub(crate) fn drawn_ago(board: &Checked) -> Vec<(String, Duration)> {
-    ages(&board.board(), board.screens())
-}
-
 /// Where the element with the ID `id` is in the board's tree.
 pub(super) fn address(board: &Board, id: &Id) -> Result<Address, RenderError> {
     find(board, id).map(|walked| walked.address).ok_or_else(|| {
@@ -205,7 +197,7 @@ pub(super) fn lay_out(board: &Checked, only: Option<&Id>) -> Result<(HeadlessApp
     // A part for another reach or input is drawn for it where it's drawn, with `each`.
     let at = look::Combination { reach: DrawnAt::BOARD.reach, input: DrawnAt::BOARD.input };
     let mut cx = headless::app(at, &text_system()?, Icons);
-    let shown = images(&made, board.screens(), alone.as_ref())?;
+    let shown = images(&made, alone.as_ref())?;
     cx.update(|cx| {
         look::hold_still(0, cx);
         cx.set_global(shown.clone());

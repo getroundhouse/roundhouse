@@ -9,11 +9,10 @@ use std::sync::Arc;
 
 use gpui_kit::PlatformTextSystem;
 use image::RgbaImage;
+use scenes::clips::{Clip, Done, FPS, Pointer, record};
 
 use super::pointer;
 use super::video::Video;
-use crate::gallery::capture::{Done, Pointer, record};
-use crate::gallery::steps::{Clip, FPS};
 
 pub(super) fn record_into_its_folder(clip: &Clip) {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());

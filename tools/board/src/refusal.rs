@@ -52,27 +52,25 @@ pub enum Problem {
         values: Vec<String>,
         first: Vec<String>,
     },
-    /// A `screen(…)` names a screen the gallery has no approved image of.
-    NoSuchScreen {
+    NoSuchScene {
         name: String,
         nearest: Vec<String>,
     },
-    /// A screen cut to a box with no width or no height.
+    /// A scene cut to a box with no width or no height.
     EmptyCut,
-    /// A screen cut to a box that runs past it. `size` is the screen's, in points, such as `880 by 377.5`.
-    CutPastScreen {
+    /// A scene cut to a box that runs past it. `size` is the scene's, in points, such as `880 by 377.5`.
+    CutPastScene {
         name: String,
         size: String,
     },
     /// A ring round a box with no width or no height.
     EmptyRing,
-    /// A ring that runs past what its screen shows. `size` is what's shown, in points.
-    RingPastScreen {
+    /// A ring that runs past what its scene shows. `size` is what's shown, in points.
+    RingPastScene {
         name: String,
         size: String,
     },
-    /// A screen of another app than the desktop's is shown in its window, or from a build, which only the desktop's
-    /// gallery draws.
+    /// Only desktop scenes have a separate window.
     OnlyTheDesktops {
         name: String,
     },
@@ -161,23 +159,19 @@ impl fmt::Display for Problem {
                 listed(values),
                 listed(first)
             ),
-            Problem::NoSuchScreen { name, nearest } => {
-                write!(f, "`screen(…)` names `{name}`, and the gallery has no screen of that name")?;
+            Problem::NoSuchScene { name, nearest } => {
+                write!(f, "there's no scene named `{name}`")?;
                 if nearest.is_empty() { Ok(()) } else { write!(f, ". Did you mean {}?", listed(nearest)) }
             }
             Problem::EmptyCut => write!(f, "`.cut(…)` takes a width and a height of more than 0 points"),
-            Problem::CutPastScreen { name, size } => {
-                write!(f, "`.cut(…)` runs past the screen `{name}`, which is {size} points")
+            Problem::CutPastScene { name, size } => {
+                write!(f, "`.cut(…)` runs past the scene `{name}`, which is {size} points")
             }
             Problem::EmptyRing => write!(f, "`.ring(…)` takes a width and a height of more than 0 points"),
-            Problem::RingPastScreen { name, size } => {
-                write!(f, "`.ring(…)` runs past what's shown of the screen `{name}`, which is {size} points")
+            Problem::RingPastScene { name, size } => {
+                write!(f, "`.ring(…)` runs past what's shown of the scene `{name}`, which is {size} points")
             }
-            Problem::OnlyTheDesktops { name } => write!(
-                f,
-                "`.window()` and `.built(…)` are for the desktop app's screens, which its gallery draws, and `{name}` \
-                 isn't one"
-            ),
+            Problem::OnlyTheDesktops { name } => write!(f, "`{name}` has no separate desktop window for `.window()`"),
             Problem::DuplicateId(id) => write!(
                 f,
                 "two elements have the ID {id}. Where they're in a helper called twice, give each call its own ID with \

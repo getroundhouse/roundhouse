@@ -1,8 +1,8 @@
 #![cfg(test)]
 
+use scenes::clips::{Clip, Frames, Shot, Step, Target, at_sants};
+
 use super::folder::record_into_its_folder;
-use crate::gallery::steps::{Clip, Frames, Shot, Step, Target};
-use crate::gallery::workspace_screens::at_sants;
 
 #[test]
 #[ignore = "records a clip, to watch"]

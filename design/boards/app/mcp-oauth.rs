@@ -69,7 +69,7 @@ fn drive() -> Part {
             step(
                 "Click OAuth settings…",
                 "Either bottom button checks the server first.",
-                screen("oauth-add-drive").id("add").cut(404, 86, 512, 375),
+                scene("oauth-add-drive").id("add").cut(404, 86, 512, 375),
             ),
             step(
                 "Click Add… in the client row",
@@ -114,7 +114,7 @@ fn gmail() -> Part {
             step(
                 "Click OAuth settings…",
                 "Set up a second server in the same project.",
-                screen("oauth-add-gmail").id("add-gmail").cut(404, 86, 512, 375),
+                scene("oauth-add-gmail").id("add-gmail").cut(404, 86, 512, 375),
             ),
             step(
                 "Review the client and permissions",
@@ -150,7 +150,7 @@ fn calendar() -> Part {
             step(
                 "Click Sign in",
                 "This service requires a registered client.",
-                screen("oauth-add-calendar").id("add-calendar").cut(404, 86, 512, 375),
+                scene("oauth-add-calendar").id("add-calendar").cut(404, 86, 512, 375),
             ),
             step(
                 "Review OAuth settings",
@@ -189,7 +189,7 @@ fn automatic() -> Part {
                 step(
                     "Add Notion",
                     "Click Sign in to approve access in Notion, or OAuth settings to review the defaults.",
-                    screen("oauth-add-notion").id("add-notion").cut(404, 86, 512, 375),
+                    scene("oauth-add-notion").id("add-notion").cut(404, 86, 512, 375),
                 ),
                 step(
                     "Review the defaults",
@@ -228,7 +228,7 @@ fn permissions() -> Part {
             step(
                 "Click Sign in",
                 "Discovery tells Roundhouse to ask for a registered client.",
-                screen("oauth-add-slack").id("add-slack").cut(404, 86, 512, 375),
+                scene("oauth-add-slack").id("add-slack").cut(404, 86, 512, 375),
             ),
             step(
                 "Enter a client ID and choose permissions",
@@ -279,7 +279,7 @@ fn editing() -> Part {
         says("Edit the client in its own row. Replace secret is a separate action on that client. Show how many other servers use it. If the set changes, ask for confirmation again."),
         pair(
             "edit-flow",
-            step("Edit Gmail", "Click OAuth settings…", screen("oauth-edit-gmail").id("edit").cut(404, 86, 512, 375)),
+            step("Edit Gmail", "Click OAuth settings…", scene("oauth-edit-gmail").id("edit").cut(404, 86, 512, 375)),
             step(
                 "Review OAuth settings",
                 "Click Edit… beside Google OAuth client.",
@@ -319,7 +319,7 @@ pub fn mcp_oauth() -> Board {
         says("In Settings, choose the project and open MCP servers. Drive, Gmail and Calendar can use the same Google client even when the accounts and permissions differ."),
         section("Where sign-in starts").id("start").of([
             says("Add server opens this dialog. Leave Key and None alone. Services that accept automatic registration can still go straight to the browser."),
-            screen("oauth-add-drive").id("project"),
+            scene("oauth-add-drive").id("project"),
         ]),
         overview(),
         drive(),
@@ -331,9 +331,9 @@ pub fn mcp_oauth() -> Board {
         retrying(),
         section("Back in the project").id("return").of([
             says("Use the existing progress row while the browser is open. Cancellation leaves the saved servers as they were."),
-            screen("settings-mcp-waiting").id("waiting").cut(511, 32, 809, 288),
+            scene("settings-mcp-waiting").id("waiting").cut(511, 32, 809, 288),
             says("If the provider rejects the shared credentials during renewal, show Can’t renew access on each server whose renewal failed. Keep the grant and retry."),
-            screen("oauth-cant-renew").id("renewal").cut(511, 32, 809, 424),
+            scene("oauth-cant-renew").id("renewal").cut(511, 32, 809, 424),
         ]),
     ])
 }
