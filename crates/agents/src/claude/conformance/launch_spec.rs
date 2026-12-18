@@ -39,6 +39,7 @@ pub(super) fn spec(
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
         computer: false,
+        codex_apps: false,
     })
 }
 

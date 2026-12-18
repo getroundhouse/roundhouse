@@ -180,3 +180,39 @@ async fn an_agent_is_given_the_browsers_and_the_computers_tools_only_if_its_laun
 
     assert_eq!(given, turned);
 }
+
+#[tokio::test]
+async fn a_codex_chat_gets_codex_apps_only_while_the_setting_is_on_and_other_agents_never_do() {
+    let dir = tempfile::tempdir().unwrap();
+    let codex = protocol::model::AgentDescription {
+        kind: protocol::model::AgentKind::Codex,
+        name: "Codex".into(),
+        ..described()
+    };
+    let (hub, asked) = hub_whose_stand_ins_answer_first(dir.path(), vec![described(), codex], |_| None);
+    let (workspace, claude_off) = a_chat(&hub).await;
+    let defaults = protocol::capability::settings::Settings::default();
+    let codex_off = hub
+        .session_create(workspace.id.clone(), protocol::model::AgentKind::Codex, defaults.clone(), None)
+        .await
+        .unwrap();
+
+    let off = [
+        a_turn(&hub, &asked, &codex_off.id, Prompt::new("hi"), None).await.codex_apps,
+        a_turn(&hub, &asked, &claude_off.id, Prompt::new("hi"), None).await.codex_apps,
+    ];
+    hub.hub_configure(HubSettingsChange { codex_apps_on: Some(true), ..Default::default() }).await.unwrap();
+    let codex_on = hub
+        .session_create(workspace.id.clone(), protocol::model::AgentKind::Codex, defaults.clone(), None)
+        .await
+        .unwrap();
+    let claude_on =
+        hub.session_create(workspace.id.clone(), protocol::model::AgentKind::Claude, defaults, None).await.unwrap();
+    let on = [
+        a_turn(&hub, &asked, &codex_on.id, Prompt::new("hi"), None).await.codex_apps,
+        a_turn(&hub, &asked, &claude_on.id, Prompt::new("hi"), None).await.codex_apps,
+    ];
+
+    assert_eq!(off, [false, false]);
+    assert_eq!(on, [true, false]);
+}

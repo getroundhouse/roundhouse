@@ -78,6 +78,7 @@ pub(super) async fn start_conversation(
     purpose: launch::Purpose,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<CodexProcess>, AgentError> {
+    let allow_apps = launch::allow_apps(spec, options, purpose);
     if let Some(tap) = &tap {
         let conversation = match &spec.start {
             protocol::capability::conversation::Start::Resume { conversation } => Some(conversation),
@@ -86,11 +87,11 @@ pub(super) async fn start_conversation(
             | protocol::capability::conversation::Start::Fork { .. }
             | protocol::capability::conversation::Start::Import { .. } => None,
         };
-        let args: Vec<_> = launch::arguments(options).into_iter().map(str::to_owned).collect();
+        let args: Vec<_> = launch::arguments(options, allow_apps).into_iter().map(str::to_owned).collect();
         tap.launched(conversation.is_some(), conversation, &args);
     }
     let settings = crate::registry::launch(spec)?;
-    let process = transport(bin, Path::new(&spec.cwd), &spec.env, settings, output, options, tap).await?;
+    let process = transport(bin, Path::new(&spec.cwd), &spec.env, settings, output, options, allow_apps, tap).await?;
     if let Err(error) = launch::conversation(&process.shared, spec, options, purpose).await {
         process.shared.run.stop().await;
         return Err(error);
@@ -98,6 +99,7 @@ pub(super) async fn start_conversation(
     Ok(process)
 }
 
+#[expect(clippy::too_many_arguments, reason = "internal helper passing the launch parts to transport setup")]
 pub(super) async fn transport(
     bin: &Path,
     cwd: &Path,
@@ -105,9 +107,10 @@ pub(super) async fn transport(
     settings: crate::registry::Launch,
     output: mpsc::Sender<AgentOutput>,
     options: &AgentOptions,
+    allow_apps: bool,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<CodexProcess>, AgentError> {
-    let (launched, credential) = super::credential::start(bin, cwd, env, options).await?;
+    let (launched, credential) = super::credential::start(bin, cwd, env, options, allow_apps).await?;
     let shared = Arc::new(Shared {
         questions: options.questions.clone(),
         rpc: Rpc::new(launched.stdin, super::rpc::Dialect::Bare, "Codex", tap.clone()),

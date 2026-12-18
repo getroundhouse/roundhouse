@@ -16,7 +16,7 @@ The first Codex account you connect becomes the default for new Codex chats. To 
 
 ## Check usage or sign in again
 
-In a chat, rest the pointer on the context ring beside Send. **Manage usage** opens [ChatGPT settings](https://chatgpt.com/settings/usage). Your plan or credits cover eligible requests. This sign-in doesn't include image generation or hosted connectors. Codex can still use local tools and the hub's tool servers.
+In a chat, rest the pointer on the context ring beside Send. **Manage usage** opens [ChatGPT settings](https://chatgpt.com/settings/usage). Your plan or credits cover eligible requests. This sign-in doesn't include image generation or hosted connectors. Codex can still use local tools and the hub's tool servers. Chats on a machine login also keep hosted apps off unless you turn on **Allow Codex apps** in [Codex settings](../reference/settings.md#agents).
 
 ![The account and Manage usage on the context card](../../spec/screens/plan-usage.png)
 

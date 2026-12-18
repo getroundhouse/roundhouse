@@ -19,6 +19,10 @@ fn computer(on: bool) -> HubSettingsChange {
     HubSettingsChange { computer_on: Some(on), ..HubSettingsChange::default() }
 }
 
+fn codex_apps(on: bool) -> HubSettingsChange {
+    HubSettingsChange { codex_apps_on: Some(on), ..HubSettingsChange::default() }
+}
+
 fn auto_update(on: bool) -> HubSettingsChange {
     HubSettingsChange { auto_update: Some(on), ..HubSettingsChange::default() }
 }
@@ -81,9 +85,10 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
     // Its name, the schema version before it, the change that sets it, where it is in the settings, and what it starts
     // as.
     type Switch = (&'static str, usize, fn(bool) -> HubSettingsChange, fn(&mut HubSettings) -> &mut Option<bool>, bool);
-    let switches: [Switch; 3] = [
+    let switches: [Switch; 4] = [
         ("the browser", schema::BEFORE_BROWSER_ON, browser, |settings| &mut settings.browser_on, false),
         ("computer use", schema::BEFORE_COMPUTER_ON, computer, |settings| &mut settings.computer_on, false),
+        ("Codex apps", schema::BEFORE_CODEX_APPS_ON, codex_apps, |settings| &mut settings.codex_apps_on, false),
         ("updating itself", schema::BEFORE_AUTO_UPDATE, auto_update, |settings| &mut settings.auto_update, true),
     ];
     for (name, before, change, switch, starts) in switches {

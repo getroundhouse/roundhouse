@@ -99,4 +99,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
              identity TEXT NOT NULL, read_at_ms INTEGER NOT NULL,
              PRIMARY KEY(provider,instance,agent)
          ) WITHOUT ROWID;"),
+    Sql(super::codex_apps::CODEX_APPS_ON),
 ];

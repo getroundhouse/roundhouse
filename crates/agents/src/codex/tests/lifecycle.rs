@@ -191,3 +191,43 @@ async fn a_successful_resume_never_requests_or_injects_history() {
     assert_eq!(threads, ["thread/goal/get", "thread/resume"]);
     agent.stop().await;
 }
+
+#[tokio::test]
+async fn codex_apps_are_disabled_by_default_and_under_a_plan_login_but_left_enabled_when_opted_in() {
+    use protocol::model::{AgentLogin, LoginToken};
+
+    let provider = "roundhouse_chatgpt";
+    let cases = [
+        ("off by default", false, false, true),
+        ("opted in on ambient login", true, false, false),
+        ("opted in under a plan login", true, true, true),
+    ];
+
+    for (label, codex_apps, with_login, expect_disabled) in cases {
+        let rules = if with_login {
+            json!([{"on":"thread/start","actions":[{"result":{"thread":{"id":"thread"},"modelProvider":provider}}]}])
+        } else {
+            json!([])
+        };
+        let options = if with_login {
+            AgentOptions {
+                login: Some(AgentLogin { token: LoginToken::new("synthetic-access") }),
+                ..Default::default()
+            }
+        } else {
+            AgentOptions::default()
+        };
+        let mut h = Harness::with_spec(&rules, options, |spec| spec.codex_apps = codex_apps);
+        let agent = h.started().await;
+        let started = h.request("thread/start").await;
+        let calls = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
+
+        assert_eq!(calls.contains("features.apps=false"), expect_disabled, "{label}: launch args");
+        assert_eq!(
+            started["params"]["config"].get("features.apps"),
+            expect_disabled.then_some(&json!(false)),
+            "{label}: thread/start config"
+        );
+        agent.stop().await;
+    }
+}

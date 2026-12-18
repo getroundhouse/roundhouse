@@ -66,6 +66,7 @@ const ROWS: &[Row] = &[
     row("hub_settings", "allowing what's asked", nothing, hub::allow, hub::settings),
     row("hub_settings", "turning the browser on", nothing, hub::browser, hub::settings),
     row("hub_settings", "turning computer use on", nothing, hub::computer, hub::settings),
+    row("hub_settings", "turning Codex apps on", nothing, hub::codex_apps, hub::settings),
     row("hub_settings", "turning updating itself off", nothing, hub::auto_update, hub::settings),
     row("hub_settings", "what workers are sent", nothing, hub::sent, hub::settings),
     row("hub_settings", "the GitHub default", github::by_token, hub::no_default, hub::settings),

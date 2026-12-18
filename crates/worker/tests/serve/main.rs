@@ -298,6 +298,7 @@ fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) ->
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
         computer: false,
+        codex_apps: false,
     }
 }
 

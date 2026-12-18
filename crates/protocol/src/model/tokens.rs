@@ -101,6 +101,7 @@ mod tests {
             interaction: crate::model::InteractionMode::Typing,
             browser: false,
             computer: false,
+            codex_apps: false,
         }
     }
 

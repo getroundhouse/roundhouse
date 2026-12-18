@@ -20,10 +20,10 @@ use super::kept::{Form, Kept, To};
 use super::{row, words};
 
 pub(in super::super) fn page(hub: &OfHub, switches: Option<(Option<client_core::Round>, Switches)>) -> Page {
-    let checks = switches.and_then(|(round, s)| round.zip(s.allow_asked_in_full_access));
+    let switches = switches.and_then(|(round, s)| round.map(|round| (round, s)));
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
     let draw = Box::new(move |within: &Within| {
-        AgentsPage { checks, records: records.clone(), asking: asking.clone(), within: within.clone() }
+        AgentsPage { switches, records: records.clone(), asking: asking.clone(), within: within.clone() }
             .into_any_element()
     });
     let body = Body::Own { about: words::ABOUT, draw };
@@ -32,7 +32,7 @@ pub(in super::super) fn page(hub: &OfHub, switches: Option<(Option<client_core::
 
 #[derive(IntoElement)]
 struct AgentsPage {
-    checks: Option<(client_core::Round, bool)>,
+    switches: Option<(client_core::Round, Switches)>,
     pub(super) records: Snapshot,
     pub(super) asking: Option<Asking>,
     pub(super) within: Within,
@@ -51,7 +51,7 @@ impl RenderOnce for AgentsPage {
         let target = kept.clone();
         let within = self.within.clone();
         let snapshot = records.clone();
-        let round = self.checks.map(|(round, _)| round);
+        let round = self.switches.map(|(round, _)| round);
         let handle = Rc::new(move |action, window: &mut Window, cx: &mut App| {
             target.update(cx, |state, cx| state.act(action, round, &snapshot, &within, window, cx));
         });
@@ -64,24 +64,7 @@ impl RenderOnce for AgentsPage {
             let machine = machine.read(cx);
             let info = machine.info.as_ref();
             let (form, error, busy) = state.form(machine.error.clone());
-            let mut page = div().id(match form {
-                Some(AccountForm::Reserve(_)) => "reserve-panel",
-                Some(_) => "accounts-panel",
-                None => "agent-logins",
-            });
-            if form.is_some() {
-                let cancel = kept.clone();
-                self.within.open_panel.drawn(&Closes::new(move |window, cx| {
-                    cancel.update(cx, |state, cx| state.cancel(window, cx));
-                }));
-            }
-            if let Some(panel) = &state.panel {
-                let target = kept.clone();
-                let scroll = self.within.scroll.clone();
-                page = page.track_focus(&panel.focus).on_prepaint(move |bounds, window, cx| {
-                    target.update(cx, |state, _| state.laid_out(bounds, &scroll, window));
-                });
-            }
+            let page = page_holder(&kept, state, form.as_ref(), &self.within);
             let view = Agents {
                 records,
                 agents: &agents,
@@ -91,7 +74,8 @@ impl RenderOnce for AgentsPage {
                 page: &state.page,
                 // Goes at client protocol 7. On 6, machine info signals both CLI choice and Claude-only checks.
                 local: info.is_some() && providers.as_ref().is_some_and(|l| l.items.iter().any(|p| p.name.is_local())),
-                skip_checks: info.and(self.checks).map(|(_, on)| on),
+                skip_checks: info.and(self.switches).and_then(|(_, s)| s.allow_asked_in_full_access),
+                codex_apps: self.switches.and_then(|(_, s)| s.codex_apps_on),
                 now_ms,
                 disabled: !state.can_ask() || busy,
                 handle,
@@ -102,6 +86,33 @@ impl RenderOnce for AgentsPage {
                 .child(view.draw(self.within.width, form, window, cx))
         })
     }
+}
+
+fn page_holder(
+    kept: &gpui_kit::Entity<Kept>,
+    state: &Kept,
+    form: Option<&AccountForm<'_>>,
+    within: &Within,
+) -> gpui_kit::Stateful<gpui_kit::Div> {
+    let mut page = div().id(match form {
+        Some(AccountForm::Reserve(_)) => "reserve-panel",
+        Some(_) => "accounts-panel",
+        None => "agent-logins",
+    });
+    if form.is_some() {
+        let cancel = kept.clone();
+        within.open_panel.drawn(&Closes::new(move |window, cx| {
+            cancel.update(cx, |state, cx| state.cancel(window, cx));
+        }));
+    }
+    if let Some(panel) = &state.panel {
+        let target = kept.clone();
+        let scroll = within.scroll.clone();
+        page = page.track_focus(&panel.focus).on_prepaint(move |bounds, window, cx| {
+            target.update(cx, |state, _| state.laid_out(bounds, &scroll, window));
+        });
+    }
+    page
 }
 
 fn machine_logins(
@@ -209,6 +220,13 @@ impl Kept {
                     && let Some((asking, round)) = self.asking.as_ref().zip(round)
                 {
                     drop(asking.hub.set_switch(round, Switch::AllowAskedInFullAccess, enabled));
+                }
+            }
+            AgentAction::CodexApps(enabled) => {
+                if agent == AgentKind::Codex
+                    && let Some((asking, round)) = self.asking.as_ref().zip(round)
+                {
+                    drop(asking.hub.set_switch(round, Switch::CodexApps, enabled));
                 }
             }
             AgentAction::Renew(id) => {

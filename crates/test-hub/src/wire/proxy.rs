@@ -234,6 +234,7 @@ fn mask_switches(frame: &mut HubFrame) {
         s.browser_on = None;
         s.auto_update = None;
         s.computer_on = None;
+        s.codex_apps_on = None;
         s.allow_asked_in_full_access = None;
     }
 }

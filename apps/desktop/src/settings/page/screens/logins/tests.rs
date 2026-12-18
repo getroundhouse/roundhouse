@@ -10,6 +10,7 @@ use super::{AgentAction, AgentPage, Agents, Login};
 
 struct Accounts {
     records: Snapshot,
+    agent: AgentKind,
     width: Pixels,
     page: AgentPage,
     actions: Vec<AgentAction>,
@@ -37,12 +38,13 @@ impl Render for Accounts {
         let page = Agents {
             records: &self.records,
             agents: &agents,
-            agent: AgentKind::Claude,
+            agent: self.agent,
             machines: &[],
             defaults: &[claude_default(&"work".into())],
             page: &self.page,
             local: true,
             skip_checks: Some(false),
+            codex_apps: Some(false),
             now_ms: 1_793_545_200_000,
             disabled: false,
             handle: Rc::new(move |action, _, cx| {
@@ -68,6 +70,7 @@ fn renewing_another_login_and_opening_settings_leave_the_default_alone(cx: &mut 
         look::Combination::COMPUTER.give_to(window);
         Accounts {
             records: logins(&["work", "personal"]),
+            agent: AgentKind::Claude,
             width: px(980.0),
             page: AgentPage::List,
             actions: Vec::new(),
@@ -99,7 +102,13 @@ fn one_login_opens_from_the_list_when_narrow_and_beside_it_when_wide(cx: &mut Te
     cx.update(|cx| look::apply(look::Combination::COMPUTER, cx));
     let (view, cx) = cx.add_window_view(|window, _| {
         look::Combination::COMPUTER.give_to(window);
-        Accounts { records: logins(&["work"]), width: px(496.0), page: AgentPage::List, actions: Vec::new() }
+        Accounts {
+            records: logins(&["work"]),
+            agent: AgentKind::Claude,
+            width: px(496.0),
+            page: AgentPage::List,
+            actions: Vec::new(),
+        }
     });
     cx.run_until_parked();
     cx.update(|window, cx| {
@@ -140,5 +149,40 @@ fn one_login_opens_from_the_list_when_narrow_and_beside_it_when_wide(cx: &mut Te
     cx.update(|window, _| {
         assert_eq!(window.find_all("skip-checks").len(), 1);
         assert_eq!(window.find_all("account-personal").len(), 1);
+    });
+}
+
+#[gpui_kit::test]
+fn codex_settings_offers_codex_apps_even_before_a_hub_login_is_connected(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| look::apply(look::Combination::COMPUTER, cx));
+    let (view, cx) = cx.add_window_view(|window, _| {
+        look::Combination::COMPUTER.give_to(window);
+        Accounts {
+            records: logins(&[]),
+            agent: AgentKind::Codex,
+            width: px(980.0),
+            page: AgentPage::List,
+            actions: Vec::new(),
+        }
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert_eq!(window.find_all("preferences").len(), 1);
+        window.click("preferences", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert_eq!(window.find_all("codex-apps").len(), 1);
+        assert!(window.find_all("skip-checks").is_empty());
+        window.click("codex-apps", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let actions = &view.read(cx).actions;
+        assert!(
+            matches!(actions.as_slice(), [AgentAction::Open(AgentPage::Settings), AgentAction::CodexApps(true)]),
+            "{actions:?}"
+        );
     });
 }

@@ -15,7 +15,9 @@ In **Claude Code settings**, choose **Automatic** to let the hub assign each new
 
 **Skip Claude’s safety checks** applies to every Claude Code account on the hub. It starts off. Turning it on lets Claude run commands it flags as potentially destructive in Full access. Plan mode, questions and plan approvals still wait for you.
 
-If you use an older hub, update it to see **Skip Claude’s safety checks** and **Agent installations**. Updating the app on a paired device alone won’t make these controls appear.
+In **Codex settings**, **Allow Codex apps** starts off. Turning it on lets Codex chats on a machine login use ChatGPT’s hosted apps, including without asking in Full access. Changes take effect on the next Codex start.
+
+If you use an older hub, update it to see **Skip Claude’s safety checks**, **Allow Codex apps** and **Agent installations**. Updating the app on a paired device alone won’t make these controls appear.
 
 ## Choose where work runs
 

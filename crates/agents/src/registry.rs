@@ -122,6 +122,7 @@ mod tests {
             interaction: protocol::model::InteractionMode::Typing,
             browser: false,
             computer: false,
+            codex_apps: false,
         }
     }
 
