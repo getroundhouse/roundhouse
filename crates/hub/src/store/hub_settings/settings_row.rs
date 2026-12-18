@@ -9,8 +9,8 @@ use super::super::{
 
 columns! {
     struct SettingsColumns {
-        keep_awake, allow_asked_in_full_access, browser_on, computer_on, auto_update, rev, github_account_id,
-        github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
+        keep_awake, allow_asked_in_full_access, browser_on, computer_on, codex_apps_on, auto_update, rev,
+        github_account_id, github_sent, github_left_to_machine, github_set_up, clones, local_project_github,
     }
 }
 
@@ -43,6 +43,7 @@ pub(in super::super) fn hub_settings(conn: &Connection) -> rusqlite::Result<HubS
             allow_asked_in_full_access: Some(row.at(c.allow_asked_in_full_access)?),
             browser_on: Some(row.at(c.browser_on)?),
             computer_on: Some(row.at(c.computer_on)?),
+            codex_apps_on: Some(row.at(c.codex_apps_on)?),
             project_tool_servers: true,
             auto_update: Some(row.at(c.auto_update)?),
             local_project_github: Some(row.at(c.local_project_github)?),

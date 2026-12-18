@@ -112,6 +112,8 @@ A new chat uses the hub default for its agent if you’ve set one. Otherwise it 
 
 In **Claude Code settings**, **Skip Claude’s safety checks** lets Claude run commands it flags as potentially destructive in [Full access](../concepts/full-access-and-plan-mode.md). This switch starts off and applies to every Claude Code account on the hub. Plan mode, questions and plan approvals still wait for you.
 
+In **Codex settings**, **Allow Codex apps** lets Codex chats on a machine login use ChatGPT’s hosted apps (`codex_apps`). This switch starts off and takes effect when Codex next starts. In Full access, Codex calls those apps without asking. Chats using a [connected ChatGPT plan](../guides/connect-codex.md) keep hosted apps off.
+
 ![A login’s limits, reserve and account actions](../../spec/screens/settings-agents-card.png)
 
 The first account you connect becomes its agent's default. When updating a hub that already has accounts, the most recently connected or renewed usable account is selected once. If all have expired, the most recent stays selected until you renew it or choose another.

@@ -43,7 +43,7 @@ pub(super) async fn open(
     let (tx, rx) = mpsc::channel(1);
     drop(rx);
     let settings = crate::registry::on(AgentKind::Codex, ONE_OFF_MODEL)?;
-    running::transport(&binary(options)?, cwd, &[], settings, tx, options, None).await
+    running::transport(&binary(options)?, cwd, &[], settings, tx, options, false, None).await
 }
 
 pub async fn title_for(
@@ -68,6 +68,7 @@ pub async fn title_for(
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
         computer: false,
+        codex_apps: false,
     };
     let (tx, mut rx) = mpsc::channel(128);
     let options = AgentOptions { tools: None, ..options.clone() };

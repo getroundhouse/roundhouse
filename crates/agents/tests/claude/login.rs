@@ -33,6 +33,7 @@ fn spec(dir: &Path) -> AgentSpec {
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
         computer: false,
+        codex_apps: false,
     }
 }
 

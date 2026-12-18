@@ -26,6 +26,8 @@ pub enum Switch {
     #[n(5)]
     AutomaticUpdates,
     #[n(6)]
+    CodexApps,
+    #[n(7)]
     LocalProjectGithub,
 }
 
@@ -38,6 +40,7 @@ impl Switch {
             Self::Browser => change.browser_on = Some(on),
             Self::Computer => change.computer_on = Some(on),
             Self::AutomaticUpdates => change.auto_update = Some(on),
+            Self::CodexApps => change.codex_apps_on = Some(on),
             Self::LocalProjectGithub => change.local_project_github = Some(on),
         }
         change
@@ -73,6 +76,8 @@ pub struct Switches {
     #[n(6)]
     pub auto_update: Option<bool>,
     #[n(7)]
+    pub codex_apps_on: Option<bool>,
+    #[n(8)]
     pub local_project_github: Option<bool>,
 }
 
@@ -84,6 +89,7 @@ impl Switches {
             Switch::Browser => self.browser_on,
             Switch::Computer => self.computer_on,
             Switch::AutomaticUpdates => self.auto_update,
+            Switch::CodexApps => self.codex_apps_on,
             Switch::LocalProjectGithub => self.local_project_github,
         }
     }
@@ -98,6 +104,7 @@ impl From<&HubSettings> for Switches {
             browser_on: settings.browser_on,
             computer_on: settings.computer_on,
             auto_update: settings.auto_update,
+            codex_apps_on: settings.codex_apps_on,
             local_project_github: settings.local_project_github,
         }
     }

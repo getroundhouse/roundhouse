@@ -1,6 +1,6 @@
 //! How many migrations there were before some of them, counting the floor's, so a test can make an older database.
 
-pub(crate) const BEFORE_LOCAL_PROJECT_GITHUB: usize = 145;
+pub(crate) const BEFORE_LOCAL_PROJECT_GITHUB: usize = 146;
 
 pub(crate) const BEFORE_WORKSPACE_SCRIPTS: usize = 143;
 
@@ -63,3 +63,5 @@ pub(crate) const BEFORE_INDEPENDENT_IDS: usize = 126;
 pub(crate) const BEFORE_AUTO_UPDATE: usize = 132;
 
 pub(crate) const BEFORE_REMOVING_GLOBAL_SERVERS: usize = 139;
+
+pub(crate) const BEFORE_CODEX_APPS_ON: usize = 145;

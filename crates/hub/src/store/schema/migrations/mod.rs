@@ -4,6 +4,7 @@ mod account_defaults;
 mod accounts;
 mod auto_update;
 mod browser;
+mod codex_apps;
 mod computer;
 mod conversations;
 mod devices;

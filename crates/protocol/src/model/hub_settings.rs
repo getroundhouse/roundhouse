@@ -23,6 +23,10 @@ pub struct HubSettings {
     /// `None` from a hub from before they could, which a client shows no switch for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer_on: Option<bool>,
+    /// Whether Codex chats using the machine's login may use Codex's hosted apps, through its `codex_apps` server.
+    /// `None` from a hub from before it could change this, which a client shows no switch for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_apps_on: Option<bool>,
     /// Whether a hub installed as a service updates itself once no client of it is in use, as
     /// [`ClientInUse`](crate::client::admin::ClientInUse) says. `None` from a hub that doesn't read the update feed, such
     /// as one a client started, or from before it could, which a client shows no switch for.
@@ -74,6 +78,8 @@ pub struct HubSettingsChange {
     pub browser_on: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_apps_on: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_update: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

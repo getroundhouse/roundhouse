@@ -40,6 +40,10 @@ impl Harness {
     }
 
     pub(super) fn starting(rules: &Value, options: AgentOptions, start: Start) -> Self {
+        Self::with_spec(rules, options, |spec| spec.start = start)
+    }
+
+    pub(super) fn with_spec(rules: &Value, options: AgentOptions, edit: impl FnOnce(&mut AgentSpec)) -> Self {
         let room = tempfile::tempdir().unwrap();
         let bin = program();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
@@ -48,13 +52,13 @@ impl Harness {
             effort: Some(protocol::capability::settings::Effort::Low),
             ..crate::codex::description().defaults()
         };
-        let spec = AgentSpec {
+        let mut spec = AgentSpec {
             cli_source: protocol::model::CliSource::Managed,
             session_id: "test".into(),
             run: RunId::new(1),
             agent: AgentKind::Codex,
             cwd: room.path().to_string_lossy().into_owned(),
-            start,
+            start: Start::New { conversation: None },
             settings,
             env: Vec::new(),
             tools_token: None,
@@ -64,7 +68,9 @@ impl Harness {
             interaction: protocol::model::InteractionMode::Typing,
             browser: false,
             computer: false,
+            codex_apps: false,
         };
+        edit(&mut spec);
         let options = AgentOptions { pid_file: Some(room.path().join("pid")), ..options };
         let (tx, rx) = mpsc::channel(1024);
         let launch =

@@ -13,6 +13,7 @@ fn hub_settings(rev: u64) -> HubSettings {
         allow_asked_in_full_access: Some(true),
         browser_on: Some(false),
         computer_on: None,
+        codex_apps_on: None,
         project_tool_servers: false,
         auto_update: None,
         local_project_github: None,

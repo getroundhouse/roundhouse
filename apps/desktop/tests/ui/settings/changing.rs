@@ -217,11 +217,9 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
 }
 
 pub(super) const KEEP_AWAKE: &str = "Keep computer awake while agents are working";
-
 const SKIP_SAFETY_CHECKS: &str = "Skip Claude’s safety checks";
-
+const ALLOW_CODEX_APPS: &str = "Allow Codex apps";
 const BROWSER: &str = "Let agents use a browser";
-
 const UPDATE_AUTOMATICALLY: &str = "Update automatically";
 
 fn switch(ui: &mut Ui<'_>, name: &str) -> (bool, bool) {
@@ -240,10 +238,14 @@ fn before_switches_arrive(ui: &mut Ui<'_>, hub: &TestHub) {
     let view = ui.view();
     let masked = view.records().hub_settings().unwrap();
     assert!(masked.keep_awake);
-    assert_eq!(
-        (masked.browser_on, masked.auto_update, masked.computer_on, masked.allow_asked_in_full_access),
-        (None, None, None, None)
-    );
+    let hidden = [
+        masked.browser_on,
+        masked.auto_update,
+        masked.computer_on,
+        masked.codex_apps_on,
+        masked.allow_asked_in_full_access,
+    ];
+    assert_eq!(hidden, [None; 5]);
 
     ui.click("settings-page-agents");
     ui.wait("the independent machine information request", |_| hub.asked().count("machine_info") > 0);
@@ -251,11 +253,32 @@ fn before_switches_arrive(ui: &mut Ui<'_>, hub: &TestHub) {
     assert!(!ui.has("preferences"));
 }
 
+fn flip_switch(ui: &mut Ui<'_>, hub: &TestHub, label: &str, read: fn(&protocol::model::HubSettings) -> Option<bool>) {
+    assert_eq!(switch(ui, label), (false, true));
+    for expected in [true, false] {
+        ui.click_label(label);
+        ui.wait(label, |_| read(&hub.hub_settings()) == Some(expected));
+        ui.wait(label, |ui| switch(ui, label) == (expected, true));
+    }
+}
+
+fn check_agent_switches(ui: &mut Ui<'_>, hub: &TestHub) {
+    ui.click("settings-page-agents");
+    ui.wait("Claude settings", |ui| ui.has("preferences"));
+    ui.click("preferences");
+    flip_switch(ui, hub, SKIP_SAFETY_CHECKS, |s| s.allow_asked_in_full_access);
+    ui.click("all-logins");
+    ui.click("codex");
+    ui.wait("Codex settings", |ui| ui.has("preferences"));
+    ui.click("preferences");
+    flip_switch(ui, hub, ALLOW_CODEX_APPS, |s| s.codex_apps_on);
+}
+
 #[gpui_kit::test]
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,
 ) {
-    let hub = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
+    let hub = TestHub::builder().agents(agents::descriptions()).build_info(test_hub::HubBuild::as_service()).build();
     hub.update_hub_settings(|settings| settings.keep_awake = false);
     hub.wire().mask_switches();
     let (_dir, source) = support::direct_source(&hub);
@@ -288,19 +311,7 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     ui.wait("the hub to be told to let the computer sleep again", |_| !hub.hub_settings().keep_awake);
     ui.wait("Keep awake to show off again", |ui| keep_awake_switch(ui) == (false, true));
 
-    ui.click("settings-page-agents");
-    ui.wait("Claude settings", |ui| ui.has("preferences"));
-    ui.click("preferences");
-    assert_eq!(switch(&mut ui, SKIP_SAFETY_CHECKS), (false, true));
-    ui.click_label(SKIP_SAFETY_CHECKS);
-    ui.wait("the hub to be told to skip the safety checks", |_| {
-        hub.hub_settings().allow_asked_in_full_access == Some(true)
-    });
-    ui.wait("Skip safety checks to show on", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (true, true));
-
-    ui.click_label(SKIP_SAFETY_CHECKS);
-    ui.wait("the hub to be told to ask again", |_| hub.hub_settings().allow_asked_in_full_access == Some(false));
-    ui.wait("Skip safety checks to show off again", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
+    check_agent_switches(&mut ui, &hub);
 
     ui.click("settings-page-hub-general");
     assert_eq!(keep_awake_switch(&mut ui), (false, true));
@@ -353,7 +364,7 @@ fn both_workspace_scripts_can_be_saved_after_the_hub_reconnects(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn available_switches_stay_visible_but_disabled_while_six_reconnects(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
+    let hub = TestHub::builder().agents(agents::descriptions()).build_info(test_hub::HubBuild::as_service()).build();
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-hub-general");

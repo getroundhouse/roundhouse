@@ -31,6 +31,11 @@ pub(super) fn computer(store: &Store) -> Said {
     Said::record(&store.change_hub_settings(&on).unwrap())
 }
 
+pub(super) fn codex_apps(store: &Store) -> Said {
+    let on = HubSettingsChange { codex_apps_on: Some(true), ..HubSettingsChange::default() };
+    Said::record(&store.change_hub_settings(&on).unwrap())
+}
+
 pub(super) fn auto_update(store: &Store) -> Said {
     let off = HubSettingsChange { auto_update: Some(false), ..HubSettingsChange::default() };
     Said::record(&store.change_hub_settings(&off).unwrap())

@@ -316,6 +316,7 @@ fn every_reply_that_holds_a_model_type_keeps_its_result() {
                 allow_asked_in_full_access: Some(false),
                 browser_on: Some(false),
                 computer_on: Some(false),
+                codex_apps_on: Some(false),
                 project_tool_servers: false,
                 auto_update: None,
                 local_project_github: None,

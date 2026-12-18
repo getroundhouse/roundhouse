@@ -19,6 +19,7 @@ impl Hub {
         self.allows_asked_in_full_access.store(allows, Ordering::Relaxed);
         self.browser.turn(settings.browser_on == Some(true));
         self.computer_on.store(settings.computer_on == Some(true), Ordering::Relaxed);
+        self.codex_apps_on.store(settings.codex_apps_on == Some(true), Ordering::Relaxed);
         self.local_project_github.store(settings.local_project_github == Some(true), Ordering::Relaxed);
     }
 
@@ -37,7 +38,11 @@ impl Hub {
         match setting {
             Switch::Browser => self.browser.can_run() == HubBrowser::CanRun,
             Switch::AutomaticUpdates => self.updates.updates_itself(),
-            Switch::KeepAwake | Switch::AllowAskedInFullAccess | Switch::Computer | Switch::LocalProjectGithub => true,
+            Switch::KeepAwake
+            | Switch::AllowAskedInFullAccess
+            | Switch::Computer
+            | Switch::CodexApps
+            | Switch::LocalProjectGithub => true,
         }
     }
 
@@ -48,6 +53,11 @@ impl Hub {
     /// Turning it off refuses a running agent's next use of an app, since each is asked first.
     pub(crate) fn computer_on(&self) -> bool {
         self.computer_on.load(Ordering::Relaxed)
+    }
+
+    /// Takes effect on the next Codex launch, since Codex reads `features.apps` when starting a process and thread.
+    pub(crate) fn codex_apps_on(&self) -> bool {
+        self.codex_apps_on.load(Ordering::Relaxed)
     }
 
     pub(crate) async fn switches(&self, scan: Scan) -> Result<Switches, ApiError> {
@@ -224,5 +234,28 @@ mod tests {
             [false; 3],
             "the others say what they are"
         );
+    }
+
+    #[tokio::test]
+    async fn codex_apps_starts_off_follows_the_setting_and_survives_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        hub.carry_out(&hub.store.hub_settings().unwrap());
+        assert!(!hub.codex_apps_on());
+
+        let on = hub.hub_configure(HubSettingsChange { codex_apps_on: Some(true), ..Default::default() }).await;
+        let on = on.unwrap();
+        assert_eq!(on.codex_apps_on, Some(true));
+        assert!(hub.codex_apps_on());
+
+        drop(hub);
+        let again = hub_in_again(dir.path());
+        again.carry_out(&again.store.hub_settings().unwrap());
+        assert!(again.codex_apps_on());
+
+        let off = again.hub_configure(HubSettingsChange { codex_apps_on: Some(false), ..Default::default() }).await;
+        let off = off.unwrap();
+        assert_eq!(off.codex_apps_on, Some(false));
+        assert!(!again.codex_apps_on());
     }
 }
