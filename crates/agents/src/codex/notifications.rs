@@ -170,8 +170,9 @@ async fn started(shared: &Shared, params: &Value, raw: String) -> Result<(), Age
             state.turn_mode = Some(state.settings.mode);
             state.usage.model = Some(state.settings.model.clone());
         }
-        (state.started(id), for_goal)
+        (state.started(id.clone()), for_goal)
     };
+    shared.turn_started.send_replace(Some(id));
     if for_goal {
         shared.run.event(EventBody::OwnTurn(protocol::capability::turns::OwnTurn::Goal), None).await;
     }

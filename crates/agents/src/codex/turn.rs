@@ -3,12 +3,34 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::running::Shared;
-use super::state::TurnId;
+use super::state::{ThreadId, TurnId};
 use crate::AgentError;
 
-/// Codex sends a turn's end as it finishes, so this only bounds a Codex that broke that. It's as long as any answer
-/// from Codex is waited for, since a busy machine slows both alike.
-pub(super) const END_WAIT: Duration = super::rpc::REPLY_WAIT;
+/// Give turn notifications as long as RPC replies, since a busy machine slows both alike.
+const END_WAIT: Duration = super::rpc::REPLY_WAIT;
+
+pub(super) async fn interrupt(shared: &Shared, thread: &ThreadId, turn: &TurnId) -> Result<(), AgentError> {
+    let mut started = shared.turn_started.subscribe();
+    let mut done = shared.turn_done.subscribe();
+    let target = |id: &Option<TurnId>| id.as_ref() == Some(turn);
+    // Between the turn/start reply and turn/started, Codex can refuse an interrupt with the same
+    // "no active turn" it sends after completion. Only after the start is it safe to wait for the end.
+    let interrupt = async {
+        tokio::select! {
+            biased;
+            ended = done.wait_for(target) => return ended.map(drop).map_err(|_| AgentError::Exited),
+            ready = started.wait_for(target) => drop(ready.map_err(|_| AgentError::Exited)?),
+        }
+        let result = shared.rpc.ask("turn/interrupt", json!({"threadId":thread,"turnId":turn})).await;
+        if let Err(error) = result
+            && !super::rpc::no_active_turn(&error)
+        {
+            return Err(error);
+        }
+        done.wait_for(target).await.map(drop).map_err(|_| AgentError::Exited)
+    };
+    tokio::time::timeout(END_WAIT, interrupt).await.map_err(|_| AgentError::NoAnswer)?
+}
 
 pub(super) async fn send(shared: &Shared, input: Vec<Value>, separate_turn: bool) -> Result<(), AgentError> {
     let (thread, active) = {
