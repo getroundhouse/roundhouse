@@ -53,6 +53,22 @@ pub(in crate::gallery) fn providers_hub_is_a_bot() -> TestHub {
     with_this_mac(seed_github_app_installed, ada_logged_in(), key_of("ada"))
 }
 
+pub(in crate::gallery) fn providers_project_account() -> TestHub {
+    let hub = providers_hub_is_a_bot();
+    hub.update_hub_settings(|settings| settings.local_project_github = Some(true));
+    let second = hub.projects().into_iter().find(|p| p.name == "signal-box").unwrap();
+    hub.connect("fixture")
+        .unwrap()
+        .call(protocol::client::github_accounts::ProjectGithubSet {
+            project: second.id,
+            expected: second.rev,
+            account: Some("github-0002".into()),
+            apply_to: vec![],
+        })
+        .unwrap();
+    hub
+}
+
 pub(in crate::gallery) fn providers_managed() -> TestHub {
     let hub = providers_ssh();
     hub.github().update_settings(|github| github.set_up = vec!["remote".into()]);

@@ -252,7 +252,7 @@ fn every_kind_of_record_keeps_its_newest_copy_as_a_session_does() {
     }
 }
 
-fn settings(keep_awake: bool, rev: u64) -> HubSettings {
+pub(super) fn settings(keep_awake: bool, rev: u64) -> HubSettings {
     HubSettings {
         clones: None,
         account_defaults: None,
@@ -262,6 +262,7 @@ fn settings(keep_awake: bool, rev: u64) -> HubSettings {
         computer_on: Some(false),
         project_tool_servers: false,
         auto_update: None,
+        local_project_github: None,
         github: None,
         rev: Rev::new(rev),
     }

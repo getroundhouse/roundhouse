@@ -99,4 +99,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
              identity TEXT NOT NULL, read_at_ms INTEGER NOT NULL,
              PRIMARY KEY(provider,instance,agent)
          ) WITHOUT ROWID;"),
+    Sql("ALTER TABLE hub_settings ADD COLUMN local_project_github INTEGER NOT NULL DEFAULT 0;"),
 ];

@@ -69,15 +69,17 @@ fn update(tx: &Transaction<'_>, change: &HubSettingsChange) -> Result<(HubSettin
             allow_asked_in_full_access = coalesce(?2, allow_asked_in_full_access),
             browser_on = coalesce(?3, browser_on),
             computer_on = coalesce(?4, computer_on),
-            auto_update = coalesce(?5, auto_update)
+            auto_update = coalesce(?5, auto_update),
+            local_project_github = coalesce(?6, local_project_github)
         WHERE keep_awake != ?1 OR allow_asked_in_full_access != ?2 OR browser_on != ?3
-           OR computer_on != ?4 OR auto_update != ?5",
+           OR computer_on != ?4 OR auto_update != ?5 OR local_project_github != ?6",
         params![
             change.keep_awake,
             change.allow_asked_in_full_access,
             change.browser_on,
             change.computer_on,
-            change.auto_update
+            change.auto_update,
+            change.local_project_github
         ],
     )?;
     Ok((hub_settings(tx)?, changed != 0))

@@ -1,4 +1,4 @@
-//! Hub connections, with local GitHub and SSH diagnostics on the Local provider.
+//! Hub connections, including the choice of GitHub login for Local workspaces.
 mod adding;
 mod diagnostics;
 mod feedback;

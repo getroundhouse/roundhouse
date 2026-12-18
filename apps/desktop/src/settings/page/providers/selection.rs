@@ -26,14 +26,14 @@ impl Editor {
 
     pub(super) fn content(&self, width: Pixels, window: &mut Window, cx: &mut App) -> Div {
         let hub = self.asking.as_ref().map(|a| &a.hub);
-        let machine = Machine::read(&format!("providers-{}", self.selection.entity_id()), hub, window, cx);
+        let machine = Machine::read(&format!("providers-{}", self.within.provider.entity_id()), hub, window, cx);
         let state = machine.read(cx);
         let info = state.info.as_ref();
         let installations = self.installations(info);
         let editor = self.clone();
         let target = machine.clone();
-        let selected = self.selection.read(cx).clone();
-        let hub_name = info.map_or_else(|| self.hub_name.clone(), |m| m.name.clone());
+        let selected = self.within.provider.read(cx).clone();
+        let hub_name = info.map_or_else(|| self.within.hub_name.clone(), |m| m.name.clone());
         let error = state.error.clone();
         let view = Connections {
             records: &self.records,

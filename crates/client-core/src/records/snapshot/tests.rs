@@ -347,6 +347,10 @@ fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys
         providers.display.get_mut(&managed.workspace().provider).unwrap().project_github = hint;
         assert_eq!(managed.github_reach(&providers), None);
     }
+    let mut settings = crate::records::laws::settings(false, 8);
+    settings.local_project_github = Some(true);
+    held.apply_notice(HubNotice::HubSettings(settings));
+    assert_eq!(held.snapshot().in_workspace(&"w".into()).unwrap().github_reach(&providers), Some(&refused));
 }
 
 #[test]

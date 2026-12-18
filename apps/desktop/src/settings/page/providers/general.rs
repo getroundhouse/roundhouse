@@ -5,14 +5,13 @@ use protocol::client::machines::ProviderChange;
 use protocol::model::{ConfiguredProvider, ProjectId};
 
 use super::management::Editor;
-use super::{diagnostics, provider_rows};
+use super::provider_rows;
 
 impl Editor {
     pub(super) fn general(&self, p: &ConfiguredProvider, window: &mut Window, cx: &mut App) -> Div {
         let rows = v_flex().child(self.name_row(p, window, cx)).child(self.access_row(p, window, cx));
         if p.name.is_local() {
-            let key = format!("settings-providers-{}", self.selection.entity_id());
-            let local = diagnostics::local(&self.hub_name, &self.records, self.asking.clone(), key, window, cx);
+            let local = self.github_access(window, cx);
             return rows.child(div().pt(Space::XLarge).child(local));
         }
         rows.child(self.remove_row(p, window, cx))
@@ -28,7 +27,7 @@ impl Editor {
                 cx,
             );
         }
-        let key = format!("provider-name-{}-{}-{}", self.selection.entity_id(), p.name, p.label());
+        let key = format!("provider-name-{}-{}-{}", self.within.provider.entity_id(), p.name, p.label());
         let editor = self.clone();
         let provider = p.clone();
         let controls = super::super::rename::field(

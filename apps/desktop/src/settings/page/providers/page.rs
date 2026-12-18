@@ -6,10 +6,15 @@ use super::super::{Asking, Body, OfHub, Page, PageId, Within};
 use super::management;
 
 const ABOUT: &str = "Where new workspaces run, which projects can use each provider and how agents sign in to GitHub.";
-pub(in super::super) fn page(hub: &OfHub) -> Page {
+pub(in super::super) fn page(
+    hub: &OfHub,
+    switches: Option<(Option<client_core::Round>, protocol::client::switches::Switches)>,
+) -> Page {
+    let local_github = switches.and_then(|(round, settings)| settings.local_project_github.map(|on| (round, on)));
     let (records, asking) = (hub.records.clone(), hub.asking.clone());
     let draw = Box::new(move |within: &Within| {
-        ProvidersPage { within: within.clone(), records: records.clone(), asking: asking.clone() }.into_any_element()
+        ProvidersPage { local_github, within: within.clone(), records: records.clone(), asking: asking.clone() }
+            .into_any_element()
     });
     Page {
         id: PageId::Providers,
@@ -22,6 +27,7 @@ pub(in super::super) fn page(hub: &OfHub) -> Page {
 #[derive(IntoElement)]
 struct ProvidersPage {
     within: Within,
+    local_github: Option<(Option<client_core::Round>, bool)>,
     records: Snapshot,
     asking: Option<Asking>,
 }
@@ -36,11 +42,11 @@ impl RenderOnce for ProvidersPage {
         let key = format!("providers-panel-{}", self.within.chosen.entity_id());
         let state = window.use_keyed_state(key, cx, |_, _| management::State::default());
         let editor = management::Editor {
-            hub_name: self.within.hub_name,
+            within: self.within,
             records: self.records,
             providers,
             asking: self.asking.filter(|_| fresh),
-            selection: self.within.provider,
+            local_github: self.local_github,
             state,
         };
         editor.content(width, window, cx)
@@ -72,13 +78,17 @@ impl Within {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.search.update(cx, |input, cx| input.set_value("", window, cx));
         self.provider.update(cx, |target, cx| {
             *target = name;
             cx.notify();
         });
+        self.show_page(PageId::Providers, window, cx);
+    }
+
+    pub(super) fn show_page(&self, page: PageId, window: &mut Window, cx: &mut App) {
+        self.search.update(cx, |input, cx| input.set_value("", window, cx));
         self.chosen.update(cx, |target, cx| {
-            *target = Some(PageId::Providers);
+            *target = Some(page);
             cx.notify();
         });
     }

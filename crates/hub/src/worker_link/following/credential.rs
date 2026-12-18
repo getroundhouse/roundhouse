@@ -8,7 +8,7 @@ use super::Followed;
 use crate::github_logins::ProjectCredentials;
 
 pub(in super::super) enum Credential {
-    Workspace(watch::Receiver<GithubCredential>),
+    Workspace { worker: watch::Receiver<GithubCredential>, local: bool },
     Project(protocol::model::ProjectId, watch::Receiver<ProjectCredentials>),
     Machine,
 }
@@ -21,7 +21,7 @@ impl Followed for Credential {
     fn set(&mut self) -> GitCredentialSet {
         let credential = match self {
             Self::Project(id, credentials) => credentials.borrow_and_update().for_project(id).for_workers(),
-            Self::Workspace(worker) => worker.borrow_and_update().clone(),
+            Self::Workspace { worker, .. } => worker.borrow_and_update().clone(),
             Self::Machine => GithubCredential::MachineLogin,
         };
         GitCredentialSet { credential }
@@ -32,13 +32,18 @@ impl Followed for Credential {
     async fn changed(&mut self) -> bool {
         match self {
             Self::Project(_, credentials) => credentials.changed().await.is_ok(),
-            Self::Workspace(worker) => worker.changed().await.is_ok(),
+            Self::Workspace { worker, .. } => worker.changed().await.is_ok(),
             Self::Machine => false,
         }
     }
 
-    /// One that can't apply it is used on, with the machine's login, and the log says so.
+    /// A Local worker that can't apply a project login would otherwise push as the person running the hub.
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError> {
+        if let Self::Workspace { worker, local: true } = self
+            && !matches!(*worker.borrow(), GithubCredential::MachineLogin)
+        {
+            return Err(refused);
+        }
         let message = &refused.message;
         match refused.code {
             ErrorCode::Unavailable => {

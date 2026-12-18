@@ -103,10 +103,6 @@ pub(super) fn headings(
     )
 }
 
-pub(super) fn row(row: Row, columns: Columns, window: &Window, cx: &App) -> AnyElement {
-    record(row, Some(columns), false, window, cx)
-}
-
 pub(super) fn record(row: Row, columns: Option<Columns>, selected: bool, window: &Window, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     // What the line is, to assistive apps, when it has a card, which they're told of as it takes the focus.

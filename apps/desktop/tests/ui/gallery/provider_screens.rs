@@ -7,16 +7,18 @@ use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::{
     failed_test, for_images, matching_names, providers_gh_logged_out, providers_hub_is_a_bot, providers_key_differs,
-    providers_managed, providers_no_gh, providers_no_key, providers_ssh, running_with_accounts, shared, testing,
-    with_history,
+    providers_managed, providers_no_gh, providers_no_key, providers_project_account, providers_ssh,
+    running_with_accounts, shared, testing, with_history,
 };
 
 const PROVIDERS: Step = Step::Click("settings-page-providers");
-/// The page asks the hub who `gh` and the SSH key here are as it opens, and draws `gh`'s row once the hub has said.
-const MACHINE_READ: Step = Step::WaitFor("providers-this-mac-gh");
+/// Wait for the hub to identify the computer’s GitHub logins.
+const MACHINE_READ: Step = Step::WaitFor("local-github-machine");
+const PROJECT_READ: Step = Step::WaitFor("local-github-project");
+const LOCAL: Step = Step::Click("provider-local");
 
 const fn providers(name: &'static str, hub: fn() -> TestHub) -> Screen {
-    let steps = &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, Step::Click("provider-local"), MACHINE_READ];
+    let steps = &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, MACHINE_READ];
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
@@ -359,6 +361,25 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Click("Image script"),
             Step::Type("set -e\n(cd roundhouse && cargo build --locked)"),
             Step::WaitFor("save"),
+        ],
+    },
+    Screen {
+        name: "settings-local-project-accounts",
+        hub: Some(providers_project_account),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, PROJECT_READ],
+    },
+    Screen {
+        name: "settings-local-project-accounts-narrow",
+        hub: Some(providers_project_account),
+        frame: Frame::Layout,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            PROVIDERS,
+            LOCAL,
+            PROJECT_READ,
+            Step::WindowWidth(gpui_kit::px(860.0)),
         ],
     },
     providers("settings-providers", providers_ssh),

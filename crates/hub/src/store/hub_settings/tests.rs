@@ -81,7 +81,14 @@ fn each_switch_is_as_it_starts_new_or_updated_until_someone_changes_it_and_then_
     // Its name, the schema version before it, the change that sets it, where it is in the settings, and what it starts
     // as.
     type Switch = (&'static str, usize, fn(bool) -> HubSettingsChange, fn(&mut HubSettings) -> &mut Option<bool>, bool);
-    let switches: [Switch; 3] = [
+    let switches: [Switch; 4] = [
+        (
+            "project GitHub accounts on Local",
+            schema::BEFORE_LOCAL_PROJECT_GITHUB,
+            |on| HubSettingsChange { local_project_github: Some(on), ..Default::default() },
+            |settings| &mut settings.local_project_github,
+            false,
+        ),
         ("the browser", schema::BEFORE_BROWSER_ON, browser, |settings| &mut settings.browser_on, false),
         ("computer use", schema::BEFORE_COMPUTER_ON, computer, |settings| &mut settings.computer_on, false),
         ("updating itself", schema::BEFORE_AUTO_UPDATE, auto_update, |settings| &mut settings.auto_update, true),

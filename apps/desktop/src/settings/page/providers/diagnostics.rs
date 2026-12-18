@@ -1,19 +1,18 @@
 use client_core::records::Snapshot;
-use client_ui::StatusBox;
 use gpui_kit::assets::IconName as Lucide;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, IntoElement, ParentElement as _, SharedString, Styled as _, Task, Window, div, px,
+    App, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _, Task,
+    TestSupportExt as _, Window, div,
 };
+use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
 use protocol::client::github_accounts::HubMachineLogins;
-use protocol::model::{GhLogin, GhLoginWorks, MachineLogins, SshLogin};
+use protocol::model::{GhLogin, GhLoginWorks, GithubAccountId, MachineLogins, SshLogin};
 
-use super::super::account_row::{self, Columns, Detail, Picture, Row, Tone};
-use super::super::lists::{heading, list as rows_of, said_in_the_list};
+use super::super::PageId;
+use super::super::lists::heading;
 use super::Asking;
-use crate::names::THIS_MACHINE;
-/// Room for `gh` or `SSH key`, and what else there is to say.
-const COLUMNS: Columns = Columns { how: px(140.0), detail: px(200.0) };
+use super::management::Editor;
 
 /// Asked once as the page opens, since either can change at any time, and kept while it shows.
 struct MachineRead {
@@ -22,7 +21,6 @@ struct MachineRead {
     _reading: Option<Task<()>>,
 }
 
-#[derive(Clone)]
 enum Said {
     Asking,
     Read(MachineLogins),
@@ -45,143 +43,174 @@ impl MachineRead {
     }
 }
 
-pub(super) fn hub_reads_as(records: &Snapshot) -> Option<String> {
-    let default = records.hub_settings()?.github.as_ref()?.account.as_ref()?;
-    let account = records.github_account(default)?;
-    Some(records.github_username(account).to_string())
+struct Login {
+    account: String,
+    detail: String,
 }
 
-pub(super) fn local(
-    hub_name: &str,
-    records: &Snapshot,
-    connection: Option<Asking>,
-    key: String,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
-    let read = window.use_keyed_state(key, cx, move |_, cx| MachineRead::start(connection, cx));
-    let machine = read.read(cx).said.clone();
-    let hub = hub_reads_as(records);
-    let id =
-        |part: &str| SharedString::from(format!("providers-{}-{part}", THIS_MACHINE.to_lowercase().replace(' ', "-")));
-    let host = if hub_name.is_empty() { "this hub" } else { hub_name };
-    let says = format!("Agents use the Git configuration, gh login and SSH key on {host}.");
-    let heading = heading("Local GitHub access", None, says, None, window, cx).max_w(super::super::layout::HELP);
-    let list = rows_of(cx);
-    let list = match machine {
-        Said::Read(MachineLogins { gh, ssh }) => {
-            let gh_name = match &gh {
-                Some(GhLogin::LoggedIn { username, .. }) => Some(username.to_string()),
-                _ => None,
-            };
-            let warning = gh_warning(gh.as_ref()).map(|said| div().py(look::Space::Large).child(said.draw(window, cx)));
-            list.children(warning)
-                .child(account_row::row(gh_row(id("gh"), gh.as_ref()), COLUMNS, window, cx))
-                .child(account_row::row(ssh_row(id("ssh"), &ssh, gh_name.as_deref()), COLUMNS, window, cx))
-        }
-        Said::Asking => list.child(said_in_the_list("providers-machine-asking", asking().into(), window, cx)),
-        Said::Unsaid => list.child(said_in_the_list("providers-machine-unsaid", unsaid().into(), window, cx)),
-    };
-    let hub = said_in_the_list("providers-hub-reads-as", hub_line(hub.as_deref()).into(), window, cx);
-    v_flex().child(heading).child(list.child(hub)).into_any_element()
-}
-/// What's said while the hub hasn't said who `gh` and the SSH key here are. *Unconfirmed.*
-fn asking() -> String {
-    "Checking the hub’s gh login and SSH key…".to_string()
-}
+impl Said {
+    fn login(&self) -> Login {
+        let (gh, ssh) = match self {
+            Self::Read(MachineLogins { gh, ssh }) => (gh, ssh),
+            Self::Asking => return Login { account: "Checking…".into(), detail: "gh and SSH".into() },
+            Self::Unsaid => return Login { account: "Couldn’t check".into(), detail: "gh and SSH".into() },
+        };
+        let key = match ssh {
+            SshLogin::Key { username } => username.as_str(),
+            SshLogin::NoKey => "No key",
+            SshLogin::CouldntTell | SshLogin::Unknown => "Unknown",
+        };
+        let cli = match gh {
+            Some(GhLogin::LoggedIn { username, .. }) => {
+                if matches!(ssh, SshLogin::Key { .. }) && username.as_str().eq_ignore_ascii_case(key) {
+                    return Login { account: username.to_string(), detail: "gh and SSH".into() };
+                }
+                username.as_str()
+            }
+            Some(GhLogin::NotInstalled) => return Login { account: key.into(), detail: "SSH key".into() },
+            Some(GhLogin::LoggedOut) => "Not signed in",
+            Some(GhLogin::Unknown) | None => "Unknown",
+        };
+        Login { account: format!("gh · {cli}"), detail: format!("SSH key · {key}") }
+    }
 
-/// What's said when the hub couldn't say who they are. *Unconfirmed.*
-fn unsaid() -> String {
-    "Roundhouse couldn’t read the hub’s gh login and SSH key.".to_string()
-}
-
-/// `None` when the hub couldn't tell.
-fn gh_row(id: SharedString, gh: Option<&GhLogin>) -> Row {
-    let (picture, name, detail) = match gh {
-        Some(GhLogin::LoggedIn { username, works }) => {
-            let detail = (*works == GhLoginWorks::Refused)
-                .then(|| Detail::Said("GitHub refused its token".to_string(), Tone::Problem));
-            (Picture::of(username.as_str()), username.to_string(), detail)
+    fn note(&self, project: bool) -> &'static str {
+        let cli = match self {
+            Self::Read(logins) => logins.gh.as_ref(),
+            Self::Asking | Self::Unsaid => None,
+        };
+        match (project, cli) {
+            (true, Some(GhLogin::NotInstalled)) => "Git works over HTTPS without gh.",
+            (true, _) => "Git uses HTTPS. gh uses the same login.",
+            (false, Some(GhLogin::NotInstalled)) => "Use local Git settings. The GitHub CLI isn’t installed.",
+            (false, Some(GhLogin::LoggedOut)) => "Run gh auth login on the hub to sign in.",
+            (false, Some(GhLogin::LoggedIn { works: GhLoginWorks::Refused, .. })) => {
+                "GitHub refused the gh token. Run gh auth login again."
+            }
+            (false, _) => "Use this computer’s Git settings.",
         }
-        Some(GhLogin::LoggedOut) => (
-            Picture::Nobody,
-            "Not logged in".to_string(),
-            Some(Detail::Said("Run gh auth login".into(), Tone::Problem)),
-        ),
-        Some(GhLogin::NotInstalled) => {
-            (Picture::Nobody, "No gh".to_string(), Some(Detail::Said("Install gh".into(), Tone::Problem)))
-        }
-        None => (Picture::Nobody, "Couldn't tell".to_string(), None),
-        Some(GhLogin::Unknown) => (Picture::Nobody, "Unknown".to_string(), None),
-    };
-    let nobody = matches!(picture, Picture::Nobody);
-    Row {
-        id,
-        picture,
-        name,
-        dim: nobody,
-        default: false,
-        how: Some("gh".into()),
-        detail,
-        menu: None,
-        card: None,
-        under: Vec::new(),
     }
 }
 
-fn ssh_row(id: SharedString, ssh: &SshLogin, gh: Option<&str>) -> Row {
-    let (picture, name, detail) = match ssh {
-        SshLogin::Key { username } => {
-            let differs = gh.is_some_and(|gh| !gh.eq_ignore_ascii_case(username.as_str()));
-            let detail = differs.then(|| Detail::Said("Not gh's account".to_string(), Tone::Warning));
-            (Picture::of(username.as_str()), username.to_string(), detail)
-        }
-        SshLogin::NoKey => (
-            Picture::Nobody,
-            "No SSH key for GitHub".to_string(),
-            Some(Detail::Said("Pushes go as git is set up".to_string(), Tone::Plain)),
-        ),
-        SshLogin::CouldntTell => (Picture::Nobody, "Couldn't tell".to_string(), None),
-        SshLogin::Unknown => (Picture::Nobody, "Unknown".to_string(), None),
+fn hub_default(records: &Snapshot) -> Option<&GithubAccountId> {
+    records.hub_settings()?.github.as_ref()?.account.as_ref()
+}
+
+fn project_login(records: &Snapshot) -> Login {
+    let account = match hub_default(records) {
+        None => "No account".to_owned(),
+        Some(id) => records
+            .github_account(id)
+            .map_or_else(|| "Unavailable account".to_owned(), |account| records.github_username(account).to_string()),
     };
-    let nobody = matches!(picture, Picture::Nobody);
-    Row {
-        id,
-        picture,
-        name,
-        dim: nobody,
-        default: false,
-        how: Some("SSH key".into()),
-        detail,
-        menu: None,
-        card: None,
-        under: Vec::new(),
+    Login { account, detail: "Hub default".into() }
+}
+
+fn summary(records: &Snapshot, managed: bool) -> String {
+    let Some(default) = hub_default(records) else {
+        if !managed {
+            return "To use project accounts, choose a default in Git settings or an account in each project.".into();
+        }
+        return "Projects without an account can’t push to GitHub. Choose a default in Git settings.".into();
+    };
+    let mut custom = records.projects().iter().filter_map(|project| {
+        let id = project.github_account.as_ref()?;
+        (id != default).then_some((&project.name, id))
+    });
+    let Some((name, id)) = custom.next() else {
+        return "Choose a different account in a project’s General settings.".into();
+    };
+    let count = 1 + custom.count();
+    if count > 1 {
+        return format!("{count} projects use other accounts. Review them in each project’s General settings.");
+    }
+    let Some(account) = records.github_account(id) else {
+        return format!("The account for {name} is unavailable. Choose another in the project’s General settings.");
+    };
+    let login = records.github_username(account);
+    if managed {
+        format!("{name} uses {login}. Change its account in the project’s General settings.")
+    } else {
+        format!("With project accounts, {name} would use {login}.")
     }
 }
 
-fn gh_warning(gh: Option<&GhLogin>) -> Option<StatusBox> {
-    let detail = match gh? {
-        GhLogin::LoggedOut => "Run gh auth login in a terminal here. Their pushes still go as git is set up here.",
-        GhLogin::NotInstalled => "Install gh, then run gh auth login. Their pushes still go as git is set up here.",
-        GhLogin::LoggedIn { works: GhLoginWorks::Refused, .. } => {
-            "GitHub refused gh's token. Run gh auth login again. Their pushes still go as git is set up here."
+impl Editor {
+    pub(super) fn github_access(&self, window: &mut Window, cx: &mut App) -> Div {
+        let key = format!("settings-providers-{}", self.within.provider.entity_id());
+        let connection = self.asking.clone();
+        let read = window.use_keyed_state(key, cx, move |_, cx| MachineRead::start(connection, cx));
+        let machine = &read.read(cx).said;
+        let within = self.within.clone();
+        let git = look::button("local-git-settings", ButtonKind::Outlined, ControlSize::Regular, "Git settings")
+            .on_click(move |_, window, cx| within.show_page(PageId::Git, window, cx));
+        let tip = if self.local_github.is_some() {
+            "Applies when local workspaces start or restart."
+        } else {
+            "This hub uses the computer’s login for local workspaces."
+        };
+        let title = heading("GitHub access", None, tip, Some(git.into_any_element()), window, cx);
+        let managed = self.local_github.is_some_and(|(_, on)| on);
+        let id = if matches!(machine, Said::Asking) || self.state.read(cx).feedback.busy() {
+            "local-github-checking"
+        } else if managed {
+            "local-github-project"
+        } else {
+            "local-github-machine"
+        };
+        let mut choices = v_flex().gap(Space::XSmall).child(self.login_row(false, machine, window, cx));
+        if self.local_github.is_some() {
+            choices = choices.child(self.login_row(true, machine, window, cx));
         }
-        GhLogin::LoggedIn { .. } | GhLogin::Unknown => return None,
-    };
-    Some(StatusBox {
-        id: "providers-gh-unusable",
-        icon: Lucide::TriangleAlert,
-        tone: client_ui::Tone::Problem,
-        lead: Some("Agents here can't use gh.".into()),
-        detail: detail.into(),
-        progress: None,
-        action: None,
-    })
-}
+        let note = self.local_github.map(|_| {
+            div()
+                .pt(Space::Medium)
+                .typeset(Type::Detail, window)
+                .text_color(look::colors(cx).text_muted)
+                .child(summary(&self.records, managed))
+        });
+        v_flex().child(title).child(div().id(id).test_support().child(choices)).children(note)
+    }
 
-fn hub_line(hub: Option<&str>) -> String {
-    match hub {
-        Some(hub) => format!("The hub default is {hub}. Projects can choose a different account for pull requests."),
-        None => "Choose a default account in Git or select one in the project’s General settings.".into(),
+    fn login_row(&self, project: bool, machine: &Said, window: &Window, cx: &App) -> look::ListRow {
+        let host = if self.within.hub_name.is_empty() { "Hub computer" } else { self.within.hub_name.as_str() };
+        let (id, icon, title, login) = if project {
+            ("local-use-project", Lucide::Folder, "Project accounts", project_login(&self.records))
+        } else {
+            ("local-use-machine", Lucide::Laptop, host, machine.login())
+        };
+        let note = machine.note(project);
+        let label = format!("{title}, {}, {}, {note}", login.account, login.detail);
+        let active = self.local_github.is_some_and(|(_, on)| on) == project;
+        let colors = look::colors(cx);
+        let body = v_flex()
+            .gap(Space::XSmall)
+            .flex_1()
+            .min_w_0()
+            .child(div().emphasis().truncate().child(title.to_owned()))
+            .child(div().typeset(Type::Detail, window).text_color(colors.text_muted).child(note));
+        let names = v_flex()
+            .gap(Space::XSmall)
+            .items_end()
+            .max_w(gpui_kit::relative(0.5))
+            .child(div().truncate().child(login.account))
+            .child(div().truncate().typeset(Type::Detail, window).text_color(colors.text_muted).child(login.detail));
+        let check = Icon::new(Lucide::Check).sized(IconSize::Regular, window).text_color(colors.text);
+        let item = h_flex()
+            .gap(Space::Medium)
+            .flex_1()
+            .min_w_0()
+            .child(Icon::new(icon).sized(IconSize::Large, window).text_color(colors.text_muted))
+            .child(body)
+            .child(names)
+            .child(check.opacity(if active { 1.0 } else { 0.0 }));
+        let editor = self.clone();
+        look::list_row(id, RowSize::Large)
+            .wraps()
+            .chosen(active)
+            .listed(label)
+            .off(self.disabled(cx) || !matches!(self.local_github, Some((Some(_), _))))
+            .on_click(move |_, _, cx| editor.choose_github(project, cx))
+            .child(item)
     }
 }

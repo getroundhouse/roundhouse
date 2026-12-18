@@ -1,6 +1,6 @@
 # Each project chooses one GitHub account
 
-**Status:** Implemented.
+**Status:** Implemented. [GitHub access on Local](local-project-github.md) replaces the restriction to machine credentials on Local.
 **First recorded:** 2026-12-15.
 
 The hub holds the connected GitHub accounts and a default. A project follows that default unless it selects another connected account. Two projects can use different accounts on the same machine provider. Changing providers leaves the project's choice intact.

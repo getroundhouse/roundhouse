@@ -45,6 +45,7 @@ impl TestHub {
             browser_on: switched(settings.browser_on, now.browser_on),
             computer_on: switched(settings.computer_on, now.computer_on),
             auto_update: switched(settings.auto_update, now.auto_update),
+            local_project_github: switched(settings.local_project_github, now.local_project_github),
         };
         if change != HubSettingsChange::default() {
             self.ask(HubConfigure { settings: change }).unwrap();

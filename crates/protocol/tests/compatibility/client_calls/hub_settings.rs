@@ -34,12 +34,15 @@ fn every_change_to_the_hubs_settings_keeps_its_form() {
         HubSettingsChange { auto_update: Some(false), ..unchanged() },
         r#"{"method":"hub_configure","auto_update":false}"#,
     );
+    configures(
+        HubSettingsChange { local_project_github: Some(true), ..unchanged() },
+        r#"{"method":"hub_configure","local_project_github":true}"#,
+    );
     configures(unchanged(), r#"{"method":"hub_configure"}"#);
 }
 
-#[test]
-fn a_hubs_settings_keep_their_form() {
-    let settings = |github| HubSettings {
+fn settings(github: Option<GithubSettings>) -> HubSettings {
+    HubSettings {
         clones: None,
         account_defaults: None,
         keep_awake: false,
@@ -48,9 +51,14 @@ fn a_hubs_settings_keep_their_form() {
         computer_on: None,
         project_tool_servers: false,
         auto_update: None,
+        local_project_github: None,
         github,
         rev: Rev::new(3),
-    };
+    }
+}
+
+#[test]
+fn a_hubs_settings_keep_their_form() {
     answered(
         ClientResponse::HubSettings(settings(None)),
         r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"rev":3}"#,
@@ -95,6 +103,10 @@ fn a_hubs_settings_keep_their_form() {
         ClientResponse::HubSettings(HubSettings { computer_on: Some(false), ..settings(None) }),
         r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"computer_on":false,"rev":3}"#,
     );
+    answered(
+        ClientResponse::HubSettings(HubSettings { local_project_github: Some(false), ..settings(None) }),
+        r#"{"result":"hub_settings","keep_awake":false,"allow_asked_in_full_access":true,"local_project_github":false,"rev":3}"#,
+    );
     // A hub that reads the update feed says whether it updates itself.
     answered(
         ClientResponse::HubSettings(HubSettings { auto_update: Some(true), ..settings(None) }),
@@ -106,17 +118,6 @@ fn a_hubs_settings_keep_their_form() {
 fn hub_settings_that_say_nothing_of_allowing_tools_the_browser_apps_updating_or_github_leave_each_not_known() {
     let unsaid: ClientResponse =
         serde_json::from_str(r#"{"result":"hub_settings","keep_awake":true,"rev":3}"#).unwrap();
-    let settings = HubSettings {
-        clones: None,
-        account_defaults: None,
-        keep_awake: true,
-        allow_asked_in_full_access: None,
-        browser_on: None,
-        computer_on: None,
-        project_tool_servers: false,
-        auto_update: None,
-        github: None,
-        rev: Rev::new(3),
-    };
+    let settings = HubSettings { keep_awake: true, allow_asked_in_full_access: None, ..settings(None) };
     assert_eq!(unsaid, ClientResponse::HubSettings(settings));
 }

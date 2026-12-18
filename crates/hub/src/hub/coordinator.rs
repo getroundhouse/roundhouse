@@ -120,6 +120,7 @@ pub struct Hub {
     pub(super) allows_asked_in_full_access: AtomicBool,
     /// As the settings say, which a chat's worker asks before each use of an app.
     pub(super) computer_on: AtomicBool,
+    pub(super) local_project_github: AtomicBool,
     pub(super) configuring: Mutex<()>,
     pub(crate) switch_changes: watch::Sender<()>,
     pub(super) feed: Feed,
@@ -224,10 +225,6 @@ impl Hub {
         self.providers()
             .get(name)
             .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, format!("there's no provider {name}")))
-    }
-
-    pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
-        self.providers().leaves_github_to_machine(name)
     }
 
     pub(crate) fn worker_builds(&self) -> providers::WorkerBuilds {

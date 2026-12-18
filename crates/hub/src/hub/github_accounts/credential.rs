@@ -1,6 +1,8 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use protocol::client::HubNotice;
+use protocol::model::ProviderName;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tracing::warn;
@@ -11,6 +13,13 @@ use crate::github_logins::DefaultCredential;
 use crate::hub::{GithubAppBot, GithubAppSaid, GithubProfile, GithubUsername, InstalledOn};
 
 impl Hub {
+    pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
+        if name.is_local() {
+            return !self.local_project_github.load(Ordering::Relaxed);
+        }
+        self.providers().leaves_github_to_machine(name)
+    }
+
     pub(crate) async fn worker_credential(
         &self,
         id: protocol::model::WorkspaceId,
