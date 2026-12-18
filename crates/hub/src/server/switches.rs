@@ -76,6 +76,7 @@ mod tests {
         assert!(!hub.status().keeping_awake);
         assert_eq!((watch.initial.browser_on, watch.initial.auto_update), (None, None));
         assert_eq!(watch.initial.computer_on, Some(false));
+        assert_eq!(watch.initial.codex_apps_on, Some(false));
 
         for hidden in [Switch::Browser, Switch::AutomaticUpdates] {
             for on in [false, true] {

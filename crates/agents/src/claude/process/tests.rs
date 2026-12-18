@@ -72,6 +72,7 @@ fn spec(model: Option<&'static str>, mode: ApprovalMode) -> AgentSpec {
         interaction: protocol::model::InteractionMode::Typing,
         browser: false,
         computer: false,
+        codex_apps: false,
     }
 }
 

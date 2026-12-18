@@ -99,6 +99,7 @@ impl Harness {
             interaction: protocol::model::InteractionMode::Typing,
             browser: false,
             computer: false,
+            codex_apps: false,
         };
         let options = AgentOptions {
             // `agy` keeps its conversations under the home, which the room stands in for.

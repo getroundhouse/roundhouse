@@ -9,7 +9,8 @@ const YEAR_MS: i64 = 365 * DAY_MS;
 const WARNS_AT_MOST_MS: i64 = 30 * DAY_MS;
 
 pub(super) const ABOUT: &str = "Connect, renew or disconnect accounts on this hub. Sign in with ChatGPT for Codex, \
-                                paste a token for Claude Code or use the machine’s login. Default account, Automatic, reserve usage and Skip Claude’s safety checks.";
+                                paste a token for Claude Code or use the machine’s login. Default account, Automatic, \
+                                reserve usage, Skip Claude’s safety checks and Allow Codex apps.";
 
 pub(super) const DISCONNECT_PLAN: &str = "The hub will forget this sign-in and ask ChatGPT to revoke it. A running \
                                           chat may keep working until its access expires. Reconnect the account or \

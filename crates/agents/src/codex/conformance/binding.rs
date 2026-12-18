@@ -118,6 +118,7 @@ stream_max_retries = 0
                 .map_err(|e| Failed(e.to_string()))?,
             output,
             options,
+            false,
             None,
         )
         .await

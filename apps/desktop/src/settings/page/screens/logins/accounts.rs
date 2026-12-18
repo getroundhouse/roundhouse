@@ -59,6 +59,7 @@ pub enum AgentAction {
     ChooseDefault(AccountId),
     Automatic,
     SkipChecks(bool),
+    CodexApps(bool),
     Renew(AccountId),
     Disconnect(AccountId),
     Reserve(AccountId),
@@ -76,6 +77,7 @@ pub struct Agents<'a> {
     pub page: &'a AgentPage,
     pub local: bool,
     pub skip_checks: Option<bool>,
+    pub codex_apps: Option<bool>,
     pub now_ms: i64,
     pub disabled: bool,
     pub handle: Handle<AgentAction>,
@@ -88,6 +90,7 @@ pub(super) struct List<'a> {
     pub(super) default: Option<&'a AccountDefault>,
     pub(super) width: Pixels,
     pub(super) skip_checks: Option<bool>,
+    pub(super) codex_apps: Option<bool>,
 }
 
 impl List<'_> {
@@ -100,7 +103,7 @@ impl List<'_> {
     }
 
     pub(super) fn has_settings(&self) -> bool {
-        self.skip_checks.is_some() || !self.hub.is_empty()
+        self.skip_checks.is_some() || self.codex_apps.is_some() || !self.hub.is_empty()
     }
 
     pub(super) fn is_default(&self, a: &Account) -> bool {
@@ -134,7 +137,8 @@ impl Agents<'_> {
         let mut machines = self.machines.iter().filter(|m| m.agent == self.agent).collect::<Vec<_>>();
         machines.sort_by_cached_key(|m| (!m.provider.is_local(), m.machine.to_lowercase(), &m.instance));
         let skip_checks = self.skip_checks.filter(|_| self.agent == AgentKind::Claude);
-        Some(List { agent, hub, machines, default, width, skip_checks })
+        let codex_apps = self.codex_apps.filter(|_| self.agent == AgentKind::Codex);
+        Some(List { agent, hub, machines, default, width, skip_checks, codex_apps })
     }
 
     pub fn draw(&self, width: Pixels, form: Option<AccountForm<'_>>, window: &mut Window, cx: &mut App) -> Div {

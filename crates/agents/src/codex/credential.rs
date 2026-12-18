@@ -182,8 +182,9 @@ pub(super) async fn start(
     cwd: &Path,
     env: &[(String, String)],
     options: &AgentOptions,
+    allow_apps: bool,
 ) -> Result<(Launched, Option<Credential>), AgentError> {
-    let args = super::launch::arguments(options);
+    let args = super::launch::arguments(options, allow_apps);
     let Some(login) = &options.login else {
         return starting::start_piped("Codex", bin, &args, cwd, env, options).map(|launched| (launched, None));
     };

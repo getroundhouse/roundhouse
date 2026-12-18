@@ -11,6 +11,7 @@ use crate::model::{AgentKind, AgentLogin, GithubRepositoryName, InteractionMode,
 pub const CLI_PREPARATION: std::time::Duration = std::time::Duration::from_mins(10);
 
 /// Starts the session's agent, unless it's running already.
+#[expect(clippy::struct_excessive_bools, reason = "each is an independent wire toggle for one agent launch")]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentSpec {
     #[serde(default, skip_serializing_if = "crate::model::CliSource::is_managed")]
@@ -50,6 +51,10 @@ pub struct AgentSpec {
     /// on. An older worker gives none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub computer: bool,
+    /// Whether Codex may use its hosted apps, through its `codex_apps` server. Off unless the hub turns it on,
+    /// including on launches from older hubs, and always off under a hub-held login.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub codex_apps: bool,
 }
 
 /// `run` is the one already going if `already_running` is set.

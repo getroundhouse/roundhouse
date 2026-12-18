@@ -5,7 +5,7 @@ use protocol::capability::conversation::Start;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{AccountId, GithubRepositoryName, InteractionMode, RunCapabilities, RunId};
+use protocol::model::{AccountId, AgentKind, GithubRepositoryName, InteractionMode, RunCapabilities, RunId};
 use protocol::worker::{AgentSpec, AgentStarted, AgentStop};
 use tracing::{error, info, warn};
 
@@ -168,6 +168,7 @@ impl LiveSession {
             interaction,
             browser: hub.browser.is_on(),
             computer: hub.computer_on(),
+            codex_apps: self.agent() == AgentKind::Codex && hub.codex_apps_on(),
         };
         let starting = AgentRun { link: link.id, run: asked };
         // As of now, so one signed in to or edited while the agent starts is looked at once it has.

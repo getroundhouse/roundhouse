@@ -295,6 +295,16 @@ Observed on 0.171.0, with a `HOME` and a `CODEX_HOME` made for the trial and sta
 
 In [0.174.0's schema for `mcpServerStatus/list`](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-protocol/schema/typescript/v2/McpServerStatus.ts), each [tool](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-protocol/schema/typescript/Tool.ts) has an `inputSchema` and can have a `description`. The server's own icons are in [`serverInfo.icons`](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-protocol/schema/typescript/McpServerInfo.ts). To check that an icon comes from the same origin as the server, `httpOrigin` gives the configured endpoint's origin even for a plugin. It's null for a server on another transport.
 
+### Hosted apps (`codex_apps`)
+
+Observed on Codex 0.178.0 on macOS with a synthetic `CODEX_HOME`, a stand-in `/api/codex/ps/mcp` server, a stand-in local MCP server and a scripted Responses API.
+
+- **`features.apps` defaults to `true`.** With a ChatGPT login in `auth.json`, Codex registers an HTTP MCP server named `codex_apps` against `chatgpt_base_url` (`/api/codex/ps/mcp` or `/backend-api/ps/mcp`) and exposes its connectors under `mcp__codex_apps__*`.
+- **A custom model provider still loads `codex_apps` from `auth.json`.** With `roundhouse_chatgpt` selected via `-c` and `account/read` returning a null account, Codex still connected `codex_apps` using the machine's ChatGPT login, both against the stand-in and in a live ephemeral-thread check.
+- **Full Access auto-approves destructive `codex_apps` calls.** With `approvalPolicy: "never"` and `sandbox: "danger-full-access"`, a scripted call to a tool marked `readOnlyHint: false`, `destructiveHint: true` and `openWorldHint: true` ran without an approval or elicitation request.
+- **Plan mode asks via MCP elicitation for non-read-only calls.** With `approvalPolicy: "on-request"` and `sandbox: "read-only"`, a `readOnlyHint: true` tool ran unasked. A destructive tool sent `mcpServer/elicitation/request`, and refusing that request failed the call without reaching `tools/call`.
+- **`features.apps = false` overrides `config.toml` and leaves other MCP servers alone.** Both `-c features.apps=false` and `"features.apps": false` in `thread/start`'s `config` stopped requests to `/api/codex/ps/mcp` and removed `codex_apps` even with `[features] apps = true` in `config.toml`, while keeping the local MCP server connected. Roundhouse sets both whenever `AgentSpec.codex_apps` is false, under a hub-held login, or on one-off calls.
+
 ## The hub's tool servers, through the worker
 
 Observed on 0.171.0 as above, with stand-in servers given an `Authorization` header in `http_headers`.

@@ -6,6 +6,15 @@ use protocol::model::{Account, AgentKind};
 use super::accounts::List;
 use super::{AgentAction, AgentPage, Agents, layout, navigation, rows};
 
+#[derive(Clone, Copy)]
+struct SwitchRow {
+    id: &'static str,
+    title: &'static str,
+    note: &'static str,
+    enabled: bool,
+    action: fn(bool) -> AgentAction,
+}
+
 impl List<'_> {
     fn default_account(&self) -> Option<&Account> {
         self.hub.iter().copied().find(|a| self.is_default(a))
@@ -79,21 +88,42 @@ impl Agents<'_> {
             ));
         }
         if let Some(enabled) = list.skip_checks {
-            let action = self.handle.clone();
-            let title = "Skip Claude’s safety checks";
-            let control = look::toggle("skip-checks", enabled)
-                .accessibility_label(title)
-                .off(self.disabled)
-                .on_flip(move |on, window, cx| action(AgentAction::SkipChecks(*on), window, cx));
-            fields = fields.child(rows::setting(
-                title,
-                "With full access, Claude can run commands it flags as potentially destructive without asking.",
-                control,
+            fields = fields.child(self.switch(
+                SwitchRow {
+                    id: "skip-checks",
+                    title: "Skip Claude’s safety checks",
+                    note: "With full access, Claude can run commands it flags as potentially destructive without asking.",
+                    enabled,
+                    action: AgentAction::SkipChecks,
+                },
+                window,
+                cx,
+            ));
+        }
+        if let Some(enabled) = list.codex_apps {
+            fields = fields.child(self.switch(
+                SwitchRow {
+                    id: "codex-apps",
+                    title: "Allow Codex apps",
+                    note: "Let Codex chats on a machine login use ChatGPT’s hosted apps. In full access, Codex calls them without asking. Takes effect on the next start.",
+                    enabled,
+                    action: AgentAction::CodexApps,
+                },
                 window,
                 cx,
             ));
         }
         v_flex().gap(Space::XLarge).child(title).child(fields)
+    }
+
+    fn switch(&self, row: SwitchRow, window: &Window, cx: &App) -> Div {
+        let handle = self.handle.clone();
+        let action = row.action;
+        let control = look::toggle(row.id, row.enabled)
+            .accessibility_label(row.title)
+            .off(self.disabled)
+            .on_flip(move |on, window, cx| handle(action(*on), window, cx));
+        rows::setting(row.title, row.note, control, window, cx)
     }
 
     fn picker(&self, list: &List<'_>, label: String) -> impl gpui_kit::IntoElement + use<> {

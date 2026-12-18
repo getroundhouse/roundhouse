@@ -44,6 +44,7 @@ impl TestHub {
             allow_asked_in_full_access: switched(settings.allow_asked_in_full_access, now.allow_asked_in_full_access),
             browser_on: switched(settings.browser_on, now.browser_on),
             computer_on: switched(settings.computer_on, now.computer_on),
+            codex_apps_on: switched(settings.codex_apps_on, now.codex_apps_on),
             auto_update: switched(settings.auto_update, now.auto_update),
         };
         if change != HubSettingsChange::default() {

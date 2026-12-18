@@ -41,6 +41,7 @@ pub(super) fn listed(records: Records, default: Option<&str>) -> Snapshot {
         allow_asked_in_full_access: None,
         browser_on: None,
         computer_on: None,
+        codex_apps_on: None,
         project_tool_servers: false,
         auto_update: None,
         account_defaults: None,

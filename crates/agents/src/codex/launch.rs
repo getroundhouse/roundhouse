@@ -24,8 +24,17 @@ pub(super) const ARGS: [&str; 10] = [
     "suppress_unstable_features_warning=true",
 ];
 
-pub(super) fn arguments(options: &AgentOptions) -> Vec<&'static str> {
+/// Codex connects `codex_apps` from the machine's local Codex login even when a launch uses a custom provider,
+/// so hub-held logins keep apps off rather than leaking another account's connectors.
+pub(super) fn allow_apps(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> bool {
+    matches!(purpose, Purpose::Agent) && spec.codex_apps && options.login.is_none()
+}
+
+pub(super) fn arguments(options: &AgentOptions, allow_apps: bool) -> Vec<&'static str> {
     let mut args = ARGS.to_vec();
+    if !allow_apps {
+        args.extend(["-c", "features.apps=false"]);
+    }
     if options.questions.enabled() {
         args.extend(["-c", "tools.experimental_request_user_input.enabled=false"]);
     }
@@ -52,6 +61,7 @@ pub(super) struct Opened {
     pub(super) session_id: SessionId,
     pub(super) cwd: String,
     pub(super) uses_plan: bool,
+    pub(super) allow_apps: bool,
     pub(super) instructions: Option<String>,
     pub(super) tools: Option<ToolServers>,
     pub(super) required_environment: Vec<(String, String)>,
@@ -73,6 +83,7 @@ fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> Opened
         session_id: spec.session_id.clone(),
         cwd: spec.cwd.clone(),
         uses_plan: options.login.is_some(),
+        allow_apps: allow_apps(spec, options, purpose),
         instructions: told.map(str::to_owned),
         tools: options.tools.clone(),
         required_environment: options.required_environment.clone(),
@@ -177,6 +188,9 @@ pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
     let plan = settings.mode.plan;
     let mut config = json!({"features.memories":false,"features.goals":true,"features.default_mode_request_user_input":true,
         "model_reasoning_summary":"auto"});
+    if !opened.allow_apps {
+        config["features.apps"] = json!(false);
+    }
     if let Some(level) = settings.effort.as_str() {
         config["model_reasoning_effort"] = json!(level);
     }
