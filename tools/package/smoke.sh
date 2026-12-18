@@ -24,7 +24,7 @@ says_build() {
 says_build roundhoused "$(daemon_in "$bins")"
 says_build roundhouse "$cli"
 # Needs a hub, so it starts one.
-"$cli" repo list
+"$cli" device list
 "$cli" hub status | tee "$work/status.txt"
 "$cli" hub stop
 grep -q " version $build " "$work/status.txt" || { echo "error: the hub isn't build $build" >&2; exit 1; }

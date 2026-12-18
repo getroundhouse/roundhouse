@@ -75,6 +75,12 @@ impl Local {
         self.hub.list_client(&cli.key, &cli.name);
     }
 
+    /// Pairs a phone once `device pair` is waiting for one.
+    async fn pair_once_waited_for(&self) {
+        waiting::task::until(WITHIN, "no pairing watch", || self.hub.hub().pairing_watchers() == 1).await;
+        self.hub.hub().pair_device(&PAIRING_CODE.into(), "Phone", "test-phone").await.unwrap();
+    }
+
     pub(super) async fn run(&self, endpoint: &HubEndpoint, args: &[&str], expected: &[ClientProtocol]) -> String {
         let output = timeout(WITHIN, self.command(args).output());
         tokio::pin!(output);
@@ -101,8 +107,9 @@ impl Local {
 }
 
 #[test]
-fn agents_still_uses_one_connection_when_it_has_to_start_the_hub() {
+fn pairing_still_uses_one_connection_when_it_has_to_start_the_hub() {
     let local = Local::with_daemon();
+    local.hub.pairing().allow();
     local.lock.unlock().unwrap();
 
     client_dial::block_on(async {
@@ -110,9 +117,10 @@ fn agents_still_uses_one_connection_when_it_has_to_start_the_hub() {
         let starting = async {
             waiting::task::until(WITHIN, "the CLI never started a hub", || local.paths.log.exists()).await;
             local.lock.try_lock().unwrap();
+            local.pair_once_waited_for().await;
         };
-        let (agents, ()) = tokio::join!(local.run(&endpoint, &["agents"], &[V7]), starting);
-        assert!(agents.contains("new chats run it"), "{agents}");
+        let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), starting);
+        assert!(pair.ends_with("Paired with Phone\n"), "{pair}");
         endpoint.close().await;
     })
     .unwrap();
@@ -156,7 +164,7 @@ fn status_never_starts_a_replacement_if_the_service_disappears_after_inspection(
 }
 
 #[test]
-fn agents_pairing_and_service_status_need_no_control_connection_on_seven() {
+fn pairing_and_service_status_need_no_control_connection_on_seven() {
     let local = Local::new();
     local.hub.observe(observed::release_offered(Some("1.2.3")));
     local.hub.set_hub_update(HubUpdate { looked_at_ms: 1, problem: None, attempt: None, rev: Rev::default() });
@@ -164,19 +172,13 @@ fn agents_pairing_and_service_status_need_no_control_connection_on_seven() {
 
     client_dial::block_on(async {
         let endpoint = local.bind(&[V7, Admin1]).await;
-        let agents = local.run(&endpoint, &["agents"], &[V7]).await;
-        assert!(agents.contains("new chats run it"), "{agents}");
         let status = local.run(&endpoint, &["hub", "status"], &[Admin1, V7]).await;
         assert!(
             status.contains("installed as a service") && status.ends_with("it would update to 1.2.3\n"),
             "{status}"
         );
 
-        let finish = async {
-            waiting::task::until(WITHIN, "no pairing watch", || local.hub.hub().pairing_watchers() == 1).await;
-            local.hub.hub().pair_device(&PAIRING_CODE.into(), "Phone", "test-phone").await.unwrap();
-        };
-        let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), finish);
+        let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), local.pair_once_waited_for());
         assert!(pair.contains("Pairing link:") && pair.ends_with("Paired with Phone\n"));
         endpoint.close().await;
     })
@@ -184,17 +186,15 @@ fn agents_pairing_and_service_status_need_no_control_connection_on_seven() {
 }
 
 #[test]
-fn six_can_still_list_agents_and_a_device_list_still_needs_control_on_seven() {
+fn a_device_list_needs_control_on_seven_and_works_on_six() {
     let local = Local::new();
     client_dial::block_on(async {
-        let old = local.bind(&[V6]).await;
-        let agents = local.run(&old, &["agents"], &[V6]).await;
-        assert!(agents.contains("new chats run it"), "{agents}");
-        old.close().await;
-        let dual = local.bind(ClientProtocol::SUPPORTED).await;
-        let devices = local.run(&dual, &["device", "list"], &[V7, V6]).await;
-        assert!(devices.starts_with("no device has paired."), "{devices}");
-        dual.close().await;
+        for (offer, selected) in [(&[V6][..], &[V6][..]), (ClientProtocol::SUPPORTED, &[V7, V6])] {
+            let endpoint = local.bind(offer).await;
+            let devices = local.run(&endpoint, &["device", "list"], selected).await;
+            assert!(devices.starts_with("no device has paired."), "{devices}");
+            endpoint.close().await;
+        }
     })
     .unwrap();
 }
@@ -202,6 +202,7 @@ fn six_can_still_list_agents_and_a_device_list_still_needs_control_on_seven() {
 #[test]
 fn losing_the_first_status_read_during_startup_negotiates_again_without_forcing_six() {
     let local = Local::with_daemon();
+    local.hub.pairing().allow();
     local.lock.unlock().unwrap();
     client_dial::block_on(async {
         let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
@@ -217,13 +218,13 @@ fn losing_the_first_status_read_during_startup_negotiates_again_without_forcing_
             assert_eq!(next.alpn(), V7.alpn());
             assert_eq!(next.remote_id(), first.remote_id());
             local.list_client();
-            local.hub.hub().clone().serve_loopback(next).await;
+            tokio::join!(local.hub.hub().clone().serve_loopback(next), local.pair_once_waited_for());
         };
-        let output = local.command(&["agents"]).output();
+        let output = local.command(&["device", "pair"]).output();
         let ((), result) = timeout(WITHIN, async { tokio::join!(serve, output) }).await.unwrap();
         let output = result.unwrap();
         assert!(output.status.success());
-        assert!(String::from_utf8(output.stdout).unwrap().contains("new chats run it"));
+        assert!(String::from_utf8(output.stdout).unwrap().ends_with("Paired with Phone\n"));
         endpoint.close().await;
     })
     .unwrap();

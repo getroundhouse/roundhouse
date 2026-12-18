@@ -177,9 +177,10 @@ mod tests {
 
     #[test]
     fn a_command_is_said_as_a_shell_takes_it_to_run_as_another_user() {
-        let sent = Typed::of(&["roundhouse", "send", "euston", "Fix the login's redirect", ""]);
+        let revoke = |device| Typed::of(&["roundhouse", "device", "revoke", device]).as_user("agent");
 
-        assert_eq!(sent.as_user("agent"), r"sudo -u agent -H roundhouse send euston 'Fix the login'\''s redirect' ''");
+        assert_eq!(revoke("Ada's phone"), r"sudo -u agent -H roundhouse device revoke 'Ada'\''s phone'");
+        assert_eq!(revoke(""), "sudo -u agent -H roundhouse device revoke ''");
         let from_a_folder = Typed::of(&["/Users/a b/roundhouse-hub/roundhouse", "device", "pair"]);
         assert_eq!(
             from_a_folder.as_user("agent"),
@@ -212,13 +213,13 @@ mod tests {
         let dir = Path::new("/data");
         let nameless = Who { id: 1234, name: None };
 
-        let refused =
-            anothers_directory(dir, &nameless, &who(501, "zach"), None, &Typed::of(&["roundhouse", "agents"]));
+        let list = Typed::of(&["roundhouse", "device", "list"]);
+        let refused = anothers_directory(dir, &nameless, &who(501, "zach"), None, &list);
 
         assert_eq!(
             refused.unwrap(),
             "/data is user 1234's data directory, and this is running as zach. Run it as user 1234: sudo -u '#1234' -H \
-             roundhouse agents"
+             roundhouse device list"
         );
     }
 

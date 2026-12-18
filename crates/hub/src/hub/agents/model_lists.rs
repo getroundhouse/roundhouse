@@ -164,9 +164,8 @@ impl Hub {
         Ok(list)
     }
 
-    /// One that failed with no catalog is asked for again, since a client with no Retry, such as the command line,
-    /// would otherwise be refused until another asked. One the cache file kept serves at once, while the agent is asked
-    /// again.
+    /// One that failed with no catalog is asked for again, since a client with no Retry would otherwise be refused
+    /// until another asked. One the cache file kept serves at once, while the agent is asked again.
     pub(super) async fn model_catalog(
         self: &Arc<Self>,
         key: ModelListKey,

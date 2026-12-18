@@ -1,15 +1,10 @@
-mod agents;
 mod args;
 mod device;
 mod hubs_build;
-mod modes;
-mod render;
 mod run;
 mod service;
-mod session;
 mod updates;
 mod whose_hub;
-mod workspace;
 
 use clap::Parser;
 

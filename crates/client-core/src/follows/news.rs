@@ -22,17 +22,8 @@ pub enum Subject {
 }
 
 impl Subject {
-    pub fn with_link(&self, records: &Snapshot) -> String {
-        self.named(records, true)
-    }
-
-    fn named(&self, records: &Snapshot, links: bool) -> String {
-        let named = |name: Option<&str>, link: Link| match name {
-            Some(name) if links => format!("{name} ({link})"),
-            Some(name) => name.to_owned(),
-            None if links => link.to_string(),
-            None => link.kind().to_string(),
-        };
+    fn named(&self, records: &Snapshot) -> String {
+        let named = |name: Option<&str>, link: Link| name.map_or_else(|| link.kind().to_string(), str::to_owned);
         match self {
             Subject::PullRequests(numbers) => PullRequestNumber::named(numbers),
             Subject::Workspace(id) => named(self.live_name(records), Link::Workspace(id.clone())),
@@ -85,16 +76,7 @@ impl NewsWords {
 
     /// The outline and accessible label use the names on the chips.
     pub fn in_a_line(&self, records: &Snapshot) -> String {
-        self.render(records, false)
-    }
-
-    /// On the command line the link is written beside the name.
-    pub fn with_link(&self, records: &Snapshot) -> String {
-        self.render(records, true)
-    }
-
-    fn render(&self, records: &Snapshot, links: bool) -> String {
-        let name = self.subject.named(records, links);
+        let name = self.subject.named(records);
         let mut line = self.title.to_owned();
         if !name.is_empty() {
             line.push(' ');

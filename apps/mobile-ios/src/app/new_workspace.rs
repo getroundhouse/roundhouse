@@ -61,7 +61,7 @@ impl MobileApp {
             let list = v_flex().px(look::ROWS_INSET).pb(bottom).children(rows);
             div().id("repos").flex_1().min_h_0().overflow_y_scroll().child(list).into_any_element()
         } else {
-            chrome::empty("No repositories", "Add one on the hub's computer, with roundhouse repo add.")
+            chrome::empty("No repositories", "Add a project in the desktop app.")
         };
         let error = self.error.clone().map(chrome::error);
         back.by_swiping(v_flex().size_full())

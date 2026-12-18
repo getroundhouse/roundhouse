@@ -8,7 +8,6 @@ use qrcode::QrCode;
 use qrcode::render::unicode::Dense1x2;
 
 use crate::args::DeviceCmd;
-use crate::run::short;
 
 pub(crate) fn device_command(client: &Connection, command: DeviceCmd) -> anyhow::Result<()> {
     match command {
@@ -71,6 +70,10 @@ fn qr_code(link: &str) -> anyhow::Result<String> {
         return Ok(image);
     }
     Ok(image.lines().map(|line| format!("\x1b[97;40m{line}\x1b[0m")).collect::<Vec<_>>().join("\n"))
+}
+
+fn short(id: &str) -> &str {
+    &id[..id.len().min(8)]
 }
 
 fn now_ms() -> i64 {

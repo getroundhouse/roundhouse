@@ -8,7 +8,7 @@ The hub looks for a newer release as it starts, and every 10 minutes. Once it ha
 
 - **The app is in use on the hub it shows, while its window is open and you've used its computer in the last half hour.** A window behind others, or minimised, still counts. Another hub you've chosen in the [hub switcher](connect-another-hub.md) doesn't, so it can update while you work on this one. Neither does the app in the menu bar or the system tray, or on a computer that's asleep. On Linux, which can't tell when you last used the computer, the app is in use while its window is open. The hub's own machine counts as any other does.
 - **The iPhone app is in use while it's on screen.**
-- **A `roundhouse` command is in use until it ends,** such as `roundhouse attach` while it's attached.
+- **A `roundhouse` command is in use until it ends,** such as `roundhouse device pair` while it waits for a device.
 - **Agents at work don't hold it back.** They keep going through the restart.
 - **Updating closes every [browser session](../concepts/the-browser.md#each-workspace-has-its-own-session),** so an agent that had signed in to a site signs in again.
 
