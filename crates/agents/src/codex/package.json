@@ -1,43 +1,43 @@
 {
   "datasource": "npm",
   "depName": "@openai/codex",
-  "version": "0.178.0",
+  "version": "0.179.0",
   "platforms": {
     "macos-aarch64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-aarch64-apple-darwin.tar.gz",
-      "size": 173838422,
-      "sha256": "a039520624ee9051173c11d88c46a3623d8820e17315176586573b2d3b651f8a",
-      "installed": "d7dd63e586a80e75f43dbfd20e380d1a42034f5a59cbc70c353b1d038100d862"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package-aarch64-apple-darwin.tar.gz",
+      "size": 175895402,
+      "sha256": "f5ddaf7d46079c0129c96a7f338aaa45720dc01ff0c27354c211e7beeecc9333",
+      "installed": "c65239daa40f4a1f411347731c789cc05d8601d11ea3a66452c59c441014a117"
     },
     "macos-x86_64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-x86_64-apple-darwin.tar.gz",
-      "size": 188310588,
-      "sha256": "6350e06b4d66e6a93bd88eb47db88a8f2081a325a67d3a76763513c8431d1870",
-      "installed": "8339dd5ccb0dedc1201f1d21161de0fa253cde3ee3354c8899808e88295f5e8a"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package-x86_64-apple-darwin.tar.gz",
+      "size": 190376738,
+      "sha256": "5010d99ff76640592280ef1a9af4b784ea7dd035baddca03894bc32892c03f61",
+      "installed": "0db97b6dc36ba525325fea1e0f1b541e73fd078826f58db741a341dc42ea5127"
     },
     "linux-aarch64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-aarch64-unknown-linux-musl.tar.gz",
-      "size": 197392908,
-      "sha256": "bff839b7a3e92e73b3258f3edf5c518ce2c14d25541430f1e74f8bbb2fcaeb5c",
-      "installed": "356f1f7462f8d200e62782a9ea84fef0e951d9c517fc82d88a0bbde4562c4d4c"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package-aarch64-unknown-linux-musl.tar.gz",
+      "size": 199794820,
+      "sha256": "2e03124a73bd05e332fca1d82beccdcdc05890ec3629fba919aa4044bec7d179",
+      "installed": "22d264047a208ef023cf235c28bd73e8ba77715d3cb94a896ecc13534afc37d4"
     },
     "linux-x86_64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
-      "size": 195735218,
-      "sha256": "493626d618ba486c9322d273f475d28ab55d45301c4827f148b702a39377a84d",
-      "installed": "fcc3e1958621a89790edb5681303a63d3bce5c29c7bc4b31d7adb952ca175563"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
+      "size": 197932681,
+      "sha256": "415bdd1152999b6d54c36986fb8f0b6fcf0ed6dfd1fdeab6f3137273cf1eb3cf",
+      "installed": "a82d35d84b734d19dfd973a2b68e97045b21c65919c9b5c6666d94f576d34008"
     },
     "windows-aarch64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-aarch64-pc-windows-msvc.tar.gz",
-      "size": 189978824,
-      "sha256": "278d697205e3da28496d9178b88522d2bb098b8b7035124eb30f65f17c5a3600",
-      "installed": "6a7e29f28f47396cabff682800220679b576fd06562b710ba7ceb5d64feee4a6"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package-aarch64-pc-windows-msvc.tar.gz",
+      "size": 191446397,
+      "sha256": "0e5247554fdec87255c6c3d660e9f73ed5ed2d5728480d93fc808a7c3778ce6c",
+      "installed": "487c4d014c563b1f1460a4854d4723c5e366fbb704eca26723e7d2f8dc83672b"
     },
     "windows-x86_64": {
-      "url": "https://github.com/openai/codex/releases/download/rust-v0.178.0/codex-package-x86_64-pc-windows-msvc.tar.gz",
-      "size": 205782781,
-      "sha256": "b46485bda8f31d2368e59f6afab21dacc0497b2324c72c64ed36e3cbc017ba64",
-      "installed": "f32e75320ad64fb9045e03e085d6cfccf72bb7c644d6111867e188e62789e448"
+      "url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package-x86_64-pc-windows-msvc.tar.gz",
+      "size": 207424517,
+      "sha256": "8de841b1c6a3615a95f573ea20825d8b1f7f3c545a8dc6ebc5c1e0fcb0c1cf16",
+      "installed": "0895fb34406741e4e08f3e5002aa68d3cb92a82f55e5359ea7ace77bedaa246b"
     }
   }
 }
