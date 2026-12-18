@@ -33,7 +33,7 @@ impl McpOAuth for Service {
         let _count = Counted::request(&self.hub);
         self.access.authorize().map_err(|_| Error::Unauthorized)?;
         let result = self.hub.oauth_finish(&self.access, request).await;
-        cx.reply(outcome(result, Finished::Failed, Problem::StartAgain)?)
+        cx.reply(outcome(result, |why| Finished::Failed(why, None), Problem::StartAgain)?)
     }
 
     fn cancel(&self, cx: Context, id: ToolSignInId) -> impl Future<Output = HandlerResult<()>> {

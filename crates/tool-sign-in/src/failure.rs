@@ -59,14 +59,10 @@ pub struct OauthError(String);
 
 const INVALID_CLIENT: &str = "invalid_client";
 
-/// Longer than any name OAuth has for an error.
-const LONGEST: usize = 64;
-
 impl OauthError {
     /// `said`, or a placeholder where it couldn't be one of OAuth's codes.
     pub fn new(said: &str) -> Self {
-        let named = !said.is_empty() && said.len() <= LONGEST;
-        let named = named && said.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+        let named = protocol::client::mcp_oauth::error_identifier(said);
         Self(if named { said } else { "an error it didn't name" }.to_string())
     }
 

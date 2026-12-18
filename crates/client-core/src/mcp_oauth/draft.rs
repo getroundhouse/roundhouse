@@ -3,6 +3,13 @@ use protocol::model::ToolSignInId;
 
 use super::words::problem;
 
+/// An existing server can be signing in for the first time when it switches from a key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Connection {
+    New,
+    Again,
+}
+
 #[derive(Clone)]
 pub struct Draft {
     pub target: Target,
@@ -35,7 +42,7 @@ fn choose(settings: &Settings) -> Option<Selection> {
 }
 
 impl Draft {
-    pub fn reviewed(target: Target, review: Review) -> Result<Self, String> {
+    pub fn reviewed(target: Target, review: Review, connection: Connection) -> Result<Self, String> {
         let mut settings = match review {
             Review::Settings(settings) => settings,
             Review::Failed(why) => return Err(problem(why).into()),
@@ -52,14 +59,14 @@ impl Draft {
             }
         };
         let client = choose(&settings);
-        if settings.selected.is_empty() && settings.offered.len() == 1 && settings.setup != Setup::Registered {
-            settings.selected = settings.offered.clone();
-        }
         let allows_defaults = settings.offered.is_empty() && settings.required.is_empty();
-        for id in &settings.selected {
+        for id in settings.required.iter().chain(&settings.selected) {
             if !settings.offered.contains(id) {
                 settings.offered.push(id.clone());
             }
+        }
+        if connection == Connection::New {
+            settings.selected.clone_from(&settings.offered);
         }
         Ok(Self { target, allows_defaults, settings, client })
     }

@@ -34,6 +34,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Choose accounts, machines and workspace scripts](guides/choose-agents-and-machines.md) for new work
 - [Use your ChatGPT plan with Codex](guides/connect-codex.md) on this machine or another one
 - [Add an MCP server to a project](guides/add-a-project-mcp-server.md) and choose which account its agents use
+  - [Find an MCP server](guides/find-an-mcp-server.md) by name or URL
   - [Use your own OAuth client for an MCP server](guides/use-an-oauth-client.md)
 - [Hand a task to an agent](guides/hand-a-task-to-an-agent.md): make a workspace, and say what to work on
 - [Point an agent to another workspace](guides/link-to-a-workspace.md) to share its chats or changes on the same hub

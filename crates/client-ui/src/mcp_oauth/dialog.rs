@@ -62,7 +62,11 @@ impl View<'_> {
             }
         };
         if let Some(why) = self.problem {
-            dialog = dialog.child(problem("oauth-problem", why.to_owned()));
+            dialog = if matches!(screen, Screen::Settings) {
+                dialog.child(super::refusal::message(why.to_owned(), self.window, self.cx))
+            } else {
+                dialog.child(problem("oauth-problem", why.to_owned()))
+            };
         }
         let act = self.act;
         dialog.width(DialogWidth::Wide).on_confirm(move |window, cx| {

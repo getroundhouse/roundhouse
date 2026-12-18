@@ -8,9 +8,9 @@ Give a project's agents access to tools such as Linear or Sentry. Add the server
 ## Connect a server
 
 1. Open **Settings** and choose your [project](../concepts/projects.md) under **Projects**.
-2. Choose **MCP servers** → **Add server**. Enter a name and the server's URL.
+2. Choose **MCP servers** → **Add server**. [Find a service or paste a server URL](find-an-mcp-server.md). Click the matching service or give a custom server a name. For a service from the catalog, click **Edit** to change its name, address or authentication method.
 3. Choose how to connect.
-   - **Sign in** checks how the service handles sign-in. If you see **OAuth settings**, [choose a client and permissions](use-an-oauth-client.md). Your browser opens when you sign in. Check the service and account before you approve. Roundhouse adds the server to the project you started from when you finish signing in.
+   - **Sign in** opens your browser directly when the service accepts Roundhouse or lets it register automatically. If you need a registered app, [choose a client and permissions](use-an-oauth-client.md) first. Check the service and account before you approve. Roundhouse adds the server to the project you started from when you finish signing in.
    - **Key** sends a key with each request. Paste it in **Key** and change **Header** if the service asks for a different one.
    - **None** connects without credentials.
 4. For **Key** or **None**, choose **Add server**. If the server doesn't list its tools, you can correct the details and try again or choose **Add anyway**.
@@ -21,7 +21,7 @@ Open [the plug beside Send](../reference/chats.md#the-chats-mcp-servers) to chec
 
 ## Common server URLs
 
-Use the URL for the product you want. Follow the service’s setup guide to check what you need before signing in.
+The catalog includes these services. Follow the service’s setup guide to check what you need before signing in.
 
 | Setup guide | Server URL |
 |---|---|

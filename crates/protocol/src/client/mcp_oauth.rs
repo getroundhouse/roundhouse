@@ -237,7 +237,14 @@ pub enum Finished {
     #[n(3)]
     Declined,
     #[n(4)]
-    Failed(#[n(1)] Problem),
+    /// Older desktops use the recovery alone. Only a short OAuth identifier can accompany it.
+    Failed(#[n(1)] Problem, #[n(2)] Option<String>),
+}
+
+pub fn error_identifier(value: &str) -> bool {
+    value.len() <= 64
+        && value.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 // Discovery can take 30 seconds, plus registration. Token exchange and local edits have shorter bounds.
@@ -264,4 +271,26 @@ pub trait McpOAuth {
 
     #[rpc(timeout = LOCAL, retry = never)]
     fn manage(request: Manage) -> Command<Clients>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[rrpc::message]
+    #[derive(Debug, PartialEq, Eq)]
+    enum Earlier {
+        #[n(4)]
+        Failed(#[n(1)] Problem),
+    }
+
+    #[test]
+    fn peers_without_an_error_identifier_still_read_the_recovery() {
+        let old = Earlier::Failed(Problem::StartAgain);
+        let new = Finished::Failed(Problem::StartAgain, Some("invalid_scope".into()));
+        let read: Earlier = rrpc::decode(&rrpc::encode(new).unwrap()).unwrap();
+        assert_eq!(read, old);
+        let read: Finished = rrpc::decode(&rrpc::encode(old).unwrap()).unwrap();
+        assert_eq!(read, Finished::Failed(Problem::StartAgain, None));
+    }
 }

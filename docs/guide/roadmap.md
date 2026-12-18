@@ -29,7 +29,6 @@ These are part of the design, and the app is built to take them. None is built.
 - **A hub on your own server, or in the cloud,** with workspaces in VMs or sandboxes rather than on your machine.
 - **Computer use,** agents working in the apps on your computer.
 - **A project with several repositories,** such as an app and the API behind it.
-- **An MCP server catalog.** Search by name or paste a URL to add a server to a project. New connections start with all the permissions the server lists.
 
 ## Smaller things that aren't built
 

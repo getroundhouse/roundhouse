@@ -27,7 +27,13 @@ pub(super) fn sign_in(drawing: &Drawing<'_>, under_way: &UnderWay, cx: &App) -> 
     };
     let failed = matches!(stands, Stands::NoWay(_) | Stands::Failed(_));
     let kind = if failed { BannerKind::Error } else { BannerKind::Note };
-    let (id, label) = if failed { ("mcp-close", "Close") } else { ("mcp-cancel", "Cancel") };
+    let (id, label) = if failed {
+        ("mcp-close", "Close")
+    } else if under_way.oauth.is_some() && !matches!(to, SignInTo::Again { .. }) {
+        ("mcp-cancel", "Back to setup")
+    } else {
+        ("mcp-cancel", "Cancel")
+    };
     let cancel = drawing.act(Kept::put_away_sign_in);
     let message = if matches!(stands, Stands::Failed(_)) { "mcp-refused" } else { "mcp-panel-says" };
     let text = div().id(message).role(Role::Status).aria_label(said.clone()).child(said).test_support();

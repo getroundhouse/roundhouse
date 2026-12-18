@@ -125,12 +125,15 @@ impl Hub {
             Ok(server) => Ok(Finished::SignedIn(server.id)),
             Err(End::Provider(e)) if e.is_invalid_client() => Ok(Finished::RejectedClient),
             Err(End::Provider(Failure::RefusedByPerson)) => Ok(Finished::Declined),
-            Err(End::Provider(Failure::WrongIssuer)) => Ok(Finished::Failed(Problem::ReviewIssuer)),
-            Err(End::Provider(Failure::WrongState | Failure::NoTokens(_) | Failure::RefusedAtPage(_))) => {
-                Ok(Finished::Failed(Problem::StartAgain))
+            Err(End::Provider(Failure::WrongIssuer)) => Ok(Finished::Failed(Problem::ReviewIssuer, None)),
+            Err(End::Provider(Failure::NoTokens(error) | Failure::RefusedAtPage(error))) => {
+                let code = error.as_str();
+                let safe = protocol::client::mcp_oauth::error_identifier(code).then(|| code.to_owned());
+                Ok(Finished::Failed(Problem::StartAgain, safe))
             }
+            Err(End::Provider(Failure::WrongState)) => Ok(Finished::Failed(Problem::StartAgain, None)),
             Err(End::Provider(e)) => Err(e.into()),
-            Err(End::Other(e)) if e.code == ErrorCode::NotFound => Ok(Finished::Failed(Problem::StartAgain)),
+            Err(End::Other(e)) if e.code == ErrorCode::NotFound => Ok(Finished::Failed(Problem::StartAgain, None)),
             Err(End::Other(e)) => Err(e),
         }
     }

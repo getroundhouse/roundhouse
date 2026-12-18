@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use client_core::mcp_oauth::{Draft, Permissions as Choices, REJECTED_CLIENT, SERVERS_CHANGED, busy};
-use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Window};
+use client_core::mcp_oauth::{Connection, Draft, Permissions as Choices, REJECTED_CLIENT, SERVERS_CHANGED, busy};
+use gpui_kit::{AnyElement, App, IntoElement as _, Window};
 use look::Dialog;
 use look::on_boards::Undecided;
 use protocol::client::mcp_oauth::{Review, Saved};
@@ -120,12 +120,13 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
             | V::Entered(example)
             | V::Filled(example)
             | V::Empty(example) => sample.setup(example, view, window, cx),
-            V::GoogleBranding => return google_branding(show, window, cx),
+            V::GoogleBranding => sample.setup(Example::Drive, V::Filled(Example::Drive), window, cx),
             V::DriveSetup => sample.drive_setup(false),
             V::RefusedSignIn(refusal) => {
                 let screen = sample.drive_setup(true);
-                let dialog = sample.dialog(&screen, window, cx).child(refusal.message(window, cx));
-                return show(dialog, window, cx);
+                sample.problem =
+                    sample.draft.as_ref().map(|draft| client_core::mcp_oauth::refusal(draft, refusal.code()));
+                screen
             }
             V::GmailReady | V::CalendarReady => {
                 sample.draft =
@@ -145,7 +146,7 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
             V::Permissions(which) => picker(which, &mut sample, window, cx),
             V::Unverified => {
                 let target = Example::Drive.draft().target;
-                let Err(why) = Draft::reviewed(target, Review::Unverified) else { unreachable!() };
+                let Err(why) = Draft::reviewed(target, Review::Unverified, Connection::New) else { unreachable!() };
                 return problem("mcp-refused", why).into_any_element();
             }
             V::Busy | V::Refused => {
@@ -159,16 +160,6 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
         };
         show(sample.dialog(&screen, window, cx), window, cx)
     })
-}
-
-fn google_branding(show: Show, window: &mut Window, cx: &mut App) -> AnyElement {
-    let sample = Sample { draft: Some(Example::Drive.draft()), ..Sample::default() };
-    let screen = Example::Drive.details(true, window, cx);
-    let dialog = sample.dialog(&screen, window, cx).lead(
-        "If Google asks for a redirect URI, copy it below. Client name is local to this project. Google shows the \
-         app name from Google Auth Platform → Branding.",
-    );
-    show(dialog, window, cx)
 }
 
 fn picker(which: Permissions, sample: &mut Sample, window: &mut Window, cx: &mut App) -> Screen {

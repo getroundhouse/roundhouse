@@ -310,7 +310,7 @@ async fn share(client: &McpOAuthClient, server: &StandIn) -> Saved {
     assert_eq!(client.begin(empty).await.unwrap(), Started::Failed(Problem::ReviewPermissions));
     let cancelled = visit(client, server, request(server, "Cancelled", new.clone(), "read")).await;
     client.cancel(cancelled.id.clone()).await.unwrap();
-    assert_eq!(client.finish(cancelled).await.unwrap(), Finished::Failed(Problem::StartAgain));
+    assert_eq!(client.finish(cancelled).await.unwrap(), Finished::Failed(Problem::StartAgain, None));
     assert_eq!(client.clients("r".into()).await.unwrap(), OAuthClients::List(Vec::new()));
 
     let drive = visit(client, server, request(server, "Drive", new, "read")).await;

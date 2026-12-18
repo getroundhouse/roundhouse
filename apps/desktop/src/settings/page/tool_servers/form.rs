@@ -1,8 +1,10 @@
 //! A key is handed to the hub and kept nowhere else. It's in its field until the server is added or saved, or the
 //! dialog is closed.
 
+use client_core::mcp_catalog::{Search, Service, search};
 use client_core::new_tool_server_id;
 use client_core::tool_server_edits::{Does, Edit, Sent, Typed, TypedAuth, Way};
+use client_ui::mcp_catalog::PROMPT;
 use gpui_kit::{App, Context, Window};
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::ToolServerToCheck;
@@ -15,7 +17,14 @@ use super::kept::Kept;
 use super::words;
 use crate::tool_sign_in::{EditedServer, NewServer, SignInTo};
 
+pub(super) enum Page {
+    Browse(Search),
+    Connect { service: &'static Service, query: String },
+    Details,
+}
+
 pub(super) struct Form {
+    pub(super) page: Page,
     pub(super) of: Of,
     pub(super) url: Field,
     pub(super) name: Field,
@@ -86,7 +95,14 @@ impl Form {
     }
 
     pub(super) fn filled(&self, cx: &App) -> bool {
-        self.typed(cx).is_complete(self.had())
+        self.has_details() && self.typed(cx).is_complete(self.had())
+    }
+
+    pub(super) fn has_details(&self) -> bool {
+        match &self.page {
+            Page::Browse(found) => *found == Search::Custom,
+            Page::Connect { .. } | Page::Details => true,
+        }
     }
 
     pub(super) fn signs_in_to(&self, project: &ProjectId, cx: &App) -> SignInTo {
@@ -166,19 +182,82 @@ impl Kept {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let url = Field::new(window, cx, |input| input.default_value(url), Kept::go).on_change(window, cx, Kept::typed);
-        // The last made, so it has the cursor.
-        let name =
-            Field::new(window, cx, |input| input.default_value(name), Kept::go).on_change(window, cx, Kept::typed);
+        let browse = matches!(of, Of::New(_)) && refused.is_none();
+        let page = if browse { Page::Browse(search(&url)) } else { Page::Details };
+        let url = Field::new(
+            window,
+            cx,
+            |input| input.default_value(url).placeholder(if browse { PROMPT } else { "" }),
+            Kept::go,
+        )
+        .on_change(window, cx, Kept::address_changed);
+        let name = Field::new(
+            window,
+            cx,
+            |input| input.default_value(name).placeholder(if browse { "Name in this project" } else { "" }),
+            Kept::go,
+        )
+        .on_change(window, cx, Kept::typed);
         let stands = refused.map_or(FormStands::Open, FormStands::Refused);
-        let form = Form { of, url, name, auth, stands };
-        let focus = form.name.input.clone();
+        let form = Form { page, of, url, name, auth, stands };
+        let focus = if browse { form.url.input.clone() } else { form.name.input.clone() };
         self.oauth.reset();
         self.form = Some(form);
         let kept = cx.entity();
         look::open_dialog(window, cx, move |window, cx| super::dialog::draw(&kept, window, cx));
         focus.update(cx, |input, cx| input.focus(window, cx));
         cx.notify();
+    }
+
+    pub(super) fn pick(&mut self, service: &'static Service, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.form.as_mut() else { return };
+        let query = form.url.value(cx);
+        form.page = Page::Connect { service, query };
+        form.auth = AuthFields::SignIn;
+        form.stands = FormStands::Open;
+        form.url.input.update(cx, |input, cx| input.set_value(service.url, window, cx));
+        form.name.input.update(cx, |input, cx| input.set_value(service.project_name(), window, cx));
+        self.oauth.reset();
+        if self.form.as_ref().is_some_and(|form| self.conflict(form, cx).is_some()) {
+            self.edit_details(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn edit_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.form.as_mut() else { return };
+        form.page = Page::Details;
+        form.name.input.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    pub(super) fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(form) = self.form.as_mut() else { return };
+        let Page::Connect { query, .. } = &form.page else { return };
+        self.oauth.reset();
+        form.stands = FormStands::Open;
+        form.name.input.update(cx, |input, cx| input.set_value("", window, cx));
+        form.url.input.update(cx, |input, cx| {
+            input.set_value(query.clone(), window, cx);
+            input.focus(window, cx);
+        });
+        form.page = Page::Browse(search(query));
+        cx.notify();
+    }
+
+    fn address_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.form
+            && let Page::Browse(found) = &mut form.page
+        {
+            let next = search(&form.url.value(cx));
+            if *found == Search::Custom && next != Search::Custom {
+                form.auth = AuthFields::SignIn;
+                form.stands = FormStands::Open;
+                form.name.input.update(cx, |input, cx| input.set_value("", window, cx));
+            }
+            *found = next;
+        }
+        self.typed(window, cx);
     }
 
     /// The name and the URL stay, and what was typed for another way goes.

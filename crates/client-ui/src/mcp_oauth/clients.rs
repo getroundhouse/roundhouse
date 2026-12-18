@@ -114,7 +114,12 @@ impl View<'_> {
     pub(super) fn details(&self, draft: &Draft, name: &Field, id: &Field, secret: &Field) -> Dialog {
         let (window, cx) = (self.window, self.cx);
         look::dialog(format!("Client details for {}", draft.target.name))
-            .lead("Enter the details of an app you registered. If the service asks for a redirect URI, copy it below.")
+            .lead(if draft.settings.issuer == "https://accounts.google.com" {
+                "If Google asks for a redirect URI, copy it below. Client name is local to this project. Google shows the \
+                 app name from Google Auth Platform → Branding."
+            } else {
+                "Enter the details of an app you registered. If the service asks for a redirect URI, copy it below."
+            })
             .child(
                 v_flex()
                     .gap(Space::Small)

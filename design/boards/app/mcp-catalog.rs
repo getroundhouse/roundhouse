@@ -1,4 +1,4 @@
-// Open apps/desktop/src/tool_sign_in/on_boards/approved.html in a browser to see the return page.
+// Open apps/desktop/src/tool_sign_in/approved.html in a browser to see the return page.
 use board::prelude::*;
 use client_ui::on_boards::{CatalogView, OAuthExample, OAuthPermissions, OAuthRefusal, OAuthView};
 

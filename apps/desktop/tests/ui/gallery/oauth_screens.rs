@@ -2,7 +2,7 @@
 
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::tool_server_screens::{ADD, AWAY, EDIT, PROJECT, SERVERS, URL, dialog, mcp};
+use super::tool_server_screens::{ADD, AWAY, EDIT, PROJECT, SERVERS, dialog, mcp};
 use super::worlds::{conversation, oauth_clients, rejected_credentials};
 
 const SEVEN: Step = Step::ClientSeven;
@@ -44,37 +44,51 @@ pub(crate) const SCREENS: &[Screen] = &[
             AWAY,
         ],
     ),
+    dialog("mcp-catalog", conversation, &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, AWAY]),
+    dialog(
+        "mcp-catalog-search",
+        conversation,
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Type("drive"), AWAY],
+    ),
+    dialog(
+        "mcp-catalog-empty",
+        conversation,
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Type("runbooks"), AWAY],
+    ),
+    dialog(
+        "mcp-catalog-invalid",
+        conversation,
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Type("https://"), AWAY],
+    ),
+    dialog(
+        "mcp-catalog-second",
+        oauth_clients,
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, LOADED, ADD, Step::Click("Gmail"), AWAY],
+    ),
+    dialog(
+        "mcp-catalog-connect",
+        conversation,
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Click("Google Drive"), AWAY],
+    ),
+    dialog(
+        "mcp-catalog-custom",
+        conversation,
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Type("https://mcp.northwind.example/mcp"), AWAY],
+    ),
+    dialog(
+        "mcp-catalog-exact",
+        conversation,
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Type("https://drivemcp.googleapis.com/mcp/v1"), AWAY],
+    ),
     dialog(
         "oauth-add-drive",
         conversation,
-        &[
-            SEVEN,
-            FOCUSED,
-            OPEN,
-            PROJECT,
-            SERVERS,
-            ADD,
-            Step::Type("Drive"),
-            URL,
-            Step::Type("https://drivemcp.googleapis.com/mcp/v1"),
-            AWAY,
-        ],
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Click("Google Drive"), Step::Click("catalog-edit"), AWAY],
     ),
     dialog(
         "oauth-add-gmail",
         conversation,
-        &[
-            SEVEN,
-            FOCUSED,
-            OPEN,
-            PROJECT,
-            SERVERS,
-            ADD,
-            Step::Type("Gmail"),
-            URL,
-            Step::Type("https://gmailmcp.googleapis.com/mcp/v1"),
-            AWAY,
-        ],
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Click("Gmail"), Step::Click("catalog-edit"), AWAY],
     ),
     dialog(
         "oauth-add-calendar",
@@ -86,42 +100,19 @@ pub(crate) const SCREENS: &[Screen] = &[
             PROJECT,
             SERVERS,
             ADD,
-            Step::Type("Calendar"),
-            URL,
-            Step::Type("https://calendarmcp.googleapis.com/mcp/v1"),
+            Step::Click("Google Calendar"),
+            Step::Click("catalog-edit"),
             AWAY,
         ],
     ),
     dialog(
         "oauth-add-slack",
         conversation,
-        &[
-            SEVEN,
-            FOCUSED,
-            OPEN,
-            PROJECT,
-            SERVERS,
-            ADD,
-            Step::Type("Slack"),
-            URL,
-            Step::Type("https://mcp.slack.com/mcp"),
-            AWAY,
-        ],
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Click("Slack"), Step::Click("catalog-edit"), AWAY],
     ),
     dialog(
         "oauth-add-notion",
         conversation,
-        &[
-            SEVEN,
-            FOCUSED,
-            OPEN,
-            PROJECT,
-            SERVERS,
-            ADD,
-            Step::Type("Notion"),
-            URL,
-            Step::Type("https://mcp.notion.com/mcp"),
-            AWAY,
-        ],
+        &[SEVEN, FOCUSED, OPEN, PROJECT, SERVERS, ADD, Step::Click("Notion"), Step::Click("catalog-edit"), AWAY],
     ),
 ];

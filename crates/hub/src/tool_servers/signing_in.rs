@@ -25,13 +25,16 @@ pub(super) struct Before {
 impl Before {
     pub(super) fn of(kept: KeptSignIn) -> Self {
         let (issuer, asks) = (kept.renewable.issuer().clone(), kept.to_ask_for());
-        Self {
-            issuer,
-            asks,
-            selected: kept.renewable.scopes().clone(),
-            wanted: kept.wants,
-            registration: kept.registration,
-        }
+        let requested = kept.renewable.scopes();
+        let selected = if kept.granted.is_empty() {
+            requested.clone()
+        } else if requested.has("offline_access") {
+            // Token responses are stored without the refresh permission. Keep its checkbox as it was.
+            kept.granted.and(&ToolScopes::of(["offline_access"]))
+        } else {
+            kept.granted
+        };
+        Self { issuer, asks, selected, wanted: kept.wants, registration: kept.registration }
     }
 
     pub(super) fn moved(self) -> Self {

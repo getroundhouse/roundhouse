@@ -248,11 +248,11 @@ Choose a project under **Projects**, then **MCP servers**. [Add a server](../gui
 
 ### Add a server
 
-1. Click **Add server**, name the server, and paste its URL, which its own page has.
-2. Leave **Authentication** on **Sign in**. If the server gave you a key, choose **Key** instead, or **None** if anyone who can reach the server can use it.
+1. Click **Add server** and [search the catalog or paste a server URL](../guides/find-an-mcp-server.md). Click a matching service or name your custom server.
+2. For a service from the catalog, click **Edit** to change the name, URL or authentication method. Choose **Key** if the server gave you one, or **None** if anyone who can reach the server can use it.
 3. With **Key**, paste it, and change the header it's sent in if the server wants another than `Authorization`.
 4. Click **Sign in**, or **Add server**.
-5. Signing in, approve Roundhouse on the page your browser opens, and go back to the app. The server is added then. With **Add server**, the hub asks the server for its tools, for at most 15 seconds, and the server is added once it lists them.
+5. If **OAuth settings** opens, choose a client and review the permissions. Approve access in the browser and return to the app. The server is added then. With **Add server**, the hub asks the server for its tools, for at most 15 seconds, and the server is added once it lists them.
 
 ![Adding an MCP server with a key](../../spec/screens/settings-mcp-key.png)
 
@@ -288,11 +288,11 @@ When you click **Sign in**, the hub asks the server how it's signed in to, which
 
 ![Waiting for a sign-in to an MCP server](../../spec/screens/settings-mcp-waiting.png)
 
-- **Roundhouse asks for what the server says it needs,** and to stay signed in, if the service has that, so that the hub can renew the sign-in by itself. Where the server says nothing, the service decides both. The page in your browser says what you're approving.
+- **On Client 7**, Roundhouse selects all the permissions a new MCP server lists and any others it requires. Open **OAuth settings** before signing in to choose fewer. If the server names none, the service chooses its defaults. Roundhouse also asks to stay signed in when the service supports it.
 - **The project page says where you approve it,** and the server it's for where that's another address, as in `auth.notion.example for mcp.notion.example`. A server can send you to any service's page, so check that the page is the service you meant to sign in to.
-- **If you closed the page,** click **Reopen browser**. **Cancel** ends the sign-in, and adds nothing.
+- **If you closed the page**, click **Reopen browser** to continue the same request. **Back to setup** ends the attempt and restores your choices in **OAuth settings**. Where you see **Cancel**, it ends the sign-in.
 - **You have 15 minutes.** After that, or if you refuse it, the dialog says so, and you can try again.
-- **If the service's page shows an error** instead of asking you to approve Roundhouse, sign in once more. A service can forget the Roundhouse that was registered with it, and the next try registers it again, or the one after that if the hub has restarted since.
+- **If the service refuses access**, check the message in your browser and [review the client and permissions](../guides/find-an-mcp-server.md#if-the-service-refuses-access) before trying again.
 - **You can close Settings meanwhile.** You can also switch projects. Approval adds the server to the original project. Return there to cancel, reopen the browser or see why a sign-in failed.
 - **Finish or cancel one sign-in before starting another.** This applies to Settings and chats on the same hub in this window. If a sign-in failed while you were adding or editing a server, return to that project's **MCP servers** page to review the form. You can still add a server with **Key** or **None** in another project.
 - **The browser sends you back to the app,** which listens only on `127.0.0.1`, for that one sign-in, and stops as it ends. It hands what it's sent to the hub, and keeps none of it once the hub has it.
@@ -313,7 +313,7 @@ The hub renews a sign-in by itself, until the service no longer lets it, such as
 
 Choose **Sign in again** in the row's **…** menu, or **Sign in** on [a chat's plug](chats.md#the-chats-mcp-servers), and approve it as before. You can reopen the page or cancel the sign-in from either place. The server keeps its name, so agents go on calling it what they did. An agent that was started with the server connects to it once you've signed in and its turn has ended, as [Chats](chats.md#the-chats-mcp-servers) says.
 
-A server can want more than you allowed when you signed in, as when an agent changes an issue and you allowed only reading. That call fails, the agent is told why, and its other calls work as before. The row says **Sign in for more access**, and signing in again asks for what Roundhouse asked for before, what you allowed, and what the server wants.
+A server can want more than you allowed when you signed in, as when an agent changes an issue and you allowed only reading. That call fails, the agent is told why, and its other calls work as before. The row says **Sign in for more access**. On Client 7, signing in again starts with what the service granted and adds what the server now requires. If the service didn’t report the grant, Roundhouse uses the previous request. On Client 6, Roundhouse also asks for permissions it requested before.
 
 ### When a server refuses a call
 
