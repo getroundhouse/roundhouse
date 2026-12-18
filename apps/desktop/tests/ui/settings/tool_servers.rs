@@ -180,8 +180,9 @@ fn escape_closes_the_dialog_then_settings(cx: &mut TestAppContext) {
     assert!(!ui.has("mcp-panel"), "the key's field: the panel closes");
     assert!(settings_showing(&mut ui), "the key's field: Settings stays");
     ui.click("mcp-add");
+    assert!(ui.has("mcp-url"));
     ui.press("escape");
-    assert!(!ui.has("mcp-panel"), "the search field: the panel closes");
+    assert!(!ui.has("mcp-url") && settings_showing(&mut ui), "only the search dialog closes");
     ui.press("escape");
     assert!(!settings_showing(&mut ui), "no panel: Settings closes");
 }

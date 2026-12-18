@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
+use protocol::client::mcp_oauth::OAuthErrorCode;
 use protocol::client::{ApiError, ErrorCode, error_chain};
 
 use crate::NotFetched;
@@ -52,26 +53,25 @@ pub(crate) fn host_of(said: &str) -> Option<String> {
     Some(host.chars().take(LONGEST_SHOWN).collect())
 }
 
-/// An OAuth error code, such as `invalid_grant`, without its description, which is the server's own text and could
-/// hold a token.
+/// A provider can refuse sign-in without naming a usable code.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OauthError(String);
-
-const INVALID_CLIENT: &str = "invalid_client";
+pub struct OauthError(Option<OAuthErrorCode>);
 
 impl OauthError {
-    /// `said`, or a placeholder where it couldn't be one of OAuth's codes.
     pub fn new(said: &str) -> Self {
-        let named = protocol::client::mcp_oauth::error_identifier(said);
-        Self(if named { said } else { "an error it didn't name" }.to_string())
+        Self(OAuthErrorCode::parse(said))
     }
 
-    pub fn as_str(&self) -> &str {
-        &self.0
+    pub fn into_code(self) -> Option<OAuthErrorCode> {
+        self.0
+    }
+
+    pub(crate) fn code(&self) -> Option<&str> {
+        self.0.as_ref().map(OAuthErrorCode::as_str)
     }
 
     pub fn is_invalid_client(&self) -> bool {
-        matches!(self.0.as_str(), INVALID_CLIENT | "invalid_client_id" | "bad_client_secret")
+        matches!(self.code(), Some("invalid_client" | "invalid_client_id" | "bad_client_secret"))
     }
 }
 
@@ -96,7 +96,7 @@ impl Failure {
 
 impl fmt::Display for OauthError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(self.code().unwrap_or("an error it didn't name"))
     }
 }
 

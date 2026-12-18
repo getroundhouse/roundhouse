@@ -127,9 +127,7 @@ impl Hub {
             Err(End::Provider(Failure::RefusedByPerson)) => Ok(Finished::Declined),
             Err(End::Provider(Failure::WrongIssuer)) => Ok(Finished::Failed(Problem::ReviewIssuer, None)),
             Err(End::Provider(Failure::NoTokens(error) | Failure::RefusedAtPage(error))) => {
-                let code = error.as_str();
-                let safe = protocol::client::mcp_oauth::error_identifier(code).then(|| code.to_owned());
-                Ok(Finished::Failed(Problem::StartAgain, safe))
+                Ok(Finished::Failed(Problem::StartAgain, error.into_code()))
             }
             Err(End::Provider(Failure::WrongState)) => Ok(Finished::Failed(Problem::StartAgain, None)),
             Err(End::Provider(e)) => Err(e.into()),

@@ -4,6 +4,6 @@ mod permissions;
 mod tests;
 mod words;
 
-pub use draft::{Connection, Draft, provider, saved};
+pub use draft::{Draft, GOOGLE, SLACK, provider, saved};
 pub use permissions::{Permissions, description};
-pub use words::{REJECTED_CLIENT, SERVERS_CHANGED, busy, problem, refusal};
+pub use words::{DECLINED, REJECTED_CLIENT, SERVERS_CHANGED, busy, problem, refusal};

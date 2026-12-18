@@ -1,9 +1,9 @@
-use client_core::mcp_oauth::{Connection, Draft, REJECTED_CLIENT, busy, problem, refusal};
+use client_core::mcp_oauth::{DECLINED, Draft, REJECTED_CLIENT, busy, problem, refusal};
 use client_core::records::Snapshot;
 use client_core::tool_sign_ins::{Begun, begun, couldnt_finish, couldnt_start};
 use client_core::{ClientError, Hub, new_tool_sign_in_id};
 use gpui_kit::Context;
-use protocol::client::mcp_oauth::{Finish, Finished, Problem, Started, Target};
+use protocol::client::mcp_oauth::{Finish, Finished, OAuthErrorCode, Problem, Started, Target};
 use protocol::client::tool_sign_ins::{
     REDIRECT_PORTS, SIGN_IN_WAITS, ToolSignInCancel, ToolSignInFinish, ToolSignInPage, ToolSignInReturned,
     ToolSignInStart, redirect,
@@ -76,7 +76,7 @@ impl ToolSigningIn {
                     .recv()
                     .await
                     .map_err(|e| couldnt_start(&e))
-                    .and_then(|review| Draft::reviewed(target, review, Connection::Again));
+                    .and_then(|review| Draft::reviewed(target, review));
                 let _ = this.update(cx, |this, cx| this.resume(&id, answer, cx));
             })
             .detach();
@@ -289,7 +289,7 @@ impl ToolSigningIn {
         finishing.sent = Some((round, answering));
     }
 
-    fn refused(&mut self, id: &ToolSignInId, code: &str, cx: &mut Context<Self>) {
+    fn refused(&mut self, id: &ToolSignInId, code: &OAuthErrorCode, cx: &mut Context<Self>) {
         if let Some(draft) = self.under_way.as_ref().filter(|u| &u.id == id).and_then(|u| u.oauth.as_ref()) {
             self.failed(id, refusal(draft, code), cx);
         }
@@ -300,7 +300,7 @@ impl ToolSigningIn {
         match answer {
             Ok(Finished::Failed(why, None)) => self.oauth_failed(id, why, cx),
             Ok(Finished::Failed(_, Some(code))) => self.refused(id, &code, cx),
-            Ok(Finished::Declined) => self.refused(id, "access_denied", cx),
+            Ok(Finished::Declined) => self.failed(id, DECLINED.into(), cx),
             Ok(Finished::RejectedClient) => self.failed(id, REJECTED_CLIENT.into(), cx),
             Ok(Finished::SignedIn(_)) => {
                 self.under_way.take_if(|under_way| under_way.id == *id);

@@ -36,10 +36,6 @@ impl Before {
         };
         Self { issuer, asks, selected, wanted: kept.wants, registration: kept.registration }
     }
-
-    pub(super) fn moved(self) -> Self {
-        Self { asks: ToolScopes::default(), selected: ToolScopes::default(), wanted: ToolScopes::default(), ..self }
-    }
 }
 
 #[derive(Debug)]
@@ -85,17 +81,24 @@ impl SigningIn {
         &self.url
     }
 
-    /// The scopes asked of `issuer` before, as [`KeptSignIn::to_ask_for`] says. What's of another authorization server
-    /// is nothing to this one.
+    /// A registration can serve another server at the same issuer. Its grant cannot.
+    fn previous_grant(&self, issuer: &Issuer) -> Option<&Before> {
+        if let To::Edit { at, .. } = &self.to
+            && *at != self.url.place()
+        {
+            return None;
+        }
+        self.before.as_ref().filter(|before| before.issuer == *issuer)
+    }
+
     pub(crate) fn asked_before(&self, issuer: &Issuer) -> ToolScopes {
-        let before = self.before.as_ref().filter(|before| before.issuer == *issuer);
-        before.map_or_default(|before| before.asks.clone())
+        self.previous_grant(issuer).map_or_default(|before| before.asks.clone())
     }
 
     pub(crate) fn permissions(&self, way: &tool_sign_in::Way) -> (ToolScopes, ToolScopes) {
-        let before = self.before.as_ref().filter(|before| before.issuer == *way.issuer());
+        let before = self.previous_grant(way.issuer());
         let required = before.map_or_else(|| way.required().clone(), |b| way.required().clone().and(&b.wanted));
-        let selected = before.map_or_else(|| required.clone(), |b| required.clone().and(&b.selected));
+        let selected = required.clone().and(before.map_or(way.offered(), |b| &b.selected));
         (required, selected)
     }
 

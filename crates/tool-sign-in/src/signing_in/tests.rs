@@ -159,7 +159,7 @@ async fn a_code_is_good_once() {
     let again = client.finish(&pending, Returned::of_query(&query)).await;
 
     let Err(Failure::NoTokens(error)) = again else { panic!("{again:?}") };
-    assert_eq!(error.as_str(), "invalid_grant");
+    assert_eq!(error.code(), Some("invalid_grant"));
 }
 
 #[test]

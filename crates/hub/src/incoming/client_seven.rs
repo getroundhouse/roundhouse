@@ -294,8 +294,9 @@ fn edit(saved: &Saved, change: Change) -> Manage {
 async fn share(client: &McpOAuthClient, server: &StandIn) -> Saved {
     let Review::Settings(checked) = client.inspect(target(server, "Drive")).await.unwrap() else { panic!() };
     assert_eq!(checked.setup, Setup::Registered);
-    assert!(checked.clients.is_empty() && checked.selected.is_empty());
+    assert!(checked.clients.is_empty());
     assert_eq!(checked.offered, ["read", "write"]);
+    assert_eq!(checked.selected, checked.offered);
     let client_id = server.register_client(registered_redirect());
     let new = Selection::New {
         client_id: client_id.clone(),
@@ -317,7 +318,7 @@ async fn share(client: &McpOAuthClient, server: &StandIn) -> Saved {
     assert_eq!(client.finish(drive.clone()).await.unwrap(), Finished::SignedIn("Drive".into()));
     assert_eq!(client.finish(drive).await.unwrap(), Finished::SignedIn("Drive".into()));
     let Review::Settings(checked) = client.inspect(target(server, "Gmail")).await.unwrap() else { panic!() };
-    assert!(checked.selected.is_empty());
+    assert_eq!(checked.selected, ["read", "write"]);
     let first = &checked.clients[0];
     let saved = Selection::Saved { client_id, revision: first.revision };
     let gmail = visit(client, server, request(server, "Gmail", saved, "write")).await;

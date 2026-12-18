@@ -1,8 +1,8 @@
-use client_core::mcp_oauth::saved;
+use client_core::mcp_oauth::{GOOGLE, SLACK, saved};
 use look::on_boards::Undecided;
 use protocol::client::mcp_oauth::Saved;
 
-use super::examples::{GOOGLE, OFFICE, PLANNING, SLACK, client, input};
+use super::examples::{OFFICE, PLANNING, client, input};
 use super::view::{Example, Sample, Show};
 use crate::mcp_oauth::Screen;
 

@@ -80,7 +80,14 @@ mod tests {
 
     #[test]
     fn only_an_unambiguous_approval_gets_the_return_page() {
-        for query in ["code=", "code=a&code=b", "code=a&error=x&error=y", "code=a&iss=wrong", "code=a&iss=x&iss=y"] {
+        for query in [
+            "code=",
+            "code=a&code=b",
+            "code=a&error=x&error=y",
+            "code=a&iss=wrong",
+            "code=a&iss=x&iss=y",
+            "code=a&client_id=x&client_id=y",
+        ] {
             let (_listening, at) = listening("one");
             let back = fetch(&format!("http://{at}/callback?{query}&state=one"));
             assert_eq!(back.body, said(NOT_APPROVED), "{query}");

@@ -105,13 +105,15 @@ impl<'a> Issuer<'a> {
         if let Some(Refusal { error }) = json(&answer).filter(|_| answer.refused()) {
             if renewing
                 && matches!(
-                    error.as_str(),
-                    "invalid_grant"
-                        | "invalid_refresh_token"
-                        | "token_expired"
-                        | "refresh_token_expired"
-                        | "refresh_token_invalidated"
-                        | "refresh_token_reused"
+                    error.code(),
+                    Some(
+                        "invalid_grant"
+                            | "invalid_refresh_token"
+                            | "token_expired"
+                            | "refresh_token_expired"
+                            | "refresh_token_invalidated"
+                            | "refresh_token_reused"
+                    )
                 )
             {
                 return Err(Error::Expired);

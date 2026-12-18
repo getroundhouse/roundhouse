@@ -54,7 +54,11 @@ pub enum Search {
 pub fn search(text: &str) -> Search {
     if !text.contains("://") {
         let query = text.trim().to_ascii_lowercase();
-        return Search::Results(SERVICES.iter().filter(|service| service.matches(&query)).collect());
+        let found: Vec<_> = SERVICES.iter().filter(|service| service.matches(&query)).collect();
+        if found.is_empty() && query.contains(['.', '/']) {
+            return Search::Invalid;
+        }
+        return Search::Results(found);
     }
     let Ok(url) = ToolServerUrl::typed(text) else { return Search::Invalid };
     SERVICES.iter().find(|service| service.url == url.as_str()).map_or(Search::Custom, Search::Exact)
@@ -72,6 +76,8 @@ mod tests {
         }
         assert_eq!(search(" dRiVe "), Search::Results(vec![&DRIVE]));
         assert_eq!(search("drivemcp.googleapis.com"), Search::Results(vec![&DRIVE]));
+        assert_eq!(search("mcp.linear.app/mcp"), Search::Invalid);
+        assert_eq!(search("private.example.com"), Search::Invalid);
         assert_eq!(search("https://api.githubcopilot.com/mcp/readonly"), Search::Custom);
         assert_eq!(search("https://"), Search::Invalid);
         assert_eq!(search("https://user:secret@example.org"), Search::Invalid);

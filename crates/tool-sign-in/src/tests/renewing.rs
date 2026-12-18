@@ -28,7 +28,7 @@ async fn a_refresh_token_thats_replaced_is_refused_from_then_on_and_the_one_in_i
 
     assert_ne!(first, second);
     let Renewal::SignInAgain(error) = reused else { panic!("{reused:?}") };
-    assert_eq!(error.as_str(), "invalid_grant");
+    assert_eq!(error.code(), Some("invalid_grant"));
     assert!(third.lasts.is_some());
     let renewals = stand_in.asked_for("POST /token").split_off(1);
     assert!(renewals.iter().all(|asked| asked.form("resource").as_deref() == Some(stand_in.server().as_str())));
@@ -51,7 +51,7 @@ async fn a_refusal_for_good_means_signing_in_again_and_anything_else_may_pass() 
     stand_in.change(|script| script.refreshing = Refreshing::Refused("invalid_grant"));
     let renewal = client.renew(&renewable, &refresh).await.unwrap();
     let Renewal::SignInAgain(said) = renewal else { panic!("{renewal:?}") };
-    assert_eq!(said.as_str(), "invalid_grant");
+    assert_eq!(said.code(), Some("invalid_grant"));
     let for_now = [
         (Refreshing::Refused("invalid_client"), ErrorCode::InvalidRequest),
         (Refreshing::Answers(503), ErrorCode::Unavailable),

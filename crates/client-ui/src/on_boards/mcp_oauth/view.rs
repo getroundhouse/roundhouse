@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use client_core::mcp_oauth::{Connection, Draft, Permissions as Choices, REJECTED_CLIENT, SERVERS_CHANGED, busy};
+use client_core::mcp_oauth::{Draft, Permissions as Choices, REJECTED_CLIENT, SERVERS_CHANGED, busy};
 use gpui_kit::{AnyElement, App, IntoElement as _, Window};
 use look::Dialog;
 use look::on_boards::Undecided;
-use protocol::client::mcp_oauth::{Review, Saved};
+use protocol::client::mcp_oauth::{OAuthErrorCode, Review, Saved};
 use protocol::client::tool_sign_ins::REDIRECT_PORTS;
 
 use super::examples::input;
@@ -124,8 +124,9 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
             V::DriveSetup => sample.drive_setup(false),
             V::RefusedSignIn(refusal) => {
                 let screen = sample.drive_setup(true);
+                let code = OAuthErrorCode::parse(refusal.code());
                 sample.problem =
-                    sample.draft.as_ref().map(|draft| client_core::mcp_oauth::refusal(draft, refusal.code()));
+                    sample.draft.as_ref().zip(code).map(|(draft, code)| client_core::mcp_oauth::refusal(draft, &code));
                 screen
             }
             V::GmailReady | V::CalendarReady => {
@@ -146,7 +147,7 @@ pub fn mcp_oauth(view: OAuthView, show: Show) -> Undecided {
             V::Permissions(which) => picker(which, &mut sample, window, cx),
             V::Unverified => {
                 let target = Example::Drive.draft().target;
-                let Err(why) = Draft::reviewed(target, Review::Unverified, Connection::New) else { unreachable!() };
+                let Err(why) = Draft::reviewed(target, Review::Unverified) else { unreachable!() };
                 return problem("mcp-refused", why).into_any_element();
             }
             V::Busy | V::Refused => {

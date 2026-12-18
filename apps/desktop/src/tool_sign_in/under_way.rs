@@ -1,6 +1,7 @@
 //! Each stage holds what only it needs, so a sign-in that ends, however it ends, lets go of its port, its page's
 //! address and what the person was sent back with.
 
+use client_core::mcp_oauth::Draft;
 use client_core::records::Snapshot;
 use client_core::tool_server_edits::{Sent, Typed, TypedAuth};
 use client_core::tool_servers::{SignIn, SignInStands};
@@ -16,7 +17,7 @@ pub(crate) struct UnderWay {
     pub(super) id: ToolSignInId,
     pub(super) to: SignInTo,
     pub(super) stands: Stands,
-    pub(crate) oauth: Option<client_core::mcp_oauth::Draft>,
+    pub(super) oauth: Option<Draft>,
 }
 
 impl UnderWay {
@@ -26,6 +27,11 @@ impl UnderWay {
 
     pub(crate) fn stands(&self) -> &Stands {
         &self.stands
+    }
+
+    /// Signing in again from a server's menu has no setup dialog to return to.
+    pub(crate) fn setup(&self) -> Option<&Draft> {
+        self.oauth.as_ref().filter(|_| !matches!(self.to, SignInTo::Again { .. }))
     }
 
     fn saved_id(&self) -> Option<&ToolServerId> {

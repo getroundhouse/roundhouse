@@ -1,10 +1,9 @@
-//! A key is handed to the hub and kept nowhere else. It's in its field until the server is added or saved, or the
-//! dialog is closed.
+//! Only the hub saves a key. The dialog keeps a typed key in its masked field while the person edits the address.
 
 use client_core::mcp_catalog::{Search, Service, search};
 use client_core::new_tool_server_id;
 use client_core::tool_server_edits::{Does, Edit, Sent, Typed, TypedAuth, Way};
-use client_ui::mcp_catalog::PROMPT;
+use client_ui::mcp_catalog::{NAME, PROMPT};
 use gpui_kit::{App, Context, Window};
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::ToolServerToCheck;
@@ -141,7 +140,8 @@ impl Form {
 impl Kept {
     pub(super) fn open_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let auth = AuthFields::SignIn;
-        self.open_form(Of::New(new_tool_server_id()), [String::new(), String::new()], auth, None, window, cx);
+        let page = Page::Browse(search(""));
+        self.open_form(Of::New(new_tool_server_id()), [String::new(), String::new()], auth, page, window, cx);
     }
 
     pub(super) fn open_edit(&mut self, server: &ToolServer, window: &mut Window, cx: &mut Context<Self>) {
@@ -153,24 +153,16 @@ impl Kept {
             ToolServerAuth::Unknown => return,
         };
         let typed = [server.name.to_string(), server.url.as_str().to_owned()];
-        self.open_form(Of::Had(Box::new(server.clone())), typed, auth, None, window, cx);
+        self.open_form(Of::Had(Box::new(server.clone())), typed, auth, Page::Details, window, cx);
     }
 
-    /// Opens the dialog a sign-in to `to` was started from, with what was typed in it, and `why` that came to nothing.
-    /// One to sign in to again was started from none.
-    pub(super) fn open_sign_in_refused(
-        &mut self,
-        to: SignInTo,
-        why: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn reopen_form(&mut self, to: SignInTo, window: &mut Window, cx: &mut Context<Self>) {
         let (of, typed) = match to {
             SignInTo::New(NewServer { id, name, url, .. }) => (Of::New(id), [name, url]),
             SignInTo::Edited(EditedServer { was, name, url }) => (Of::Had(Box::new(was)), [name, url]),
             SignInTo::Again { .. } => return,
         };
-        self.open_form(of, typed, AuthFields::SignIn, Some(why), window, cx);
+        self.open_form(of, typed, AuthFields::SignIn, Page::Details, window, cx);
     }
 
     fn open_form(
@@ -178,12 +170,11 @@ impl Kept {
         of: Of,
         [name, url]: [String; 2],
         auth: AuthFields,
-        refused: Option<String>,
+        page: Page,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let browse = matches!(of, Of::New(_)) && refused.is_none();
-        let page = if browse { Page::Browse(search(&url)) } else { Page::Details };
+        let browse = matches!(page, Page::Browse(_));
         let url = Field::new(
             window,
             cx,
@@ -194,12 +185,11 @@ impl Kept {
         let name = Field::new(
             window,
             cx,
-            |input| input.default_value(name).placeholder(if browse { "Name in this project" } else { "" }),
+            |input| input.default_value(name).placeholder(if browse { NAME } else { "" }),
             Kept::go,
         )
         .on_change(window, cx, Kept::typed);
-        let stands = refused.map_or(FormStands::Open, FormStands::Refused);
-        let form = Form { page, of, url, name, auth, stands };
+        let form = Form { page, of, url, name, auth, stands: FormStands::Open };
         let focus = if browse { form.url.input.clone() } else { form.name.input.clone() };
         self.oauth.reset();
         self.form = Some(form);
@@ -250,7 +240,9 @@ impl Kept {
             && let Page::Browse(found) = &mut form.page
         {
             let next = search(&form.url.value(cx));
-            if *found == Search::Custom && next != Search::Custom {
+            if matches!(found, Search::Custom | Search::Invalid)
+                && matches!(next, Search::Results(_) | Search::Exact(_))
+            {
                 form.auth = AuthFields::SignIn;
                 form.stands = FormStands::Open;
                 form.name.input.update(cx, |input, cx| input.set_value("", window, cx));

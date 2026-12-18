@@ -3,12 +3,8 @@ use protocol::model::ToolSignInId;
 
 use super::words::problem;
 
-/// An existing server can be signing in for the first time when it switches from a key.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Connection {
-    New,
-    Again,
-}
+pub const GOOGLE: &str = "https://accounts.google.com";
+pub const SLACK: &str = "https://mcp.slack.com";
 
 #[derive(Clone)]
 pub struct Draft {
@@ -20,8 +16,8 @@ pub struct Draft {
 
 pub fn provider(issuer: &str) -> &str {
     match issuer {
-        "https://accounts.google.com" => "Google",
-        "https://mcp.slack.com" => "Slack",
+        GOOGLE => "Google",
+        SLACK => "Slack",
         "https://mcp.notion.com" => "Notion",
         _ => issuer.strip_prefix("https://").unwrap_or(issuer),
     }
@@ -42,7 +38,7 @@ fn choose(settings: &Settings) -> Option<Selection> {
 }
 
 impl Draft {
-    pub fn reviewed(target: Target, review: Review, connection: Connection) -> Result<Self, String> {
+    pub fn reviewed(target: Target, review: Review) -> Result<Self, String> {
         let mut settings = match review {
             Review::Settings(settings) => settings,
             Review::Failed(why) => return Err(problem(why).into()),
@@ -64,9 +60,6 @@ impl Draft {
             if !settings.offered.contains(id) {
                 settings.offered.push(id.clone());
             }
-        }
-        if connection == Connection::New {
-            settings.selected.clone_from(&settings.offered);
         }
         Ok(Self { target, allows_defaults, settings, client })
     }

@@ -50,7 +50,7 @@ impl Returned {
             return Err(Failure::WrongIssuer);
         }
         match self.error {
-            Some(error) if error.as_str() == "access_denied" => Err(Failure::RefusedByPerson),
+            Some(error) if error.code() == Some("access_denied") => Err(Failure::RefusedByPerson),
             Some(error) => Err(Failure::RefusedAtPage(error)),
             None => Ok((self.code, self.client_id)),
         }

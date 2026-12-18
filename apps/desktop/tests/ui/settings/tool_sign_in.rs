@@ -216,8 +216,13 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     ui.paste_text("https://");
     ui.press("enter");
     assert!(!ui.has("mcp-panel-go") && !ui.has("mcp-name"));
+    type_in(&mut ui, "mcp-url", "Linear");
+    ui.click("Linear");
+    ui.click("catalog-edit");
+    type_in(&mut ui, "mcp-url", "mcp.linear.app/mcp");
+    ui.press("enter");
+    assert_eq!(refused(&mut ui), "Couldn't sign in: an MCP server's URL starts with http:// or https://");
     type_in(&mut ui, "mcp-url", serving.server().as_str());
-    type_in(&mut ui, "mcp-name", "Linear");
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
 

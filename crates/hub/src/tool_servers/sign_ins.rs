@@ -51,8 +51,6 @@ impl ToolServers {
                 let changes = self.changes(&server, name, url)?;
                 let url = changes.url_of(&server).clone();
                 let before = file.as_ref().and_then(|file| kept_in(&files, &id, file)).map(Before::of);
-                // What another server was asked to allow is nothing to this one.
-                let before = before.map(|before| if changes.move_it(&server) { before.moved() } else { before });
                 Ok(SigningIn {
                     reviewed: None,
                     to: To::Edit { id, changes, at: server.url.place(), file },

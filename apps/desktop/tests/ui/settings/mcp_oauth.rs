@@ -197,6 +197,10 @@ fn the_catalog_waits_for_a_click_and_back_restores_the_search(cx: &mut TestAppCo
     type_in(&mut ui, "mcp-name", "Drive");
     ui.click("mcp-way-key");
     ui.paste_text("synthetic-key");
+    type_in(&mut ui, "mcp-url", "https:///mcp/v1?account=second");
+    assert!(!ui.has("mcp-panel-go"));
+    type_in(&mut ui, "mcp-url", "https://drivemcp.googleapis.com/mcp/v1?account=second");
+    assert!(ui.has("mcp-key") && ui.on("mcp-panel-go"), "the name and key survived the correction");
     type_in(&mut ui, "mcp-url", "drive");
     assert!(!ui.has("mcp-key") && !ui.has("mcp-panel-go"));
     ui.click("Google Drive");
@@ -242,33 +246,4 @@ fn automatic_sign_in_asks_for_all_server_scopes_and_keeps_edits_after_a_refusal(
     let again = page_opened(&mut ui, Some(&retry));
     assert!(again.contains("scope=read") && !again.contains("write"));
     ui.click("mcp-cancel");
-}
-
-#[gpui_kit::test]
-fn switching_from_a_key_starts_a_new_connection_even_on_a_saved_server(cx: &mut TestAppContext) {
-    let hub = project_hub();
-    let service = TestHub::start_tool_server(ToolServerScript {
-        challenge_scope: None,
-        server_scopes: Some(vec!["read", "write"]),
-        ..ToolServerScript::default()
-    });
-    let id = super::tool_sign_in::added_elsewhere(
-        &hub,
-        "reports",
-        "Reports",
-        service.server().as_str(),
-        super::tool_servers::with_key(),
-    );
-    let (_dir, source) = direct_source(&hub);
-    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
-    to_servers(&mut ui);
-    ui.click(more(&id));
-    ui.click_menu_item("Edit…");
-    ui.click("mcp-way-sign-in");
-    ui.click("mcp-panel-go");
-    let page = page_opened(&mut ui, None);
-    assert!(page.contains("scope=read+write"));
-    ui.click("mcp-cancel");
-    ui.wait("the draft", |ui| ui.has("oauth-client"));
-    assert!(matches!(named(&ui, "Reports").unwrap().auth, protocol::model::ToolServerAuth::Key { .. }));
 }

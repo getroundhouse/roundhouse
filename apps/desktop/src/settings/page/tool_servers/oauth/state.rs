@@ -1,5 +1,5 @@
 use client_core::Round;
-use client_core::mcp_oauth::{Connection, Draft, SERVERS_CHANGED, problem};
+use client_core::mcp_oauth::{Draft, SERVERS_CHANGED, problem};
 use gpui_kit::{Context, Task, Window};
 use protocol::client::mcp_oauth::{Change, Clients, Manage, Problem, Review, Saved, Target};
 use protocol::model::{Rev, ToolServerId};
@@ -140,14 +140,9 @@ impl Kept {
         let Some(form) = self.form.as_mut() else {
             return;
         };
-        let connection = if form.does(cx) == client_core::tool_server_edits::Does::SignIn {
-            Connection::New
-        } else {
-            Connection::Again
-        };
         let reviewed = answer
             .map_err(|e| words::couldnt("check OAuth settings", &e))
-            .and_then(|review| Draft::reviewed(target, review, connection));
+            .and_then(|review| Draft::reviewed(target, review));
         match reviewed {
             Ok(draft) => self.proceed(draft, direct, window, cx),
             Err(why) => form.stands = FormStands::Refused(why),

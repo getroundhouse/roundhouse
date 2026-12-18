@@ -1,7 +1,7 @@
 use protocol::client::ErrorCode;
 use protocol::client::mcp_oauth::{
-    Begin, Change, ClientSecret, Finish, Finished, Manage, Problem, Review, Saved, Selection, Started, Target,
-    registered_redirect,
+    Begin, Change, ClientSecret, Finish, Finished, Manage, OAuthErrorCode, Problem, Review, Saved, Selection, Started,
+    Target, registered_redirect,
 };
 use protocol::model::{ToolServerAuth, ToolSignInStatus};
 use tool_sign_in::{Gate, Person, Refreshing, Registers, Script, StandIn};
@@ -31,14 +31,8 @@ fn new(server: &StandIn) -> Begin {
         name: "Office".into(),
         secret: Some(ClientSecret::new("first-secret")),
     };
-    Begin {
-        id: "first".into(),
-        target,
-        issuer: server.issuer(),
-        client,
-        scopes: vec!["read".into(), "write".into()],
-        redirect: registered_redirect(),
-    }
+    let scopes = vec!["read".into(), "write".into()];
+    Begin { id: "first".into(), target, issuer: server.issuer(), client, scopes, redirect: registered_redirect() }
 }
 
 async fn server() -> StandIn {
@@ -189,12 +183,12 @@ async fn unchecking_offline_access_keeps_it_out_of_the_browser_request() {
     });
     let mut request = new(&server);
     let Review::Settings(review) = hub.oauth_inspect(request.target.clone()).await.unwrap() else { panic!() };
-    assert!(review.offered.contains(&"offline_access".to_owned()));
-    request.scopes = review.selected;
+    assert_eq!(review.selected, ["read", "write", "offline_access"]);
+    request.scopes = review.selected.iter().filter(|id| *id != "offline_access").cloned().collect();
     let Started::Page(page) = hub.oauth_begin(access("one"), request.clone()).await.unwrap() else { panic!() };
     assert!(!page.as_str().contains("offline_access"));
     hub.oauth_cancel(&access("one"), &request.id);
-    request.scopes.push("offline_access".into());
+    request.scopes = review.selected;
     let Started::Page(page) = hub.oauth_begin(access("one"), request).await.unwrap() else { panic!() };
     assert!(page.as_str().contains("scope=read+write+offline_access&prompt=consent"));
 }
@@ -363,10 +357,12 @@ async fn a_token_refusal_returns_only_the_identifier_and_saves_no_client() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let server = server().await;
+    let failed = |code| Finished::Failed(Problem::StartAgain, Some(OAuthErrorCode::parse(code).unwrap()));
     for (attempt, code, expected) in [
-        ("scopes", "invalid_scope", Some("invalid_scope")),
-        ("policy", "admin_policy_enforced", Some("admin_policy_enforced")),
-        ("unsafe", "visit https://example.test", None),
+        ("scopes", "invalid_scope", failed("invalid_scope")),
+        ("policy", "admin_policy_enforced", failed("admin_policy_enforced")),
+        ("client", "invalid_client", Finished::RejectedClient),
+        ("unsafe", "visit https://example.test", Finished::Failed(Problem::StartAgain, None)),
     ] {
         server.change(|s| {
             s.token_answer = Some(serde_json::json!({
@@ -377,7 +373,7 @@ async fn a_token_refusal_returns_only_the_identifier_and_saves_no_client() {
         begin.id = attempt.into();
         let finish = approval(&hub, &server, begin).await;
         let answer = hub.oauth_finish(&access("one"), finish).await.unwrap();
-        assert_eq!(answer, Finished::Failed(Problem::StartAgain, expected.map(str::to_owned)));
+        assert_eq!(answer, expected);
         assert!(hub.oauth_clients("r".into()).await.unwrap().is_empty());
     }
 }
@@ -389,11 +385,16 @@ async fn reconnect_uses_the_grant_even_when_the_service_approved_less_than_reque
     let server = server().await;
     server.change(|s| {
         s.challenge_scope = Some("read");
+        s.server_scopes = Some(vec!["read", "write", "offline_access"]);
         s.allows = Some("read");
         s.says_allowed = tool_sign_in::SaysAllowed::WhatItAllows;
     });
-    connected(&hub, &server).await;
+    let mut request = new(&server);
+    request.scopes.push("offline_access".into());
+    let finish = approval(&hub, &server, request).await;
+    hub.oauth_finish(&access("one"), finish).await.unwrap();
+
     let target = Target { existing: Some(servers(&hub)[0].rev), ..new(&server).target };
     let Review::Settings(review) = hub.oauth_inspect(target).await.unwrap() else { panic!() };
-    assert_eq!(review.selected, ["read"]);
+    assert_eq!(review.selected, ["read", "offline_access"]);
 }

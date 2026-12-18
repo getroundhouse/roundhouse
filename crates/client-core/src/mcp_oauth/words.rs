@@ -1,7 +1,8 @@
-use protocol::client::mcp_oauth::Problem;
+use protocol::client::mcp_oauth::{OAuthErrorCode, Problem};
 
 pub const REJECTED_CLIENT: &str =
     "The service rejected this client. Check the client ID and secret in the application’s settings.";
+pub const DECLINED: &str = "Access wasn’t granted. Check the account in your browser when you try again.";
 pub const SERVERS_CHANGED: &str = "The servers using this client changed. Confirm the replacement again.";
 
 pub fn busy(port: u16) -> String {
@@ -25,11 +26,11 @@ pub fn problem(why: Problem) -> &'static str {
     }
 }
 
-pub fn refusal(draft: &super::Draft, code: &str) -> String {
+pub fn refusal(draft: &super::Draft, code: &OAuthErrorCode) -> String {
     let settings = &draft.settings;
     let service = super::provider(&settings.issuer);
     let name = &draft.target.name;
-    match code {
+    match code.as_str() {
         "invalid_scope" => {
             if settings.selected.is_empty() {
                 format!(
@@ -43,8 +44,7 @@ pub fn refusal(draft: &super::Draft, code: &str) -> String {
                 )
             }
         }
-        "access_denied" => "Access wasn’t granted. Check the account in your browser when you try again.".into(),
-        "invalid_client" => REJECTED_CLIENT.into(),
+        "access_denied" => DECLINED.into(),
         "unauthorized_client" => format!(
             "{service} doesn’t allow this client to sign in this way. Check the app’s registration or choose another client."
         ),
@@ -56,9 +56,6 @@ pub fn refusal(draft: &super::Draft, code: &str) -> String {
             "{service} doesn’t support this sign-in method. Check whether the app allows the authorization code flow."
         ),
         "server_error" | "temporarily_unavailable" => format!("{service} couldn’t complete sign-in. Try again later."),
-        _ if protocol::client::mcp_oauth::error_identifier(code) => {
-            format!("{service} returned “{code}”. Look up this error code in {service}’s documentation.")
-        }
-        _ => problem(Problem::StartAgain).into(),
+        other => format!("{service} returned “{other}”. Look up this error code in {service}’s documentation."),
     }
 }

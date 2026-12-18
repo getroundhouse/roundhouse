@@ -1,13 +1,12 @@
 use client_core::tool_server_checks;
 use client_core::tool_server_edits::{self, Does, Way};
-use client_ui::mcp_catalog::{Catalog, PERMISSIONS, PROMPT};
+use client_ui::mcp_catalog::{self, Catalog, PERMISSIONS};
 use client_ui::mcp_oauth::problem;
-use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     App, Entity, InteractiveElement as _, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, TestSupportExt as _, Window, div,
+    TestSupportExt as _, Window, div,
 };
-use look::{BannerKind, ButtonKind, ControlSize, Dialog, DialogWidth, Space, Typeset as _};
+use look::{BannerKind, ButtonKind, ControlSize, Dialog, DialogWidth};
 use protocol::model::ToolServerUrl;
 
 use super::super::field::{Field, setting_field};
@@ -34,11 +33,10 @@ pub(super) fn draw(kept: &Entity<Kept>, window: &Window, cx: &App) -> Dialog {
     if matches!(form.page, Page::Connect { .. }) {
         let back = kept.clone();
         dialog = dialog.answer(
-            look::button("catalog-back", ButtonKind::Quiet, ControlSize::Regular, "Back")
-                .on_click(move |_, window, cx| back.update(cx, |page, cx| page.browse(window, cx))),
+            mcp_catalog::back().on_click(move |_, window, cx| back.update(cx, |page, cx| page.browse(window, cx))),
         );
     } else {
-        dialog = dialog.closes(look::button("mcp-cancel", ButtonKind::Quiet, ControlSize::Regular, "Cancel"));
+        dialog = dialog.closes(mcp_catalog::cancel());
     }
     if !form.has_details() {
         return dialog.on_confirm(|_, _| false);
@@ -53,8 +51,7 @@ fn setup(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> Dialog 
     match &form.page {
         Page::Browse(found) => {
             let pick = kept.clone();
-            let input = look::field("mcp-url", &form.url.input, look::FieldKind::Bare, ControlSize::Large)
-                .accessibility_label(PROMPT)
+            let input = mcp_catalog::search_field(&form.url.input)
                 .off(form.stands.is_waiting() || page.oauth.checking.is_some());
             let dialog = catalog.browse(input, found, move |service, window, cx| {
                 pick.update(cx, |page, cx| page.pick(service, window, cx));
@@ -87,7 +84,7 @@ fn actions(kept: &Entity<Kept>, form: &Form, mut dialog: Dialog, cx: &App) -> Di
     if page.has_oauth() && matches!(form.auth, AuthFields::SignIn) {
         let open = kept.clone();
         dialog = dialog.start(
-            look::button("oauth-settings", ButtonKind::Borderless, ControlSize::Regular, "OAuth settings…")
+            mcp_catalog::oauth_settings()
                 .off(!page.can_review(cx))
                 .on_click(move |_, window, cx| open.update(cx, |page, cx| page.inspect(false, window, cx))),
         );
@@ -96,12 +93,8 @@ fn actions(kept: &Entity<Kept>, form: &Form, mut dialog: Dialog, cx: &App) -> Di
         }
     }
     let off = !page.can_go(cx);
-    let action = match form.does(cx) {
-        Does::SignIn => "Sign in",
-        Does::Add => "Add server",
-        Does::Save => "Save",
-    };
-    let submit = if matches!(form.stands, FormStands::NotListed(_)) {
+    let retry = matches!(form.stands, FormStands::NotListed(_));
+    if retry {
         let anyway = kept.clone();
         let label = if form.had().is_some() { "Save anyway" } else { "Add anyway" };
         dialog = dialog.start(
@@ -109,35 +102,27 @@ fn actions(kept: &Entity<Kept>, form: &Form, mut dialog: Dialog, cx: &App) -> Di
                 .off(off)
                 .on_click(move |_, window, cx| anyway.update(cx, |page, cx| page.go_anyway(window, cx))),
         );
-        "Try again"
-    } else {
-        action
-    };
+    }
     let go = kept.clone();
-    dialog.confirms(look::button("mcp-panel-go", ButtonKind::Main, ControlSize::Regular, submit).off(off)).on_confirm(
-        move |window, cx| {
-            go.update(cx, |page, cx| page.go(window, cx));
-            false
-        },
-    )
+    dialog.confirms(mcp_catalog::submit(form.does(cx), retry).off(off)).on_confirm(move |window, cx| {
+        go.update(cx, |page, cx| page.go(window, cx));
+        false
+    })
 }
 
 fn fields(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> impl gpui_kit::IntoElement + use<> {
     let page = kept.read(cx);
     let off = form.stands.is_waiting() || page.oauth.checking.is_some();
     let field = |label: &'static str, id: &'static str, field: &Field| {
-        v_flex().gap(Space::Small).child(label).child(setting_field(label, id, &field.input).off(off))
+        mcp_catalog::labelled(label, setting_field(label, id, &field.input).off(off))
     };
     let custom = matches!(form.page, Page::Browse(_));
     let name = if custom {
-        let input = look::field("mcp-name", &form.name.input, look::FieldKind::Boxed, ControlSize::Large)
-            .accessibility_label("Name in this project")
-            .off(off);
-        v_flex().gap(Space::Small).child("Name").child(input)
+        mcp_catalog::custom_name(&form.name.input)
     } else {
-        field("Name", "mcp-name", &form.name)
+        setting_field("Name", "mcp-name", &form.name.input)
     };
-    let mut fields = v_flex().gap(Space::Large).child(name);
+    let mut fields = mcp_catalog::fields(name.off(off));
     if let Some(name) = page.conflict(form, cx) {
         fields = fields.child(problem(
             "mcp-conflict",
@@ -160,7 +145,10 @@ fn fields(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> impl g
             ),
         );
     }
-    fields = fields.child(authentication(kept, form));
+    let choose = kept.clone();
+    fields = fields.child(mcp_catalog::authentication(form.auth.way(), move |way, window, cx| {
+        choose.update(cx, |page, cx| page.choose(way, window, cx));
+    }));
     match &form.auth {
         AuthFields::Key { key, header } => {
             fields = fields.child(field("Key", "mcp-key", key)).child(field("Header", "mcp-header", header));
@@ -175,19 +163,6 @@ fn fields(kept: &Entity<Kept>, form: &Form, window: &Window, cx: &App) -> impl g
             .child(waiting_line(said.clone(), cx).id("mcp-asking").role(Role::Status).aria_label(said).test_support());
     }
     fields.id("mcp-panel").test_support()
-}
-
-fn authentication(kept: &Entity<Kept>, form: &Form) -> gpui_kit::Div {
-    let way = form.auth.way();
-    let choose = |way| {
-        let kept = kept.clone();
-        move |window: &mut Window, cx: &mut App| kept.update(cx, |page, cx| page.choose(way, window, cx))
-    };
-    let modes = look::switch(look::SwitchKind::Tracked)
-        .words("mcp-way-sign-in", "Sign in", way == Way::SignIn, choose(Way::SignIn))
-        .words("mcp-way-key", "Key", way == Way::Key, choose(Way::Key))
-        .words("mcp-way-none", "None", way == Way::Neither, choose(Way::Neither));
-    h_flex().justify_between().child("Authentication").child(modes)
 }
 
 fn note(page: &Kept, form: &Form, window: &Window, cx: &App) -> impl gpui_kit::IntoElement + use<> {
@@ -217,12 +192,5 @@ fn note(page: &Kept, form: &Form, window: &Window, cx: &App) -> impl gpui_kit::I
     } else {
         "Your browser will open so you can choose an account.".into()
     };
-    div()
-        .id("mcp-way-says")
-        .role(Role::Status)
-        .aria_label(says.clone())
-        .typeset(look::Type::Detail, window)
-        .text_color(look::colors(cx).text_muted)
-        .child(says)
-        .test_support()
+    mcp_catalog::note(says, window, cx)
 }
