@@ -14,4 +14,6 @@ mod scenes;
 pub(crate) use board::{BoardView, DRAWN};
 pub(crate) use measured::Measured;
 pub(crate) use pins::{Line, Pins};
-pub(crate) use scenes::{SceneImage, SceneImages, points, shown};
+#[cfg(target_os = "macos")]
+pub(crate) use scenes::SceneImage;
+pub(crate) use scenes::{SceneImages, points, shown};

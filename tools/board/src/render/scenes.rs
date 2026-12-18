@@ -8,7 +8,7 @@ use super::error::RenderError;
 use super::laid::points;
 use crate::model::{Address, Board, Element, Node, Scene, elements};
 use crate::refusal::{Problem, Refusal};
-use crate::view::{SceneImage, SceneImages, shown as shown_of};
+use crate::view::{SceneImages, shown as shown_of};
 
 #[derive(Default)]
 struct Views {
@@ -37,6 +37,8 @@ pub(super) fn images(board: &Board, alone: Option<&Address>) -> Result<SceneImag
 /// Capture each state once, even when a board shows both its window and several crops of it.
 #[cfg(target_os = "macos")]
 fn draw_scenes(wanted: BTreeMap<&str, Views>, images: &mut SceneImages) -> Result<(), RenderError> {
+    use crate::view::SceneImage;
+
     let text = super::text_system::text_system()?;
     for (name, views) in wanted {
         let failed = |why| RenderError::Scene { name: name.to_owned(), why };
