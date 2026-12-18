@@ -49,6 +49,7 @@ impl Example {
             Self::Calendar => ("Planning", PLANNING, "example-secret"),
             Self::Slack => ("Internal", "123456789.987654321", ""),
             Self::Notion => ("Notes", "notes-desktop", ""),
+            Self::Analysis => ("Benchmarks", "benchmarks-desktop", ""),
         }
     }
 
@@ -78,11 +79,22 @@ impl Example {
             Self::Notion => {
                 ("Notion", "mcp.notion.com/mcp", "https://mcp.notion.com", &["default"][..], &["default"][..])
             }
+            Self::Analysis => (
+                "Artificial Analysis",
+                "mcp.artificialanalysis.ai/mcp",
+                "https://artificialanalysis.ai",
+                ANALYSIS_SCOPES,
+                ANALYSIS_SCOPES,
+            ),
         };
         let editing = matches!(self, Self::Existing);
         let mut settings = Settings {
             issuer: issuer.into(),
-            setup: if matches!(self, Self::Notion) { Setup::ClientDocument } else { Setup::Registered },
+            setup: if matches!(self, Self::Notion | Self::Analysis) {
+                Setup::ClientDocument
+            } else {
+                Setup::Registered
+            },
             clients: Vec::new(),
             offered: offered.iter().map(|s| (*s).into()).collect(),
             selected: selected.iter().map(|s| (*s).into()).collect(),
@@ -97,7 +109,7 @@ impl Example {
                 settings.clients.push(app);
                 Some(selected)
             }
-            Self::Notion => Some(Selection::Automatic),
+            Self::Notion | Self::Analysis => Some(Selection::Automatic),
             Self::Drive | Self::Slack => None,
         };
         let target = Target {
@@ -111,6 +123,7 @@ impl Example {
     }
 }
 
+const ANALYSIS_SCOPES: &[&str] = &["language:read", "media:read", "hardware:read", "offline_access"];
 const DRIVE_SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/drive.file",

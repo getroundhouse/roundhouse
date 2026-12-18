@@ -19,6 +19,25 @@ Settings and the chat use the same icon. When a chat in the project reports an i
 
 Open [the plug beside Send](../reference/chats.md#the-chats-mcp-servers) to check which tools a chat can use. It also lists built-in servers and any servers the agent's CLI provides separately.
 
+## Common server URLs
+
+Use the URL for the product you want. Follow the service’s setup guide to check what you need before signing in.
+
+| Setup guide | Server URL |
+|---|---|
+| [Artificial Analysis](https://artificialanalysis.ai/data-api/docs/mcp) | `https://mcp.artificialanalysis.ai/mcp` |
+| [Figma](https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/) | `https://mcp.figma.com/mcp` |
+| [GitHub](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md) | `https://api.githubcopilot.com/mcp/` |
+| [Gmail](https://developers.google.com/workspace/guides/configure-mcp-servers) | `https://gmailmcp.googleapis.com/mcp/v1` |
+| [Google Calendar](https://developers.google.com/workspace/guides/configure-mcp-servers) | `https://calendarmcp.googleapis.com/mcp/v1` |
+| [Google Docs](https://developers.google.com/workspace/guides/configure-mcp-servers) | `https://docsmcp.googleapis.com/mcp/v1` |
+| [Google Drive](https://developers.google.com/workspace/guides/configure-mcp-servers) | `https://drivemcp.googleapis.com/mcp/v1` |
+| [Google Sheets](https://developers.google.com/workspace/guides/configure-mcp-servers) | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| [Linear](https://linear.app/docs/mcp) | `https://mcp.linear.app/mcp` |
+| [Notion](https://developers.notion.com/guides/mcp/get-started-with-mcp) | `https://mcp.notion.com/mcp` |
+| [Sentry](https://docs.sentry.io/product/sentry-mcp/) | `https://mcp.sentry.dev/mcp` |
+| [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | `https://mcp.slack.com/mcp` |
+
 ## Use separate accounts
 
 You can call a server **Linear** in two projects and sign in to a different account in each. Add it separately in each project, even if the URL is the same. Changing the sign-in in one project leaves the other alone.

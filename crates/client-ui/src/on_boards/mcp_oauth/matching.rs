@@ -130,6 +130,6 @@ pub fn oauth_clients(scene: ClientScene, show: Show) -> Undecided {
                 }
             }
         };
-        sample.show(&screen, show, window, cx)
+        show(sample.dialog(&screen, window, cx), window, cx)
     })
 }

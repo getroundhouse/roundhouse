@@ -15,6 +15,12 @@ Some services let Roundhouse register itself when you sign in. If the service ne
 
 For [Google Workspace](https://developers.google.com/workspace/guides/configure-mcp-servers), enable the services in your Google Cloud project and select **Use this client for an AI-powered agent** for your OAuth client. For [Slack](https://docs.slack.dev/ai/slack-mcp-server/), use an app configured for MCP. A public Slack app with PKCE enabled uses its client ID alone.
 
+### Which name will Google show?
+
+Google uses the app name from the Google Cloud project that owns your client ID. **Client name** in Roundhouse is a label for your project. If you don’t recognize the app on Google’s consent screen, check the client ID before approving access.
+
+For a Google Cloud project dedicated to Roundhouse, open [Google Auth Platform → Branding](https://console.developers.google.com/auth/branding), check the selected project and set **App name** to **Roundhouse**. This setting applies to every OAuth client in that Google Cloud project. [Google may require verification](https://support.google.com/cloud/answer/15549049) before everyone sees the new name.
+
 ## Review OAuth settings
 
 When adding or editing a server, click **OAuth settings** to review its client and permissions. Roundhouse checks the service first. If it can’t verify the service, check the server URL before trying again.
