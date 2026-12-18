@@ -33,11 +33,10 @@ fn chat(id: &'static str, width: u16, stage: Handoff) -> Part {
 
 fn handoff() -> Part {
     section("The next prompt").id("handoff").of([
-        says("Keep the tab, link, draft, attachments and worktree. Changing agents starts no turn. Say what will be shared before the person sends."),
+        says("Keep the tab, link, draft, attachments and worktree. Changing agents starts no turn."),
         part("Claude Code to Codex").id("next-prompt").of([chat("before", 680, Handoff::BeforeSending)]),
         part("After the first reply from Codex").id("reply").of([chat("answered", 680, Handoff::Answered)]),
         says("Keep the line in the transcript. Earlier turns still show the agent and model that answered them."),
-        part("Codex to Antigravity").id("as-text").of([chat("text", 680, Handoff::AsText)]),
         says("Antigravity receives recent history as text. Codex and Claude Code can receive earlier messages in their original roles. The full transcript stays here even when only part fits."),
     ])
 }
