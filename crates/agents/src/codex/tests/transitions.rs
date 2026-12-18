@@ -1,5 +1,5 @@
 #![cfg(test)]
-use protocol::event::{EventBody, TurnOutcome};
+use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::json;
@@ -174,6 +174,53 @@ async fn a_prompt_codex_failed_on_or_answered_with_nothing_stops_it_and_is_dropp
         }
         assert_eq!(dropped, 1);
     }
+}
+
+#[tokio::test]
+async fn stop_during_startup_interrupts_the_turn_once_codex_announces_it() {
+    let mut first = turn("first", false);
+    let reply = first.remove(0);
+    let mut h = Harness::new(&json!([
+        {"on":"turn/start","at":1,"actions":[reply]},
+        {"on":"test/begin","actions":first},
+        {"on":"turn/interrupt","actions":[{"result":{}},super::script::turn("thread","first","interrupted")]},
+        {"on":"turn/start","at":2,"actions":turn("second",true)}
+    ]));
+    let agent = h.started().await;
+    agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
+
+    // Poll Stop before letting the stand-in send turn/started, with both writes on the same pipe.
+    let (cancelled, begun) = tokio::join!(
+        biased;
+        agent.cancel(),
+        agent.shared.rpc.notify("test/begin", json!({})),
+    );
+    begun.unwrap();
+    cancelled.unwrap();
+    agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
+
+    let mut started = false;
+    let mut interrupts = Vec::new();
+    let mut ends = Vec::new();
+    while ends.len() < 2 {
+        let AgentOutput::Event { body, raw, .. } = h.next().await else { continue };
+        if let EventBody::AgentState { state: AgentRunState::Running } = body {
+            started = true;
+        }
+        if let EventBody::TurnEnded { outcome, .. } = body {
+            ends.push(outcome);
+        }
+        if matches!(body, EventBody::AgentOther { kind, .. } if kind == "test/request") {
+            let request: serde_json::Value = serde_json::from_str(&raw.unwrap()).unwrap();
+            if request["params"]["method"] == "turn/interrupt" {
+                assert!(started, "Codex can refuse an interrupt before turn/started");
+                interrupts.push(request["params"]["params"].clone());
+            }
+        }
+    }
+    assert_eq!(interrupts, [json!({"threadId":"thread","turnId":"first"})]);
+    assert_eq!(ends, [TurnOutcome::Cancelled, TurnOutcome::Success]);
+    agent.stop().await;
 }
 
 #[tokio::test]

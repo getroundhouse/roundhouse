@@ -229,24 +229,11 @@ async fn interrupt(shared: &Shared) -> Result<(), AgentError> {
         state.cancelling = true;
         (state.thread.clone(), state.turn.clone())
     };
-    let mut done = shared.turn_done.subscribe();
-    if let (Some(thread), Some(turn)) = (&thread, &turn) {
-        let interrupted = shared.rpc.ask("turn/interrupt", json!({"threadId":thread,"turnId":turn})).await;
-        // Codex refuses an interrupt that comes after the turn ended, whose end is waited for all the same. Any other
-        // error leaves a turn that may still be going.
-        if let Err(error) = interrupted
-            && !super::rpc::no_active_turn(&error)
-        {
-            shared.run.stop().await;
-            return Err(error);
-        }
-        if tokio::time::timeout(super::turn::END_WAIT, done.wait_for(|ended| ended.as_ref() == Some(turn)))
-            .await
-            .is_err()
-        {
-            shared.run.stop().await;
-            return Err(AgentError::NoAnswer);
-        }
+    if let (Some(thread), Some(turn)) = (&thread, &turn)
+        && let Err(error) = super::turn::interrupt(shared, thread, turn).await
+    {
+        shared.run.stop().await;
+        return Err(error);
     }
     if let Err(error) = super::terminals::stop(shared, thread.as_ref()).await {
         shared.run.stop().await;
