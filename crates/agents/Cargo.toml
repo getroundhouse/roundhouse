@@ -20,6 +20,8 @@ serde.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
+# Finds the lines a call changed, where a CLI gives a file's text before and after.
+similar.workspace = true
 # An empty directory for a one-off call, so the CLI loads no project's instructions.
 tempfile.workspace = true
 tokio = { workspace = true, features = ["fs"] }

@@ -16,6 +16,7 @@ pub(super) fn claims() -> Capabilities {
     claims.output.stream_thinking = Some(Claimed {});
     claims.output.todos = Some(Claimed {});
     claims.calls.typed = Some(Claimed {});
+    claims.calls.file_changes = Some(Claimed {});
     claims.calls.exit_codes = Some(Claimed {});
     // `agy` stops running background tasks and subagents on `session/cancel`.
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Tasks });

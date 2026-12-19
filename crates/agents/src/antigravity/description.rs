@@ -22,7 +22,8 @@ const MODELS: [(&str, &str, &[Effort], Effort); 7] = [
     ("claude-sonnet-5-5", "Claude Sonnet 5.5", &[Effort::Low, Effort::Medium, Effort::High], Effort::Medium),
 ];
 
-pub(super) const TITLE_MODEL: &str = "gemini-3.8-flash";
+/// One a Google account and an API key are both offered.
+pub(super) const TITLE_MODEL: &str = "gemini-4-hydrogen";
 #[cfg(any(test, feature = "testing"))]
 pub(super) const TRIAL_MODEL: &str = "gemini-4-hydrogen";
 

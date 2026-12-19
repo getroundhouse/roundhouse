@@ -30,6 +30,17 @@ pub(crate) struct ToolCallWire {
     pub(crate) raw_output: Option<Value>,
     pub(crate) locations: Vec<String>,
     pub(crate) content_text: Option<String>,
+    /// The first file its `content` says it changed.
+    pub(crate) diff: Option<DiffWire>,
+}
+
+/// A file's whole text before and after a call.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DiffWire {
+    pub(crate) path: String,
+    /// `None` for a file the call made.
+    pub(crate) old_text: Option<String>,
+    pub(crate) new_text: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,6 +188,11 @@ pub(crate) fn parse_tool_wire(update: &serde_json::Map<String, Value>) -> Option
             .collect();
         (!joined.is_empty()).then(|| joined.join("\n"))
     });
+    let diff = update.get("content").and_then(Value::as_array).and_then(|items| {
+        let item = items.iter().find(|item| item.get("type").and_then(Value::as_str) == Some("diff"))?;
+        let text = |key| item.get(key).and_then(Value::as_str).map(str::to_owned);
+        Some(DiffWire { path: text("path")?, old_text: text("oldText"), new_text: text("newText").unwrap_or_default() })
+    });
     Some(ToolCallWire {
         tool_call_id,
         status,
@@ -188,5 +204,6 @@ pub(crate) fn parse_tool_wire(update: &serde_json::Map<String, Value>) -> Option
         raw_output: update.get("rawOutput").cloned(),
         locations,
         content_text,
+        diff,
     })
 }

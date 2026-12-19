@@ -6,15 +6,13 @@ use protocol::capability::calls::output::{CommandOutput, Ended, FileOutcome, Lin
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::capability::setup::ServerName;
+use protocol::event::FileChange;
 use protocol::model::ModelName;
 use serde_json::Value;
 
-use crate::acp::{ToolCallWire, ToolKindWire, ToolStatusWire};
-use crate::browser_summary;
-
-const COMMAND_MARKER: &str = "\nCommand output:\n";
-const NO_OUTPUT_MARKER: &str = "\nNo output from the command.";
-const EXIT_CODE_PREFIX: &str = "Command exited with code ";
+use super::envelope;
+use crate::acp::{DiffWire, ToolCallWire, ToolKindWire, ToolStatusWire};
+use crate::{browser_summary, file_change};
 
 pub(super) fn translate_call(wire: &ToolCallWire) -> Call {
     let args = wire.args.as_ref().or(wire.raw_input.as_ref()).unwrap_or(&Value::Null);
@@ -140,17 +138,23 @@ fn stop_call(name: &str, args: &Value) -> Call {
     }
 }
 
+/// `agy` gives one edit as the call's own `Target` and `Replacement`, and several as its `Edits`.
 fn edit_call(name: &str, args: &Value) -> Call {
-    let path = str_field(args, &["Path", "path"]);
-    let old = str_field(args, &["Target", "old_string"]);
-    let new = args.get("Replacement").or_else(|| args.get("new_string")).and_then(Value::as_str);
-    match (path, old, new) {
-        // `agy`'s `edit_file` replaces every place its `Target` is, as its tool says.
-        (Some(path), Some(old), Some(new)) => {
-            Call::Edit(Edit { path, edits: vec![Replace { old, new: new.to_owned(), replaces: Replaces::Every }] })
-        }
+    let edits = match args.get("Edits").and_then(Value::as_array) {
+        Some(several) => several.iter().map(replace).collect(),
+        None => replace(args).map(|one| vec![one]),
+    };
+    match (str_field(args, &["Path", "path"]), edits) {
+        (Some(path), Some(edits)) if !edits.is_empty() => Call::Edit(Edit { path, edits }),
         _ => other(name, args),
     }
+}
+
+/// `agy`'s `edit_file` replaces every place a `Target` is, as its tool says.
+fn replace(edit: &Value) -> Option<Replace> {
+    let old = str_field(edit, &["Target", "old_string"])?;
+    let new = edit.get("Replacement").or_else(|| edit.get("new_string")).and_then(Value::as_str)?;
+    Some(Replace { old, new: new.to_owned(), replaces: Replaces::Every })
 }
 
 fn schedule_call(args: &Value) -> Call {
@@ -208,14 +212,20 @@ fn str_field(value: &Value, keys: &[&str]) -> Option<String> {
 
 pub(super) fn translate_output(call: &Call, wire: &ToolCallWire, cancelling: bool, was_denied: bool) -> CallOutput {
     let raw = wire.raw_output.as_ref().unwrap_or(&Value::Null);
+    let failed = wire.status == Some(ToolStatusWire::Failed);
     match call {
         Call::Command(_) => command_output(raw, wire, cancelling, was_denied),
+        // Whatever the call, since one this reads as no write or edit can change a file too, as a write that adds to
+        // one does.
+        _ if let Some(diff) = wire.diff.as_ref().filter(|_| !failed) => changed_file(&diff.path, change(diff)),
+        Call::Write(_) | Call::Edit(_) if failed => CallOutput::Words { text: raw_text(raw, wire) },
         Call::Read(_) => {
             let text = raw_text(raw, wire);
             parse_read_lines(&text).map_or(CallOutput::Words { text }, CallOutput::Lines)
         }
-        Call::Write(write) => changed_file(&write.path),
-        Call::Edit(edit) => changed_file(&edit.path),
+        // `agy` leaves out what it did to a large file.
+        Call::Write(write) => changed_file(&write.path, None),
+        Call::Edit(edit) => changed_file(&edit.path, None),
         Call::Mcp { .. } => {
             let content = vec![McpContent::Text { text: raw_text(raw, wire) }];
             browser_summary::lifted(call, CallOutput::Mcp { content, summary: None, structured: None })
@@ -261,21 +271,38 @@ fn command_output(raw: &Value, wire: &ToolCallWire, cancelling: bool, was_denied
             &fallback
         }
     };
-    let (output, parsed_exit) = parse_command_envelope(raw_out);
-    let exit_code = raw.get("exit_code").and_then(Value::as_i64).and_then(|c| i32::try_from(c).ok()).or(parsed_exit);
-    // `agy` reports a cancelled or killed command as failed, with empty output and no `exit_code`, where one that ran
-    // carries `exit_code`, and one that couldn't start carries error text.
-    let stopped = wire.status == Some(ToolStatusWire::Failed)
-        && exit_code.is_none()
-        && !was_denied
-        && (cancelling || (explicit_text.is_some() && output.is_empty()));
-    let ended = if stopped { Ended::Stopped } else { Ended::Exited };
-    CallOutput::Command(CommandOutput { output, exit_code, ended, took_ms: None, truncated: None })
+    let about = envelope::read(raw_out);
+    let exit_code =
+        raw.get("exit_code").and_then(Value::as_i64).and_then(|c| i32::try_from(c).ok()).or(about.exit_code);
+    // `agy` reports a command it stopped as failed, and says so before its output. One cancelled with its turn can
+    // come with empty output and no `exit_code` instead, where one that ran carries `exit_code`, and one that
+    // couldn't start carries error text.
+    let stopped = about.stopped
+        || (wire.status == Some(ToolStatusWire::Failed)
+            && exit_code.is_none()
+            && !was_denied
+            && (cancelling || (explicit_text.is_some() && about.output.is_empty())));
+    let (ended, exit_code) = if stopped { (Ended::Stopped, None) } else { (Ended::Exited, exit_code) };
+    CallOutput::Command(CommandOutput {
+        output: about.output,
+        exit_code,
+        ended,
+        took_ms: about.took_ms,
+        truncated: about.truncated,
+    })
 }
 
-fn changed_file(path: &str) -> CallOutput {
+fn changed_file(path: &str, change: Option<FileChange>) -> CallOutput {
     CallOutput::Changed {
-        files: vec![FileOutcome { path: path.to_owned(), change: None, moved_to: None, diagnostics: Vec::new() }],
+        files: vec![FileOutcome { path: path.to_owned(), change, moved_to: None, diagnostics: Vec::new() }],
+    }
+}
+
+/// `agy` gives no text before for a file that was empty, as for one the call made.
+fn change(diff: &DiffWire) -> Option<FileChange> {
+    match &diff.old_text {
+        Some(old) => file_change::between(old, &diff.new_text),
+        None => Some(FileChange::Created),
     }
 }
 
@@ -309,24 +336,4 @@ fn parse_read_lines(raw: &str) -> Option<Lines> {
         })
         .collect();
     Some(Lines { first, lines, total: Some(total) })
-}
-
-/// `agy` wraps a command's output in
-/// `Created At: …\nCompleted At: …\nCommand exited with code N.\n\nCommand output:\n`, with or without the timestamps.
-fn parse_command_envelope(raw: &str) -> (String, Option<i32>) {
-    if !raw.starts_with("Created At:") && !raw.starts_with(EXIT_CODE_PREFIX) {
-        return (raw.to_owned(), None);
-    }
-    let header = raw.split_once(COMMAND_MARKER).map_or(raw, |(head, _)| head);
-    let exit_code = header
-        .lines()
-        .find_map(|line| line.strip_prefix(EXIT_CODE_PREFIX)?.strip_suffix('.'))
-        .and_then(|digits| digits.parse::<i32>().ok());
-    if let Some((_, body)) = raw.split_once(COMMAND_MARKER) {
-        return (body.to_owned(), exit_code);
-    }
-    if raw.contains(NO_OUTPUT_MARKER) {
-        return (String::new(), exit_code);
-    }
-    (raw.to_owned(), exit_code)
 }

@@ -14,6 +14,7 @@ mod prompt_intake;
 mod real_cli;
 #[cfg(unix)]
 mod real_cli_async;
+mod results;
 mod todos_and_forwarding;
 mod tool_servers;
 mod transitions;
