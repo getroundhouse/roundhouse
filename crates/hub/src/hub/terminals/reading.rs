@@ -64,7 +64,7 @@ impl Hub {
             if kept.numbering != *numbering || kept.first > range.from.row {
                 return Ok(None);
             }
-            Ok(Some(SelectionPage { record, page, first: kept.first }))
+            Ok(Some(SelectionPage { record, page }))
         })
         .await
     }

@@ -10,7 +10,7 @@ use tokio::sync::oneshot;
 const WAIT: Duration = Duration::from_secs(5);
 
 #[test]
-fn a_copy_never_finishes_with_a_page_from_another_numbering_or_connection() {
+fn a_copy_never_finishes_if_an_unread_page_is_clipped_or_stale() {
     let hub = TestHub::new();
     let workspace = hub.workspace(&hub.project("aspen"), "elm");
     let line = "x".repeat(70);
@@ -31,13 +31,13 @@ fn a_copy_never_finishes_with_a_page_from_another_numbering_or_connection() {
     assert!(all.len() > MOST_TEXT_BYTES);
     assert_eq!(all, output.replace('\r', ""));
 
-    // Even if the second page is still intact, the first row can be gone by the time the worker checks it.
     let worker = hub.connected_worker(&workspace);
-    worker.on_request(Arc::new(evict_before_second_page));
-    assert!(
-        matches!(open.selected_text().recv_timeout(WAIT), Err(flume::RecvTimeoutError::Disconnected)),
-        "evicted row"
-    );
+    let failures = [false, true].map(|renumbered| {
+        worker.on_request(Arc::new(move |request| second_page_retention(request, renumbered)));
+        open.selected_text().recv_timeout(WAIT).err()
+    });
+    let refused = Some(flume::RecvTimeoutError::Disconnected);
+    assert_eq!(failures, [refused, refused], "the second page was clipped or renumbered");
 
     let (later, second) = flume::unbounded();
     worker.on_request(Arc::new(move |request| {
@@ -74,19 +74,14 @@ fn a_copy_never_finishes_with_a_page_from_another_numbering_or_connection() {
     assert_eq!(hub.asked().count("terminal_text"), 0);
 }
 
-fn evict_before_second_page(request: &WorkerRequest) -> Option<WorkerAnswer> {
+fn second_page_retention(request: &WorkerRequest, renumbered: bool) -> Option<WorkerAnswer> {
     let WorkerRequest::TerminalRows(check) = request else { return None };
     if check.count != 0 || check.from == RowNumber::new(0) {
         return None;
     }
-    let first = RowNumber::new(1);
-    let reply = TerminalRowsReply {
-        numbering: check.numbering,
-        first,
-        top: RowNumber::new(977),
-        from: check.from,
-        rows: Vec::new(),
-    };
+    let (first, numbering) =
+        if renumbered { (check.from, check.numbering.next()) } else { (check.from.plus(1), check.numbering) };
+    let reply = TerminalRowsReply { numbering, first, top: RowNumber::new(977), from: first, rows: Vec::new() };
     Some(WorkerAnswer::Now(Ok(WorkerResponse::TerminalRows(reply))))
 }
 

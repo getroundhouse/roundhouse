@@ -80,9 +80,8 @@ pub(super) fn start(waiting: flume::Receiver<(Connection, Waiting)>, giver: Give
                 Waiting::Copy { deadline, request, reply } => {
                     let numbering = request.numbering;
                     // What fails copies nothing, as a copy with nothing selected does.
-                    let first = connection.application_client().map(|_| request.range.from.row);
                     let Some(text) = copied(&connection, request, deadline) else { continue };
-                    read(Replied::Copied { numbering, first, text, reply })
+                    read(Replied::Copied { numbering, text, reply })
                 }
             };
             if !giver.give(|held| held.given.give(answer)) {
@@ -95,11 +94,10 @@ pub(super) fn start(waiting: flume::Receiver<(Connection, Waiting)>, giver: Give
 }
 
 fn copied(connection: &Connection, mut request: TerminalText, mut deadline: Instant) -> Option<String> {
-    let first = request.range.from.row;
     let mut text = String::new();
     let mut continuing = None;
     loop {
-        let (record, page) = connection.terminal_text(request.clone(), first, continuing, deadline)?;
+        let (record, page) = connection.terminal_text(request.clone(), continuing, deadline)?;
         continuing = record;
         if page.numbering != request.numbering {
             return None;

@@ -1,16 +1,21 @@
-//! The app selects and copies itself, from client-core's copy of what the terminal shows, so these open on an
-//! in-memory hub's terminal, whose screen never changes.
+//! Select and copy through the app on an in-memory hub's terminal.
+
+use std::sync::Arc;
 
 use desktop::workspace_pane::Showing;
 use gpui_kit::component::input::SelectAll;
 use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ClipboardItem, Pixels, Point, SharedString, TestAppContext, point, px};
 use protocol::model::{SessionStatus, WorkspaceStatus};
-use protocol::terminal::TerminalSize;
-use test_hub::TestHub;
+use protocol::terminal::{
+    MOST_TEXT_BYTES, RowJson, RowNumber, RowRun, Span, TerminalPicture, TerminalRow, TerminalRowsReply, TerminalSize,
+};
+use protocol::worker::{WorkerFrame, WorkerRequest, WorkerResponse};
+use test_hub::{TestHub, WorkerAnswer};
+use tokio::sync::oneshot;
 
 use super::{rows, showing};
-use crate::support::{Cells, Ui, in_window};
+use crate::support::{Cells, Ui, direct_source, in_window};
 
 const SHOWS: &[u8] = b"$ cat notes\r\ncopied\r\ndoubled word\r\neverything\r\n$ ";
 
@@ -160,4 +165,70 @@ fn what_is_selected_in_a_terminal_is_what_is_copied(cx: &mut TestAppContext) {
     let archived = ui.view().records().workspaces().iter().any(|w| w.status != WorkspaceStatus::Ready);
     assert!(!archived && ui.asked().is_none(), "the workspace is left as it was");
     assert_eq!(showing(&ui), Showing::Terminal);
+}
+
+#[gpui_kit::test]
+fn terminal_copy_reaches_the_clipboard_after_the_first_page_scrolls_away(cx: &mut TestAppContext) {
+    const LINES: u64 = 1_000;
+    let hub = TestHub::new();
+    hub.keep_terminal_sizes();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let line = "x".repeat(70);
+    let output = format!("{line}\r\n").repeat(usize::try_from(LINES).unwrap()) + "end";
+    let expected = output.replace('\r', "");
+    assert!(expected.len() > MOST_TEXT_BYTES);
+    let id = hub.terminal(&workspace, SIZE, output.as_bytes());
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
+    let tab = SharedString::from(format!("terminal-{id}"));
+    ui.wait("the terminal's tab", |ui| ui.has(tab.clone()));
+    ui.click(tab);
+    ui.wait("the end of the selected output", |ui| rows(ui).last().is_some_and(|row| row == "end"));
+
+    // Let Ghostty supply both text pages. Hold the second retention check until the view sees the eviction.
+    let worker = hub.connected_worker(&workspace);
+    let (waiting, check) = flume::unbounded();
+    worker.on_request(Arc::new(move |request| {
+        let WorkerRequest::TerminalRows(rows) = request else { return None };
+        if rows.count != 0 || rows.from == RowNumber::new(0) {
+            return None;
+        }
+        let (answer, held) = oneshot::channel();
+        waiting.send((rows.clone(), answer)).unwrap();
+        Some(WorkerAnswer::Later(held))
+    }));
+    ui.cx.write_to_clipboard(ClipboardItem::new_string(NOTHING_YET.to_owned()));
+    ui.press(SELECT_ALL);
+    ui.press(COPY);
+    let mut held = None;
+    ui.wait("the second page's retention check", |_| {
+        held = check.try_recv().ok();
+        held.is_some()
+    });
+    let (check, answer) = held.unwrap();
+
+    let first = check.from;
+    let top = first.plus(LINES + 1 - u64::from(SIZE.rows));
+    let spans = vec![Span { text: "new output".into(), ..Span::default() }];
+    let row = RowJson::new(&TerminalRow { spans, ..TerminalRow::default() }).unwrap();
+    let picture = TerminalPicture {
+        numbering: check.numbering,
+        size: SIZE,
+        top,
+        first,
+        rows: vec![RowRun { from: top, rows: vec![row; usize::from(SIZE.rows)] }],
+        kept_from: top,
+        whole: true,
+        fresh: false,
+        cursor: None,
+        state: None,
+    };
+    assert!(worker.sender().unwrap().send(WorkerFrame::TerminalPicture { terminal: id, picture }));
+    ui.wait("the new output after eviction", |ui| rows(ui).last().is_some_and(|row| row == "new output"));
+    assert_eq!(clipboard(&ui).as_deref(), Some(NOTHING_YET));
+    let kept = TerminalRowsReply { numbering: check.numbering, first, top, from: check.from, rows: Vec::new() };
+    answer.send(Ok(WorkerResponse::TerminalRows(kept))).unwrap();
+
+    ui.wait("all the selected text on the clipboard", |ui| clipboard(ui).as_deref() == Some(expected.as_str()));
 }

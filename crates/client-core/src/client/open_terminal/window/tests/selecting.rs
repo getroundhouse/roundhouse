@@ -187,17 +187,15 @@ fn an_empty_copy_is_delivered_but_a_stale_copy_or_word_is_dropped() {
     window.wheel(-1);
     let asks = window.press(Pointer { col: 0.5, row: 0.5 }, SelectBy::Words);
     let numbering = window.rows.screen.as_ref().unwrap().numbering;
-    let first = Some(RowNumber::new(0));
     let publish = |window: &mut Window, numbering| {
         let (reply, received) = flume::bounded(1);
-        window.replied(Replied::Copied { numbering, first, text: String::new(), reply });
+        window.replied(Replied::Copied { numbering, text: String::new(), reply });
         received.try_recv()
     };
     assert_eq!(publish(&mut window, numbering), Ok(String::new()));
     let refused = Err(flume::TryRecvError::Disconnected);
     assert_eq!(publish(&mut window, numbering.next()), refused);
     window.rows.screen.as_mut().unwrap().first = RowNumber::new(1);
-    assert_eq!(publish(&mut window, numbering), refused);
     answered(&mut window, &mut worker, asks);
     assert!(!window.selection_coming());
     assert_eq!(window.selected(), None);

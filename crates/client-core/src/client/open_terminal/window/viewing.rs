@@ -41,7 +41,6 @@ pub(in crate::client::open_terminal) enum Replied {
     },
     Copied {
         numbering: Numbering,
-        first: Option<RowNumber>,
         text: String,
         reply: flume::Sender<String>,
     },
@@ -163,13 +162,8 @@ impl Window {
                 }
                 Vec::new()
             }
-            Replied::Copied { numbering, first, text, reply } => {
-                if self
-                    .rows
-                    .screen
-                    .as_ref()
-                    .is_some_and(|screen| screen.numbering == numbering && first.is_none_or(|row| screen.first <= row))
-                {
+            Replied::Copied { numbering, text, reply } => {
+                if self.rows.screen.as_ref().is_some_and(|screen| screen.numbering == numbering) {
                     let _ = reply.send(text);
                 }
                 Vec::new()

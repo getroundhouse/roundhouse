@@ -34,6 +34,8 @@ async fn checking_the_worker_keeps_the_copy_on_its_record_and_within_the_callers
         Some(Ok(crate::hub::tests::taken(&request)))
     });
     serving(&hub, &link);
+    let previous = hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    hub.terminal_ended(&previous.id, link.id).await;
     let shell = hub.terminal_open(terminal_in_w("t")).await.unwrap();
     let client = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub, &client);
@@ -48,7 +50,8 @@ async fn checking_the_worker_keeps_the_copy_on_its_record_and_within_the_callers
         let cx = Context::incoming(method, (Instant::now() + budget).into_std(), None, false)?;
         service.text(cx, request.clone(), Some(record)).await?.into_reply()
     };
-    assert_eq!(read(Rev::default()).await, Ok(Err(ReadFailure::SelectionLost)));
+    assert_ne!(previous.rev, shell.rev);
+    assert_eq!(read(previous.rev).await, Ok(Err(ReadFailure::SelectionLost)));
     assert!(checks.try_recv().is_err());
     let began = Instant::now();
     assert_eq!(read(shell.rev).await, Err(Error::Timeout));

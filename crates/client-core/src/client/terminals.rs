@@ -7,9 +7,7 @@ use protocol::client::terminals::{
 };
 use protocol::model::{Rev, Terminal, TerminalId, WorkspaceId};
 use protocol::terminal::reads::{ReadResult, TerminalsClient};
-use protocol::terminal::{
-    Numbering, RowNumber, TerminalFitReply, TerminalPoint, TerminalSize, TerminalTextReply, Typed,
-};
+use protocol::terminal::{Numbering, TerminalFitReply, TerminalPoint, TerminalSize, TerminalTextReply, Typed};
 
 use super::connection::Inner;
 use super::sent_call::SentCall;
@@ -93,14 +91,13 @@ impl Connection {
     pub(super) fn terminal_text(
         &self,
         request: TerminalText,
-        first: RowNumber,
         continuing: Option<Rev>,
         deadline: Instant,
     ) -> Option<(Option<Rev>, TerminalTextReply)> {
         let Some(client) = self.terminals().ok()? else { return Some((None, self.call(request).ok()?)) };
         let sent = client.text(request, continuing).until(deadline).enqueue().ok()?;
         let answer = sent.wait().ok()?.ok()?;
-        (answer.first <= first).then_some((Some(answer.record), answer.page))
+        Some((Some(answer.record), answer.page))
     }
 
     /// Returns the terminal's record as it last was, without waiting for the shell to end.
