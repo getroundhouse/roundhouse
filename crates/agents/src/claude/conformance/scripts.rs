@@ -24,7 +24,19 @@ static SCRIPTS: &[(&Scenario, Script)] = &[
         }
     }),
     (&RESUME, |request| {
-        if !request.last_text().contains(ASKED) {
+        // Ask once in each process. The driver declines the question and the turn continues.
+        if request.tool_result().is_none() {
+            Reply::call(
+                "AskUserQuestion",
+                json!({"questions": [{
+                    "header": "Format", "question": "How should I format the word?", "multiSelect": false,
+                    "options": [
+                        {"label": "Plain", "description": "No decoration"},
+                        {"label": "Bold", "description": "Use bold text"}
+                    ]
+                }]}),
+            )
+        } else if !request.says(ASKED) {
             Reply::text("noted")
         } else if request.says(WORD) {
             Reply::text(WORD)

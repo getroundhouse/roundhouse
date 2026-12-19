@@ -71,6 +71,8 @@ So a replay fails when a scenario's check doesn't hold of what the adapter made 
 
 `claude::conformance` scripts the Messages API and captures stream-json. It selects Haiku by full ID at the lowest effort because the alias can switch to Sonnet in [plan mode](claude-cli.md). Scripted trials use a scratch Git repository, a private `CLAUDE_CONFIG_DIR`, a synthetic key and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`.
 
+In the scripted `resume` trial, the model asks a question before the CLI stops and another after it resumes the same chat. The two approval IDs must be nonempty and distinct. Reusing an ID could let a late answer to the first question reach the second.
+
 A vendor trial uses this machine’s login and settings. The example removes a parent Claude session’s variables before starting and cleans up the trial’s conversation and plans. Set `ROUNDHOUSE_CONFORMANCE_TOKEN` to a token from `claude setup-token` to use a separate home and config directory.
 
 ## Codex's binding

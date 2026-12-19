@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use protocol::event::EventBody;
 use protocol::model::{AgentSessionId, RunId};
 use tokio::sync::mpsc;
 
@@ -11,6 +12,7 @@ use super::{MODEL, fixture, project_folder, scripts, spec};
 use crate::conformance::capture::{Entry, Tap};
 use crate::conformance::driver::{Driver, Launcher};
 use crate::conformance::scenario::{Against, Failed, Scenario};
+use crate::conformance::scenarios::RESUME;
 use crate::conformance::trial::{Live, Played, Report, Trial};
 use crate::{AgentOptions, AgentOutput, AgentProcess};
 
@@ -55,7 +57,10 @@ pub(crate) async fn live(scenario: &'static Scenario, against: Against, options:
     } else {
         Err(format!("they came from {models:?}, and the chat runs {MODEL:?}"))
     };
-    let also = vec![("each reply came from the model the chat runs", only_the_chats)];
+    let mut also = vec![("each reply came from the model the chat runs", only_the_chats)];
+    if against == Against::ScriptedModel && scenario.name == RESUME.name {
+        also.push(("the CLI used a fresh approval ID after resuming", approval_ids(&trial)));
+    }
     let report = Report::of(scenario, played, &trial, steps.and(stopped), also, started);
     let fixture =
         (against == Against::ScriptedModel).then(|| fixture::fixture(&captured, scratch.named(), &scratch.plans()));
@@ -63,6 +68,27 @@ pub(crate) async fn live(scenario: &'static Scenario, against: Against, options:
         forget(home, &scratch.work(), &captured);
     }
     Live { report, fixture, requests: model.map_or_default(|model| model.requests()) }
+}
+
+// A delayed answer identifies the request by chat and approval ID, even after the CLI restarts.
+fn approval_ids(trial: &Trial) -> Result<(), String> {
+    let requests: Vec<_> = trial
+        .seen
+        .iter()
+        .filter_map(|seen| {
+            let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, .. }, .. } = &seen.output else {
+                return None;
+            };
+            Some((seen.run, approval_id))
+        })
+        .collect();
+    let [(first, before), (second, after)] = requests.as_slice() else {
+        return Err(format!("expected one approval per process, got {requests:?}"));
+    };
+    if first == second || before.as_str().is_empty() || after.as_str().is_empty() || before == after {
+        return Err(format!("expected a distinct approval ID from each process, got {requests:?}"));
+    }
+    Ok(())
 }
 
 async fn prepare(
