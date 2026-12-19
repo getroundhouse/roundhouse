@@ -60,8 +60,10 @@ fn replacing_the_last_repository_waits_for_confirmation_and_cancel_keeps_the_sel
     assert_eq!(ui.view().records().repositories(&id).next().unwrap().name, "notes");
     ui.click("add-project-confirm");
     ui.click("confirm");
-    ui.wait("the replacement only", |ui| !ui.has_dialog() && ui.view().records().repositories(&id).count() == 1);
-    assert_eq!(ui.view().records().repositories(&id).next().unwrap().name, "other");
+    // The dialog closes on the reply, which can come before the records say what the edit did.
+    ui.wait("the replacement only", |ui| {
+        !ui.has_dialog() && ui.view().records().repositories(&id).map(|r| r.name.as_str()).eq(["other"])
+    });
 }
 
 #[gpui_kit::test]
