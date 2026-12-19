@@ -1,5 +1,4 @@
-//! The `boards` program: `check`, `outline`, `look`, `overview`, `compare` and `render`, each of one of the repo's
-//! boards by its name.
+//! The `boards` program checks and draws the repo's boards by name.
 
 mod args;
 mod commands;

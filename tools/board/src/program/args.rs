@@ -20,6 +20,11 @@ pub(super) struct Cli {
 pub(super) enum Command {
     /// Says what's wrong with the board, without drawing it.
     Check { board: String },
+    /// Checks only the named boards against their approved pictures, including unused pictures in their folders.
+    Gallery {
+        #[arg(required = true, value_name = "AREA/NAME")]
+        boards: Vec<String>,
+    },
     /// Prints the board as a tree: each element, what it is, its ID and its left, top, width and height in points,
     /// and under it, after `!`, what looks wrong with it, such as words cut off or parts that overlap.
     Outline {

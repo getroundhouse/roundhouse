@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use clap::Parser as _;
 
 use super::args::{Cli, Command};
-use super::commands::Repo;
+use super::commands::{Repo, gallery};
 use super::failed::Failed;
 use crate::listed::Listed;
 
@@ -15,6 +15,7 @@ pub fn run(boards: &[Listed], args: impl IntoIterator<Item = OsString>) -> ExitC
     let repo = Repo { boards };
     let done = match Cli::parse_from(args).command {
         Command::Check { board } => repo.checked(&board).map(|_| ()),
+        Command::Gallery { boards } => repo.selected(&boards).and_then(gallery),
         Command::Outline { board, only } => repo.outlined(&board, only.as_ref()),
         Command::Look { board, id, out } => repo.looked(&board, &id, &out),
         Command::Overview { board, out } => repo.overviewed(&board, &out),

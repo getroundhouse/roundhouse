@@ -16,6 +16,12 @@ pub(super) struct Repo<'a> {
 }
 
 impl Repo<'_> {
+    /// Check every named board before an update can write the first picture.
+    pub(super) fn selected(&self, names: &[String]) -> Result<Vec<(&Listed, Checked)>, Failed> {
+        let mut seen = std::collections::HashSet::new();
+        names.iter().filter(|name| seen.insert(*name)).map(|name| self.checked(name)).collect()
+    }
+
     pub(super) fn outlined(&self, name: &str, only: Option<&Id>) -> Result<(), Failed> {
         let (listed, board) = self.checked(name)?;
         print!("{}", outlined(&board, only).map_err(|error| not_drawn(listed, error))?);
@@ -68,6 +74,26 @@ impl Repo<'_> {
         let checked = Checked::new(listed.made).map_err(refused)?;
         Ok((listed, checked))
     }
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn gallery(boards: Vec<(&Listed, Checked)>) -> Result<(), Failed> {
+    let mut problems = Vec::new();
+    for (listed, board) in boards {
+        let mut gallery = crate::Gallery::default();
+        let name = listed.name;
+        match gallery.check(name, board).map_err(|error| not_drawn(listed, error))? {
+            Some(count) => println!("{name}  {count} {}", if count == 1 { "picture" } else { "pictures" }),
+            None => println!("{name} isn't ready, so it should have no approved pictures"),
+        }
+        problems.extend(gallery.problems_in(name));
+    }
+    if problems.is_empty() { Ok(()) } else { Err(Failed::Gallery(problems)) }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn gallery(_: Vec<(&Listed, Checked)>) -> Result<(), Failed> {
+    Err(Failed::Render(RenderError::NotAMac))
 }
 
 /// The picture at `out`, read before it's written over, or `None` where there's none, as for a file that's no picture.
@@ -155,5 +181,26 @@ fn not_drawn(listed: &Listed, error: RenderError) -> Failed {
         | RenderError::TooBig { .. }
         | RenderError::Scene { .. }
         | RenderError::Unsettled => Failed::Render(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outline::board;
+
+    #[test]
+    fn the_gallery_checks_each_named_board_once_and_refuses_unknown_names() {
+        let first =
+            Listed { name: "app/cards", source: r#"fn cards() -> Board { board("Cards") }"#, made: || board("Cards") };
+        let other = Listed { name: "app/cards-small", made: || panic!("unselected board"), ..first };
+        let last = Listed { name: "components/cards", ..first };
+        let repo = Repo { boards: &[first, other, last] };
+
+        let selected = repo.selected(&[last.name.into(), first.name.into(), last.name.into()]).unwrap();
+        let unknown = repo.selected(&[first.name.into(), "components/card".into()]);
+
+        assert_eq!(selected.iter().map(|(board, _)| board.name).collect::<Vec<_>>(), [last.name, first.name]);
+        assert!(matches!(unknown, Err(Failed::NoSuchBoard { name, .. }) if name == "components/card"));
     }
 }

@@ -1,6 +1,6 @@
 //! Gallery screens for both apps, and what their chats say, so a chat reads the same in every client's pictures.
 
-#![expect(clippy::unwrap_used, reason = "only tests use it, so failing loudly is what it should do")]
+#![expect(clippy::unwrap_used, reason = "gallery checks must fail loudly when they can't read or write a picture")]
 
 pub mod chats;
 pub mod directed_chats;
@@ -98,13 +98,10 @@ impl Screens {
             .collect()
     }
 
-    /// Each image in the folder, or in the folders in it, that isn't one of `named`, by its name as `named` has it,
+    /// Unused pictures under `folder`, or anywhere in the gallery for `""`. Names always include the folder,
     /// such as `components/chip-kinds/desk.pointer.wide/file.regular.desk.chip`.
-    pub fn without_a_name(&self, named: &[String]) -> Vec<String> {
-        let mut found = Vec::new();
-        images_in(&self.dir(), "", &mut found);
-        found.retain(|name| !named.contains(name));
-        found
+    pub fn without_a_name(&self, folder: &str, named: &[String]) -> Vec<String> {
+        unused_in(&self.dir(), folder, named)
     }
 
     /// A file kept beside the screens' images, by `name` with its extension.
@@ -125,7 +122,15 @@ impl Screens {
     }
 }
 
-/// Each PNG in `dir` and the folders in it, by its path from where the search began without `.png`.
+fn unused_in(root: &Path, folder: &str, named: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    let prefix = if folder.is_empty() { String::new() } else { format!("{folder}/") };
+    images_in(&root.join(folder), &prefix, &mut found);
+    found.retain(|name| !named.contains(name));
+    found
+}
+
+/// Each PNG in `dir` and the folders in it, by its path from the gallery root without `.png`.
 fn images_in(dir: &Path, prefix: &str, found: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten() {
         let path = entry.unwrap().path();
@@ -176,6 +181,25 @@ fn root() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_board_checks_only_its_folder_but_the_full_gallery_catches_removed_boards_too() {
+        let root = tempfile::tempdir().unwrap();
+        let current = "components/cards/desk/form";
+        let stale = "components/cards/desk/removed";
+        let other = "components/cards-small/desk/form";
+        for name in [current, stale, other] {
+            let file = root.path().join(format!("{name}.png"));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, []).unwrap();
+        }
+
+        let named = [current.to_owned()];
+        assert_eq!(unused_in(root.path(), "components/cards", &named), [stale]);
+        let mut all = unused_in(root.path(), "", &named);
+        all.sort();
+        assert_eq!(all, [other, stale]);
+    }
 
     #[test]
     #[should_panic(expected = "is Git LFS's pointer to the image")]
