@@ -108,4 +108,4 @@ Two environment variables move them, for a hub started with them set:
 
 ## Going back a version
 
-An older version can't open a database a newer one has migrated. That's what `backups/` is for: the hub saves a copy before each migration, named for the schema version it holds. The repository's [README](../../../README.md#installing-the-current-commit) says how to go back to one.
+An older version can't open a database a newer one has migrated. That's what `backups/` is for: the hub saves a copy before each migration, named for the schema version it holds. The repository's [README](../../../README.md#going-back-a-version) says how to go back to one.

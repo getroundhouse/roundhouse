@@ -28,6 +28,7 @@ private-files.workspace = true
 process.workspace = true
 providers.workspace = true
 protocol.workspace = true
+release-guard.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true

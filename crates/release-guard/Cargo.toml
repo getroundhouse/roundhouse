@@ -1,0 +1,13 @@
+[package]
+name = "release-guard"
+description = "Refuses release builds of shipped binaries when testing features are enabled."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+testing = []
+
+[lints]
+workspace = true

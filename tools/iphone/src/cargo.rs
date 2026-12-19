@@ -33,7 +33,7 @@ pub(crate) fn compile(root: &Path, profile: Profile) -> anyhow::Result<PathBuf> 
         .env("IPHONEOS_DEPLOYMENT_TARGET", DEPLOYMENT_TARGET);
     let folder = match profile {
         Profile::Release => {
-            build.arg("--release");
+            build.arg("--release").env("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected");
             "release"
         }
         Profile::Debug => "debug",
@@ -51,7 +51,7 @@ pub(crate) fn compile_to(root: &Path, out: &Path) -> anyhow::Result<()> {
 /// The folders of this repository's crates the app builds, as paths from `root`. A crate it stopped building changed a
 /// `Cargo.toml` or `Cargo.lock`, so whoever compares these compares those too.
 pub(crate) fn app_crates(root: &Path) -> anyhow::Result<Vec<String>> {
-    let tree = program::output(cargo(root).args([
+    let tree = program::output(cargo(root).env("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected").args([
         "tree",
         "--locked",
         "-p",

@@ -30,7 +30,6 @@ cargo test --locked -p desktop --test ui gallery::clips:: -- --ignored   # Recor
 cargo run -p guide -- OUT         # Builds docs/guide in a new directory. Fails on missing links or pictures
 cargo run -p boards -- render components/chip-kinds OUT.png   # Draw a board on a Mac. Over an existing picture, report which elements changed
 cargo run -p boards -- check components/chip-kinds   # Check a board and its scene names on any platform. See docs/reference/boards.md for reading a board
-tools/install.sh                  # Installs this commit as the app to use every day, outside target/. Run it by hand
 git rev-list --reverse main | sed -n 50p   # The commit a published version was built from, here 0.1.50's, which is the 50th on main
 tools/package/package.sh          # Packages this commit as Roundhouse.app, unsigned, in target/package. Needs the .NET SDK
 tools/package/package-windows.sh --prebuilt DIR   # Packages Windows binaries, built on Windows by tools/build.sh, as the installer and its updates, unsigned, with ONNX Runtime's library and notices beside `roundhouse-desktop.exe`. On a Mac or Linux, with the .NET SDK. `--arch arm64` for ARM64 ones
@@ -79,7 +78,7 @@ Linux needs the GPUI packages listed under `LINUX_PACKAGES` in `.github/workflow
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
+CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
@@ -90,6 +89,6 @@ cargo nextest run --profile mac --workspace --locked -E "($(cargo run --quiet --
 
 ## A checkout's own data
 
-Roundhouse can be developed from inside Roundhouse, so nothing run from a checkout can reach the installed app's hub. `cargo run` and `cargo test` use this checkout's own hub, in `.context/dev`, through `.cargo/config.toml`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data, which is what `tools/install.sh` installs. Set `ROUNDHOUSE_HOME` and `ROUNDHOUSE_WORKSPACES` to choose another.
+Roundhouse can be developed from inside Roundhouse, so nothing run from a checkout can reach the installed app's hub. `cargo run` and `cargo test` use this checkout's own hub, in `.context/dev`, through `.cargo/config.toml`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data. Set `ROUNDHOUSE_HOME` and `ROUNDHOUSE_WORKSPACES` to choose another.
 
 This checkout's tools write to four folders of `.context/`: `dev`, for its own hub's data and worktrees, `gallery`, for the screens and icons as the gallery last drew them, `clips`, for the clips as they were last recorded, and `site`, for the site as `tools/guide/README.md` builds it. Leave them to those tools: put nothing in them, and don't move or delete what's in them.

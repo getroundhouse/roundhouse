@@ -107,7 +107,7 @@ package() {
   command -v mksquashfs > /dev/null \
     || die "vpk makes the AppImage with mksquashfs, such as from \`apt install squashfs-tools\`"
   VERSION="$(version)"
-  stamp no package
+  stamp no
   mkdir -p "$out/releases"
   check_newer "$out/releases" "$FEED"
   # Not local, because the trap outlives this function if anything fails.
@@ -129,7 +129,7 @@ package() {
 package_providers() {
   local out=$1 built=$2 name names
   VERSION="$(version)"
-  stamp no package
+  stamp no
   mkdir -p "$out/releases"
   # Not local, as `package`'s isn't, whose staging this leaves to the trap too.
   provider_staging="$(mktemp -d)"

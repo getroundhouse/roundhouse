@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Builds the three binaries in release, stamped with which build they are. `tools/install.sh` and the packaging
-# scripts source this, so they build and stamp the same way. Needs `jq`.
+# Builds the three binaries in release, stamped with the package version. The packaging scripts source this, so they
+# build and stamp the same way. Needs `jq`.
 #
-#   tools/build.sh DIR                  Build this commit, put the binaries in DIR, and print the build. On a Mac, the
-#                                       library that pauses what's playing while dictating goes beside them
-#   tools/build.sh --package DIR        The same, stamped as a package, with the version people download, and
-#                                       DIR/worker-versions.json, which the release workflow says of it in the feed
-#   tools/build.sh --providers DIR      Build the providers a release publishes, stamped as a package, put
-#                                       them in DIR, and print the build, with DIR/providers.json, which the workflow
-#                                       lists them by. Apart from the binaries, so a release builds both at once
-#   tools/build.sh --allow-dirty ...    Any of them, with uncommitted changes in the build
+#   tools/build.sh --package DIR        Build this commit, put the binaries and DIR/worker-versions.json in DIR, and
+#                                       print the build. On a Mac, the library that pauses what's playing while
+#                                       dictating goes beside them
+#   tools/build.sh --providers DIR      Build the providers a release publishes, put them and DIR/providers.json in
+#                                       DIR, and print the build. Apart from the binaries, so a release builds both at
+#                                       once
+#   tools/build.sh --allow-dirty ...    Either of them, with uncommitted changes in the build
 #
 # `crates/protocol/src/build.rs` says what the stamp is for.
 
@@ -52,12 +51,8 @@ version() {
 
 # Sets BUILD and NUMBER, once, so everything built from this checkout says the same.
 stamp() {
-  local allow_dirty=$1 kind=$2 now
-  case "$kind" in
-    install) BUILD="$(git -C "$ROOT" rev-parse --short=12 HEAD)" ;;
-    package) BUILD="$(version)" || return 1 ;;
-    *) echo "error: a build is an install or a package, not $kind" >&2; return 1 ;;
-  esac
+  local allow_dirty=$1 now
+  BUILD="$(version)" || return 1
   # When the commit was made, since an older commit installed later mustn't replace a newer hub, whose database it
   # might not open. Not a count of commits, since counts disagree across branches.
   NUMBER="$(git -C "$ROOT" log -1 --format=%ct)"
@@ -83,7 +78,7 @@ build_release() {
   local dest=$1 target bin messages out_dir
   : "${BUILD:?stamp comes first}" "${NUMBER:?stamp comes first}"
   # Cargo's messages, on stdout, say where each build script put what it made. What it reports goes to stderr.
-  messages="$(cd "$ROOT" && ROUNDHOUSE_BUILD="$BUILD" ROUNDHOUSE_BUILD_NUMBER="$NUMBER" \
+  messages="$(cd "$ROOT" && CARGO_RESOLVER_FEATURE_UNIFICATION=selected ROUNDHOUSE_BUILD="$BUILD" ROUNDHOUSE_BUILD_NUMBER="$NUMBER" \
     cargo build --release --locked -p desktop -p daemon -p cli --bins --message-format=json-render-diagnostics)"
   target="$(target_dir)${CARGO_BUILD_TARGET:+/$CARGO_BUILD_TARGET}"
   mkdir -p "$dest"
@@ -112,7 +107,7 @@ build_providers() {
   done
   if [ ${#packages[@]} -gt 0 ]; then
     # To stderr, since whatever calls this prints only the build.
-    (cd "$ROOT" && ROUNDHOUSE_BUILD="$BUILD" ROUNDHOUSE_BUILD_NUMBER="$NUMBER" \
+    (cd "$ROOT" && CARGO_RESOLVER_FEATURE_UNIFICATION=selected ROUNDHOUSE_BUILD="$BUILD" ROUNDHOUSE_BUILD_NUMBER="$NUMBER" \
       cargo build --release --locked "${packages[@]}" --bins) >&2
     target="$(target_dir)${CARGO_BUILD_TARGET:+/$CARGO_BUILD_TARGET}"
   fi
@@ -129,12 +124,12 @@ build_providers() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   set -euo pipefail
-  allow_dirty=no kind=install builds=binaries
+  allow_dirty=no builds=binaries
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --allow-dirty) allow_dirty=yes ;;
-      --package) kind=package ;;
-      --providers) kind=package builds=providers ;;
+      --package) builds=binaries ;;
+      --providers) builds=providers ;;
       *) echo "error: unknown option $1. See the top of this script" >&2; exit 1 ;;
     esac
     shift
@@ -143,7 +138,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     echo "error: tools/build.sh [--allow-dirty] [--package | --providers] DIR. See the top of this script" >&2
     exit 1
   }
-  stamp "$allow_dirty" "$kind"
+  stamp "$allow_dirty"
   # Cargo writes to stderr, so the build is all that's printed.
   if [ "$builds" = providers ]; then
     build_providers "$1"
@@ -151,9 +146,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     build_release "$1"
     # Asked here, on the platform it was built for, since Windows and Linux releases are packaged on another runner.
     # *Unconfirmed:* that the daemon says it through a hidden command.
-    if [ "$kind" = package ]; then
-      "$1/roundhoused$EXE" worker-versions >"$1/worker-versions.json"
-    fi
+    "$1/roundhoused$EXE" worker-versions >"$1/worker-versions.json"
   fi
   echo "$BUILD"
 fi

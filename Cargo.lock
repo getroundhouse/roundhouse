@@ -2086,6 +2086,7 @@ dependencies = [
  "process",
  "protocol",
  "qrcode",
+ "release-guard",
  "serde_json",
  "tempfile",
  "test-hub",
@@ -3166,6 +3167,7 @@ dependencies = [
  "protocol",
  "providers",
  "recording-provider",
+ "release-guard",
  "rrpc",
  "rrpc-runtime",
  "serde_json",
@@ -3462,6 +3464,7 @@ dependencies = [
  "protocol",
  "qrcode",
  "raw-window-handle",
+ "release-guard",
  "ring",
  "scenes",
  "serde",
@@ -8877,6 +8880,7 @@ dependencies = [
  "process",
  "protocol",
  "providers",
+ "release-guard",
  "ring",
  "tar",
  "tempfile",
@@ -9087,6 +9091,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "process",
  "protocol",
+ "release-guard",
  "scenes",
  "serde",
  "serde_json",
@@ -12666,6 +12671,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "release-guard"
+version = "0.1.0"
+
+[[package]]
 name = "reloadable-core"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15070,6 +15079,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "protocol",
  "providers",
+ "release-guard",
  "serde_json",
  "tempfile",
  "test-worker",

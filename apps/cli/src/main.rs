@@ -8,6 +8,8 @@ mod whose_hub;
 
 use clap::Parser;
 
+release_guard::forbid_testing_in_release!();
+
 const BUILD: protocol::Build = protocol::this_build!();
 
 /// What comes before an error this program prints, which a command that runs this program again takes off the error

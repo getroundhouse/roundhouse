@@ -9,7 +9,7 @@ The `unstable_features` lint still denies `#![feature]` by default, so language 
 
 What the nightly makes possible here, from earlier measurements:
 
-- **Feature unification.** `cargo test -p agents`, `cargo test` and `cargo test --workspace` build 22 crates with different features, such as `serde` and `syn`. Unified, the commands in a checkout share one build of each crate. Every partial build then builds more, though: plain `cargo test` 19 more packages, and a release its members' `testing` features.
+- **Feature unification.** `cargo test -p agents`, `cargo test` and `cargo test --workspace` otherwise build 22 crates with different features, such as `serde` and `syn`. `.cargo/config.toml` unifies them so a checkout shares one build of each crate, cutting Windows CI from 2,094 to 1,757 library units. Releases override it to `selected`, enforced by `crates/release-guard`.
 - **The parallel frontend,** which runs rustc's analysis on several threads: 2 unless told, and 8 as `.cargo/config.toml` tells it. On an M4 Max, 8 threads against stable's one checked the workspace's own crates 1.6 times as fast, and built the backend's tests cold 1.23 times as fast. A one-file change rebuilt no faster incrementally, but without incremental builds, as on CI's Linux runners, the desktop app's UI tests rebuilt 1.3 times as fast.
 - **Checksum freshness,** which tells what changed from file contents, so a fresh checkout over a restored `target/` rebuilds only what changed.
 - **Artifact dependencies (`bindeps`),** which let test `[dev-dependencies]` declare stand-in binaries (`artifact = "bin"`) directly in `Cargo.toml`. Cargo builds every needed stand-in before tests start, eliminating runtime `cargo build` calls inside tests that stalled parallel test runs.

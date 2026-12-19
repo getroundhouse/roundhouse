@@ -74,7 +74,7 @@ package() {
   local out=$1 prebuilt=$2
   prepare_vpk
   VERSION="$(version)"
-  stamp no package
+  stamp no
   mkdir -p "$out/releases"
   check_newer "$out/releases" "$FEED"
   # Not local, because the trap outlives this function if anything fails.

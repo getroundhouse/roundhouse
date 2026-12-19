@@ -194,7 +194,7 @@ package() {
   local allow_dirty=$1 out=$2 prebuilt=$3 sign=$4 keychain=$5 notary=$6 signing=() signed notarized hub
   prepare_vpk
   VERSION="$(version)"
-  stamp "$allow_dirty" package
+  stamp "$allow_dirty"
   mkdir -p "$out/releases"
   check_newer "$out/releases" "releases.$CHANNEL.json"
   # Not local, because the trap outlives this function if anything fails.
@@ -287,7 +287,7 @@ check_provider() {
 package_providers() {
   local out=$1 built=$2 sign=$3 keychain=$4 notary=$5 name names program archive held signed notarized
   VERSION="$(version)"
-  stamp no package
+  stamp no
   mkdir -p "$out/releases"
   # Not local, because the trap outlives this function if anything fails.
   provider_staging="$(mktemp -d)"

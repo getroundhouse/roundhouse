@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Prints `-p <name>` for every package the product ships: each app in `apps/`, and every workspace package one builds
-# on outside its tests. A package only tests use, such as `test-hub`, a stand-in or a tool, isn't one, so nothing
-# turns on a `testing` feature for those that are. Needs `jq`.
+# on outside its tests. A package only tests use, such as `test-hub`, a stand-in or a tool, isn't one, so with
+# `CARGO_RESOLVER_FEATURE_UNIFICATION=selected` nothing turns on a `testing` feature for those that are. Needs `jq`.
 #
 # Cargo's `resolver.feature-unification = "package"` would build each package with only the features it asks for, so
 # `cargo clippy --workspace` could take this script's place. It's unstable, and on the nightly in `rust-toolchain.toml`
 # it fails to compile `tokio-macros`, with two copies of `proc_macro2` in one build. Replace this once it works.
 #
-#   cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
+#   CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -245,7 +245,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # As shipped: only the packages an app builds on, so no package that's for tests turns on a `testing` feature,
       # which can hide what only tests use.
-      - run: cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
+      - run: CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo clippy $(tools/shipped-packages.sh) --locked -- -D warnings
       - run: tools/check-stamp.sh
       - if: github.ref == 'refs/heads/main' && steps.tree.outputs.cache-hit != 'true'
         uses: zlangbert/homelab-ci-action/prune@982c029d1a1d1dead0be10bccce831c09bc14739 # v1.5.0

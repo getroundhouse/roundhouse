@@ -42,6 +42,9 @@ pub use project_fixtures::{
 pub use protocol::fixtures::events;
 pub use runtime::live_tasks;
 pub use settings::{AccountsHandle, GithubHandle};
+
+// Keep `release-guard/testing` live so workspace feature unification trips shipped release binaries.
+const _: bool = release_guard::TESTING_ENABLED;
 pub use stand_ins::{GhStandIn, PAIRING_CODE};
 pub use test_worker::{
     AgentGate, AgentTurn, RequestHook, ScriptedAgents, TerminalShows, TitleHook, WorkerAnswer, WorkerHandle,
