@@ -6,7 +6,6 @@ use client_endpoint::{ClientKey, DiscoveryKey, DiscoveryKeys, DiscoveryUnavailab
 use parking_lot::Mutex;
 use protocol::client::hub::{HubClient, Nearby};
 use protocol::client::v7::ClientToHub;
-use protocol::dialing::ClientProtocol;
 use protocol::model::HubKey;
 
 use super::client_seven::{Listener, WITHIN};
