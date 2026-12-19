@@ -33,7 +33,7 @@ fn seed_diff(hub: &TestHub, workspace: &WorkspaceId) {
 }
 
 fn kept_comment(client: &Connection, id: &WorkspaceId) -> Option<CommentDraft> {
-    let workspaces = test_hub::active_workspaces(&client);
+    let workspaces = test_hub::active_workspaces(client);
     workspaces.into_iter().find(|w| &w.id == id).and_then(|w| w.comment_draft)
 }
 

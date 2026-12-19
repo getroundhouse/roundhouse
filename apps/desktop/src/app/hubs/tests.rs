@@ -232,7 +232,7 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
         panic!("direct connector reaches in-process test hub");
     };
     assert_eq!(status.expect("local direct hub returns HubStatus").hub_version, test_hub::BUILD);
-    assert_eq!(client.call(protocol::client::records::ProjectList).unwrap().projects.len(), 1);
+    assert_eq!(client.records().unwrap().projects.len(), 1);
     let local = source.connect_local("pairing-wait").expect("connect_local uses direct connector");
-    assert_eq!(local.call(protocol::client::records::ProjectList).unwrap().projects.len(), 1);
+    assert_eq!(local.records().unwrap().projects.len(), 1);
 }
