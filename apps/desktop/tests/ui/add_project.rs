@@ -5,7 +5,7 @@ use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::fixtures::{github_account, observed};
 use test_hub::{GithubRepositories, GithubScript, TestHub};
 
-use crate::support::Ui;
+use crate::support::{Ui, direct_source};
 
 #[gpui_kit::test]
 fn a_named_project_takes_both_repositories_and_another_can_use_one_of_them(cx: &mut TestAppContext) {
@@ -289,7 +289,8 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     repos.set("R_signals", "ada/signals");
     repos.set("R_other", "example/signals");
     let hub = with_an_account(repos);
-    let mut ui = Ui::open_on(cx, &hub);
+    let (_dir, source) = direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
     ui.click("add-project");
     ui.wait("the repository", |ui| ui.has("github-repository-R_signals"));
     ui.click("github-repository-R_signals");

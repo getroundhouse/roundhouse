@@ -50,6 +50,8 @@ fn a_missing_application_method_sends_nothing() {
     use super::queries::{Peer, control_pipe};
 
     let (connection, control) = control_pipe("phone");
+    assert!(connection.set_switch(Switch::AutomaticUpdates, true).unwrap_err().is_unsupported());
+
     let (send, requests) = flume::unbounded();
     let mut spec = ClientToHub::spec();
     spec.methods.retain(|m| m.name != "HubSwitches.set");

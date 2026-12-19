@@ -2,25 +2,25 @@
 
 use std::process::Stdio;
 
-use protocol::dialing::ClientProtocol::{self, V6, V7};
+use protocol::dialing::ClientProtocol::{self, V7};
 use test_hub::TestHub;
 use tokio::time::timeout;
 
 use super::application::{Local, WITHIN};
 
 #[test]
-fn auto_update_prints_the_saved_value_on_either_protocol_and_null_without_a_feed() {
+fn auto_update_prints_the_saved_value_and_null_without_a_feed() {
     let local = Local::new();
     let mut manual = Local::new();
     manual.hub = TestHub::builder().runs_no_browser().build();
     client_dial::block_on(async {
-        for (protocols, value) in [(&[V7], "false"), (&[V6], "true")] {
-            let endpoint = local.bind(protocols).await;
-            let printed = local.run(&endpoint, &["hub", "auto-update", value], protocols).await;
+        let endpoint = local.bind(&[V7]).await;
+        for value in ["false", "true"] {
+            let printed = local.run(&endpoint, &["hub", "auto-update", value], &[V7]).await;
             assert_eq!(printed, format!("{value}\n"));
             assert_eq!(local.hub.hub_settings().auto_update, Some(value == "true"));
-            endpoint.close().await;
         }
+        endpoint.close().await;
 
         let endpoint = manual.bind(&[V7]).await;
         let printed = manual.run(&endpoint, &["hub", "auto-update", "false"], &[V7]).await;

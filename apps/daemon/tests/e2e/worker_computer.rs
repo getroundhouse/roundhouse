@@ -99,7 +99,7 @@ async fn finish(link: WorkerLinkV7, worker: Running, listener: HubEndpoint) {
 #[test]
 fn each_computer_call_needs_the_launch_token_its_run_and_the_current_setting() {
     let e = Example::new();
-    let client = e.test.connect("settings").unwrap();
+    let client = e.test.connector_with_seven()(&"settings".into()).unwrap();
     within(async {
         let (worker, listener, link, tools) = e.dial(Program::new(STAND_IN, ["ready"])).await;
         let (token, _lease) = e.launch(&tools, RUN);
@@ -148,7 +148,7 @@ fn revoking_the_workers_key_is_a_refusal_even_on_the_same_connection() {
 #[test]
 fn replacing_the_launch_during_a_body_or_a_permission_wait_protects_the_next_helper() {
     let e = Example::new();
-    let client = e.test.connect("settings").unwrap();
+    let client = e.test.connector_with_seven()(&"settings".into()).unwrap();
     within(async {
         let (worker, listener, link, tools) = e.dial(Program::new(STAND_IN, ["ready"])).await;
         let (old, lease) = e.launch(&tools, RUN);
