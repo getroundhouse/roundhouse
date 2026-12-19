@@ -75,16 +75,26 @@ pub(super) enum Purpose {
 }
 
 fn opening(spec: &AgentSpec, options: &AgentOptions, purpose: Purpose) -> Opened {
-    let told = match purpose {
-        Purpose::Agent => options.instructions.as_ref().map(|told| told.text.as_str()),
-        Purpose::Title(instructions) => Some(instructions),
+    let uses_plan = options.login.is_some();
+    let instructions = match purpose {
+        Purpose::Agent => options.instructions.as_ref().map(|told| {
+            let mut text = told.text.clone();
+            if uses_plan {
+                text.push_str(
+                    "\n\nNative Codex subagents are unavailable with this ChatGPT sign-in. For an independent review, \
+                     start and follow another Codex chat in this workspace using the Roundhouse tools.",
+                );
+            }
+            text
+        }),
+        Purpose::Title(instructions) => Some(instructions.to_owned()),
     };
     Opened {
         session_id: spec.session_id.clone(),
         cwd: spec.cwd.clone(),
-        uses_plan: options.login.is_some(),
+        uses_plan,
         allow_apps: allow_apps(spec, options, purpose),
-        instructions: told.map(str::to_owned),
+        instructions,
         tools: options.tools.clone(),
         required_environment: options.required_environment.clone(),
     }
@@ -210,6 +220,10 @@ pub(super) fn configuration(opened: &Opened, settings: &Launch) -> Value {
         "developerInstructions":opened.instructions,"config":config,"experimentalRawEvents":false});
     if opened.uses_plan {
         params["modelProvider"] = json!(super::credential::PROVIDER);
+        // ChatGPT plan requests can reject a subagent's report on every subsequent turn (#4140).
+        // An explicit V2 setting overrides agents.enabled, and the model can select V2 on its own.
+        params["config"]["agents.enabled"] = json!(false);
+        params["config"]["features.multi_agent_v2"] = json!(false);
     }
     params
 }

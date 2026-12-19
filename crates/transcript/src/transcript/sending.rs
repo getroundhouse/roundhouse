@@ -1,12 +1,14 @@
 use client_core::{FileToSend, NotTaken, Written};
 use gpui_kit::Context;
 use protocol::client::agent::{SessionCancel, SessionCompact};
+use protocol::client::sessions::SessionRetryFresh;
 use protocol::client::waits::SessionCallOffWait;
-use protocol::model::{FollowId, ToldBy};
+use protocol::model::{FollowId, Seq, ToldBy};
 use protocol::prompt::Prompt;
 
 use super::{Transcript, TranscriptEvent};
 use crate::attachments::Loaded;
+use crate::rows::RetryContext;
 
 /// Has the agent pick up where its request failed, as a message does for its CLI.
 const RETRY: &str = "Continue";
@@ -64,12 +66,55 @@ impl Transcript {
 
     /// The agent already has the prompt it was working on, so sending that again would ask it twice. A refusal is an
     /// error, since nobody typed what was refused.
-    pub(crate) fn retry(&mut self, cx: &mut Context<Self>) {
-        if self.model.borrow().retry_at.is_none() {
+    pub(crate) fn retry(&mut self, card: Seq, which: RetryContext, cx: &mut Context<Self>) {
+        if self.read_only || self.model.borrow().retry_at != Some(card) {
             return;
         }
-        let refused = |message, _| TranscriptEvent::Error(message);
-        self.send(Prompt::new(RETRY.to_string()), refused, cx);
+        match which {
+            RetryContext::Current => {
+                let refused = |message, _| TranscriptEvent::Error(message);
+                self.send(Prompt::new(RETRY.to_string()), refused, cx);
+            }
+            RetryContext::Fresh => self.retry_fresh(card, cx),
+        }
+    }
+
+    /// The hub records “Continue” together with the restart. Never send another prompt on a lost reply.
+    fn retry_fresh(&mut self, card: Seq, cx: &mut Context<Self>) {
+        let reply_seq = {
+            let mut m = self.model.borrow_mut();
+            if m.fresh_unavailable {
+                return;
+            }
+            m.retrying_fresh = Some(card);
+            m.at_work.reply_seq
+        };
+        self.follow_retry();
+        self.list.go_to_latest();
+        cx.notify();
+
+        let round = self.hub.round();
+        let asking = self.hub.ask(SessionRetryFresh { id: self.session_id.clone(), reply_seq });
+        cx.spawn(async move |this, cx| {
+            let Err(e) = asking.recv().await else { return };
+            let _ = this.update(cx, |t, cx| {
+                let mut m = t.model.borrow_mut();
+                if m.retrying_fresh == Some(card) {
+                    m.retrying_fresh = None;
+                }
+                if e.is_unsupported() && round == t.hub.round() {
+                    m.fresh_unavailable = true;
+                }
+                drop(m);
+                t.follow_retry();
+                cx.notify();
+                cx.emit(TranscriptEvent::Error(client_core::refusals::couldnt(
+                    "confirm the retry with fresh context",
+                    &e,
+                )));
+            });
+        })
+        .detach();
     }
 
     /// What `Compact` asks. A refusal is a [`TranscriptEvent::Error`].

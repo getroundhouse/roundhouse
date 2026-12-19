@@ -112,7 +112,7 @@ An agent can hand part of its work to a subagent. Its call says what the subagen
 
 A subagent's work is kept out of the chat, so it doesn't bury the conversation it's part of. A subagent that starts working again after it finished, as Claude's does when the agent sends it a message, and Codex's does with follow-up work, says so in the same call, its time counts from when it started again, and its report is the one it gives next. Codex names its subagents by their task paths, and a message to one doesn't by itself start more of its work. What it was asked appears only when Codex supplies it.
 
-Roundhouse turns off Antigravity’s built-in subagents and Dynamic Workflows. You can still ask Antigravity to start another chat or workspace.
+Roundhouse turns off Codex’s built-in subagents for chats using a [connected ChatGPT plan](../../guides/connect-codex.md). It also turns off Antigravity’s built-in subagents and Dynamic Workflows. You can still ask either agent to [start another chat or workspace](../../concepts/orchestration.md).
 
 ## Proposals
 

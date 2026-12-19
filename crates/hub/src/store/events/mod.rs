@@ -13,6 +13,7 @@ pub(crate) mod tests;
 
 mod agent_log;
 mod change;
+mod conversation;
 mod goals;
 mod history;
 mod news;
@@ -20,5 +21,5 @@ mod recording;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
 pub(crate) use agent_log::AgentLog;
-pub use change::{Initialized, SessionChange, StatusChange, TurnEdge};
+pub use change::{FreshConversation, Initialized, SessionChange, StatusChange, TurnEdge};
 pub use recording::{Places, cancelled_approval};

@@ -130,12 +130,14 @@ impl WorkspacePane {
             PromptFrom::Session { session } if let Some(chip) = LiveChip::of_chat(records, session) => {
                 sent_line(prompt, linked(&chip), text, muted, window).into_any_element()
             }
-            PromptFrom::Person | PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => {
-                match &prompt.compaction {
-                    Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
-                    None => queued_line(prompt, text, muted, window).into_any_element(),
-                }
-            }
+            PromptFrom::Person
+            | PromptFrom::FreshContext
+            | PromptFrom::Follow { .. }
+            | PromptFrom::Session { .. }
+            | PromptFrom::Unknown => match &prompt.compaction {
+                Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
+                None => queued_line(prompt, text, muted, window).into_any_element(),
+            },
         }
     }
 }

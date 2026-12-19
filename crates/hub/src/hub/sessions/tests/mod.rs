@@ -12,6 +12,7 @@ mod outbox;
 mod reading;
 mod reading_out;
 mod restarting;
+mod retry_fresh;
 mod settings;
 mod subagents;
 mod switching;

@@ -99,6 +99,10 @@ Codex accepts `auto`, `concise`, `detailed` and `none` for `model_reasoning_summ
 
 ### Subagent threads
 
+**A resumed thread can list a tool Codex has disabled.** With a scripted model on Codex 0.178.0, setting both `agents.enabled` and `features.multi_agent_v2` to `false` in `thread/start.config` removed `spawn_agent` from the request. With [V2 enabled](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/core/src/config/mod.rs#L1889-L1905), setting just `agents.enabled` or just `features.multi_agent` to `false` left it listed.
+
+Disabling subagents only on `thread/resume` left the old `additional_tools` item in the request. The next request kept the original developer instructions and omitted the guidance added to `developerInstructions` on resume. A deliberately malformed `spawn_agent` call returned “unsupported call” where the same call with subagents enabled gave an argument error. The scripted model then finished the turn.
+
 Codex 0.169.0 multiplexes subagent notifications over the parent's app-server connection. `threadId` identifies the conversation, and `turnId`, or `turn.id` on a turn notification, identifies an invocation. Child turn starts and completions must not change the root turn, consume its queued native user-message echoes, or settle its calls and requests.
 
 A `subAgentActivity` item of kind `started` identifies the spawn call, child thread, task path, resolved model and effort. Its start and completion notifications describe the same spawn operation; neither completion means the child finished. These activity items do not provide the delegated prompt. The observed child work followed the activity and included commands, reasoning and replies on its own thread. `collabAgentToolCall` items separately describe operations such as waiting for agents.
@@ -141,6 +145,10 @@ For the yielded-command checks, the shell wrote its OS PID and a start marker be
 On Codex 0.178.0, `thread/inject_items` took a `threadId` and an ordered `items` array immediately after `thread/start`, with experimental APIs off. It returned `{}` without starting a turn. The items were Responses API messages with `input_text` for the user and `output_text` for the assistant. A second trial included a `function_call` and a `function_call_output` with the same `call_id` between those messages.
 
 The scripted model received the items in order, ahead of the new prompt, with their roles intact. After that turn, a fresh app-server resumed the thread by ID and sent the same history with the next prompt.
+
+**Injected items can reach the model without appearing in the turns a client reads.** On 0.178.0, a scripted provider received 75 injected user messages, 75 replies and a function call with its result. All 173 KiB of text and result arrived in full, including a 16 KiB message and an 8 KiB result. A new app-server resuming by ID sent them again. This establishes no model limit.
+
+After `thread/compact/start` with that provider, the next request on resume carried the scripted summary and 72 of the injected user messages in full. It omitted the injected replies and tool pair. A fork sent the same summary and retained messages. The compaction notification, `thread/read` with turns, `thread/turns/list` with full items, `thread/items/list` and `thread/timeline/list` all omitted the summary. The only turns listed were those started after injection.
 
 In a text-only comparison, the scripted endpoint received the same instructions, tool definitions, message roles and text in the same order for an uninterrupted thread and a reconstructed one. The injected assistant message omitted the original's `status` and empty `annotations`. Item IDs, client metadata and the prompt cache key also differed.
 
@@ -328,6 +336,18 @@ This trial used 0.170.0 with a scripted model and the same isolation as the agen
 
 What isn't established: whether Codex takes a steer while it's still compacting, and what it does with a compaction asked while a turn goes on, which the hub doesn't ask.
 
+### What survives compaction
+
+**The completion marks when the new context took effect.** On 0.178.0 with a scripted custom provider, a high token count triggered automatic compaction after `turn/started` and before the new prompt's `userMessage`. This also happened after resuming by ID in a new process. A separate HTTP 400 during manual compaction produced a start, an error and a failed turn, with no completed `contextCompaction` item.
+
+With local compaction, the rollout file already had a `compacted` record when the completion arrived. Its `payload.message` held the summary with Codex's instructions around it. Its `payload.replacement_history` included earlier user messages and that summary. The schema marks the thread's file path unstable.
+
+In a fresh thread, injecting the matching earlier prompts, the summary and the subsequent exchange reproduced the order, roles and text of the sample messages in the next request. This held both after three ordinary turns and with [imported history](#adding-history-before-a-turn). The comparison excluded environment messages, instructions and other internal items.
+
+**A readable summary isn't guaranteed.** The ordinary notifications omitted it. With `experimentalRawEvents` on `thread/start`, `rawResponseItem/completed` carried the local summary. The schema reserves that option for internal use. A fresh app-server resuming the thread emitted no such event during compaction.
+
+With `capabilities.remote_compaction = "v2"`, the scripted provider returned an opaque `compaction` item in response to a `compaction_trigger`. The recorded `message` was empty. The next request kept the opaque item. This trial used synthetic data and establishes no live provider's choice of protocol.
+
 ## Thread goals
 
 **Setting an active goal can start work without a prompt.** On 0.177.4 with a scripted model, `thread/goal/set` on an idle thread started a turn. Codex started another after `turn/completed` while the goal was still active. Setting one during a turn let that turn finish first.
@@ -452,6 +472,19 @@ The [self-hosted VM guide](https://developers.openai.com/siwc/token-sharing-open
 Section 3.1 distinguishes requests arising from the user's activity from automations and background processes. It requires express consent for background use. It doesn't define background use or say whether a separate call to [title a chat](#automatic-titles) when the user sends a prompt counts.
 
 The [preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) allows local MCP tools, child agents and image input on models that accept it. It rejects Responses `tool_search`, hosted MCP servers and image generation, among other tools.
+
+**A subagent's report can leave the parent thread unable to take another prompt.** In a comparison on Codex 0.178.0, both subagents used `gpt-6.3-astra` at `xhigh` with `fork_turns: "none"`. Codex recorded each assignment as an `agent_message` containing `input_text` and `encrypted_content`.
+
+- With the machine's Codex login and the built-in `openai` provider, the subagent finished and the parent received its report.
+- With a ChatGPT plan connected through Roundhouse, the service refused the subagent's first request with HTTP 400 and `subscription_sharing_unsupported_capability` on `input`. The parent got HTTP 200 after the spawn, then the same 400 after Codex recorded the failure as an `agent_message` and again on a new text prompt. The service didn't identify the individual item.
+
+In a separate trial, a scripted endpoint returned HTTP 400 whenever the input contained an `agent_message`. After `thread/inject_items` added one, Codex sent it on the first prompt, on the next prompt and after a new app-server resumed the thread.
+
+Starting a new thread and injecting a user message, a tool call, its result and an assistant reply made no model request until the next prompt. That request contained all four items and the new prompt, with no `agent_message`. The scripted endpoint accepted it.
+
+**A fork can copy the rejected item.** On 0.178.0, injecting an `agent_message` between a successful turn and a refused one left it in the next request on a full fork. A fork with `beforeTurnId` naming the refused turn also sent it. A fork with `lastTurnId` naming the successful turn omitted it and kept the earlier prompt. This tested an item between turns. A report arriving during a turn could fall on a different side of that boundary.
+
+With a scripted HTTP 400 carrying the same code and parameter, Codex 0.178.0 reported `codexErrorInfo: other` in both `error` and `turn/completed`. Each message held the whole JSON body, including `error.code` and `error.param`. Those fields identify an unsupported input item. They don't say whether it came from the latest prompt or the saved conversation.
 
 ### Models on a ChatGPT plan
 

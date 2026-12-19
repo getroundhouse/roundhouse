@@ -41,7 +41,7 @@ impl Message {
                         (MessageKind::ProposalResponse, speaker)
                     }
                     PromptFrom::Session { .. } => (MessageKind::Prompt, Speaker::Agent),
-                    PromptFrom::Follow { .. } | PromptFrom::Unknown => return Ok(None),
+                    PromptFrom::Follow { .. } | PromptFrom::FreshContext | PromptFrom::Unknown => return Ok(None),
                 };
                 (kind, sender, prompt.text)
             }

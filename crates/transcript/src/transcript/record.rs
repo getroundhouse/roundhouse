@@ -247,8 +247,10 @@ impl Transcript {
         if self.read_only {
             return;
         }
-        let now = crate::rows::retry_at(&self.log, &self.model.borrow().at_work);
-        let before = std::mem::replace(&mut self.model.borrow_mut().retry_at, now);
+        let mut m = self.model.borrow_mut();
+        let now = crate::rows::retry_at(&self.log, &m.at_work).filter(|seq| Some(*seq) != m.retrying_fresh);
+        let before = std::mem::replace(&mut m.retry_at, now);
+        drop(m);
         if before == now {
             return;
         }

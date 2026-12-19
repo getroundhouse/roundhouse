@@ -123,7 +123,7 @@ impl Progress {
                 None
             },
             initialized: None,
-            switched: None,
+            fresh: None,
             claims: None,
             status: changed.then_some(StatusChange { status, turn, background_tasks: changed_tasks }),
             queue_held: held,

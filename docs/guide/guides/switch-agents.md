@@ -20,10 +20,12 @@ Implement the retry plan above. Keep the existing timeout.
 
 ## What the new agent sees
 
-With your next prompt, Roundhouse shares recent chat history with the new agent and its model provider. That can include your prompts, replies and tool results. Antigravity receives the history as text. If a command printed a secret, the new provider could receive it too. Open a separate chat to keep that output out of the new conversation.
+With your next prompt, Roundhouse shares the conversation with the new agent and its model provider. Your prompts, the agent’s final replies, proposed plans and your answers to questions and proposals take priority. If there’s room, Roundhouse adds recent tool calls and their results. Antigravity receives the history as text.
+
+If a command printed a secret, the new provider could receive it too. Open a separate chat to keep that output out of the new conversation.
 
 Each switch starts a fresh conversation for the agent, even when you switch back. If Claude Code plans a change and Codex implements it, Claude Code can review what Codex did when you switch back. Each agent starts with its default model and effort.
 
-The full transcript stays in the chat. In a long chat, an early decision can fall outside what the new agent receives. You can ask it to look up an earlier exchange, or repeat a constraint in your prompt.
+The full transcript stays in the chat. If the conversation is too long, Roundhouse keeps the most recent exchanges and may shorten long messages. An early decision or the contents of an attachment can be missing. You can ask the agent to look up an earlier exchange, repeat a constraint or attach a file again.
 
 To start with the same files and a separate conversation, open a new chat with the `+` beside the chat tabs.

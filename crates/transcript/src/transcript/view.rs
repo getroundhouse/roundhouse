@@ -212,6 +212,7 @@ impl Transcript {
             return;
         }
         self.find_on_new_connection();
+        self.model.borrow_mut().fresh_unavailable = false;
         self.model.borrow_mut().pictures.retain(|_, picture| !matches!(picture, Loaded::Unreadable));
         self.linked.caught_up_again(cx);
         // A row asks for its pictures as it's drawn, and the list keeps each row it has drawn until it's out of date.

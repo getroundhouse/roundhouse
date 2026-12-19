@@ -278,28 +278,32 @@ async fn switching_back_after_a_failed_start_or_an_unexpected_exit_never_replays
     }
 }
 
+pub(super) fn missing_handoff(dir: &std::path::Path, older_worker: bool) -> (Arc<Hub>, Arc<Asked>) {
+    use protocol::worker::{HelloReply, WorkerRequest, WorkerResponse};
+    let mut agents = descriptions();
+    if !older_worker {
+        agents[1].capabilities.conversation.handoff = None;
+    }
+    hub_whose_stand_ins_answer_first(dir, agents, move |request| {
+        let WorkerRequest::Hello(hello) = request else { return None };
+        older_worker.then(|| {
+            Ok(WorkerResponse::Hello(HelloReply {
+                protocol_version: hello.protocol_version,
+                streams: false,
+                durable_retries_v1: false,
+                build: None,
+                reports_what_it_holds: true,
+                takes_history: Vec::new(),
+            }))
+        })
+    })
+}
+
 #[tokio::test]
 async fn an_older_worker_or_an_agent_without_handoff_support_cannot_take_over() {
-    use protocol::worker::{HelloReply, WorkerRequest, WorkerResponse};
     for older_worker in [true, false] {
         let dir = tempfile::tempdir().unwrap();
-        let mut agents = descriptions();
-        if !older_worker {
-            agents[1].capabilities.conversation.handoff = None;
-        }
-        let (hub, asked) = hub_whose_stand_ins_answer_first(dir.path(), agents, move |request| {
-            let WorkerRequest::Hello(hello) = request else { return None };
-            older_worker.then(|| {
-                Ok(WorkerResponse::Hello(HelloReply {
-                    protocol_version: hello.protocol_version,
-                    streams: false,
-                    durable_retries_v1: false,
-                    build: None,
-                    reports_what_it_holds: true,
-                    takes_history: Vec::new(),
-                }))
-            })
-        });
+        let (hub, asked) = missing_handoff(dir.path(), older_worker);
         let (_, chat) = a_chat(&hub).await;
         let id = &chat.id;
         a_turn(&hub, &asked, id, Prompt::new("plan"), None).await;

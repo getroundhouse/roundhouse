@@ -3,9 +3,9 @@
 use client_ui::on_boards::{Approval, Response, TranscriptCard};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
-use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _, div};
+use gpui_kit::{App, IntoElement as _, ParentElement as _, Styled as _, Window, div};
 use look::on_boards::Undecided;
-use look::{ButtonKind, ControlSize, Reach, Space, Type, Typeset as _};
+use look::{ControlSize, Reach, Space, Type, Typeset as _};
 
 use super::approvals::actions;
 use super::plan;
@@ -47,7 +47,7 @@ pub fn entry(entry: Entry) -> Undecided {
             cx,
         )
         .into_any_element(),
-        Entry::Failure => failure().into_any_element(),
+        Entry::Failure => failure(window, cx).into_any_element(),
     })
 }
 
@@ -79,13 +79,13 @@ pub fn badge_reminder(location: client_ui::CardLocation) -> Undecided {
     super::approvals::review_at("Question", BADGE, location)
 }
 
-fn failure() -> TranscriptCard {
+fn failure(window: &Window, cx: &App) -> TranscriptCard {
     TranscriptCard {
         title: "Claude lost the connection".into(),
         icon: Lucide::CircleX,
         body: div().child("The request timed out while Claude was reading the build log."),
         response: Response::Retry(
-            look::button("retry", ButtonKind::Outlined, ControlSize::Regular, "Retry").into_any_element(),
+            crate::retry_controls(1).buttons(ControlSize::Regular, window, cx).into_any_element(),
         ),
     }
 }

@@ -39,7 +39,7 @@ impl LiveSession {
             return Err(ApiError::new(ErrorCode::Conflict, "the chat is no longer on this run"));
         }
         let id = self.id.clone();
-        let items = hub.blocking(move |store| store.recent_history(&id)).await?;
+        let items = hub.blocking(move |store| store.history_through(&id, None)).await?;
         Ok(RecentHistory { items })
     }
 }

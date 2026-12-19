@@ -52,6 +52,9 @@ pub enum PromptFrom {
         #[n(1)]
         session: SessionId,
     },
+    /// The hub sends “Continue” as the first prompt of a fresh conversation at the person's request.
+    #[n(7)]
+    FreshContext,
     /// One this build doesn't know, from a newer hub, which isn't the person's.
     #[serde(other)]
     #[n(6)]
@@ -70,6 +73,7 @@ impl PromptFrom {
             PromptFrom::QuestionReply { .. }
             | PromptFrom::ProposalResponse { .. }
             | PromptFrom::Follow { .. }
+            | PromptFrom::FreshContext
             | PromptFrom::Unknown => false,
         }
     }
@@ -90,6 +94,7 @@ impl PromptFrom {
             | PromptFrom::QuestionReply { .. }
             | PromptFrom::ProposalResponse { .. }
             | PromptFrom::Follow { .. }
+            | PromptFrom::FreshContext
             | PromptFrom::Unknown => None,
         }
     }

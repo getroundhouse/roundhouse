@@ -17,7 +17,7 @@ An agent can hand out work in three ways, and which it picks decides what the wo
 
 - **A new workspace** has a separate worktree and branch. Use one when the change needs a separate pull request or when agents would otherwise edit the same files.
 - **A chat in the same workspace** shares its files and branch. It's for work on the same change: a review, a second opinion from another model, something to look into, or the next step once this one is done.
-- **A subagent** works inside the turn of the Claude or Codex agent that started it. It’s useful for a quick search.
+- **A subagent** works inside the turn of the agent that started it. Claude Code and Codex on the machine’s login can use one for a quick search. With a [connected ChatGPT plan](../guides/connect-codex.md), ask Codex to start another chat.
 
 > [!TIP]
 > Unlike a subagent, a chat an agent starts can be with [any agent supported by Roundhouse](../reference/chats/models-and-plan-mode.md#choose-the-agent), such as Codex reviewing what Claude wrote. It can also run on [another of your accounts](../reference/settings.md#put-chats-on-accounts-automatically), so a big job spreads across your subscriptions.

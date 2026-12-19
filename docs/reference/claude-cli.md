@@ -87,6 +87,12 @@ In a text-only comparison, the scripted endpoint received identical user and ass
 
 In live trials at Low effort, `claude-haiku-5-5` accepted a short exchange from Luna, including a file read translated into a tool call and its result. Haiku used a value from that result in code after the file was removed. It also recalled a separate value after a restart with the transcript file removed. The trials didn't cover signed thinking blocks.
 
+**A transcript can hold more than the next model request.** In a scripted trial with `--bare` on 2.1.351, a synthetic file held 75 user messages, 75 replies and a tool call with its result. The text and result totaled 173 KiB, including a 16 KiB message and an 8 KiB result. All reached the endpoint in full, with matching tool IDs, both on the first prompt and after resuming by ID with the source file gone.
+
+After `/compact`, the session file still contained the first message. A new process resuming by ID sent the scripted summary and none of the original messages in full. Forking that compacted session also sent the summary. The fork's file omitted the first message. These observations describe what the CLI sent to a local endpoint. They establish no model limit.
+
+**Automatic compaction can keep messages from before the boundary.** On 2.1.351, a high token count from a scripted endpoint triggered compaction after the next prompt's `command_lifecycle` said `started`. The boundary's `compact_metadata.preserved_messages.all_uuids` identified the preceding assistant reply and that prompt in the session file. The next request included both after the summary. Resuming again by ID kept them.
+
 ## Listing models before a prompt
 
 On macOS, Claude Code 2.1.346 answered the `initialize` control request with five entries in `models`, including `default`. Each named a picker value, the resolved model ID, a display name and the supported effort levels. The default and `opus` resolved to the same ID.

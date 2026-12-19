@@ -8,9 +8,10 @@ use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::call::Read;
 use protocol::capability::calls::output::{Ended, FileOutcome};
 use protocol::capability::calls::{Call, CallOutput};
+use protocol::capability::conversation::HistoryFormat;
 use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::fixtures::{approval_request, cancelled, decided, deny, question as asked_as};
-use protocol::model::{Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
+use protocol::model::{AgentKind, Lately, LatelyCall, LatelyResult, OpenApproval, Seq, Subagent, SubagentStatus};
 
 use super::{Answer, Around, Asked, Closes, Reply, Settled, block_key, retry_at};
 use crate::fixtures::{
@@ -358,7 +359,6 @@ fn only_a_change_to_a_file_that_was_there_has_lines_to_count() {
     assert_eq!(over.result().and_then(Answer::hunks), Some(&[hunk][..]));
 }
 
-/// Only the card the turn ended on has it, and only while the agent is still stopped there.
 #[test]
 fn only_the_card_the_newest_turn_ended_on_offers_retry_until_something_is_sent() {
     let taken = |prompt| EventBody::PromptTaken { prompt };
@@ -375,15 +375,23 @@ fn only_the_card_the_newest_turn_ended_on_offers_retry_until_something_is_sent()
     let twice = log(turns.clone());
     let mut at_work = AtWork { reply_seq: Seq::new(8), ..AtWork::default() };
     assert_eq!(retry_at(&twice, &at_work), None, "the record doesn't say the turn failed");
-
     at_work.failed = true;
-
     assert_eq!(retry_at(&twice, &at_work), Some(Seq::new(7)), "not the older turn's");
     let reopened = event(Seq::new(9), protocol::fixtures::conversation_opened("thread".into()));
     let restarted = log(turns.iter().cloned().chain([reopened]));
     assert_eq!(retry_at(&restarted, &at_work), Some(Seq::new(7)), "restarting sent nothing");
-    let sent = log(turns.iter().cloned().chain([event(Seq::new(9), prompt("Try Sonnet"))]));
-    assert_eq!(retry_at(&sent, &at_work), None, "something has been sent since");
+    let switched = EventBody::AgentChanged {
+        from: AgentKind::Claude,
+        to: AgentKind::Codex,
+        from_name: "Claude".into(),
+        to_name: "Codex".into(),
+        history: HistoryFormat::Messages,
+    };
+    let compact = EventBody::CompactionAsked { client_msg_id: None, keeping: None };
+    for next in [prompt("Try Sonnet"), switched, compact] {
+        let sent = log(turns.iter().cloned().chain([event(Seq::new(9), next)]));
+        assert_eq!(retry_at(&sent, &at_work), None, "the chat has moved on");
+    }
     let taken_since = [event(Seq::new(9), prompt("Continue")), event(Seq::new(10), taken(Seq::new(9)))];
     let ran = log(turns.into_iter().chain(taken_since));
     assert_eq!(retry_at(&ran, &at_work), None, "its prompt taken and its turn begun, before the record says so");

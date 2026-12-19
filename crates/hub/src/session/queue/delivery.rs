@@ -64,7 +64,8 @@ impl QueueWatch {
         let went_away = to == SessionStatus::Interrupted && from != SessionStatus::Interrupted;
         // Only the person's prompt lets a held queue go on. One the hub wrote, such as an answer to a proposal, goes
         // from the queue once the queue's let go, or when the person sends it now, which sends only it.
-        let held = if matches!(body, EventBody::UserPrompt { from, .. } if from.is_person()) {
+        let held = if matches!(body, EventBody::UserPrompt { from: PromptFrom::Person | PromptFrom::FreshContext, .. })
+        {
             false
         } else {
             self.held || stopped || went_away || never_started

@@ -154,6 +154,7 @@ impl Outline {
                             };
                             told(crate::follow_news_icon(news), said)
                         }
+                        PromptFrom::FreshContext => told(IconName::RotateCw, crate::rows::RESTARTED.into()),
                         PromptFrom::Person | PromptFrom::Session { .. } | PromptFrom::Unknown => {
                             number += 1;
                             Kind::Prompt { line: line.clone(), number }

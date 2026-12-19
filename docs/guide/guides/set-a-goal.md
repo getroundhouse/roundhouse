@@ -45,4 +45,6 @@ When Codex reports **Goal met**, the objective, time and tokens used stay in the
 
 Switching to Plan mode pauses an active goal. Leave Plan mode to resume it. If the Codex process stops, Roundhouse pauses any unfinished active goal before reopening the chat.
 
+**Retry** keeps the goal. [Retry with fresh context](restart-with-fresh-context.md) starts a new conversation without the goal or its token budget.
+
 Quitting the app leaves the [hub](../concepts/the-hub.md) running. Pause the goal before you leave if you want Codex to wait.

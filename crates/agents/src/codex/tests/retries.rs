@@ -119,6 +119,45 @@ async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
 }
 
 #[tokio::test]
+async fn only_a_refusal_of_an_unsupported_input_item_suggests_fresh_context() {
+    let code = "subscription_sharing_unsupported_capability";
+    let words = "This item isn't supported.";
+    let refusal = |code: &str, param: &str| json!({"error":{"type":"invalid_request_error","code":code,"param":param,"message":words}});
+    let problem = |info: &str, body: &Value| json!({"codexErrorInfo":info,"message":body.to_string()});
+    let input = refusal(code, "input");
+    let missing_param = json!({"status":400,"error":{"code":code,"message":words}});
+    let mut wrong_status = input.clone();
+    wrong_status["status"] = json!(503);
+    for (problem, kind) in [
+        (problem("other", &input), FailureKind::UnsupportedInput),
+        (problem("badRequest", &input), FailureKind::UnsupportedInput),
+        (problem("other", &refusal(code, "tools")), FailureKind::Refused),
+        (problem("other", &refusal("invalid_value", "input")), FailureKind::Refused),
+        (problem("other", &missing_param), FailureKind::Refused),
+        (problem("other", &wrong_status), FailureKind::Refused),
+        (json!({"codexErrorInfo":"badRequest","message":words}), FailureKind::Refused),
+        (json!({"codexErrorInfo":"usageLimitExceeded","message":words}), FailureKind::Limit),
+    ] {
+        let output =
+            play(vec![turn("thread", "root-turn", "inProgress"), error(false, &problem), failed(&problem)]).await;
+        let failure = only_failure(&output);
+        assert_eq!(failure.kind, kind, "{problem}");
+        assert_eq!(failure.message, words);
+    }
+}
+
+#[tokio::test]
+async fn an_unsupported_input_item_needs_no_provider_wording_or_repeat_in_the_turn() {
+    let body = json!({"status":400,"error":{"code":"subscription_sharing_unsupported_capability","param":"input"}});
+    let problem = json!({"codexErrorInfo":"other","message":body.to_string()});
+    let output =
+        play(vec![turn("thread", "root-turn", "inProgress"), error(false, &problem), failed(&Value::Null)]).await;
+    let failure = only_failure(&output);
+    assert_eq!(failure.kind, FailureKind::UnsupportedInput);
+    assert_eq!(failure.message, "The service rejected an unsupported input item.");
+}
+
+#[tokio::test]
 async fn a_bad_request_without_a_reason_explains_how_to_restart_and_try_again() {
     for message in [Some("Bad Request"), None] {
         let body = json!({"error":{"message":message,"type":null,"code":null,"param":null},"status":400});

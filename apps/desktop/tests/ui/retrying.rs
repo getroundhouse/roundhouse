@@ -2,29 +2,27 @@
 
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use protocol::capability::turns::OwnTurn;
+use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::event::{
     AgentTask, EndedTask, EventBody, FailureKind, RequestFailure, TaskKind, TaskOutcome, TurnOutcome,
 };
-use protocol::model::{Seq, SessionId};
-use test_hub::{AgentGate, AgentTurn, ScriptedAgents};
+use protocol::model::{Seq, SessionId, SessionStatus};
+use test_hub::{AgentGate, AgentTurn, ScriptedAgents, TestHub};
 
-use crate::support::{Ui, click, scripted_workspace, under_the_middle_of};
+use crate::support::{Ui, click, open_on_the_chat, scripted_workspace, under_the_middle_of};
 
 const RATE_LIMIT_SAID: &str = "You've reached your usage limit. Manage it at https://example.com/usage, to continue.";
 
 fn fail_rate_limit(turn: &mut AgentTurn) {
-    turn.event(EventBody::RequestFailed {
-        subagent: None,
-        failure: RequestFailure {
-            message: RATE_LIMIT_SAID.into(),
-            kind: FailureKind::Limit,
-            resets_at_ms: Some(1_700_000_000_000),
-        },
-        again: None,
-    });
+    fail(turn, FailureKind::Limit, RATE_LIMIT_SAID, Some(1_700_000_000_000));
+}
+
+fn fail(turn: &mut AgentTurn, kind: FailureKind, message: &str, resets_at_ms: Option<i64>) {
+    let failure = RequestFailure { kind, message: message.into(), resets_at_ms };
+    turn.event(EventBody::RequestFailed { subagent: None, failure, again: None });
     turn.end_with(EventBody::TurnEnded {
         outcome: TurnOutcome::Error,
-        result: Some(RATE_LIMIT_SAID.into()),
+        result: Some(message.into()),
         errors: Vec::new(),
         duration_ms: Some(1),
         cost_usd: Some(0.0),
@@ -115,6 +113,78 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     ui.wait("the turn it started to end", |ui| ended(ui) == 2);
     assert_eq!(prompts(&ui), ["fail:rate_limit", "Continue"]);
     assert!(!ui.has(retry(card)), "the agent carried on past it");
+}
+
+fn refused(cx: &mut TestAppContext, kind: FailureKind) -> (TestHub, Ui<'_>, Seq) {
+    let hub = TestHub::builder().scripted_agent().agents(agents::descriptions()).build();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    // The same words, whether or not the service identified the unsupported input.
+    hub.queue_turn(move |mut turn| async move {
+        fail(&mut turn, kind, "One item in this conversation is unsupported.", None);
+    });
+    ui.paste_text("check the tests");
+    ui.press("enter");
+    let transcript = ui.transcript().unwrap();
+    let offered = |ui: &Ui| ui.cx.read_entity(&transcript, |t, _| t.retry_offered_at());
+    ui.wait("Retry", |ui| offered(ui).is_some_and(|seq| ui.visible(retry(seq))));
+    let card = offered(&ui).unwrap();
+    ui.paste_text("something for later");
+    (hub, ui, card)
+}
+
+fn options(card: Seq) -> ElementId {
+    ElementId::NamedInteger("retry-options".into(), card.get())
+}
+
+fn fresh(card: Seq) -> ElementId {
+    ElementId::NamedInteger("fresh-context".into(), card.get())
+}
+
+#[gpui_kit::test]
+fn the_arrow_only_opens_the_menu_and_choosing_fresh_retries_in_the_same_chat(cx: &mut TestAppContext) {
+    let (hub, mut ui, card) = refused(cx, FailureKind::Refused);
+    let chat = ui.active_chat();
+    assert!(!ui.has(fresh(card)));
+    assert!(!ui.has(ElementId::NamedInteger("retry-suggestion".into(), card.get())));
+    let held = hub.wire().hold(|request| matches!(request, ClientRequest::SessionRetryFresh(_)));
+    ui.click(options(card));
+    assert_eq!(hub.asked().count("session_retry_fresh"), 0);
+    ui.click_menu_item("Retry with fresh context");
+    ui.wait("the request on its way", |_| held.held() == 1);
+    assert!(!ui.has(retry(card)) && !ui.has(options(card)));
+    assert_eq!(prompts(&ui), ["check the tests"]);
+    held.let_go();
+    ui.wait("the next turn to end", |ui| {
+        ui.events().iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count() == 2
+    });
+    assert_eq!(ui.active_chat(), chat);
+    assert_eq!(ui.composer_text(), "something for later");
+    assert_eq!(hub.asked().count("session_retry_fresh"), 1);
+    assert_eq!(ui.shown("failed-request").len(), 1);
+    assert!(!ui.has(retry(card)) && !ui.has(fresh(card)) && !ui.has(options(card)));
+    assert_eq!(ui.shown("restarted-fresh").len(), 1);
+    assert_eq!(ui.shown("bubble/").len(), 1, "only the original prompt has a bubble");
+}
+
+#[gpui_kit::test]
+fn the_direct_suggestion_for_unsupported_input_leaves_plain_retry_on_an_old_hub(cx: &mut TestAppContext) {
+    let (hub, mut ui, card) = refused(cx, FailureKind::UnsupportedInput);
+    assert!(ui.visible(options(card)));
+    assert!(ui.visible(ElementId::NamedInteger("retry-suggestion".into(), card.get())));
+    hub.wire().refuse(
+        |request| matches!(request, ClientRequest::SessionRetryFresh(_)),
+        ApiError::new(ErrorCode::Unsupported, "unknown"),
+    );
+    ui.click(fresh(card));
+    ui.wait("the refusal", |ui| ui.view().error.is_some() && ui.visible(retry(card)));
+    assert!(!ui.has(fresh(card)) && !ui.has(options(card)));
+    assert_eq!(prompts(&ui), ["check the tests"]);
+    assert_eq!(ui.composer_text(), "something for later");
+    assert_eq!(hub.agent().started_specs().len(), 1);
+    assert_eq!(hub.asked().count("session_retry_fresh"), 1);
 }
 
 fn queue_failing_chain(hub: &test_hub::TestHub) -> [(AgentGate, AgentGate); 2] {

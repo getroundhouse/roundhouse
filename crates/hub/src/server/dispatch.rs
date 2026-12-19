@@ -328,6 +328,10 @@ async fn perform<T: protocol::client::Respond>(
             reply(())
         }
         R::SessionSwitchAgent(asked, reply) => reply(hub.live_session(&asked.id).await?.switch_agent(asked).await?),
+        R::SessionRetryFresh(sessions::SessionRetryFresh { id, reply_seq }, reply) => {
+            hub.live_session(&id).await?.retry_fresh(reply_seq).await?;
+            reply(())
+        }
         R::SessionConfigure(sessions::SessionConfigure { id, settings }, reply) => {
             reply(hub.session_configure(id, settings).await?)
         }

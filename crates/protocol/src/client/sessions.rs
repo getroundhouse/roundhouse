@@ -49,6 +49,14 @@ pub struct SessionSwitchAgent {
     pub reply_seq: Seq,
 }
 
+/// Start a new conversation with this chat's history and send “Continue” once. The named reply must
+/// still be the newest failed request, with no later prompt or agent switch.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionRetryFresh {
+    pub id: SessionId,
+    pub reply_seq: Seq,
+}
+
 /// A setting left out is left as it is. Fails, saving nothing, if the running agent refuses, though it may already have
 /// taken the settings before the one it refused. Refused for what a new chat would be refused, or a model the chat's
 /// [`ModelList`](crate::model::ModelList) doesn't list. With no agent running, a change of mode is an `AgentMode`.

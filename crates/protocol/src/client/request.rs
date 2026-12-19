@@ -279,6 +279,8 @@ pub trait Client {
 
     #[call(stream = independent, retry = durable)]
     fn session_switch_agent(request: sessions::SessionSwitchAgent) -> Session;
+    #[call(stream = independent, retry = never)]
+    fn session_retry_fresh(request: sessions::SessionRetryFresh) -> ();
     #[call(stream = independent, retry = durable)]
     fn session_configure(request: sessions::SessionConfigure) -> Session;
     #[call(stream = independent, retry = durable)]

@@ -26,6 +26,8 @@ pub enum FailureKind {
     ServerError,
     /// The model's API refused what it was sent, such as a model it doesn't have.
     Refused,
+    /// The service rejected an input item. It could be in the prompt or the saved conversation.
+    UnsupportedInput,
     /// The CLI didn't say which, or said something this build doesn't know.
     #[default]
     #[serde(other)]
