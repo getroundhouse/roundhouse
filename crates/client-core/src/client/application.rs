@@ -111,9 +111,9 @@ impl Connection {
         let hub = HubKey::from(closer.hub_key().ok_or(Error::Unauthorized)?);
         let device = DeviceId::from(closer.client_key().ok_or(Error::Unauthorized)?);
         let mut application = Application::new(Scope { hub, device }, client, schedule);
-        let (signal, closed) = flume::bounded(1);
+        let (signal, disconnected) = flume::bounded(1);
         application.lifetime =
-            Some(Lifetime { failure: Mutex::default(), closed, signal, owner: Arc::downgrade(&closer) });
+            Some(Lifetime { failure: Mutex::default(), closed: disconnected, signal, owner: Arc::downgrade(&closer) });
         let inner = Arc::new(Inner { application: application.into(), ..inner });
         let connection = Self { inner, closer };
         let ended = connection.application_ended();
