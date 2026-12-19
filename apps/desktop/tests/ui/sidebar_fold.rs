@@ -59,7 +59,7 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
 
     ui.click(project_row(&repo));
 
-    let made = client.workspace_create(&repo, None, None, None).unwrap().id;
+    let made = test_hub::create_workspace(&client, &repo).unwrap().id;
     ui.wait("with nothing to collapse: the workspace", |ui| ui.view().visible_workspaces().len() == 1);
     assert!(
         ui.has(row(&made)),

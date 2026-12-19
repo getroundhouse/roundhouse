@@ -202,7 +202,7 @@ fn comment_on_a_txt(ui: &mut Ui<'_>, client: &Connection, diff: &Diff, text: &st
     ui.press("enter");
     let mut saved = Vec::new();
     ui.wait("the comment to be saved", |_| {
-        saved = client.comment_list(&workspace).unwrap();
+        saved = test_hub::listed_comments(client, &workspace);
         !saved.is_empty()
     });
     let comment = saved.remove(0);
@@ -255,7 +255,7 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     ui.press("enter");
     let mut edited = Vec::new();
     ui.wait("the edit to be saved", |_| {
-        edited = client.comment_list(&workspace).unwrap();
+        edited = test_hub::listed_comments(&client, &workspace);
         edited.len() == 1 && edited[0].id == comment.id && edited[0].text == "Why two? And not three?"
     });
     ui.wait("the edit to show", |ui| ui.comments(&diff).first().is_some_and(|c| c.text == "Why two? And not three?"));
@@ -268,7 +268,7 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     // A delete would take it off the diff straight away, before the hub answers.
     let shown: Vec<_> = ui.comments(&diff).into_iter().map(|c| c.id).collect();
     assert_eq!(shown, std::slice::from_ref(&comment.id), "added to the chat, it stays on the diff");
-    assert_eq!(client.comment_list(&workspace).unwrap(), edited, "and in the hub");
+    assert_eq!(test_hub::listed_comments(&client, &workspace), edited, "and in the hub");
 }
 
 /// Space is typed in a comment when pressed through the window's bindings, as it is when typed, where a binding for it

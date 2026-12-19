@@ -6,10 +6,10 @@ use client_core::Connection;
 use hub::GithubPullRequestState::{Merged, Open};
 use hub::Watchers;
 use protocol::client::subscriptions::Subject;
-use protocol::model::{BranchName, Head, PrState, PullRequestLinked, WorkspaceId};
+use protocol::model::{BranchName, Head, PrState, WorkspaceId};
 
 use crate::carrying_on::update;
-use crate::support::github::{StandInGithub, workspace_on_github};
+use crate::support::github::{StandInGithub, pull_request_on, workspace_on_github};
 use crate::support::{self, is_alive, started_pid, wait_for_turn_end, wait_until};
 
 fn recorded(client: &Connection, id: &WorkspaceId) -> Option<u64> {
@@ -17,20 +17,20 @@ fn recorded(client: &Connection, id: &WorkspaceId) -> Option<u64> {
 }
 
 #[test]
-fn one_client_asking_records_the_pull_request_for_every_client_and_for_after_a_restart() {
+fn following_a_workspace_records_its_pull_request_for_other_clients_and_after_a_restart() {
     let github = StandInGithub::start();
     let (mut daemon, _gh) = github.daemon();
     let client = daemon.client();
     let (workspace, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
 
-    let asked = client.workspace_pull_request(&workspace.id).unwrap().unwrap();
+    let asked = pull_request_on(&client, &workspace.id, |pr| pr.pull_request.number.get() == 7);
     github.fail(true);
     daemon.restart_hub();
     let client = daemon.client();
 
     let url = "https://github.com/example/project/pull/7";
-    let said = asked.pull_request.said();
+    let said = &asked.pull_request.summary;
     assert_eq!((asked.pull_request.number.get(), said.state, said.about.url.as_str()), (7, PrState::Open, url));
     // GitHub is out of reach, so this is what the last hub found.
     assert_eq!(recorded(&client, &workspace.id), Some(7), "kept through the restart");
@@ -44,46 +44,21 @@ fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
     let client = daemon.client();
     let (workspace, _) = workspace_on_github(&daemon, &client);
     let branch = workspace.branch.as_str();
-    let read = || client.workspace_pull_request(&workspace.id).unwrap();
-    let found = || support::workspace(&client, &workspace.id).pull_request_link;
-    let looked_and_found_none = Some(PullRequestLinked { link: None });
+    let following = client.follow(Subject::Workspace { id: workspace.id.clone() }).unwrap();
+    support::wait_for_pull_request_looked_for(&client, &workspace.id);
+    assert_eq!(recorded(&client, &workspace.id), None, "pushed nowhere");
+    assert_eq!(github.queries(), 0);
+    drop(following);
 
-    // Pushed nowhere, so there's none, which needs nothing of GitHub to say.
-    github.say_from(7, Merged, branch);
-    let unpushed = (read(), github.queries());
-    // Pushed, to a branch whose only pull request merged from an earlier branch of the same name.
-    github.push(&workspace);
-    let earlier = (read(), found());
-    // Opened from it, with a commit someone else pushed, which the worktree hasn't fetched.
     github.say_from(8, Open, branch);
-    let opened = read();
-    // GitHub out of reach says nothing about it, so what was known is kept.
-    github.fail(true);
-    let out_of_reach = read();
-    github.fail(false);
-    // Merged since, and a newer one opened from the branch.
+    github.push(&workspace);
+    let opened = pull_request_on(&client, &workspace.id, |pr| pr.pull_request.number.get() == 8);
+    assert_eq!((opened.local.ahead, opened.local.behind), (0, 1), "with a commit to pull");
+
     github.say_from(8, Merged, branch);
     github.say_from(9, Open, branch);
-    let newer = read();
-    // Gone from the branch, as when its head is changed to another, so the branch has none.
-    github.say_from(9, Open, "another-branch");
-    let gone = (read(), found());
-
-    assert_eq!(unpushed, (None, 0), "pushed nowhere");
-    assert_eq!(earlier, (None, looked_and_found_none.clone()), "an earlier branch's: looked, and found none");
-    let opened = opened.expect("opened from the branch");
-    assert_eq!(
-        (opened.pull_request.number.get(), opened.local.ahead, opened.local.behind),
-        (8, 0, 1),
-        "with a commit to pull"
-    );
-    assert_eq!(out_of_reach.map(|pr| pr.pull_request.number.get()), Some(8), "kept while GitHub is out of reach");
-    assert_eq!(
-        newer.map(|pr| (pr.pull_request.number.get(), pr.pull_request.said().state)),
-        Some((9, PrState::Open)),
-        "the newer one"
-    );
-    assert_eq!(gone, (None, looked_and_found_none), "gone from the branch: looked, and found none");
+    let newer = pull_request_on(&client, &workspace.id, |pr| pr.pull_request.number.get() == 9);
+    assert_eq!(newer.pull_request.summary.state, PrState::Open);
 }
 
 /// The hub starts as it does after an update, when nobody has opened any workspace yet. Both are read as the machine's
@@ -121,15 +96,16 @@ fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged
     let client = daemon.client();
     let (workspace, _) = github.pushed_workspace(&daemon, &client);
     github.say_from(7, Open, workspace.branch.as_str());
-    client.workspace_pull_request(&workspace.id).unwrap();
+    pull_request_on(&client, &workspace.id, |pr| pr.pull_request.summary.state == PrState::Open);
     github.say_from(7, Merged, workspace.branch.as_str());
-    let merged = client.workspace_pull_request(&workspace.id).unwrap().map(|pr| pr.pull_request.said().state);
+    let merged = pull_request_on(&client, &workspace.id, |pr| pr.pull_request.summary.state == PrState::Merged);
     let head = |client: &Connection| {
         let known = |branches: Option<&_>| branches.is_some();
         support::branches_once(client, &workspace.id, "the branches", known).map(|branches| branches.head)
     };
     let started_on = Head::Branch { name: workspace.branch.clone() };
-    assert_eq!((head(&client), merged), (Some(started_on), Some(PrState::Merged)), "known before it moves");
+    assert_eq!(head(&client), Some(started_on), "known before it moves");
+    assert_eq!(merged.pull_request.number.get(), 7);
 
     support::git(Path::new(&workspace.path.unwrap()), &["switch", "-q", "-c", "next-thing"]);
 
@@ -203,10 +179,6 @@ fn reads_nobody_asked_for_leave_the_last_of_githubs_limit_to_the_rest() {
 
     assert_eq!(github.queries(), asked + 1, "it asked only which pull requests the branch has");
     assert_eq!(recorded(&client, &workspace.id), None, "it wasn't read");
-    let read = client.workspace_pull_request(&workspace.id).unwrap();
-    assert_eq!(
-        read.map(|pr| pr.pull_request.number.get()),
-        Some(7),
-        "what's left is there for a read someone waits on"
-    );
+    let read = pull_request_on(&client, &workspace.id, |pr| pr.pull_request.number.get() == 7);
+    assert_eq!(read.pull_request.summary.state, PrState::Open);
 }

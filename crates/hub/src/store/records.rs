@@ -1,5 +1,4 @@
 use protocol::client::listed::SessionRecords;
-use protocol::client::records::Projects;
 use protocol::model::{Account, Records, Rev, SessionId};
 use rusqlite::{Row, Transaction};
 
@@ -19,38 +18,11 @@ use super::tool_servers::tool_servers;
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Scan, Store, StoreError, current_rev, lock};
 
-fn project_records(tx: &Transaction<'_>) -> rusqlite::Result<Projects> {
-    Ok(Projects {
-        projects: rows(
-            tx,
-            &format!("SELECT {} FROM projects ORDER BY name, id", ProjectColumns::LIST),
-            project_from_row,
-        )?,
-        repositories: rows(
-            tx,
-            &format!("SELECT {} FROM repositories ORDER BY project_id, position", RepositoryColumns::LIST),
-            repository_from_row,
-        )?,
-    })
-}
-
 impl Store {
     pub(crate) fn catalog_accounts(&self, scan: &Scan) -> Result<(Rev, Vec<Account>), StoreError> {
         let mut conn = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
         let tx = conn.transaction()?;
         let listed = (current_rev(&tx)?, accounts(&tx, Some(scan))?);
-        tx.commit()?;
-        Ok(listed)
-    }
-
-    /// A project added between two reads must appear with its repositories or not at all.
-    pub(crate) fn list_project_records(&self) -> Result<Projects, StoreError> {
-        let mut conn = lock(&self.reader);
-        let tx = conn.transaction()?;
-        let mut listed = project_records(&tx)?;
-        listed.projects.retain(|p| p.archived_at_ms.is_none());
-        let active = listed.projects.iter().map(|p| &p.id).collect::<std::collections::HashSet<_>>();
-        listed.repositories.retain(|r| !r.detached && active.contains(&r.project_id));
         tx.commit()?;
         Ok(listed)
     }
@@ -64,10 +36,17 @@ impl Store {
             rows(&tx, &format!("SELECT {} FROM sessions ORDER BY created_at_ms, id", SessionColumns::LIST), |row| {
                 session_from_row(row).map(|stored| stored.session)
             })?;
-        let Projects { projects, repositories } = project_records(&tx)?;
         let records = Records {
-            projects,
-            repositories,
+            projects: rows(
+                &tx,
+                &format!("SELECT {} FROM projects ORDER BY name, id", ProjectColumns::LIST),
+                project_from_row,
+            )?,
+            repositories: rows(
+                &tx,
+                &format!("SELECT {} FROM repositories ORDER BY project_id, position", RepositoryColumns::LIST),
+                repository_from_row,
+            )?,
             workspaces: rows(
                 &tx,
                 &format!("SELECT {} FROM workspaces ORDER BY created_at_ms, id", WorkspaceColumns::LIST),

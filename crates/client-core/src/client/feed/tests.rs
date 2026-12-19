@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use protocol::client::listed::Listed;
 use protocol::client::new_workspace::NewWorkspaceMade;
-use protocol::client::sessions::Sessions;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, admin};
 use protocol::model::{AgentDescription, AgentKind, NewWorkspaceDraftToKeep, Rev, Session, Title, Workspace};
 
@@ -93,7 +92,7 @@ fn a_hub_that_refuses_to_describe_its_agents_still_has_its_records_followed() {
 
 /// The stand-in tells of no change, so only the replies can bring them.
 #[test]
-fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns_but_not_those_a_list_does() {
+fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns() {
     let dir = tempfile::tempdir().unwrap();
     let made = NewWorkspaceMade {
         workspace: Workspace { rev: Rev::new(3), ..protocol::fixtures::workspace("made") },
@@ -101,16 +100,13 @@ fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns_but_not
         unchosen: None,
         unsent: None,
     };
-    let listed = Session { rev: Rev::new(4), ..protocol::fixtures::session("listed") };
-    let answers = (made.clone(), listed.clone());
+    let answer = made.clone();
     let (client, feed) = following_on(&dir.path().join("hub.sock"), no_agents(), move |request| {
-        let (made, listed) = answers.clone();
+        let made = answer.clone();
         let answer = if matches!(request, ClientRequest::WorkspaceRename(_)) {
             ClientResponse::Workspace(renamed())
         } else if matches!(request, ClientRequest::NewWorkspaceCreate(_)) {
             ClientResponse::NewWorkspaceMade(Box::new(made))
-        } else if matches!(request, ClientRequest::SessionList(_)) {
-            ClientResponse::Sessions(Sessions { sessions: vec![listed] })
         } else {
             return None;
         };
@@ -120,13 +116,11 @@ fn the_copy_has_the_records_a_reply_carries_by_the_time_the_call_returns_but_not
 
     client.workspace_rename(&"w".into(), "Renamed").unwrap();
     client.new_workspace_create(&NewWorkspaceDraftToKeep::default(), crate::new_request_id()).unwrap();
-    client.session_list(&"w".into()).unwrap();
 
     let shown = feed.snapshot();
     assert_eq!(shown.workspace(&"w".into()), Some(&renamed()));
     assert_eq!(shown.workspace(&"made".into()), Some(&made.workspace));
     assert_eq!(shown.session(&"s".into()), Some(&made.session));
-    assert_eq!(shown.session(&listed.id), None, "a list says what's gone, which only the feed's list can");
     assert!(feed.changed().try_recv().is_ok(), "readers are told");
 }
 

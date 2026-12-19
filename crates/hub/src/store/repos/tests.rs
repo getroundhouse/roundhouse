@@ -124,34 +124,6 @@ fn a_repository_from_before_links_is_linked_by_an_address_elsewhere_and_left_to_
     assert_eq!(to_link, [store.repository_in(&"g".into(), None).unwrap().id.to_string()]);
 }
 
-#[test]
-fn repositories_with_no_checkout_are_added_once_for_each_link() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = open_in(dir.path());
-    added(&store);
-    let gitlab = RepoUrl::try_from("https://gitlab.com/ada/tools.git".to_owned()).unwrap();
-    let github = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Https };
-    let by_ssh = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Ssh };
-
-    let on_github =
-        store.add_linked_project(&"g".into(), &"repo-g".into(), "roundhouse", &roundhouse(), &github, 1).unwrap();
-    let plain = store.add_linked_project(
-        &"p".into(),
-        &"repo-p".into(),
-        "tools",
-        &gitlab,
-        &RepoLink::Plain { url: gitlab.clone() },
-        2,
-    );
-    let again = store.add_linked_project(&"g2".into(), &"repo-g2".into(), "roundhouse", &gitlab, &by_ssh, 3).unwrap();
-
-    assert_eq!(on_github.origin, RepoOrigin::Remote { url: roundhouse() });
-    assert_eq!(plain.unwrap().origin, RepoOrigin::Remote { url: gitlab });
-    assert_eq!(again, on_github);
-    assert_eq!(store.list_projects().unwrap().len(), 3);
-    assert_eq!(to_read(&store), ["repo-r"], "no address of theirs is to be read");
-}
-
 /// Its table's definition changed only in that, and every row and reference to one as it was.
 #[test]
 fn a_database_from_before_links_takes_a_repository_with_no_checkout_and_keeps_its_references() {
@@ -159,7 +131,12 @@ fn a_database_from_before_links_takes_a_repository_with_no_checkout_and_keeps_it
     let store = store_from_before(dir.path(), BEFORE_REPO_LINKS, "UPDATE repos SET url_to_read = 0 WHERE id = 'r';");
     let link = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Https };
 
-    let added = store.add_linked_project(&"g".into(), &"repo-g".into(), "roundhouse", &roundhouse(), &link, 1).unwrap();
+    let remote = protocol::model::Project {
+        origin: RepoOrigin::Remote { url: roundhouse() },
+        link: Linking::Linked { link },
+        ..protocol::fixtures::project("g")
+    };
+    let added = store.seed_project(&remote).unwrap();
     drop(store);
 
     let db = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();

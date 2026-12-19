@@ -381,12 +381,12 @@ async fn an_incomplete_call_doesnt_hold_up_another_call_or_control() {
 
     let calls = connection_rpc::Calls::new(connection);
     let call = |bytes| calls.call(bytes, protocol::rpc::Route::Call);
-    let reply = tokio::time::timeout(WITHIN, call(br#"{"method":"repo_list"}"#)).await.unwrap().unwrap();
+    let reply = tokio::time::timeout(WITHIN, call(br#"{"method":"agent_list"}"#)).await.unwrap().unwrap();
     assert_eq!(
         protocol::frame::decode::<serde_json::Value>(&reply).unwrap(),
-        serde_json::json!({"response":{"repos":[]}})
+        serde_json::json!({"response":{"agents":[]}})
     );
-    for bytes in [br#"{"method":"newer"}"#.as_slice(), br#"{"method":"comment_list"}"#] {
+    for bytes in [br#"{"method":"newer"}"#.as_slice(), br#"{"method":"comment_list","workspace_id":"w"}"#] {
         let answer = call(bytes).await.unwrap();
         let outcome: protocol::client::Outcome<()> = protocol::frame::decode(&answer).unwrap();
         assert_eq!(outcome.into_result().unwrap_err().code, ErrorCode::Unsupported);

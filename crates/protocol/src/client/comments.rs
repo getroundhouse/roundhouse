@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ClientRequestId, CommentId, DiffComment, DiffSide, WorkspaceId};
+use crate::model::{ClientRequestId, CommentId, DiffSide, WorkspaceId};
 
 /// A retry returns the current comment. A durable retry after deletion gets `NotFound` during the retry window.
 /// Older clients have only the ID on the comment and deletion forgets it.
@@ -15,16 +15,6 @@ pub struct CommentAdd {
     pub text: String,
     #[serde(default)]
     pub client_request_id: Option<ClientRequestId>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct CommentList {
-    pub workspace_id: WorkspaceId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Comments {
-    pub comments: Vec<DiffComment>,
 }
 
 /// Replaces a comment's text, keeping its place in the diff. Sending it again sets the same text. The comment being

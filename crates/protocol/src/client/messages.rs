@@ -4,16 +4,16 @@ use request::ClientRequest;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ApiError, admin, agent, attachments, comments, feed, github_apps, hello, log, new_workspace, proposals, records,
-    request, sessions, tool_server_checks, tool_server_saves, tool_sign_ins, workspaces,
+    ApiError, admin, agent, attachments, feed, github_apps, hello, log, new_workspace, proposals, records, request,
+    tool_server_checks, tool_server_saves, tool_sign_ins, workspaces,
 };
 use crate::attachment::Attachment;
 use crate::event::SessionEvent;
 use crate::find::Found;
 use crate::model::{
-    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
-    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion,
-    Project, Proposal, Record, Session, Terminal, Workspace, WorktreeFiles,
+    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin,
+    GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion, Project,
+    Proposal, Record, Session, Terminal, Workspace, WorktreeFiles,
 };
 use crate::tail::{StreamDelta, Tail};
 use crate::terminal::{
@@ -88,22 +88,15 @@ crate::rpc::shared_responses! {
     ProjectAddition(records::ProjectAddition),
     MachineInfo(super::machines::MachineInfo),
     BuildLog(super::machines::BuildLog),
-    Repos(records::Projects),
     RepositoryOwners(super::github_repositories::RepositoryOwners),
     GithubRepositories(super::github_repositories::GithubRepositories),
     Agents(admin::Agents),
     ModelList(crate::model::ModelList) => |value| vec![Record::ModelList(value.clone())],
     Workspace(Workspace) => |value| vec![Record::Workspace(value.clone())],
-    Workspaces(workspaces::Workspaces),
-    GitStatus(GitStatus),
-    GitDiff(GitDiff),
     FileDiff(FileDiff),
     SetupLog(workspaces::SetupLog),
-    PullRequest(workspaces::PullRequestReply),
     Comment(DiffComment) => |value| vec![Record::Comment(value.clone())],
-    Comments(comments::Comments),
     Session(Session) => |value| vec![Record::Session(value.clone())],
-    Sessions(sessions::Sessions),
     Events(log::Events),
     References(super::references::References),
     OpenQuestion(OpenQuestion) => |value| vec![Record::OpenQuestion(value.clone())],
@@ -334,7 +327,6 @@ mod tests {
         assert_eq!(sent(admin::HubShutdownIfIdle.into_request()), r#"{"method":"hub_shutdown_if_idle"}"#);
         assert_eq!(sent(admin::HubRestart.into_request()), r#"{"method":"hub_restart"}"#);
         assert_eq!(sent(admin::AgentList.into_request()), r#"{"method":"agent_list"}"#);
-        assert_eq!(sent(records::ProjectList.into_request()), r#"{"method":"repo_list"}"#);
     }
 
     #[test]
@@ -343,7 +335,7 @@ mod tests {
 
         assert_eq!(<()>::read(ClientResponse::Ok), Ok(()));
         assert_eq!(<()>::read(log.clone()), Err(log.clone()));
-        assert_eq!(GitStatus::read(ClientResponse::Ok), Err(ClientResponse::Ok));
+        assert_eq!(FileDiff::read(ClientResponse::Ok), Err(ClientResponse::Ok));
         assert_eq!(Session::read(log.clone()), Err(log));
     }
 }

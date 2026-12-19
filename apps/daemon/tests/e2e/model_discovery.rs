@@ -11,14 +11,14 @@ fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     let mut daemon = TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, program)]);
     daemon.make_through_a_provider();
     let client = daemon.client();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
     let model = ModelName::named("model-from-this-login");
     offer_models(&daemon, &model);
 
     let asked = ModelsFor { agent: AgentKind::Codex, target: ModelTarget::Project(repo.id.clone()), again: false };
     let first = client.models_for(asked.clone()).unwrap();
     let catalog = answered(&daemon, &first.key, 1);
-    assert!(client.workspace_list(true).unwrap().is_empty());
+    assert!(client.records().unwrap().workspaces.is_empty());
     let launch: protocol::provider::OpenPreflight =
         serde_json::from_slice(&std::fs::read(daemon.path("instances-made.preflight")).unwrap()).unwrap();
     assert_eq!(launch.project, repo.origin);
@@ -39,7 +39,7 @@ fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     obsolete.model = Some(ModelName::named("removed-from-the-account"));
     client.new_workspace_draft_keep(&obsolete).unwrap();
     assert!(client.new_workspace_create(&obsolete, "obsolete".into()).is_err());
-    assert!(client.workspace_list(true).unwrap().is_empty());
+    assert!(client.records().unwrap().workspaces.is_empty());
     assert_eq!(client.records().unwrap().new_workspace_draft.unwrap().text, obsolete.text);
     let made = client.new_workspace_create(&draft, "discovery".into()).unwrap();
     assert_eq!(made.workspace.provider.as_str(), "recording");
@@ -56,7 +56,7 @@ fn a_fresh_hub_discovers_the_model_and_effort_it_sends_on_the_first_turn() {
     );
     let change = |effort| Settings { model: Some(no_effort.clone()), effort: Some(effort), ..Settings::default() };
     assert!(client.session_configure(&made.session.id, change(Effort::None)).is_err());
-    assert_eq!(client.session_get(&made.session.id).unwrap().model, model);
+    assert_eq!(test_hub::listed_session(&client, &made.session.id).model, model);
     let cleared = client.session_configure(&made.session.id, change(Effort::Unset)).unwrap();
     assert_eq!(cleared.model, no_effort);
     assert_eq!(cleared.effort, Effort::Unset);
@@ -143,7 +143,7 @@ fn a_model_list_that_failed_is_answered_once_asked_again_after_the_agent_can_ans
     let mut daemon = TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, program)]);
     daemon.make_through_a_provider();
     let client = daemon.client();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
     let asked = ModelsFor { agent: AgentKind::Codex, target: ModelTarget::Project(repo.id), again: false };
     let first = client.models_for(asked.clone()).unwrap();
     let lookup = || {
@@ -163,7 +163,7 @@ fn a_model_list_that_failed_is_answered_once_asked_again_after_the_agent_can_ans
 
 #[test]
 fn before_any_workspace_each_repository_answers_for_the_models_its_checkout_offers() {
-    use protocol::client::records::{AddTo, ProjectAdd, ProjectList, RepositoryChoice};
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
     let program = env!("CARGO_BIN_FILE_NATIVE_STANDIN_native_standin").to_owned();
     let daemon = TestDaemon::start_with(vec![(agents::ENV_CODEX_BIN, program)]);
     let client = daemon.client();
@@ -182,7 +182,7 @@ fn before_any_workspace_each_repository_answers_for_the_models_its_checkout_offe
         clones: None,
     };
     let project = client.call(plan).unwrap().added.unwrap();
-    let listed = client.call(ProjectList).unwrap();
+    let listed = client.records().unwrap();
     assert_eq!(listed.repositories.len(), 2);
     for repo in &listed.repositories {
         let target = ModelTarget::Repository { project: project.clone(), repository: repo.id.clone() };
@@ -198,5 +198,5 @@ fn before_any_workspace_each_repository_answers_for_the_models_its_checkout_offe
             })
         });
     }
-    assert!(client.workspace_list(true).unwrap().is_empty());
+    assert!(client.records().unwrap().workspaces.is_empty());
 }

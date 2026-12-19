@@ -26,7 +26,7 @@ pub(crate) fn wait_for_approval(client: &Connection, session_id: &SessionId) -> 
 }
 
 pub(crate) fn approve_plan(client: &Connection, session_id: &SessionId, approval: &ApprovalId) {
-    let session = client.session_get(session_id).unwrap();
+    let session = test_hub::listed_session(client, session_id);
     let asked = client.waiting_request(&session, approval).unwrap().expect("the plan waits");
     let approved = client_core::Approval::of(&asked.body).unwrap().approve();
     client.session_decide(session_id, approval, approved.expect("a plan takes a yes")).unwrap();

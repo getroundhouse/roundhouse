@@ -42,5 +42,5 @@ fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only
         .collect();
     let kinds: Vec<_> = events.iter().map(|e| e.body.kind()).collect();
     assert_eq!(ends, [false, true], "{kinds:?}");
-    wait_until("the agent to be idle", || client.session_get(&session.id).unwrap().status == SessionStatus::Idle);
+    wait_until("the agent to be idle", || test_hub::listed_session(&client, &session.id).status == SessionStatus::Idle);
 }

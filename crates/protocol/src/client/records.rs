@@ -1,40 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ClientRequestId, CloneSettings, GithubRepositoryId, Project, ProjectId, RepoUrl};
-
-/// `path` is in a checkout on the hub's machine. A worker there reads the address its `origin` fetches from, which the
-/// feed then tells of. Adding the same repository again returns the first record, and has its address read again.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct RepoAdd {
-    pub path: String,
-}
-
-/// Adds a repository with no checkout on the hub's machine, linked at once, as [`Linking`](crate::model::Linking) says.
-/// A workspace on any machine clones it. Adding the same repository again returns the first record. Refused with
-/// `NotFound` for a repository on github.com that no connected account can see, and with `Unavailable` while GitHub
-/// can't say.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct RepoAddLinked {
-    pub repository: RepoToAdd,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "by", rename_all = "snake_case")]
-pub enum RepoToAdd {
-    Github { id: GithubRepositoryId },
-    Address { url: RepoUrl },
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct ProjectList;
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Projects {
-    #[serde(rename = "repos")]
-    pub projects: Vec<Project>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub repositories: Vec<crate::model::Repository>,
-}
+use crate::model::{ClientRequestId, CloneSettings, GithubRepositoryId, ProjectId};
 
 /// A single add, in the order shown in the dialog. A retry carries the same ID, including after a lost reply.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

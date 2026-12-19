@@ -213,9 +213,8 @@ async fn a_cold_client_finds_the_restarted_hub_without_an_address_or_a_relay() {
     let reading = client_core::Hub::caught_up_on(&peer).network().network.unwrap();
     assert!(matches!(reading.path, Some(client_core::diagnostics::Path::Direct(_))));
     let path = running.dir.path().join("live");
-    process::testing::repository_with_a_commit(&path);
-    let project = running.local.repo_add(path.to_str().unwrap()).unwrap();
-    assert!(peer.project_list().unwrap().iter().any(|p| p.id == project.id));
+    let project = running.seed_project(&path);
+    assert!(peer.records().unwrap().projects.iter().any(|p| p.id == project.id));
     running.local.device_revoke(&id).unwrap();
     assert!(peer.hub_status().is_err());
     drop(peer);

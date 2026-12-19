@@ -133,7 +133,7 @@ fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppCo
     ui.wait("the typed title", |ui| ui.shows_label(&row, "Login bug"));
     ui.click(SharedString::from("regenerate-title"));
     ui.wait("the title again", |ui| ui.shows_label(&row, "Fix and test the login"));
-    let stored = client.workspace_list(false).unwrap().into_iter().find(|w| w.id == workspace).unwrap();
+    let stored = test_hub::active_workspaces(&client).into_iter().find(|w| w.id == workspace).unwrap();
     assert_eq!(stored.title.as_deref(), Some("Fix and test the login"));
 }
 

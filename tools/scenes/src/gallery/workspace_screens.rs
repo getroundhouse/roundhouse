@@ -263,8 +263,7 @@ fn creating() -> TestHub {
         workspace.status = WorkspaceStatus::Creating;
         workspace.path = None;
     });
-    hub.wire()
-        .hold_forever(|req| matches!(req, ClientRequest::NewWorkspaceCreate(_) | ClientRequest::WorkspaceCreate(_)));
+    hub.wire().hold_forever(|req| matches!(req, ClientRequest::NewWorkspaceCreate(_)));
     hub
 }
 

@@ -58,8 +58,7 @@ async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
 
     let running = Running::start().await;
     let path = running.dir.path().join("checkout");
-    process::testing::repository_with_a_commit(&path);
-    let project = running.local.repo_add(path.to_str().unwrap()).unwrap();
+    let project = running.seed_project(&path);
     // Read counters directly. Constructing a client Hub also subscribes to legacy records,
     // which can deliver a separate JSON copy of this same name during the measurement.
     let pairing = running.local.pairing_start().unwrap();
@@ -104,8 +103,7 @@ async fn a_paired_app_can_list_mcp_oauth_clients_for_a_project_in_its_records() 
 
     let running = Running::start().await;
     let path = running.dir.path().join("checkout");
-    process::testing::repository_with_a_commit(&path);
-    let project = running.local.repo_add(path.to_str().unwrap()).unwrap();
+    let project = running.seed_project(&path);
     let key = ClientKey::make();
     let saved = paired(&running, &key).await;
     let app = client_core::OnHub::connect(move || client_dial::connect(&saved, &key, Route::RelaysOnly, "desktop"));

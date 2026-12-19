@@ -36,7 +36,7 @@ fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
     daemon.start_hub();
     let client = daemon.client();
     let (id, file) = (&session.id, &log.attachment.id);
-    let kept = client.session_get(id).unwrap().draft;
+    let kept = test_hub::listed_session(&client, id).draft;
     assert_eq!(kept.files, std::slice::from_ref(&log.attachment), "the hub leaves out one it wasn't given");
     assert_eq!(client.attachment_read(id, file).unwrap(), log.data);
     client.attachment_remove(id, file).unwrap();
@@ -64,7 +64,7 @@ fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewher
 
     // The hub connects again by itself, and the phone's change goes then.
     phone.caught_up().recv_timeout(Duration::from_secs(10)).unwrap();
-    let kept = desk.session_get(&session.id).unwrap();
+    let kept = test_hub::listed_session(&desk, &session.id);
     assert_eq!(kept.draft.text, "typed at the desk");
     assert!(phone.from_elsewhere(&KeptDraft::composer(&kept)), "so the phone shows it in place of the phone's draft");
 }
@@ -85,7 +85,7 @@ fn a_change_held_while_the_hub_was_gone_replaces_one_typed_before_it_elsewhere()
     wait_until("the hub to be caught up on again", || hub.hub().caught_up());
     phone.flushed().recv().unwrap();
     assert!(!phone.unkept(&DraftKey::Composer(session.id.clone())));
-    assert_eq!(daemon.client().session_get(&session.id).unwrap().draft.text, "typed on the train");
+    assert_eq!(test_hub::listed_session(&daemon.client(), &session.id).draft.text, "typed on the train");
 }
 
 fn comment_in(feed: &RecordsFeed, id: &WorkspaceId) -> Option<String> {
@@ -124,9 +124,9 @@ fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
-    let kept = client.session_get(&session.id).unwrap();
+    let kept = test_hub::listed_session(&client, &session.id);
     assert_eq!((kept.draft.text.as_str(), kept.decision_draft), ("half a thought", Some(answer)));
-    let workspaces = client.workspace_list(false).unwrap();
+    let workspaces = test_hub::active_workspaces(&client);
     let kept = workspaces.into_iter().find(|w| w.id == workspace.id).unwrap();
     assert_eq!(kept.comment_draft, Some(comment));
     assert_eq!(client.session_draft(&session.id, &DraftToKeep::default(), None).unwrap().draft, Draft::default());

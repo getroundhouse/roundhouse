@@ -43,8 +43,8 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
 ) {
     let local = TestDaemon::new();
     let _local_hub = local.start_hub_ahead(&hub_environment());
-    let local_repo = local.client().repo_add(local.repo().to_str().unwrap()).unwrap();
-    let local_ws = local.client().workspace_create(&local_repo.id, None, None, None).unwrap();
+    let local_repo = test_hub::add_checkout(&local.client(), &local.repo());
+    let local_ws = test_hub::create_workspace(&local.client(), &local_repo.id).unwrap();
 
     let remote = TestDaemon::new();
     let _remote_hub = remote.start_hub_ahead(&hub_environment());
@@ -125,8 +125,8 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     let _local_hub = local.start_hub_ahead(&hub_environment());
     let remote = TestDaemon::new();
     let remote_hub = remote.start_hub_ahead(&hub_environment());
-    let repo = remote.client().repo_add(remote.repo().to_str().unwrap()).unwrap();
-    let ws = remote.client().workspace_create(&repo.id, None, None, None).unwrap();
+    let repo = test_hub::add_checkout(&remote.client(), &remote.repo());
+    let ws = test_hub::create_workspace(&remote.client(), &repo.id).unwrap();
     let pairing = remote.client().pairing_start().unwrap();
 
     let mut ui = Ui::open(cx, &local);

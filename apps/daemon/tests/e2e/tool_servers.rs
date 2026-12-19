@@ -185,7 +185,7 @@ fn an_agent_is_given_the_server_of_its_workspaces_project_and_not_another_projec
     let daemon = TestDaemon::start();
     let client = daemon.client();
     process::testing::repository_with_a_commit(&daemon.path("another"));
-    let another = client.repo_add(daemon.path("another").to_str().unwrap()).unwrap();
+    let another = test_hub::add_checkout(&client, &daemon.path("another"));
     let (workspace, chat) = daemon.workspace(&client);
     let elsewhere = ToolServerAdd { id: "elsewhere".into(), name: "Sentry".into(), ..adding(url.clone()) };
     add_to(&client, elsewhere, another.id);

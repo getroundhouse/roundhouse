@@ -95,7 +95,7 @@ impl Hub {
         let files = self.dialog_files(&made_of, again).await?;
         // Its first chat is the one chosen, even if a client showing the workspace asks for it first.
         let first_chat = Some(made_of.agent.unwrap_or_else(|| self.new_chat_kind()));
-        let request = protocol::client::workspaces::WorkspaceCreate {
+        let request = crate::hub::workspaces::WorkspaceToMake {
             project_id,
             repository_id: made_of.repository_id.clone(),
             name: None,

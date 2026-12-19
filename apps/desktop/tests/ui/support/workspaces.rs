@@ -20,7 +20,7 @@ pub(crate) fn pencil(id: &WorkspaceId) -> ElementId {
 
 impl<'a> Ui<'a> {
     pub(crate) fn open_with_a_repository(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> Self {
-        daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+        test_hub::add_checkout(&daemon.client(), &daemon.repo());
         let mut ui = Self::open(cx, daemon);
         ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
         ui

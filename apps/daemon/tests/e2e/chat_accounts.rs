@@ -48,7 +48,7 @@ impl TwoAccounts {
 
     /// Makes another chat in the same workspace, which is on no account until its agent first starts.
     fn another_chat(&self, client: &Connection) -> SessionId {
-        let workspace = client.session_get(&self.session).unwrap().workspace_id;
+        let workspace = test_hub::listed_session(client, &self.session).workspace_id;
         client.session_create(&workspace, AgentKind::Claude, Settings::default(), None).unwrap().id
     }
 }
@@ -99,7 +99,7 @@ fn a_chat_only_following_a_pull_request_moves_without_asking_and_is_told_under_i
     wait_for_turn_end(&client, &chat.session, 2);
 
     let moved = client.session_assign_account(&chat.session, &chat.personal.id, false).unwrap();
-    let following = client.session_get(&chat.session).unwrap();
+    let following = test_hub::listed_session(&client, &chat.session);
     github.say(7, Merged);
     // Another chat's read finds the pull request merged, which ends the follow.
     client.session_prompt(&chat.another_chat(&client), READ, None).unwrap();

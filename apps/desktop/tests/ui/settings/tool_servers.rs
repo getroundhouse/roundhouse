@@ -124,7 +124,7 @@ fn a_panel_keeps_whats_typed_while_theres_no_hub_and_adds_it_once_theres_one_aga
     let mut daemon = TestDaemon::new();
     let serving = Serving::with(ToolServerScript { asks: ToolServerAsks::Nothing, ..ToolServerScript::default() });
     // Started for the app to connect to, since the app then has no daemon to start one with.
-    let project = daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let project = test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, &daemon);
     super::open_settings(&mut ui);

@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, files, workspaces};
 use protocol::model::{
-    ByteRange, CommitId, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GitDiff, GitStatus,
-    WorkspaceId, WorktreeFiles,
+    ByteRange, CommitId, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, WorkspaceId,
+    WorktreeFiles,
 };
 use protocol::worker;
 
@@ -11,17 +11,6 @@ use super::Hub;
 use crate::worker_link::{READ_ANSWERED_WITHIN, SAVE_ANSWERED_WITHIN};
 
 impl Hub {
-    pub(crate) async fn workspace_status(self: &Arc<Self>, id: WorkspaceId) -> Result<GitStatus, ApiError> {
-        let worktree = self.ready_worktree(&id).await?;
-        worktree.link().call(worker::GitStatus { path: worktree.path().to_owned() }).await
-    }
-
-    pub(crate) async fn workspace_diff(self: &Arc<Self>, id: WorkspaceId) -> Result<GitDiff, ApiError> {
-        let worktree = self.ready_worktree(&id).await?;
-        let (path, base_ref) = (worktree.path().to_owned(), worktree.workspace().base_ref.clone());
-        worktree.link().call(worker::GitDiff { path, base_ref }).await
-    }
-
     pub(crate) async fn workspace_file_diff(
         self: &Arc<Self>,
         asked: workspaces::WorkspaceFileDiff,

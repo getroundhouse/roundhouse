@@ -1,12 +1,10 @@
 use std::collections::BTreeSet;
 
-use protocol::model::{
-    GithubRepositoryId, GithubRepositoryName, Project, ProjectId, RepoLink, RepoUrl, Repository, RepositoryId,
-};
+use protocol::model::{GithubRepositoryId, GithubRepositoryName, RepoLink, RepoUrl, Repository, RepositoryId};
 use rusqlite::params;
 
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock};
-use super::rows::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};
+use super::rows::{RepositoryColumns, repository_from_row};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoToLink {
@@ -63,53 +61,6 @@ impl Store {
             }
         }
         Ok(ids)
-    }
-}
-
-impl Store {
-    /// Adds a linked repository with no checkout on the hub's machine. Adding one already linked the same way, with no
-    /// checkout, returns the first record, unchanged.
-    pub fn add_linked_project(
-        &self,
-        id: &ProjectId,
-        repository_id: &RepositoryId,
-        name: &str,
-        url: &RepoUrl,
-        link: &RepoLink,
-        created_at_ms: i64,
-    ) -> Result<Project, StoreError> {
-        let mut conn = lock(&self.writer);
-        let tx = conn.transaction()?;
-        let select = format!(
-            "SELECT {} FROM projects WHERE EXISTS (SELECT 1 FROM repositories WHERE project_id = projects.id AND position = 0 AND path IS NULL) ORDER BY rowid",
-            ProjectColumns::LIST
-        );
-        let held = tx.prepare(&select)?.query_map([], project_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
-        if let Some(held) = held.into_iter().find(|held| held.link.link().is_some_and(|held| same(held, link))) {
-            return Ok(held);
-        }
-        tx.execute(
-            "INSERT INTO projects (id,name,created_at_ms) VALUES (?,?,?)",
-            params![id.as_str(), name, created_at_ms],
-        )?;
-        tx.execute(
-            "INSERT INTO repositories (id,project_id,position,name,url,link) VALUES (?,?,0,?,?,?)",
-            params![repository_id.as_str(), id.as_str(), name, url.as_str(), serde_json::to_string(link)?],
-        )?;
-        let select = format!("SELECT {} FROM projects WHERE id = ?", ProjectColumns::LIST);
-        let repo = tx.query_row(&select, [id.as_str()], project_from_row)?;
-        tx.commit()?;
-        self.project_changes.send_replace(());
-        Ok(repo)
-    }
-}
-
-/// Whether two links name the same repository, which for GitHub is its ID, however it was found.
-fn same(held: &RepoLink, link: &RepoLink) -> bool {
-    match (held, link) {
-        (RepoLink::Github { id: held, .. }, RepoLink::Github { id, .. }) => held == id,
-        (RepoLink::Plain { url: held }, RepoLink::Plain { url }) => held == url,
-        (RepoLink::Github { .. } | RepoLink::Plain { .. } | RepoLink::Unknown, _) => false,
     }
 }
 

@@ -7,7 +7,7 @@ use std::fmt::Debug;
 
 use protocol::client::{
     ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HubFrame, HubNotice, HubStart, HubStatus,
-    ReplyOutcome, records,
+    ReplyOutcome,
 };
 use protocol::event::{AgentTask, EventBody, SessionEvent, TaskKind, TaskTool};
 use protocol::frame;
@@ -125,11 +125,14 @@ fn a_request_from_a_newer_client_still_decodes_with_its_id() {
 
 #[test]
 fn a_known_request_with_a_new_field_still_decodes() {
-    let line = br#"{"id":7,"request":{"method":"repo_add","path":"a","from_a_newer_client":true}}"#;
+    let line = br#"{"id":7,"request":{"method":"workspace_setup_log","id":"w","from_a_newer_client":true}}"#;
 
     let frame: ClientFrame = frame::decode(line).unwrap();
 
-    assert_eq!(frame.request, ClientRequest::RepoAdd(records::RepoAdd { path: "a".to_string() }));
+    assert_eq!(
+        frame.request,
+        ClientRequest::WorkspaceSetupLog(protocol::client::workspaces::WorkspaceSetupLog { id: "w".into() })
+    );
 }
 
 /// The event is one the hub records itself, and the delta as a worker sends it before the hub sets its run.

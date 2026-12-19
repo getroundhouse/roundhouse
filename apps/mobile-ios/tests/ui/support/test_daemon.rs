@@ -38,11 +38,11 @@ impl TestDaemon {
     }
 
     pub(crate) fn add_repo(&self) -> Project {
-        self.client().repo_add(self.dir.path().join("repo").to_str().unwrap()).unwrap()
+        test_hub::add_checkout(&self.client(), &self.dir.path().join("repo"))
     }
 
     pub(crate) fn workspace(&self) -> Workspace {
-        self.client().workspace_create(&self.add_repo().id, None, None, None).unwrap()
+        test_hub::create_workspace(&self.client(), &self.add_repo().id).unwrap()
     }
 
     /// Starts the hub, on the port its endpoint kept if it has one.

@@ -1,14 +1,14 @@
 use std::time::Duration;
 
 use protocol::client::admin::ClientInUse;
-use protocol::client::records::ProjectList;
+use protocol::client::records::CheckProjectFolder;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
 
 use super::stand_ins::{TIMEOUT, doesnt_know, listing};
 use crate::stand_in_hub::{self, Does};
 use crate::{Connection, Hub};
 
-/// Answers whether its client is in use, and refuses everything else, such as a list of projects, which a test asks for
+/// Answers whether its client is in use, and refuses everything else, such as a folder check, which a test asks for
 /// to know the hub has heard everything sent before it.
 fn hub_that_hears() -> (Connection, flume::Receiver<ClientRequest>) {
     hub_that_hears_holding(None)
@@ -45,7 +45,7 @@ fn said(heard: &flume::Receiver<ClientRequest>, count: usize) -> Vec<bool> {
 /// Everything `heard` hears of whether its client is in use, once it has heard what `hub` asks after it, and a while
 /// after, since each is sent on a separate thread.
 fn said_by_now(hub: &Hub, heard: &flume::Receiver<ClientRequest>) -> Vec<bool> {
-    let _ = hub.ask(ProjectList).wait();
+    let _ = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
     waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
     heard.try_iter().filter_map(|request| in_use_said(&request)).collect()
 }

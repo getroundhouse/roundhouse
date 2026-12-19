@@ -14,11 +14,11 @@ use test_hub::events::{first_turn, text, user_prompt};
 use crate::support::{Ui, pencil, sidebar_row, wait_until};
 
 fn kept(client: &Connection, chat: &SessionId) -> String {
-    client.session_get(chat).unwrap().draft.text
+    test_hub::listed_session(client, chat).draft.text
 }
 
 fn kept_files(client: &Connection, chat: &SessionId) -> Vec<Attachment> {
-    client.session_get(chat).unwrap().draft.files
+    test_hub::listed_session(client, chat).draft.files
 }
 
 fn names(files: &[Attachment]) -> Vec<&str> {

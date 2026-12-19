@@ -336,7 +336,7 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
     release.send(()).unwrap();
     assert_eq!(timeout(WITHIN, save.recv()).await.unwrap().unwrap(), RenameOutcome::Renamed);
     timeout(WITHIN, finished.recv_async()).await.unwrap().unwrap();
-    assert_eq!(listener.hub.project_list().await.unwrap().projects[0].name, "Saved");
+    assert_eq!(listener.hub.records().await.unwrap().projects[0].name, "Saved");
     for wire in pair {
         timeout(WITHIN, wire.closed()).await.unwrap();
     }

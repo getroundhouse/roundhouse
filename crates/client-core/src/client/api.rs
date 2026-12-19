@@ -1,49 +1,17 @@
 use protocol::capability::approvals::Decision;
 use protocol::capability::setup::ServerName;
-use protocol::client::{
-    agent, comments, conversation, log, proposals, records, references, sessions, waits, workspaces,
-};
+use protocol::client::{agent, comments, conversation, log, proposals, references, sessions, waits, workspaces};
 use protocol::event::SessionEvent;
 use protocol::find::Found;
 use protocol::model::{
     AgentKind, ApprovalId, AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId,
-    DiffComment, DiffSide, Ending, FileDiff, FollowId, GitDiff, GitStatus, MessageId, OwnPullRequest, Project,
-    ProjectId, Proposal, ReferenceAsk, ReferenceRead, RunId, Seq, Session, SessionId, SpokenThrough, SubagentId,
-    TerminalId, Workspace, WorkspaceId,
+    DiffComment, DiffSide, Ending, FileDiff, FollowId, MessageId, Proposal, ReferenceAsk, ReferenceRead, RunId, Seq,
+    Session, SessionId, SpokenThrough, SubagentId, TerminalId, Workspace, WorkspaceId,
 };
 
 use super::{Connection, Result};
 
 impl Connection {
-    pub fn repo_add(&self, path: &str) -> Result<Project> {
-        self.call(records::RepoAdd { path: path.to_string() })
-    }
-
-    pub fn project_list(&self) -> Result<Vec<Project>> {
-        Ok(self.call(records::ProjectList)?.projects)
-    }
-
-    pub fn workspace_create(
-        &self,
-        project_id: &ProjectId,
-        name: Option<String>,
-        base_ref: Option<String>,
-        client_request_id: Option<ClientRequestId>,
-    ) -> Result<Workspace> {
-        self.call(workspaces::WorkspaceCreate {
-            repository_id: None,
-            project_id: project_id.clone(),
-            name,
-            base_ref,
-            client_request_id,
-            provider: None,
-        })
-    }
-
-    pub fn workspace_list(&self, include_archived: bool) -> Result<Vec<Workspace>> {
-        Ok(self.call(workspaces::WorkspaceList { include_archived })?.workspaces)
-    }
-
     pub fn workspace_archive(&self, id: &WorkspaceId, force: bool) -> Result<Workspace> {
         self.call(workspaces::WorkspaceArchive { id: id.clone(), force })
     }
@@ -55,14 +23,6 @@ impl Connection {
     /// Waits on a model, usually for a second or two.
     pub fn workspace_regenerate_title(&self, id: &WorkspaceId) -> Result<Workspace> {
         self.call(workspaces::WorkspaceRegenerateTitle { id: id.clone() })
-    }
-
-    pub fn workspace_status(&self, id: &WorkspaceId) -> Result<GitStatus> {
-        self.call(workspaces::WorkspaceStatus { id: id.clone() })
-    }
-
-    pub fn workspace_diff(&self, id: &WorkspaceId) -> Result<GitDiff> {
-        self.call(workspaces::WorkspaceDiff { id: id.clone() })
     }
 
     /// The page from the patch's line `first_line`, which is 0 or the `next_line` of the page before. `from` is where a
@@ -86,10 +46,6 @@ impl Connection {
 
     pub fn workspace_rerun_setup(&self, id: &WorkspaceId) -> Result<Workspace> {
         self.call(workspaces::WorkspaceRerunSetup { id: id.clone() })
-    }
-
-    pub fn workspace_pull_request(&self, id: &WorkspaceId) -> Result<Option<OwnPullRequest>> {
-        Ok(self.call(workspaces::WorkspacePullRequest { id: id.clone() })?.pull_request)
     }
 
     /// Waits on GitHub for those the hub hasn't read lately.
@@ -116,10 +72,6 @@ impl Connection {
         })
     }
 
-    pub fn comment_list(&self, workspace_id: &WorkspaceId) -> Result<Vec<DiffComment>> {
-        Ok(self.call(comments::CommentList { workspace_id: workspace_id.clone() })?.comments)
-    }
-
     /// Replaces a comment's text. Sending it again sets the same text.
     pub fn comment_edit(&self, id: &CommentId, text: &str) -> Result<DiffComment> {
         self.call(comments::CommentEdit { id: id.clone(), text: text.to_string() })
@@ -129,16 +81,8 @@ impl Connection {
         self.call(comments::CommentDelete { id: id.clone() })
     }
 
-    pub fn session_list(&self, workspace_id: &WorkspaceId) -> Result<Vec<Session>> {
-        Ok(self.call(sessions::SessionList { workspace_id: workspace_id.clone() })?.sessions)
-    }
-
     pub fn session_ensure(&self, workspace_id: &WorkspaceId, agent: AgentKind) -> Result<Session> {
         self.call(sessions::SessionEnsure { workspace_id: workspace_id.clone(), agent })
-    }
-
-    pub fn session_get(&self, id: &SessionId) -> Result<Session> {
-        self.call(sessions::SessionGet { id: id.clone() })
     }
 
     pub fn session_find(&self, id: &SessionId, subagent: Option<&SubagentId>, query: &str) -> Result<Found> {

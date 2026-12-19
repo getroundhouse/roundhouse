@@ -197,7 +197,7 @@ fn changing_the_default_keeps_running_workspaces_on_their_accounts_until_apply_n
     hub.observe(protocol::fixtures::observed::username(grace.id.clone(), "grace"));
     hub.github().set_default(&ada.id);
     let client = hub.connect("test").unwrap();
-    let workspace = client.workspace_create(&project, Some("birch".into()), None, None).unwrap();
+    let workspace = test_hub::create_workspace(&client, &project).unwrap();
     let mut ui = in_git(cx, &hub);
     ui.pick_item("git-default", "grace, Token");
     ui.wait("grace the default", |ui| default(ui) == Some(grace.id.clone()));

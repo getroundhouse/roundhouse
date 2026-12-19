@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::capability::settings::Settings;
-use crate::model::{AccountId, AgentKind, ClientRequestId, RunId, Seq, Session, SessionId, WorkspaceId};
+use crate::model::{AccountId, AgentKind, ClientRequestId, RunId, Seq, SessionId, WorkspaceId};
 
 /// Sending the same `client_request_id` again returns the session it made. It's refused for a kind of agent the hub
 /// doesn't run, and for an effort or an approval mode the agent isn't offered, as
@@ -23,21 +23,6 @@ pub struct SessionCreate {
 pub struct SessionEnsure {
     pub workspace_id: WorkspaceId,
     pub agent: AgentKind,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionList {
-    pub workspace_id: WorkspaceId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Sessions {
-    pub sessions: Vec<Session>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SessionGet {
-    pub id: SessionId,
 }
 
 /// The client names the agent and last reply it saw. A turn that finished in the meantime needs another choice.
@@ -132,7 +117,8 @@ pub struct SessionAssignAccount {
 ///
 /// Does nothing, and returns the chat as it is, when `run` isn't running, as after an earlier restart, so sending it
 /// again after a lost reply restarts the agent once. The running run is the one
-/// [`Session::agent_capabilities`] names. Refused with `Conflict` while the hub can't reach the agent's machine.
+/// [`crate::model::Session::agent_capabilities`] names. Refused with `Conflict` while the hub can't reach the agent's
+/// machine.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionRestartAgent {
     pub id: SessionId,

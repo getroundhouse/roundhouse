@@ -34,16 +34,16 @@ fn last_mark_unread(asked: &Asked) -> Option<String> {
 }
 
 fn read_at_the_hub(client: &Connection, chat: &SessionId) -> bool {
-    let session = client.session_get(chat).unwrap();
+    let session = test_hub::listed_session(client, chat);
     session.has_reply() && !session.unread()
 }
 
 fn unread_at_the_hub(client: &Connection, chat: &SessionId) -> bool {
-    client.session_get(chat).unwrap().unread()
+    test_hub::listed_session(client, chat).unread()
 }
 
 fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> (Ui<'a>, WorkspaceId, SessionId) {
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, daemon);
     ui.bring_to_front();
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);

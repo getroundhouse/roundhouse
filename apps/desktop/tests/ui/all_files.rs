@@ -26,7 +26,7 @@ const PATCH: &str = concat!(
 );
 
 fn browse<'a>(cx: &'a mut TestAppContext, daemon: &mut TestDaemon) -> (local_hub::Daemon, Ui<'a>) {
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);

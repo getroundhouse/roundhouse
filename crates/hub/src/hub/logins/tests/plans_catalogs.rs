@@ -102,7 +102,7 @@ async fn a_connected_plan_can_answer_before_the_first_checkout() {
     service.replies.lock().push_back(Ok(ModelCatalog::default()));
     let (_, finish) = opening(&hub, asking()).await;
     hub.account_sign_in_finish(finish).await.unwrap();
-    assert!(hub.project_list().await.unwrap().projects.is_empty());
+    assert!(hub.store.list_projects().unwrap().is_empty());
 
     let agent = AgentKind::Codex;
     let target = ModelTarget::Project("no-checkout".into());

@@ -79,7 +79,8 @@ fn adding_a_github_repository_to_an_existing_project_and_reporting_each_step_kee
 
 #[test]
 fn choosing_a_repository_for_models_and_a_workspace_keeps_both_ids() {
-    use protocol::client::{admin, workspaces};
+    use protocol::client::{admin, new_workspace};
+    use protocol::model::NewWorkspaceDraftToKeep;
 
     asked(
         ClientRequest::ModelsFor(admin::ModelsFor {
@@ -90,15 +91,16 @@ fn choosing_a_repository_for_models_and_a_workspace_keeps_both_ids() {
         r#"{"method":"models_for","agent":"codex","target":{"repository":{"project":"p","repository":"r"}}}"#,
     );
     asked(
-        ClientRequest::WorkspaceCreate(workspaces::WorkspaceCreate {
-            project_id: "p".into(),
-            repository_id: Some("r".into()),
-            name: Some("ash".into()),
-            base_ref: None,
-            client_request_id: Some("q".into()),
-            provider: Some("local".into()),
+        ClientRequest::NewWorkspaceCreate(new_workspace::NewWorkspaceCreate {
+            made_of: NewWorkspaceDraftToKeep {
+                project_id: Some("p".into()),
+                repository_id: Some("r".into()),
+                provider: Some("local".into()),
+                ..Default::default()
+            },
+            client_request_id: "q".into(),
         }),
-        r#"{"method":"workspace_create","repo_id":"p","repository_id":"r","name":"ash","base_ref":null,"client_request_id":"q","provider":"local"}"#,
+        r#"{"method":"new_workspace_create","made_of":{"repo_id":"p","repository_id":"r","text":"","provider":"local"},"client_request_id":"q"}"#,
     );
 }
 
