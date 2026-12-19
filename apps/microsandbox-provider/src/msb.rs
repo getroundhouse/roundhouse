@@ -33,22 +33,22 @@ const ARCHIVES: [Released; 3] = [
         os: "macos",
         arch: "aarch64",
         file: "microsandbox-darwin-aarch64.tar.gz",
-        tag: "v0.8.4",
-        sha256: "2fb3b4ef8f7b5564f9558f2e93a647f3aee23ed20eb63558717bd0509ee8f569",
+        tag: "v0.8.5",
+        sha256: "5dc0644162ea8793f9e6e37c5162315d7b727f0adbf4019147f7734d191fdbe9",
     },
     Released {
         os: "linux",
         arch: "x86_64",
         file: "microsandbox-linux-x86_64.tar.gz",
-        tag: "v0.8.4",
-        sha256: "1061fdaff3012ce365ba9bbaf2efeb065d2f0eb9666e4e91253412f9b18533c0",
+        tag: "v0.8.5",
+        sha256: "2c1148cdc22d158a12e825fa597dda43234cce50d86134ed1f6d6ab23f630a2b",
     },
     Released {
         os: "linux",
         arch: "aarch64",
         file: "microsandbox-linux-aarch64.tar.gz",
-        tag: "v0.8.4",
-        sha256: "f5fde4a34c49e47aa4261787aab103fcb091023eec2c8992afb1bf8f36918472",
+        tag: "v0.8.5",
+        sha256: "ecdaee4176898c22770769d346ad8710eb9b0b68afd643df1bd6a29b1cea281d",
     },
 ];
 
