@@ -240,7 +240,11 @@ fn automatic_sign_in_asks_for_all_server_scopes_and_keeps_edits_after_a_refusal(
     let retry = page_opened(&mut ui, Some(&page));
     assert!(retry.contains("scope=read") && !retry.contains("write"));
     assert!(sent_back_to(&service, &retry).follow().body.contains("Approval received"));
-    ui.wait("the server", |ui| named(ui, "Reports").is_some() && ui.on("mcp-add") && !ui.has("mcp-panel-says"));
+    ui.wait("the Reports server menu button", |ui| {
+        ui.on("mcp-add")
+            && !ui.has("mcp-panel-says")
+            && named(ui, "Reports").is_some_and(|server| ui.has(more(&server.id)))
+    });
     ui.click(more(&named(&ui, "Reports").unwrap().id));
     ui.click_menu_item("Sign in again");
     let again = page_opened(&mut ui, Some(&retry));
