@@ -80,6 +80,7 @@ impl Driver {
             Step::OpenFile(path) => self.open_file(path),
             Step::AllFiles => self.all_files(),
             Step::ViewFile(path) => self.view_file(path),
+            Step::FileShown(path) => self.file_shown(path),
             Step::WaitFor(id) => self.wait_for(&gpui_kit::SharedString::from(*id).into()),
             Step::ScrollToTheEnd(id) => self.scroll_to_the_end(id),
             Step::WheelDown(id, down) => self.wheel_down(id, *down),

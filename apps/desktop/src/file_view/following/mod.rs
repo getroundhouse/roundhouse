@@ -16,6 +16,8 @@
 //!   front. What's typed in it reads whenever it needs to, since a save waits for the read.
 //! - A turn's end, or the workspace showing again, reads the file only where the summary doesn't vouch for what shows
 //!   by its version, as for a file git ignores, which no summary lists.
+//! - A link or an edit that leads to a line of the file that shows reads it whatever the summary says, as
+//!   [`super::linked_line`] has it.
 
 #[cfg(test)]
 mod tests;

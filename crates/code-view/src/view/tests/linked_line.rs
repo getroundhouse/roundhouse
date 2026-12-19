@@ -11,7 +11,7 @@ fn follow(view: &Entity<CodeView>, line: u32, cx: &mut VisualTestContext) {
 }
 
 fn marked(view: &Entity<CodeView>, cx: &VisualTestContext) -> Option<usize> {
-    cx.read_entity(view, |view, _| view.linked.as_ref().map(|link| link.row))
+    cx.read_entity(view, |view, _| view.marked())
 }
 
 /// About a fifth of the way down, with only whole rows above it.

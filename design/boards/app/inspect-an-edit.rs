@@ -113,7 +113,7 @@ fn limits() -> Part {
 
 fn unavailable() -> Part {
     section("When only one view is available").id("unavailable").of([
-        says("Show the switch only when both views exist. Explain a missing diff only when someone tried to open one."),
+        says("Show the switch only when both views exist. When an edit has no diff left to show, open the file at the edited line."),
         pair().id("no-diff").of([
             part("Unchanged · opened from All files").of([pane("unchanged", "edit-unchanged", 320)]),
             part("Reverted to the base").of([pane("reverted", "edit-reverted", 320)]),

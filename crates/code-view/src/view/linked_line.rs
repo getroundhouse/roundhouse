@@ -49,7 +49,13 @@ impl CodeView {
         cx.notify();
     }
 
-    pub(super) fn clear_link(&mut self, cx: &mut Context<Self>) {
+    /// The row the mark is on, while there is one.
+    pub fn marked(&self) -> Option<usize> {
+        self.linked.as_ref().map(|link| link.row)
+    }
+
+    /// Takes the mark off the line, leaving the caret where it is.
+    pub fn clear_link(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.linked.take() {
             link.tint.dispose(cx);
             cx.notify();

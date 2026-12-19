@@ -28,6 +28,10 @@ impl Driver {
 
     pub(super) fn view_file(&mut self, path: &str) {
         self.click(format!("all-file-{path}"));
+        self.file_shown(path);
+    }
+
+    pub(super) fn file_shown(&mut self, path: &str) {
         self.wait("the file tab to show it", |view, cx| {
             let viewer = selected_pane(view).and_then(|pane| pane.read(cx).diff.as_ref().map(|d| d.viewer.clone()));
             viewer.is_some_and(|viewer| {

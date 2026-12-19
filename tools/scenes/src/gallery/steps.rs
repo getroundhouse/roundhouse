@@ -28,8 +28,11 @@ pub enum Step {
     StartComment(u32),
     /// Waits for All files to list them.
     AllFiles,
-    /// Waits for the file tab to show its lines, or its image.
+    /// Opens this file from All files, and waits as `FileShown` does.
     ViewFile(&'static str),
+    /// Waits for the file tab to show this file as the worktree has it: its lines, its image or its video. An edit's
+    /// filename leads there only once its diff is found to have nothing in it.
+    FileShown(&'static str),
     /// Such as what's in a folder that's read when it opens.
     WaitFor(&'static str),
     /// Scrolls the element with this ID to its end, for what's below the window's bottom. Waits for its scrollbar to

@@ -27,8 +27,6 @@ pub struct FileView {
     pub(super) round: Round,
     pub(super) workspace_id: WorkspaceId,
     pub path: Option<SharedString>,
-    /// Explain the missing diff only when the person asked to see it.
-    pub(crate) reverted: bool,
     pub(super) contents: Contents,
     /// Where an image zooms and moves. It keeps the zoom as a file is read again, as where its lines are scrolled to
     /// is kept.
@@ -88,7 +86,6 @@ impl FileView {
             hub,
             workspace_id,
             path: None,
-            reverted: false,
             contents: Contents::Loading,
             _zooming: cx.observe(&zoomed, |_, _, cx| cx.notify()),
             zoomed,

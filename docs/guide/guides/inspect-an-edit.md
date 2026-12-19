@@ -12,7 +12,7 @@ Click **Edit** or the arrow beside it to keep the changes open in the chat. You 
 
 ## Review what’s in the workspace
 
-Click the filename on an edit to open the same diff you’d see from **Changes**. Roundhouse takes you to the change if it can still find it. If the file is back to its original contents, you see the file with **No changes against base**.
+Click the filename on an edit to open the same diff you’d see from **Changes**. Roundhouse takes you to the change if it can still find it. If there’s no change left to show, as when the file is back to its original contents, the file opens at the edited line instead. A Markdown file opens rendered.
 
 For example, an agent raises a timeout from 10 seconds to 20, then to 30. Open the first row to see 10 become 20. Click its filename to see 10 become 30.
 
