@@ -10,6 +10,7 @@ mod contents;
 mod editing;
 mod following;
 mod header;
+mod linked_line;
 mod preview;
 mod reading;
 mod video;

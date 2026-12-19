@@ -1,5 +1,6 @@
 //! A call keeps what happened at that step. Its filename opens what's in the workspace now.
 
+use code_view::CodeView;
 use gpui_kit::{AppContext as _, TestAppContext, px, size};
 use protocol::capability::calls::call::{FilePatch, Patch, PatchChange, Search, Shows};
 use protocol::capability::calls::output::{Found, FoundLine};
@@ -13,7 +14,7 @@ use crate::all_files::shown_text;
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
 use crate::support::{BASE_COMMIT, Ui, one_chat, open_on_the_chat};
 
-const PATH: &str = "client.txt";
+pub(super) const PATH: &str = "client.txt";
 const CHANGE: &str = "diff --git a/client.txt b/client.txt
 --- a/client.txt
 +++ b/client.txt
@@ -24,7 +25,7 @@ const CHANGE: &str = "diff --git a/client.txt b/client.txt
  done
 ";
 
-fn chat<'a>(cx: &'a mut TestAppContext, did: Vec<EventBody>, patch: &str) -> (TestHub, Ui<'a>) {
+pub(super) fn chat<'a>(cx: &'a mut TestAppContext, did: Vec<EventBody>, patch: &str) -> (TestHub, Ui<'a>) {
     let mut events = first_turn(user_prompt("Increase the timeout."), []);
     events.extend(did);
     events.push(finished_turn(12, 0.04));
@@ -40,17 +41,21 @@ fn chat<'a>(cx: &'a mut TestAppContext, did: Vec<EventBody>, patch: &str) -> (Te
     (hub, ui)
 }
 
-fn edit_at(line: u32) -> Vec<EventBody> {
+pub(super) fn edit_at(line: u32) -> Vec<EventBody> {
     replace(line, "10", "20")
 }
 
 fn replace(line: u32, before: &str, after: &str) -> Vec<EventBody> {
+    replace_in(PATH, line, before, after)
+}
+
+pub(super) fn replace_in(path: &str, line: u32, before: &str, after: &str) -> Vec<EventBody> {
     let lines = vec![
         HunkLine { mark: LineMark::Removed, text: before.into() },
         HunkLine { mark: LineMark::Added, text: after.into() },
     ];
     let hunks = vec![Hunk { old_start: line, new_start: line, lines }];
-    vec![edit("first", "edit", PATH, before, after), changed("edit", PATH, FileChange::Changed { hunks })]
+    vec![edit("first", "edit", path, before, after), changed("edit", path, FileChange::Changed { hunks })]
 }
 
 #[gpui_kit::test]
@@ -82,7 +87,7 @@ fn an_edit_opens_in_the_chat_but_its_filename_opens_the_workspace_diff(cx: &mut 
     ui.wait("the current file", |ui| shown_text(ui).as_deref() == Some("connection\n30\ndone\n"));
     wait_for_the_keyboard_in_the_lines(&mut ui);
     let editor = lines(&ui);
-    assert_eq!(ui.cx.read_entity(&editor, code_view::CodeView::place), 1);
+    assert_eq!(ui.cx.read_entity(&editor, CodeView::place), 1);
     ui.press("right");
     ui.click("show-workspace-diff");
     ui.wait("back to diff", |ui| ui.has("diff-lines"));
@@ -117,17 +122,7 @@ fn an_undone_edit_reveals_its_line_in_the_remaining_diff(cx: &mut TestAppContext
     ui.wait("the current file", |ui| shown_text(ui).as_deref() == Some(current.as_str()));
     wait_for_the_keyboard_in_the_lines(&mut ui);
     let editor = lines(&ui);
-    assert_eq!(ui.cx.read_entity(&editor, code_view::CodeView::place), 49);
-}
-
-#[gpui_kit::test]
-fn a_reverted_edit_explains_why_it_opens_the_file(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = chat(cx, edit_at(2), "");
-    let chip = ui.shown("call-file/").remove(0);
-    ui.click(chip);
-    ui.wait("the original file", |ui| shown_text(ui).as_deref() == Some("connection\n10\ndone\n"));
-    assert!(ui.has("no-workspace-diff"));
-    assert!(!ui.has("show-workspace-diff"));
+    assert_eq!(ui.cx.read_entity(&editor, CodeView::place), 49);
 }
 
 #[gpui_kit::test]
@@ -141,7 +136,6 @@ fn a_failed_edit_opens_the_file_even_when_there_are_changes(cx: &mut TestAppCont
     ui.click(chip);
     ui.wait("the file", |ui| ui.has("file-lines"));
     assert!(ui.has("show-workspace-diff"));
-    assert!(!ui.has("no-workspace-diff"));
 }
 
 #[gpui_kit::test]
@@ -223,5 +217,5 @@ fn a_search_match_opens_the_current_line_even_when_the_file_changed(cx: &mut Tes
     let heading = ui.shown("found-path-0/").remove(0);
     ui.click(heading);
     ui.wait("the file", |ui| ui.has("file-lines"));
-    assert_eq!(ui.cx.read_entity(&lines(&ui), code_view::CodeView::place), 1);
+    assert_eq!(ui.cx.read_entity(&lines(&ui), CodeView::place), 1);
 }

@@ -1,5 +1,5 @@
 //! A file read again that hasn't changed is left as it shows, colours and all. While its lines show, each text read
-//! goes to what's typed in them, which takes it in.
+//! goes to what's typed in them, which takes it in, but for one read anew for a linked line.
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
@@ -100,7 +100,6 @@ impl FileView {
             self.read(cx);
         }
         if self.following.changed() != had_diff {
-            self.reverted = false;
             cx.notify();
         }
     }
@@ -327,15 +326,16 @@ impl FileView {
         let Taken { came, picture, hash, version } = taken;
         match came {
             Came::New(lines) if asked.read == self.reads => {
+                if self.keeps_its_lines(&lines, version.as_ref(), cx) {
+                    return;
+                }
                 let editing = Self::lines_to_type_in(*lines, window, cx);
                 let contents = match picture {
                     Picture::Drawn(image) => Contents::Drawing(image, editing),
                     Picture::AsItIs | Picture::None => Contents::Lines(editing),
                 };
                 self.set_contents(asked.read, contents, Some(hash), version, cx);
-                if let Some(line) = self.linked_line {
-                    self.show_linked_line(line, cx);
-                }
+                self.mark_linked_line(cx);
                 self.place_the_keyboard(window, cx);
             }
             Came::New(_) => {}

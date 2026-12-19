@@ -1,8 +1,6 @@
 //! A Markdown file and an SVG drawing each show as they're meant to be seen, or as their source, and a changed SVG's
 //! diff shows as pictures or as lines by the same choice. Every workspace shares it until the app quits.
 
-use std::num::NonZeroU32;
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{AnyElement, App, Context, IntoElement as _};
 
@@ -52,15 +50,6 @@ pub(crate) fn is_drawing(path: &str) -> bool {
 }
 
 impl FileView {
-    /// A link to a line shows source for this visit. Choosing Preview or Source by hand still applies to every file.
-    pub(crate) fn show_linked_line(&mut self, line: NonZeroU32, cx: &mut Context<Self>) {
-        self.linked_line = Some(line);
-        if let Some(lines) = self.contents.lines() {
-            lines.update(cx, |lines, cx| lines.show_line(line, cx));
-        }
-        cx.notify();
-    }
-
     pub(super) fn previewed(&self, cx: &App) -> bool {
         self.linked_line.is_none() && chosen::<FilePreview>(cx) == FilePreview::Preview
     }

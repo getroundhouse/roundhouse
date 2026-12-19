@@ -40,8 +40,6 @@ impl FileView {
             tools = tools.child(file_header::mode(true, move |cx| {
                 let _ = view.update(cx, |_, cx| cx.emit(FileViewEvent::Diff));
             }));
-        } else if self.reverted {
-            tools = tools.child(about("No changes against base".into()).id("no-workspace-diff").test_support());
         }
         Some(file_header::header(path, None, None, tools.children(options), window, cx).into_any_element())
     }

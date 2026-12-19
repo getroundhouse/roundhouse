@@ -27,7 +27,8 @@ pub(super) struct FileTab {
     pub(super) path: SharedString,
     pub(super) opened: Opened,
     pub(super) in_front: bool,
-    fall_back_to_file: bool,
+    /// Where the tab goes if the diff an edit asked for turns out to have nothing in it.
+    falls_back_to: Option<TabTo>,
 }
 
 /// Where the file tab goes, as asked.
@@ -36,18 +37,27 @@ pub(super) enum TabTo {
     File(SharedString, Option<NonZeroU32>),
     Diff(ChangedEntry),
     Inspect(ChangedEntry, Option<NonZeroU32>),
-    Reverted(SharedString),
+    /// The file an edit named, at the line it changed, where the workspace's diff has nothing of the file: it's as
+    /// the base has it again, or git ignores it.
+    NoDiff(SharedString, Option<NonZeroU32>),
     Close,
 }
 
 impl TabTo {
     fn tab(&self) -> Option<(Opened, &SharedString)> {
         match self {
-            Self::File(path, _) | Self::Reverted(path) => Some((Opened::File, path)),
+            Self::File(path, _) | Self::NoDiff(path, _) => Some((Opened::File, path)),
             Self::Diff(entry) | Self::Inspect(entry, _) => {
                 Some((Opened::Diff { untracked: entry.untracked }, &entry.path))
             }
             Self::Close => None,
+        }
+    }
+
+    fn falls_back_to(&self) -> Option<Self> {
+        match self {
+            Self::Inspect(entry, line) => Some(Self::NoDiff(entry.path.clone(), *line)),
+            _ => None,
         }
     }
 }
@@ -104,15 +114,14 @@ impl WorkspacePane {
 
     pub(super) fn inspected(&mut self, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
-        let Some(tab) = diff.tab.as_mut().filter(|t| t.fall_back_to_file) else { return };
+        let Some(tab) = diff.tab.as_mut().filter(|t| t.falls_back_to.is_some()) else { return };
         let result = diff.review.read(cx).diffed();
         if matches!(result, Diffed::Loading) {
             return;
         }
-        tab.fall_back_to_file = false;
-        if matches!(result, Diffed::Unchanged) {
-            let path = tab.path.clone();
-            self.move_file_tab(&TabTo::Reverted(path), cx);
+        let unchanged = matches!(result, Diffed::Unchanged);
+        if let Some(file) = tab.falls_back_to.take().filter(|_| unchanged) {
+            self.move_file_tab(&file, cx);
         }
     }
 
@@ -146,16 +155,10 @@ impl WorkspacePane {
         let here = diff.tab.as_ref().map(|tab| (tab.opened, &tab.path));
         if here == to.tab() && here.is_some() {
             if let Some(tab) = &mut diff.tab {
-                tab.fall_back_to_file = matches!(to, TabTo::Inspect(..));
+                tab.falls_back_to = to.falls_back_to();
             }
             match to {
-                TabTo::File(_, line) => diff.viewer.update(cx, |viewer, cx| {
-                    viewer.reverted = false;
-                    if let Some(line) = line {
-                        viewer.show_linked_line(line, cx);
-                    }
-                    cx.notify();
-                }),
+                TabTo::File(_, Some(line)) => diff.viewer.update(cx, |viewer, cx| viewer.show_linked_line(line, cx)),
                 TabTo::Inspect(_, Some(line)) => diff.file.update(cx, |file, cx| file.near(line, cx)),
                 _ => {}
             }
@@ -223,12 +226,8 @@ impl WorkspacePane {
         let Some(diff) = &mut self.diff else { return };
         let in_front = diff.tab.as_ref().is_some_and(|tab| tab.in_front);
         let tab = to.tab().map(|(opened, path)| (opened, path.clone()));
-        diff.tab = tab.clone().map(|(opened, path)| FileTab {
-            path,
-            opened,
-            in_front,
-            fall_back_to_file: matches!(to, TabTo::Inspect(..)),
-        });
+        diff.tab =
+            tab.clone().map(|(opened, path)| FileTab { path, opened, in_front, falls_back_to: to.falls_back_to() });
         let (diffed, viewed) = match tab {
             Some((Opened::Diff { untracked }, path)) => (Some(ChangedEntry { path, untracked }), None),
             Some((Opened::File, path)) => (None, Some(path)),
@@ -242,18 +241,19 @@ impl WorkspacePane {
         diff.changes.update(cx, |c, cx| c.set_showing(diffed.clone(), cx));
         diff.viewer.update(cx, |v, cx| {
             v.set_worktree_here(worktree_here);
-            v.reverted = matches!(to, TabTo::Reverted(_));
             if diffed.as_ref().is_none_or(|entry| Some(&entry.path) != v.path.as_ref()) {
                 v.show(viewed.clone(), changes, cx);
             }
-            if let TabTo::File(_, Some(line)) = to {
-                v.show_linked_line(*line, cx);
+            match to {
+                TabTo::File(_, Some(line)) => v.show_linked_line(*line, cx),
+                TabTo::NoDiff(_, line) => v.show_edited_line(*line, cx),
+                _ => {}
             }
         });
         diff.all_files.update(cx, |a, cx| a.set_showing(viewed, cx));
         match to {
-            TabTo::Reverted(_) if !in_front => cx.notify(),
-            TabTo::Reverted(_) | TabTo::File(..) | TabTo::Diff(_) | TabTo::Inspect(..) => {
+            TabTo::NoDiff(..) if !in_front => cx.notify(),
+            TabTo::NoDiff(..) | TabTo::File(..) | TabTo::Diff(_) | TabTo::Inspect(..) => {
                 self.bring_to_front(Showing::File, cx);
             }
             TabTo::Close => {

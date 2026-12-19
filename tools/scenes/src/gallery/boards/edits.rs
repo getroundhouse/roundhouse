@@ -79,7 +79,7 @@ pub(super) const EXAMPLES: &[Screen] = &[
         reverted,
         &[SELECT, Step::AllFiles, Step::Click("all-folder-src"), Step::ViewFile(PATH), DESK, AWAY],
     ),
-    page("edit-reverted", reverted, &[SELECT, DESK, OPEN, LINES, Step::WaitFor("no-workspace-diff"), AWAY]),
+    page("edit-reverted", reverted, &[SELECT, DESK, OPEN, Step::FileShown(PATH), AWAY]),
 ];
 
 const EARLY: Step = Step::Hover { on: Target::Id("call-file/event/3/0"), shows: Region::EditPreview.id() };
