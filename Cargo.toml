@@ -371,7 +371,7 @@ mach2 = "0.6.0"
 # Pinned to the commit that builds Ghostty 1.0.1, which isn't on crates.io yet. Its build script needs Zig 0.17 on
 # the PATH.
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "483ea3d5247b214060da58ef6037a95f30ae89fb" }
-microsandbox = { version = "0.8.4", default-features = false, features = ["local", "net"] }
+microsandbox = { version = "0.8.5", default-features = false, features = ["local", "net"] }
 rustybuzz = "0.20.1"
 simplecss = "0.2.2"
 svgtypes = "0.16.2"
