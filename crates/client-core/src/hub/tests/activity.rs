@@ -2,15 +2,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use protocol::client::ClientRequest;
 use protocol::client::connection::{Activity, ActivityOutcome};
 use protocol::client::v7::ClientToHub;
+use protocol::client::{ClientRequest, ErrorCode};
 use rrpc::{Error, Link, Pending, Result};
 
 use super::stand_ins::{NEVER, TIMEOUT, Tries, doesnt_know, listing};
 use crate::link::{Link as HubLink, LinkState, Waits};
 use crate::stand_in_hub::{self, Does};
-use crate::{Connection, Hub};
+use crate::{ClientError, Connection, Hub};
 
 struct Report {
     activity: Activity,
@@ -72,35 +72,32 @@ impl Link for Peer {
     }
 }
 
-fn settled(hub: &Hub) {
-    hub.commands().finished().recv_timeout(TIMEOUT).unwrap();
-}
-
 #[test]
 fn a_slow_idle_reply_cannot_delay_in_use_and_losing_it_only_ends_the_original_link() {
     let first = Window::new();
     let hub = Hub::caught_up_on(&first.connection);
-    hub.set_in_use(false);
+    let idle = hub.report_in_use(false).unwrap();
     let held = first.next(Activity::Idle);
-    hub.set_in_use(true);
+    let active = hub.report_in_use(true).unwrap();
     first.next(Activity::InUse).applied();
+    active.wait().unwrap();
+    assert!(hub.commands().finished().try_recv().is_ok(), "activity held up exit");
     let next = Window::new();
     hub.carry_on_to(&next.connection);
 
     held.reply.send(Err(Error::Timeout)).unwrap();
-    settled(&hub);
+    assert!(matches!(idle.wait(), Err(ClientError::Io(error)) if error.kind() == std::io::ErrorKind::TimedOut));
     assert!(first.connection.is_disconnected());
     assert!(!next.connection.is_disconnected());
     assert!(next.reports.is_empty());
 
-    hub.set_in_use(false);
+    let idle = hub.report_in_use(false).unwrap();
     drop(next.next(Activity::Idle));
-    settled(&hub);
+    assert!(matches!(idle.wait(), Err(ClientError::Disconnected)));
     assert!(next.connection.is_disconnected());
-    hub.set_in_use(true);
+    assert!(hub.report_in_use(true).is_none());
     let last = Window::new();
     hub.carry_on_to(&last.connection);
-    settled(&hub);
     assert!(last.reports.is_empty());
 }
 
@@ -108,12 +105,12 @@ fn a_slow_idle_reply_cannot_delay_in_use_and_losing_it_only_ends_the_original_li
 fn local_and_remote_overload_cannot_leave_an_active_window_idle() {
     let window = Window::new();
     let hub = Hub::caught_up_on(&window.connection);
-    hub.set_in_use(false);
+    let idle = hub.report_in_use(false).unwrap();
     window.next(Activity::Idle).applied();
-    settled(&hub);
+    idle.wait().unwrap();
 
     window.full.store(true, Ordering::SeqCst);
-    hub.set_in_use(true);
+    let active = hub.report_in_use(true).unwrap();
     let local = window.next(Activity::InUse);
     assert!(local.reply.is_disconnected());
     let refused = window.next(Activity::InUse);
@@ -121,15 +118,16 @@ fn local_and_remote_overload_cannot_leave_an_active_window_idle() {
     let sent = window.next(Activity::InUse);
     assert_eq!(sent.deadline, local.deadline);
     sent.applied();
-    settled(&hub);
+    active.wait().unwrap();
     assert!(!window.connection.is_disconnected());
 
-    hub.set_in_use(false);
+    let idle = hub.report_in_use(false).unwrap();
     let old = window.next(Activity::Idle);
-    hub.set_in_use(true);
+    let active = hub.report_in_use(true).unwrap();
     window.next(Activity::InUse).applied();
+    active.wait().unwrap();
     old.reply.send(Err(Error::Overloaded)).unwrap();
-    settled(&hub);
+    assert!(matches!(idle.wait(), Err(ClientError::Api(error)) if error.code == ErrorCode::Unavailable));
     assert!(window.reports.is_empty());
     assert!(!window.connection.is_disconnected());
 }
@@ -138,9 +136,9 @@ fn local_and_remote_overload_cannot_leave_an_active_window_idle() {
 fn a_hub_that_does_not_understand_activity_keeps_its_default_and_the_connection() {
     let window = Window::new();
     let hub = Hub::caught_up_on(&window.connection);
-    hub.set_in_use(false);
+    let idle = hub.report_in_use(false).unwrap();
     window.next(Activity::Idle).reply.send(Err(Error::Unsupported)).unwrap();
-    settled(&hub);
+    assert!(idle.wait().unwrap_err().is_unsupported());
     assert!(!window.connection.is_disconnected());
     assert!(window.reports.is_empty());
 }
@@ -169,7 +167,6 @@ fn late_json_records_cannot_make_the_new_connection_ready_while_it_reports_activ
     // The old connection stays alive while the app prepares its replacement.
     link.connect_after(|_| Ok(()));
     window.next(Activity::Idle).applied();
-    settled(&hub);
     release.send(()).unwrap();
     waiting::thread::until(TIMEOUT, "the old feed never caught up", || old.connected());
     waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
@@ -183,7 +180,6 @@ fn late_json_records_cannot_make_the_new_connection_ready_while_it_reports_activ
     waiting::thread::until(TIMEOUT, "activity never disconnected the link", || window.connection.is_disconnected());
     hub.set_in_use(false);
     next.next(Activity::Idle).applied();
-    settled(&hub);
     assert!(!next.connection.is_disconnected());
 
     hub.set_in_use(true);

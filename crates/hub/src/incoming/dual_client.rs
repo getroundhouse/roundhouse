@@ -150,9 +150,9 @@ async fn slow_recovery_retries_the_opening_status_within_the_dial_budget() {
     listener.empty().await;
 }
 
-async fn activity(window: &OnHub, active: bool) {
-    window.hub().set_in_use(active);
-    timeout(WITHIN, window.hub().commands().finished().recv_async()).await.unwrap().unwrap();
+async fn report_idle(window: &OnHub, hub: &Hub) {
+    window.hub().set_in_use(false);
+    waiting::task::until(WITHIN, "the hub to count no client in use", || hub.updates.clients.none()).await;
 }
 
 #[tokio::test]
@@ -162,8 +162,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
     let (other, mut second) = listener.window();
     let _pair = listener.pair().await;
     let idle = ready(&other, &mut second).await;
-    activity(&other, false).await;
-    assert!(listener.hub.updates.clients.none());
+    report_idle(&other, &listener.hub).await;
     // A late control report cannot put the companion back in use.
     idle.start(|c| c.call(ClientInUse { in_use: true })).recv().await.unwrap();
     assert!(listener.hub.updates.clients.none());
@@ -178,8 +177,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
     assert!(!listener.hub.updates.clients.none());
     assert_eq!(hub.status().unwrap().snapshot().await.unwrap().reading.clients, 2);
     assert_eq!(listener.hub.remote.connection_count(&listener.key.public().into()), 4);
-    activity(&window, false).await;
-    assert!(listener.hub.updates.clients.none());
+    report_idle(&window, &listener.hub).await;
 
     hub.rename_project("r".into(), "Beta".into()).recv().await.unwrap();
     let names = hub.watch_projects();
@@ -254,8 +252,7 @@ async fn a_six_only_hub_serves_records_but_no_binary_projects() {
     let projects = window.hub().watch_projects();
     assert_eq!(projects.current(), Err(rrpc::Error::Unsupported));
     assert_eq!(listener.hub.status().clients, 1);
-    activity(&window, false).await;
-    assert!(listener.hub.updates.clients.none());
+    report_idle(&window, &listener.hub).await;
     drop((window, client));
     listener.empty().await;
 }

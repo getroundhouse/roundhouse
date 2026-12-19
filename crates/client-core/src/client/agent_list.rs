@@ -45,7 +45,7 @@ impl Hub {
             // Goes at client protocol 7. Only 6 needs the answer folded into records.
             return connection.start(move |client| client.models_for(request).map(|list| (list.key, list.rev)));
         };
-        Reply::read(move || {
+        Reply::without_exit_wait(move || {
             if Instant::now() >= deadline {
                 return Err(rrpc::Error::Timeout.into());
             }
