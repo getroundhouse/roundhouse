@@ -12,7 +12,7 @@ pub type Load = Arc<dyn Fn(&Path) -> Result<Box<dyn Engine>, EngineError> + Send
 /// load.
 pub(super) fn start(shared: &Arc<Shared>, load: u64) -> std::io::Result<Dictation> {
     let (loader, dir) = (shared.setup.load.clone(), shared.setup.files.dir(&shared.setup.dir));
-    let dictation = Dictation::start(move || timed(&loader, &dir), KEEP_FOR)?;
+    let dictation = Dictation::start(move || retrying_once(&loader, &dir), KEEP_FOR)?;
     let prepared = dictation.prepare();
     let shared: Weak<Shared> = Arc::downgrade(shared);
     std::thread::Builder::new().name("dictation-prepare".to_string()).spawn(move || {
@@ -24,8 +24,17 @@ pub(super) fn start(shared: &Arc<Shared>, load: u64) -> std::io::Result<Dictatio
     Ok(dictation)
 }
 
-/// A failure is left to whatever asked for the model, which logs it.
-pub(super) fn timed(load: &Load, dir: &Path) -> Result<Box<dyn Engine>, EngineError> {
+/// A failed load is tried once more before it's said, since the system can stop Core ML's compile of the model
+/// partway, and the next load goes on from what was compiled. The failure that's recovered from is logged, since
+/// nothing else says it, and one that isn't is left to whatever asked for the model, which logs it.
+pub(super) fn retrying_once(load: &Load, dir: &Path) -> Result<Box<dyn Engine>, EngineError> {
+    timed(load, dir).or_else(|error| {
+        tracing::warn!(name: "dictation.model_load_retried", %error, "The model couldn't load, so it's loading again");
+        timed(load, dir)
+    })
+}
+
+fn timed(load: &Load, dir: &Path) -> Result<Box<dyn Engine>, EngineError> {
     let started = Instant::now();
     let engine = load(dir)?;
     let took_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

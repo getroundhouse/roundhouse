@@ -76,7 +76,8 @@ fn a_model_that_wont_load_says_why_and_retry_tries_again(cx: &mut TestAppContext
     let tries = AtomicUsize::new(0);
     use_model(&mut ui, models.path(), files, "http://127.0.0.1:9", move |_| {
         match tries.fetch_add(1, Ordering::SeqCst) {
-            0 => Err(EngineError("its files are damaged".to_string())),
+            // A load that fails once is tried again before it says so.
+            0 | 1 => Err(EngineError("its files are damaged".to_string())),
             _ => Ok(FakeEngine::new(SCRIPT)),
         }
     });

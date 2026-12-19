@@ -46,9 +46,9 @@ pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
     begin(Model::new(setup), AudioSource::Microphone, network, cx);
 }
 
-/// A load keeps the app running until it ends, even once the person leaves, so iOS doesn't suspend it halfway. The
-/// first load compiles the model for the Neural Engine, which takes a while, and iOS keeps what it compiled, so the
-/// next is quick.
+/// A load keeps the app running once the person leaves, for as long as iOS allows, about half a minute, rather than
+/// being suspended at once. The first load compiles the model for the Neural Engine, which takes a while, and iOS
+/// keeps what it compiled, so the next is quick.
 fn finishing<Running>(load: Load, keep_running: impl Fn() -> Running + Send + Sync + 'static) -> Load {
     Arc::new(move |dir| {
         let _running = keep_running();
