@@ -9,7 +9,7 @@ impl rrpc::Profile for WorkerV7 {
 }
 
 impl WorkerV7 {
-    pub const ALPN: &'static [u8] = <Self as rrpc::Profile>::WIRE.id().as_bytes();
+    pub const ALPN: &'static [u8] = rrpc::protocol_id::<Self>().as_bytes();
 }
 
 // One short exchange on an admitted link. Waiting for a process to exit is separate.
@@ -23,26 +23,26 @@ pub trait WorkerToHub: crate::worker::computer::Computer {}
 
 #[cfg(test)]
 mod tests {
-    use rrpc::{Kind, Profile, Retry, Side};
+    use rrpc::{Kind, Profile, Side};
 
     use super::*;
 
     #[test]
-    fn one_worker_profile_has_two_callers_and_only_reads_and_listening_can_be_repeated() {
+    fn one_worker_profile_has_two_callers() {
         let worker = HubToWorker::spec();
         let hub = WorkerToHub::spec();
-        assert_eq!(WorkerV7::ALPN, b"roundhouse/worker/7");
+        assert_eq!(WorkerV7::ALPN, b"roundhouse/worker/7/rrpc/2");
         assert_eq!(worker.profile, Some(WorkerV7::WIRE));
         assert_eq!(hub.profile, worker.profile);
         assert_eq!(worker.caller, Some(Side::Responder));
         assert_eq!(hub.caller, Some(Side::Initiator));
-        assert_eq!(worker.method("Worker.build").unwrap().kind, Kind::Query(Retry::Safe));
-        assert_eq!(worker.method("Worker.bind_github").unwrap().kind, Kind::Command(Retry::Never));
-        assert_eq!(worker.method("Worker.shutdown").unwrap().kind, Kind::Command(Retry::Never));
+        assert_eq!(worker.method("Worker.build").unwrap().kind, Kind::Query);
+        assert_eq!(worker.method("Worker.bind_github").unwrap().kind, Kind::Command);
+        assert_eq!(worker.method("Worker.shutdown").unwrap().kind, Kind::Command);
         let listen = worker.method("ToolProxy.listen").unwrap();
-        assert_eq!(listen.kind, Kind::Command(Retry::Safe));
+        assert_eq!(listen.kind, Kind::Command);
         assert_eq!(listen.timeout, Some(RPC_TIMEOUT));
-        assert_eq!(hub.method("Computer.allowed").unwrap().kind, Kind::Query(Retry::Safe));
+        assert_eq!(hub.method("Computer.allowed").unwrap().kind, Kind::Query);
         assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 6);
         assert!(crate::worker::HUB_SPEAKS.speaks(5));
         assert!(!crate::worker::HUB_SPEAKS.speaks(7));

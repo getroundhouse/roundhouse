@@ -122,22 +122,7 @@ pub(super) fn schedule(work: client_core::Work) -> io::Result<client_core::Sched
     Ok(Box::new(Running(runtime()?.spawn(work))))
 }
 
-// Goes at client protocol 7. On 6 the dialer runs a separate Projects session beside the JSON streams.
 impl client_core::Streams for Link {
-    fn projects(&self) -> Option<Box<dyn FnOnce(bool) -> client_core::ProjectLink + '_>> {
-        use rrpc_runtime::{Compression, Limits, Session};
-
-        let hub = connection_iroh::remote_key(&self.connection);
-        let caller = self.endpoint.as_ref()?.key();
-        let executor = runtime().ok()?.handle().clone();
-        Some(Box::new(move |zstd| {
-            let compression = if zstd { Compression::Zstd } else { Compression::Plain };
-            let transport = rrpc_iroh::Iroh::new(self.connection.clone()).with_compression(compression);
-            let session = Session::with_executor(transport, Limits::default(), executor);
-            client_core::ProjectLink::new(hub.into(), caller.into(), session, schedule)
-        }))
-    }
-
     fn follow(&self, take: Box<dyn Fn(protocol::client::HubFrame) -> bool + Send + Sync>) -> io::Result<()> {
         runtime()?.spawn(connection_rpc::feeds::receive(self.connection.clone(), take));
         Ok(())

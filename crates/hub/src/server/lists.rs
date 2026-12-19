@@ -171,7 +171,7 @@ mod tests {
         let (service, _revoke) = revocable_service(hub, &client);
         let method = ClientToHub::spec().method("Transcripts.outline").unwrap();
         let deadline = Instant::now() + WAIT;
-        let cx = Context::incoming(method, deadline, None, &[], None, false).unwrap();
+        let cx = Context::incoming(method, deadline, None, false).unwrap();
         let (started, running) = oneshot::channel();
         let (finish, wait) = std::sync::mpsc::channel();
         let feed = service

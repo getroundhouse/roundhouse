@@ -150,3 +150,46 @@ fn the_app_restarts_only_an_older_hub_a_client_started_and_without_asking_only_o
         assert_eq!(got, want, "{name}: [may restart, replaced, restarted at once]");
     }
 }
+
+#[test]
+fn the_outgoing_app_retires_only_a_local_hub_that_can_leave_workers_running() {
+    use client_core::stand_in_hub::{Does, pipe};
+    use protocol::client::{ClientRequest, ClientResponse, HubStart, ReplyOutcome};
+
+    let dir = tempfile::tempdir().unwrap();
+    let paths = protocol::paths::resolve(|name| match name {
+        protocol::paths::ENV_HOME => Some(dir.path().join("data").display().to_string()),
+        protocol::paths::ENV_WORKSPACES => Some(dir.path().join("workspaces").display().to_string()),
+        _ => None,
+    })
+    .unwrap();
+    let mut source = HubSource::local(paths, Daemon::in_place("unused"), Build::UNSTAMPED);
+    source.build_number = Some(1);
+    source.remote = Some(crate::app::hubs::tests::remote("another"));
+    assert!(!source.retire_for_update().unwrap(), "no local hub");
+
+    let running = HubStatus { keeps_workers: true, running_sessions: 2, running_setups: 1, ..older_idle_hub() };
+    for (status, expected) in [
+        (running.clone(), Some(true)),
+        (HubStatus { started_by: Some(HubStart::ByHand), ..running.clone() }, Some(false)),
+        (HubStatus { started_by: Some(HubStart::AsService), ..running.clone() }, Some(false)),
+        (HubStatus { build_number: Some(2), ..running }, Some(false)),
+        (older_idle_hub(), None),
+    ] {
+        let (client, asked) = pipe(move |request| match request {
+            ClientRequest::HubStatus => {
+                Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::HubStatus(status.clone()))))
+            }
+            _ => Does::HangsUp,
+        });
+        let hub = source.clone().with_direct(move |_| Ok(client.clone()));
+        assert_eq!(hub.retire_for_update().ok(), expected);
+        let mut calls = asked.try_iter();
+        assert!(matches!(calls.next(), Some(ClientRequest::Hello(_))));
+        assert!(matches!(calls.next(), Some(ClientRequest::HubStatus)));
+        if expected == Some(true) {
+            assert!(matches!(calls.next(), Some(ClientRequest::HubRestart)));
+        }
+        assert!(calls.next().is_none());
+    }
+}

@@ -13,7 +13,7 @@ pub const HISTORY_TIMEOUT: Duration = Duration::from_secs(5);
 #[rrpc::service]
 pub trait Proposals {
     /// Oldest first, starting at `from`. Discard earlier pages on a change or loss of access.
-    #[rpc(timeout = HISTORY_TIMEOUT, retry = safe)]
+    #[rpc(timeout = HISTORY_TIMEOUT)]
     fn revisions(proposal: ProposalRef, from: RevisionNumber, limit: PageLimit) -> Query<RevisionsOutcome>;
 }
 
@@ -122,7 +122,6 @@ pub struct ProposalAnswer {
     pub chosen: Vec<OptionPlace>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
-    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: ClientRequestId,
 }
 
@@ -136,7 +135,6 @@ pub struct ProposalReply {
     pub answers: Vec<crate::model::ProposalPart>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
-    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: ClientRequestId,
 }
 
@@ -148,7 +146,6 @@ pub struct ProposalAnotherRound {
     pub id: ProposalId,
     pub revision: RevisionNumber,
     pub note: String,
-    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: ClientRequestId,
 }
 

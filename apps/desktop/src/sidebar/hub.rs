@@ -104,9 +104,6 @@ fn switcher_trailing(
             let color = if failure.needs_attention() { colors.error } else { colors.text_muted };
             (Some(label.to_string()), Some(inline_detail(label, color, window)))
         }
-        Linking::AcrossABreak(_) => {
-            (Some("Update required".to_string()), Some(inline_detail("Update required", colors.warning, window)))
-        }
         Linking::Stopped(_) => (Some(STOPPED.to_string()), Some(inline_detail(STOPPED, colors.text_muted, window))),
         Linking::Ready | Linking::Connecting if background_attention > 0 => {
             let says = attention_words(background_attention);
@@ -192,7 +189,7 @@ fn note_for(hub: Option<&HubKey>, is_selected: bool, cx: &App) -> Option<(Shared
                 return Some((failure.switcher_label().into(), kind));
             }
             Linking::Stopped(_) => return Some((STOPPED.into(), look::NoteKind::Detail)),
-            Linking::Connecting | Linking::Ready | Linking::AcrossABreak(_) => {}
+            Linking::Connecting | Linking::Ready => {}
         }
     }
     None

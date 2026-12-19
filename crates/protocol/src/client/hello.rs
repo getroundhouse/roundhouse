@@ -10,11 +10,12 @@ pub struct Hello {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
-    /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    /// Goes at client protocol 8. Version 6 peers negotiate durable retries in the JSON Hello.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
-    #[serde(flatten)]
-    pub rrpc: Rrpc,
+    /// Goes at client protocol 8. This Client 6 connection belongs to a client counted on 7.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub client_7_companion: bool,
     pub client: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest_protocol_version: Option<u32>,
@@ -22,20 +23,6 @@ pub struct Hello {
     /// this says, and shows the name only for a client on its machine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<crate::model::ClientDevice>,
-}
-
-/// The client offers these in its hello. Only the options the hub accepts apply to this connection.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Rrpc {
-    /// Goes at client protocol 8. This Client 6 connection belongs to a client counted on 7.
-    #[serde(rename = "client_7_companion", default, skip_serializing_if = "std::ops::Not::not")]
-    pub companion: bool,
-    /// Goes at client protocol 8. Clients on 6 need agreement before opening binary Projects streams.
-    #[serde(rename = "rrpc_projects_v1", default, skip_serializing_if = "std::ops::Not::not")]
-    pub projects_v1: bool,
-    /// Goes at client protocol 8. Clients on 6 need agreement to decode Zstandard on Projects streams.
-    #[serde(rename = "rrpc_zstd_v1", default, skip_serializing_if = "std::ops::Not::not")]
-    pub zstd_v1: bool,
 }
 
 /// What a hub that refuses a hello for its versions says of itself, so the client can say which of the two is older.
@@ -53,10 +40,11 @@ pub struct HelloReply {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
-    /// Goes at client protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    /// Goes at client protocol 8. Version 6 peers negotiate durable retries in the JSON Hello.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
-    #[serde(flatten)]
-    pub rrpc: Rrpc,
+    /// Goes at client protocol 8. This Client 6 connection belongs to a client counted on 7.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub client_7_companion: bool,
     pub hub_version: String,
 }

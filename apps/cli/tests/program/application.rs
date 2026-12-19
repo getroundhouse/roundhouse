@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, address_file, client_list};
 use process::testing::WholeEnvironment;
-use protocol::dialing::ClientProtocol::{self, Admin1, V6, V7};
+use protocol::dialing::ClientProtocol::{self, V6, V7};
 use protocol::fixtures::observed;
 use protocol::model::{HubUpdate, Rev};
 use protocol::paths::{self, ENV_CLIENT_KEYS, ENV_HOME, LOOPBACK_WORKER_ADDRESS_FILE, Paths};
@@ -127,13 +127,13 @@ fn pairing_still_uses_one_connection_when_it_has_to_start_the_hub() {
 }
 
 #[test]
-fn status_never_starts_a_replacement_if_the_service_disappears_after_inspection() {
+fn status_reads_the_update_on_the_same_connection_even_if_the_address_disappears() {
     let local = Local::with_daemon();
     client_dial::block_on(async {
-        let endpoint = local.bind(&[Admin1, V7]).await;
+        let endpoint = local.bind(&[V7]).await;
         let inspect = async {
             let wire = endpoint.accept().await.unwrap().await.unwrap();
-            assert_eq!(wire.alpn(), Admin1.alpn());
+            assert_eq!(wire.alpn(), V7.alpn());
             local.list_client();
             // The inspection can finish, but another dial can no longer find this service.
             std::fs::remove_file(local.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE)).unwrap();
@@ -156,8 +156,7 @@ fn status_never_starts_a_replacement_if_the_service_disappears_after_inspection(
         };
         let ((), output) = timeout(WITHIN, async { tokio::join!(inspect, status) }).await.unwrap();
         assert!(!local.paths.log.exists());
-        assert!(!output.status.success());
-        assert!(String::from_utf8(output.stderr).unwrap().contains("no hub is running"));
+        assert!(output.status.success(), "{output:?}");
         endpoint.close().await;
     })
     .unwrap();
@@ -171,8 +170,8 @@ fn pairing_and_service_status_need_no_control_connection_on_seven() {
     local.hub.pairing().allow();
 
     client_dial::block_on(async {
-        let endpoint = local.bind(&[V7, Admin1]).await;
-        let status = local.run(&endpoint, &["hub", "status"], &[Admin1, V7]).await;
+        let endpoint = local.bind(&[V7]).await;
+        let status = local.run(&endpoint, &["hub", "status"], &[V7]).await;
         assert!(
             status.contains("installed as a service") && status.ends_with("it would update to 1.2.3\n"),
             "{status}"

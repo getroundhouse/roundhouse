@@ -6,4 +6,4 @@ mod preface;
 mod transport;
 
 pub use rrpc_core::Side;
-pub use transport::{Stdio, negotiate, negotiate_profile};
+pub use transport::{Stdio, negotiate_profile};

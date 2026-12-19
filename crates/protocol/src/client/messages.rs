@@ -159,7 +159,7 @@ crate::rpc::shared_responses! {
     Subscribed(super::subscriptions::Subscribed),
 }
 
-/// Frozen for Admin 1 inspection and legacy recovery. Client 7 reports activity through `client::hub::HubStatus`.
+/// Process details for hub management. Client 7 reports activity through `client::hub::HubStatus`.
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubStatus {
@@ -184,7 +184,7 @@ pub struct HubStatus {
     #[n(8)]
     pub on_demand: bool,
     /// `None` from a hub from before this, which says only `on_demand`. A new kind of start would leave a client from
-    /// before it unable to read the status, across a break too.
+    /// before it unable to read the status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(9)]
     pub started_by: Option<HubStart>,
@@ -254,7 +254,7 @@ pub enum HubFrame {
         #[serde(flatten)]
         outcome: ReplyOutcome,
     },
-    // Goes at client protocol 8. Only JSON subscriptions need the variants below Reply. Recovery needs Reply.
+    // Goes at client protocol 8. Only JSON subscriptions need the variants below Reply.
     Event {
         subscription_id: u64,
         event: SessionEvent,

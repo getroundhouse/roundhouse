@@ -1,10 +1,10 @@
 use hub::GithubStandIn;
 use protocol::client::accounts::{AccountSetAutomatic, AccountSetDefault};
-use protocol::client::admin::HubConfigure;
 use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
+use protocol::client::switches::{Switch, Switches};
 use protocol::model::{
     Account, AccountDefault, GithubAccount, GithubAccountId, GithubApp, GithubSettings, GithubSignIn, GithubToken,
-    HubSettings, HubSettingsChange,
+    HubSettings,
 };
 
 use crate::harness::TestHub;
@@ -38,18 +38,21 @@ impl TestHub {
         let now = self.hub_settings();
         let mut settings = now.clone();
         edit(&mut settings);
-        let switched = |to: Option<bool>, was: Option<bool>| (to != was).then_some(to.unwrap_or(false));
-        let change = HubSettingsChange {
-            keep_awake: (settings.keep_awake != now.keep_awake).then_some(settings.keep_awake),
-            allow_asked_in_full_access: switched(settings.allow_asked_in_full_access, now.allow_asked_in_full_access),
-            browser_on: switched(settings.browser_on, now.browser_on),
-            computer_on: switched(settings.computer_on, now.computer_on),
-            codex_apps_on: switched(settings.codex_apps_on, now.codex_apps_on),
-            auto_update: switched(settings.auto_update, now.auto_update),
-            local_project_github: switched(settings.local_project_github, now.local_project_github),
-        };
-        if change != HubSettingsChange::default() {
-            self.ask(HubConfigure { settings: change }).unwrap();
+        let before = Switches::from(&now);
+        let after = Switches::from(&settings);
+        let client = self.connector_with_seven()(&"test".into()).unwrap();
+        for setting in [
+            Switch::KeepAwake,
+            Switch::AllowAskedInFullAccess,
+            Switch::Browser,
+            Switch::Computer,
+            Switch::CodexApps,
+            Switch::LocalProjectGithub,
+            Switch::AutomaticUpdates,
+        ] {
+            if after.value(setting) != before.value(setting) {
+                client.set_switch(setting, after.value(setting).unwrap_or(false)).unwrap().unwrap();
+            }
         }
         if settings.github != now.github
             && let Some(github) = &settings.github

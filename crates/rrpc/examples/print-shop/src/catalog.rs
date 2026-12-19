@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rrpc::{message, protocol, service};
+use rrpc::{AtRevision, message, protocol, service};
 
 #[message]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,7 +13,7 @@ pub struct Title {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Rename {
     #[n(1)]
-    Accepted(#[n(1)] Title),
+    Accepted(#[n(1)] AtRevision<Title>),
     #[n(2)]
     Empty,
 }
@@ -23,14 +23,14 @@ const INTERACTIVE: Duration = Duration::from_secs(5);
 
 #[service]
 pub trait Catalog {
-    #[rpc(timeout = INTERACTIVE, retry = deduplicated)]
+    #[rpc(timeout = INTERACTIVE)]
     fn rename(request: Title) -> Command<Rename>;
 
-    #[rpc(timeout = INTERACTIVE, retry = safe)]
-    fn current() -> Query<Title>;
+    #[rpc(timeout = INTERACTIVE)]
+    fn current() -> Query<Option<Title>>;
 
     #[subscription]
-    fn titles() -> State<Vec<Title>, Title>;
+    fn title() -> State<Option<Title>, Title>;
 }
 
 #[protocol(profile = crate::PrintShop, subscription_open_timeout = Duration::from_secs(3), subscription_read_timeout = INTERACTIVE)]
@@ -38,14 +38,16 @@ pub trait Storefront: Catalog + Labels {}
 
 #[service]
 pub trait Labels {
-    #[rpc(timeout = INTERACTIVE, retry = deduplicated)]
-    fn rename(request: Title) -> Command<Rename>;
+    #[rpc(timeout = INTERACTIVE)]
+    fn rename(request: Title) -> Command<()>;
+
+    #[rpc(timeout = INTERACTIVE)]
+    fn current() -> Query<Option<Title>>;
 }
 
-impl rrpc::Apply<Title> for Vec<Title> {
+impl rrpc::Apply<Title> for Option<Title> {
     fn apply(&mut self, title: Title, _: u64) -> rrpc::Result<()> {
-        self.clear();
-        self.push(title);
+        *self = Some(title);
         Ok(())
     }
 }

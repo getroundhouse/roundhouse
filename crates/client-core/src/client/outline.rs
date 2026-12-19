@@ -60,10 +60,6 @@ mod tests {
     }
 
     impl rrpc::Link for Pages {
-        fn identity(&self, _: Option<Vec<u8>>) -> rrpc::Result<rrpc::OperationId> {
-            panic!("a read has no receipt")
-        }
-
         fn enqueue(&self, _: Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
             panic!("expected a snapshot")
         }

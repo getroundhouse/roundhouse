@@ -10,7 +10,6 @@ use super::{Store, StoreError, lock};
 mod tests;
 
 mod manual;
-pub(crate) use manual::SavedTitle;
 mod title_rows;
 pub(crate) use title_rows::TitleTarget;
 pub use title_rows::{Retitle, Retitled};

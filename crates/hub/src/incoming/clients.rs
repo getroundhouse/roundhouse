@@ -1,4 +1,4 @@
-//! Both client protocols and admin use the same registration and revocation lifetime.
+//! Both client protocols use the same registration and revocation lifetime.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,9 +14,7 @@ use super::Endpoint;
 use super::routing::CLOSED_WITHIN;
 use crate::hub::{Counted, Hub};
 use crate::remote::DeviceLink;
-use crate::retries::digest;
 use crate::server;
-use crate::store::operations::Operation;
 
 /// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
 const STREAM_WITHIN: Duration = Duration::from_secs(10);
@@ -35,16 +33,6 @@ pub(crate) struct ClientAccess {
 }
 
 impl ClientAccess {
-    pub(crate) fn operation(&self, request: &rrpc::Operation) -> Result<Operation, ApiError> {
-        self.authorize_registered()?;
-        let id = request.id();
-        Ok(Operation::new(
-            digest(&(&self.key, request.method(), id.key()))?,
-            digest(&(id.issued_ms(), request.input()))?,
-        )
-        .issued(id.issued_ms()))
-    }
-
     pub(crate) fn authorize(&self) -> Result<(), ApiError> {
         if *self.revoked.borrow() {
             return Err(ApiError::new(ErrorCode::Unauthorized, "This device no longer has access."));

@@ -11,7 +11,7 @@ use connection_iroh::Connection as Wire;
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
 use protocol::client::admin::ClientInUse;
 use protocol::client::projects::{Rename, RenameOutcome};
-use protocol::dialing::ClientProtocol::{self, Admin1, Legacy, V6, V7};
+use protocol::dialing::ClientProtocol::{self, Legacy, V6, V7};
 use protocol::dialing::NOT_LISTED;
 use protocol::model::Rev;
 use protocol::paths::AUTHORIZED_CLIENTS_FILE;
@@ -100,7 +100,7 @@ async fn revocation_between_handshake_and_first_request_blocks_every_listed_prot
     let device = PairedEndpoint::of(&listener.key, Route::Any, &address).await.unwrap();
     let id = listener.key.public().into();
     let mut connections = Vec::new();
-    for (protocol, first) in [(Admin1, b"r"), (V7, b"r"), (V6, b"{"), (Legacy, b"{")] {
+    for (protocol, first) in [(V7, b"\0"), (V6, b"{"), (Legacy, b"{")] {
         // The dial can finish while the hub is still checking the key. Wait for both ends of the handshake.
         let (dialed, _) = tokio::join!(device.dial_protocol(&address, protocol), listener.serve(protocol));
         let wire = dialed.unwrap();
@@ -163,14 +163,6 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
     activity(&window, false).await;
     assert!(listener.hub.updates.clients.none());
 
-    let edit = client.prepare_project_rename(Rename { project: "r".into(), name: "Alpha".into() }).unwrap();
-    let edit = Arc::new(edit);
-    let send = |c: &Connection| {
-        let edit = edit.clone();
-        c.start(move |c| Ok(c.send_project_rename(&edit)?))
-    };
-    let receipt = send(&client).recv().await.unwrap();
-    assert_eq!(receipt.value, RenameOutcome::Renamed { name: "Alpha".into() });
     hub.rename_project("r".into(), "Beta".into()).recv().await.unwrap();
     let names = hub.watch_projects();
     for lost in [0, 1] {
@@ -186,7 +178,6 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
         client = ready(&window, &mut connections).await;
         late_failure(client_core::ClientError::NoKey("old credential prompt".into()));
         assert_ne!(hub.round(), round);
-        assert_eq!(send(&client).recv().await.unwrap(), receipt);
         waiting::task::until(WITHIN, "lost rename or stale watch", || {
             names.current().unwrap().is_some_and(|list| list.fresh && list.value.projects[0].name == "Beta")
                 && listener.hub.updates.clients.none()
@@ -199,12 +190,12 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
 }
 
 #[tokio::test]
-async fn a_six_only_hub_gets_one_dial_and_its_negotiated_projects_and_records_still_work() {
+async fn a_six_only_hub_serves_records_but_no_binary_projects() {
     use protocol::client::updates::{Check, Reading};
     use protocol::model::{HubUpdate, Observation, Observed, ReleaseOffer};
 
     let dir = tempfile::tempdir().unwrap();
-    let listener = Listener::new(dir.path(), &[V6, ClientProtocol::Admin1, ClientProtocol::Legacy]).await;
+    let listener = Listener::new(dir.path(), &[V6, ClientProtocol::Legacy]).await;
     let offered = Observed::AsOf { value: ReleaseOffer { version: Some("0.1.9".into()) }, as_of_ms: 11 };
     listener.hub.seed_observation(Observation::ReleaseOffered { offered, rev: Rev::default() }).await.unwrap();
     listener
@@ -242,8 +233,8 @@ async fn a_six_only_hub_gets_one_dial_and_its_negotiated_projects_and_records_st
     .await;
     assert!(window.hub().test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
     assert!(window.hub().oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
-    let projects = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await.unwrap();
-    assert_eq!(projects.projects[0].id.as_str(), "r");
+    let projects = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await;
+    assert!(projects.unwrap_err().is_unsupported());
     assert_eq!(listener.hub.status().clients, 1);
     activity(&window, false).await;
     assert!(listener.hub.updates.clients.none());
@@ -264,7 +255,7 @@ async fn dropping_either_wire_during_hello_fails_the_dial_and_leaves_another_win
         let (_send, mut recv) = timeout(WITHIN, pair[1].accept_bi()).await.unwrap().unwrap();
         let first: protocol::client::ClientFrame = connection_iroh::read_frame(&mut recv).await.unwrap();
         let protocol::client::ClientRequest::Hello(hello) = first.request else { panic!() };
-        assert!(hello.rrpc.companion && !hello.rrpc.projects_v1 && !hello.rrpc.zstd_v1);
+        assert!(hello.client_7_companion);
         pair[lost].close(0u32.into(), b"gone during hello");
         timeout(WITHIN, pair[1 - lost].closed()).await.unwrap();
         assert!(timeout(WITHIN, connecting).await.unwrap().unwrap().is_err());
@@ -309,8 +300,6 @@ async fn refusing_the_opening_read_ends_only_that_dial_without_trying_six() {
 
 #[tokio::test]
 async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes() {
-    use protocol::client::records::ProjectRename;
-
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
     let (window, mut connections) = listener.window();
@@ -319,7 +308,7 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
     let (release, held) = std::sync::mpsc::channel();
     let save = client.start(move |connection| {
         held.recv_timeout(WITHIN).unwrap();
-        connection.call(ProjectRename { id: "r".into(), name: "Saved".into() })
+        Ok(connection.send_project_rename(Rename { project: "r".into(), name: "Saved".into() })?)
     });
     let finished = window.hub().commands().finished();
     drop((client, window));
@@ -327,7 +316,8 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
     assert!(timeout(WITHIN, connections.recv()).await.unwrap().is_none());
     assert!(finished.is_empty());
     release.send(()).unwrap();
-    assert_eq!(timeout(WITHIN, save.recv()).await.unwrap().unwrap().name, "Saved");
+    let RenameOutcome::Renamed(saved) = timeout(WITHIN, save.recv()).await.unwrap().unwrap() else { panic!() };
+    assert_eq!(saved.value, "Saved");
     timeout(WITHIN, finished.recv_async()).await.unwrap().unwrap();
     assert_eq!(listener.hub.project_list().await.unwrap().projects[0].name, "Saved");
     for wire in pair {

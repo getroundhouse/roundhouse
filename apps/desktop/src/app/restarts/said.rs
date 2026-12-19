@@ -42,14 +42,6 @@ fn picks_up(status: &HubStatus) -> &'static str {
     }
 }
 
-pub(in super::super) fn restart_note(status: &HubStatus) -> String {
-    let start = "Restarting it starts one that matches";
-    match running(status) {
-        None => format!("{start}. Nothing is running on it."),
-        Some(running) => format!("{start}, and stops {running} running on it.{}", picks_up(status)),
-    }
-}
-
 pub(in super::super) fn stopping_note(status: &HubStatus) -> Option<String> {
     running(status).map(|running| format!("This stops {running} running on it.{}", picks_up(status)))
 }
@@ -114,19 +106,6 @@ mod tests {
             oldest_running_worker_protocol: None,
             open_terminals: 0,
         }
-    }
-
-    #[test]
-    fn the_restart_note_says_what_would_stop() {
-        assert!(restart_note(&running_on(0, 0)).ends_with("Nothing is running on it."));
-        assert!(restart_note(&running_on(1, 0)).contains("stops the 1 agent running on it. The agent picks up"));
-        assert!(restart_note(&running_on(2, 0)).contains("stops the 2 agents running on it. Each agent picks up"));
-        assert!(restart_note(&running_on(0, 2)).ends_with("stops the 2 setup scripts running on it."));
-        assert!(restart_note(&running_on(2, 1)).contains("stops the 2 agents and 1 setup script running on it. Each"));
-        let terminal = HubStatus { open_terminals: 1, ..running_on(0, 0) };
-        assert!(restart_note(&terminal).ends_with("stops the 1 terminal running on it."));
-        let all = HubStatus { open_terminals: 2, ..running_on(2, 1) };
-        assert!(restart_note(&all).contains("stops the 2 agents, 1 setup script and 2 terminals running on it. Each"));
     }
 
     #[test]

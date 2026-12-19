@@ -1,10 +1,10 @@
 use std::sync::Arc;
-use std::time::{Instant, SystemTime};
+use std::time::Instant;
 
 use protocol::client::ErrorCode;
 use protocol::client::projects::{Projects, ProjectsClient, Rename, RenameOutcome};
-use protocol::client_to_hub::ClientToHub;
-use rrpc::{Context, Error, OperationId, Reply, Update};
+use protocol::client::v7::ClientToHub;
+use rrpc::{Context, Error, Update};
 use rrpc_runtime::{Limits, Pipe, Server, Session, Transport};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, duplex, split};
 use tokio::sync::Notify;
@@ -32,19 +32,16 @@ fn rename(name: &str) -> Rename {
     Rename { project: "r".into(), name: name.into() }
 }
 
-async fn local_rename(service: &Service, cx: Context, request: Rename) -> rrpc::Result<Reply<RenameOutcome>> {
+async fn local_rename(service: &Service, cx: Context, request: Rename) -> rrpc::Result<RenameOutcome> {
     service.rename(cx, request).await?.into_reply()
 }
 
-fn context(key: &[u8], request: &Rename) -> Context {
-    context_until(key, request, Instant::now() + WAIT)
+fn context() -> Context {
+    context_until(Instant::now() + WAIT)
 }
-
-fn context_until(key: &[u8], request: &Rename, deadline: Instant) -> Context {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap();
-    let id = OperationId::new(key.into(), now.as_millis().try_into().unwrap()).unwrap();
+fn context_until(deadline: Instant) -> Context {
     let method = ClientToHub::spec().method("Projects.rename").unwrap();
-    Context::incoming(method, deadline, Some(id), &rrpc::encode((request,)).unwrap(), None, false).unwrap()
+    Context::incoming(method, deadline, None, false).unwrap()
 }
 
 async fn disconnect(hub: &Arc<Hub>, client: AdmittedClient) -> tokio::task::JoinHandle<()> {
@@ -68,9 +65,7 @@ async fn a_queued_rename_loses_its_connection_even_if_the_same_device_keeps_read
     let (editing, client) = service(&hub);
     let (sibling, _other) = service(&hub);
     let request = rename("Queued");
-    let cx = context(b"queued", &request);
-    let id = cx.operation().unwrap().id();
-    let key = editing.access.rename_key(id.key(), Some(id.issued_ms()), &request).unwrap();
+    let cx = context();
     let before = project_summaries(hub.store());
     let changes = hub.project_changes();
     let mut feed = hub.subscribe_feed();
@@ -89,7 +84,6 @@ async fn a_queued_rename_loses_its_connection_even_if_the_same_device_keeps_read
     waiting::task::until(WAIT, "rename did not finish", || hub.status().requests == 0).await;
 
     assert_eq!(project_summaries(hub.store()), before);
-    assert!(hub.recorded(key.operation).await.unwrap().is_none());
     assert!(!changes.has_changed().unwrap());
     assert!(feed.try_recv().is_err());
 
@@ -109,7 +103,7 @@ async fn a_rename_waiting_for_the_writer_expires_without_a_change() {
     let (release, writer) = hold_writer(&hub).await;
     let request = rename("Too late");
     let deadline = Instant::now() + std::time::Duration::from_millis(50);
-    let cx = context_until(b"queued", &request, deadline);
+    let cx = context_until(deadline);
     let result = tokio::time::timeout(WAIT / 2, local_rename(&service, cx.clone(), request.clone())).await;
     release.send(()).unwrap();
     writer.await.unwrap();
@@ -124,9 +118,6 @@ async fn a_rename_waiting_for_the_writer_expires_without_a_change() {
 async fn an_admitted_rename_still_counts_for_shutdown_after_its_waiter_leaves() {
     use protocol::client::HubNotice;
 
-    use crate::store::SavedRename;
-    use crate::store::operations::Saved;
-
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (start, release) = pause_edit(&hub, "name ON projects");
@@ -134,9 +125,7 @@ async fn an_admitted_rename_still_counts_for_shutdown_after_its_waiter_leaves() 
     let changes = hub.project_changes();
     let (service, client) = service(&hub);
     let request = rename("Admitted");
-    let cx = context(b"admitted", &request);
-    let id = cx.operation().unwrap().id();
-    let key = service.access.rename_key(id.key(), Some(id.issued_ms()), &request).unwrap();
+    let cx = context();
     let call = tokio::spawn(async move { local_rename(&service, cx, request).await });
     tokio::time::timeout(WAIT, start.notified()).await.unwrap();
     call.abort();
@@ -151,8 +140,6 @@ async fn an_admitted_rename_still_counts_for_shutdown_after_its_waiter_leaves() 
     let notice = tokio::time::timeout(WAIT, feed.recv()).await.unwrap().unwrap();
     let HubNotice::Project(project) = notice.as_ref() else { panic!() };
     assert_eq!(project.name, "Admitted");
-    let saved = SavedRename::Renamed { name: project.name.clone(), revision: project.rev };
-    assert_eq!(hub.recorded(key.operation).await.unwrap(), Some(Saved::Rename(saved)));
     assert_eq!(during.unwrap_err().code, ErrorCode::Conflict);
     hub.request_restart(0);
     tokio::time::timeout(WAIT, hub.shutdown.notified()).await.unwrap();
@@ -160,73 +147,44 @@ async fn an_admitted_rename_still_counts_for_shutdown_after_its_waiter_leaves() 
 }
 
 #[tokio::test]
-async fn the_reply_envelope_must_fit_before_the_writer_can_commit() {
+async fn the_reply_frame_must_fit_before_the_writer_can_commit() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (mut service, _client) = service(&hub);
     let old = summaries(&hub, &service.access).await.unwrap();
     let waiting = hub.project_changes();
     let request = rename(&"a".repeat(240));
-    let outcome = RenameOutcome::Renamed { name: request.name.clone() };
-    service.limits.frame_bytes = rrpc::encode(Reply::committed(outcome, u64::MAX)).unwrap().len();
-    let cx = context(b"oversized", &request);
+    let outcome = RenameOutcome::Renamed(rrpc::AtRevision { value: request.name.clone(), revision: u64::MAX });
+    service.limits.frame_bytes = rrpc::encode(outcome).unwrap().len();
+    let cx = context();
     assert_eq!(local_rename(&service, cx.clone(), request.clone()).await, Err(Error::TooLarge));
     assert!(!waiting.has_changed().unwrap());
     assert_eq!(summaries(&hub, &service.access).await.unwrap(), old);
     service.limits = Limits::default();
-    assert!(local_rename(&service, cx, request).await.unwrap().revision.is_some());
+    assert!(matches!(local_rename(&service, cx, request).await, Ok(RenameOutcome::Renamed(_))));
 }
 
 #[tokio::test]
-async fn refused_renames_keep_their_answers_after_the_project_appears() {
+async fn a_new_rename_can_succeed_after_the_project_appears() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (service, _client) = service(&hub);
     let missing = Rename { project: "later".into(), name: "Alpha".into() };
-    let cx = context(b"missing", &missing);
-    let refused = Ok(Reply::new(RenameOutcome::ProjectMissing));
+    let cx = context();
+    let refused = Ok(RenameOutcome::ProjectMissing);
     assert_eq!(local_rename(&service, cx.clone(), missing.clone()).await, refused);
     let added = hub.store().add_project(&missing.project, &"rep".into(), "original", "/later", 0).unwrap();
+    assert!(matches!(local_rename(&service, cx, missing).await, Ok(RenameOutcome::Renamed(_))));
     let waiting = hub.project_changes();
-    assert_eq!(local_rename(&service, cx, missing).await, refused);
     for (name, reason) in [("   ", RenameOutcome::EmptyName), ("a\nb", RenameOutcome::ControlCharacter)] {
         let request = rename(name);
-        let cx = context(name.as_bytes(), &request);
+        let cx = context();
         let reply = local_rename(&service, cx.clone(), request.clone()).await.unwrap();
-        assert_eq!(reply, Reply::new(reason));
+        assert_eq!(reply, reason);
         assert_eq!(local_rename(&service, cx, request).await.unwrap(), reply);
     }
     assert!(!waiting.has_changed().unwrap());
-    assert_eq!(hub.store().get_project(&added.id).unwrap(), added);
-}
-
-#[tokio::test]
-async fn neither_protocol_may_repeat_a_rename_without_its_original_evidence() {
-    use protocol::client::records::ProjectRename;
-
-    use crate::retries::digest;
-    use crate::store::operations::Operation;
-
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let (service, _client) = service(&hub);
-    let old = ProjectRename { id: "r".into(), name: "Alpha".into() };
-    let invocation = protocol::client::ClientRequest::ProjectRename(old.clone());
-    let key = digest(&(None::<&str>, "project_rename", None::<&str>, "old")).unwrap();
-    let legacy = Operation::new(key, digest(&invocation).unwrap());
-    legacy.save_control(&hub, serde_json::from_str(r#"{"project":"r"}"#).unwrap()).await.unwrap();
-    let alpha = rename("Alpha");
-    let first = context(b"old", &alpha);
-    let beta = rename("Beta");
-    let second = context(b"new", &beta);
-    let accepted = local_rename(&service, second.clone(), beta.clone()).await.unwrap();
-    let waiting = hub.project_changes();
-    assert_eq!(local_rename(&service, first, alpha).await, Err(Error::Unavailable));
-    let json = ProjectRename { name: beta.name.clone(), ..old };
-    let refused = hub.rename_for_record(&service.access, Some(&"new".into()), json).await.unwrap_err();
-    assert_eq!(refused.code, ErrorCode::Conflict);
-    assert_eq!(local_rename(&service, second, beta).await.unwrap(), accepted);
-    assert!(!waiting.has_changed().unwrap());
+    assert_eq!(hub.store().get_project(&added.id).unwrap().name, "Alpha");
 }
 
 #[derive(Default)]
@@ -281,7 +239,7 @@ async fn the_page_in_flight_keeps_its_old_name_and_one_edit_reorders_the_list() 
     let hub = hub_in(dir.path());
     let (handler, _client) = service(&hub);
     let initial = "z".repeat(500);
-    let _ = hub.apply_rename(handler.access.clone(), rename(&initial), None).await.unwrap();
+    let _ = hub.apply_rename(handler.access.clone(), rename(&initial)).await.unwrap();
     hub.store().add_project(&"another".into(), &"rep".into(), "Beta", "/another", 0).unwrap();
     let pause = Arc::new(Pause::default());
     let reader = client(handler, Some(pause.clone()));
@@ -289,8 +247,8 @@ async fn the_page_in_flight_keeps_its_old_name_and_one_edit_reorders_the_list() 
     let writer = client(writing, None);
     let opening = tokio::spawn(reader.summaries().watch());
     tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
-    let reply = writer.rename(rename("Alpha")).with_reply().await.unwrap();
-    let latest = writer.summaries().at_least(reply.revision.unwrap()).snapshot().await.unwrap();
+    let RenameOutcome::Renamed(reply) = writer.rename(rename("Alpha")).await.unwrap() else { panic!() };
+    let latest = writer.summaries().at_least(reply.revision).snapshot().await.unwrap();
     assert_eq!(latest.projects[0].name, "Alpha");
     assert_eq!(latest.projects[1].name, "Beta");
     pause.resume.notify_one();
@@ -314,12 +272,12 @@ async fn a_large_update_relists_or_stops_without_claiming_unapplied_progress() {
     let large = rename(&"A".repeat(512));
     assert_eq!(api.rename(large.clone()).await, Err(Error::TooLarge));
     assert_eq!(api.summaries().snapshot().await.unwrap(), watch.initial);
-    let _ = hub.apply_rename(access.clone(), large, None).await.unwrap();
+    let _ = hub.apply_rename(access.clone(), large).await.unwrap();
     let update = tokio::time::timeout(WAIT, watch.next()).await.unwrap().unwrap();
     let Update::Replace(list) = update else { panic!() };
     assert_eq!(list.projects[0].name.len(), 512);
     let applied = watch.through();
-    let _ = hub.apply_rename(access, rename(&"B".repeat(1024)), None).await.unwrap();
+    let _ = hub.apply_rename(access, rename(&"B".repeat(1024))).await.unwrap();
     assert!(matches!(tokio::time::timeout(WAIT, watch.next()).await.unwrap(), Err(Error::TooLarge)));
     assert_eq!(watch.through(), applied);
     assert_eq!(api.summaries().snapshot().await, Err(Error::TooLarge));
@@ -328,7 +286,6 @@ async fn a_large_update_relists_or_stops_without_claiming_unapplied_progress() {
 #[tokio::test]
 async fn repository_selections_keep_the_original_project_across_pages_and_fail_without_the_last_page() {
     use protocol::client::repositories::RepositoriesClient;
-    use protocol::client::v7::ClientToHub as Seven;
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -338,9 +295,9 @@ async fn repository_selections_keep_the_original_project_across_pages_and_fail_w
     let old = hub.store().add_project(&"old".into(), &"first".into(), "Site", &path, 0).unwrap();
     let before = hub.store().current_rev().unwrap();
     let pause = Arc::new(Pause::default());
-    let server = Server::new(Seven::server(handler), limits);
+    let server = Server::new(ClientToHub::server(handler), limits);
     let streams = Streams { server, pause: Some(pause.clone()) };
-    let reader = RepositoriesClient::new(Seven::client(Session::new(streams, limits)));
+    let reader = RepositoriesClient::new(ClientToHub::client(Session::new(streams, limits)));
 
     let opening = tokio::spawn(reader.selections().snapshot());
     tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();

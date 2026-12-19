@@ -2,7 +2,7 @@
 
 ## A process that dies
 
-**Assume any process can die without cleanup.** The hub records work before starting it. On restart, use that record to finish or undo the work. For an interrupted archive, check whether the worktree still exists.
+**Assume any process can die without cleanup. Start with no recovery.** What are the actual consequences of leaving the work unfinished? Are they significant enough to justify the complexity of recovery? If so, prefer the coarsest safe recovery. Failing an entire operation, workspace or connection and letting the user start over may be enough. Require a compelling reason to do more.
 
 **The hub records a prompt before doing anything else with it.** It logs subsequent failures.
 
@@ -22,7 +22,7 @@ A worker and its agents survive a hub restart. The worker numbers outgoing event
 - **Bound work without a hub.** After ten minutes, stop agents and terminals. Keep dialing with unacknowledged events until an outer deadline, such as a day. *Not built:* the worker currently exits at ten minutes.
 - **Stop whole process groups.** Workers, agents and setup scripts each start in a separate group. A provider's `end_worker` cleans up survivors. Even if `end_worker` never ran, the local provider stops surviving processes before starting a replacement. It identifies them by the PIDs and start times the previous worker recorded.
 - **Replace a live worker only when the workspace is idle.** Record work before requesting a worker. A turn, approval, background task, setup script, open terminal, outstanding worker call or disconnected worker all prevent replacement.
-- **On shutdown, wait only for irreversible work**, such as renewing a token whose predecessor may already be invalid. The next hub can retry or undo the rest. *Unconfirmed.* An explicit `roundhouse hub stop` stops workers and their agents before exiting.
+- **On shutdown, wait only for irreversible work**, such as renewing a token whose predecessor may already be invalid. *Unconfirmed.* An explicit `roundhouse hub stop` stops workers and their agents before exiting.
 
 ### Files
 

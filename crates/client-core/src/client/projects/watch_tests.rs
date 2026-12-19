@@ -4,6 +4,7 @@ use std::task::{Context, Waker};
 use std::time::{Duration, Instant};
 
 use protocol::client::projects::{Change, Edit, ProjectList, Summary};
+use protocol::client::v7::ClientToHub;
 use protocol::model::Rev;
 use rrpc::{Delivery, Error, Generation, Incoming, Opening, Result, Task};
 
@@ -81,10 +82,6 @@ impl Link {
 }
 
 impl rrpc::Link for Link {
-    fn identity(&self, _: Option<Vec<u8>>) -> Result<rrpc::OperationId> {
-        panic!("a read needs no operation")
-    }
-
     fn enqueue(&self, request: rrpc::Request) -> Result<rrpc::Pending<Vec<u8>>> {
         assert_eq!(request.method.name, "Connection.set_activity");
         let reply = self.activity.clone().unwrap();
@@ -122,7 +119,7 @@ fn list(name: &str, revision: u64) -> ProjectList {
 fn connect(hub: &str, caller: &str, initial: ProjectList) -> (Connection, flume::Sender<Result<Delivery>>) {
     let (client, _) = stand_in_hub::pipe(|_| Does::Nothing);
     let (tx, rx) = flume::bounded(4);
-    let link = ProjectLink::new(hub.into(), caller.into(), Link::new(initial, rx), schedule);
+    let link = ProjectLink::on(hub.into(), caller.into(), ClientToHub::client(Link::new(initial, rx)), schedule);
     assert!(client.inner.projects.set(link).is_ok());
     (client, tx)
 }
@@ -256,7 +253,8 @@ fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
         Does::Answers(Box::new(stand_in_hub::refusing_every_start(&request, ErrorCode::Unauthorized, "revoked")))
     });
     let (_tx, rx) = flume::bounded(1);
-    let link = ProjectLink::new("hub".into(), "device".into(), Link::new(list("Alpha", 1), rx), schedule);
+    let link =
+        ProjectLink::on("hub".into(), "device".into(), ClientToHub::client(Link::new(list("Alpha", 1), rx)), schedule);
     assert!(client.inner.projects.set(link).is_ok());
     let names = client.watch_projects();
     let mut driver = Driver::take();
@@ -305,8 +303,6 @@ fn only_the_same_authenticated_scope_can_keep_names_while_waiting_for_a_replacem
 
 #[test]
 fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without_a_transport_reason() {
-    use protocol::client::v7::ClientToHub;
-
     let (updates, stream) = flume::bounded(1);
     let connect = |name| {
         let (reply, replies) = flume::bounded(1);
@@ -348,8 +344,6 @@ fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without
 
 #[test]
 fn model_readers_wake_on_denial_and_retry_and_release_their_shared_driver() {
-    use protocol::client::v7::ClientToHub;
-
     let (updates, stream) = flume::bounded(1);
     let link = Link::new(list("Alpha", 1), stream);
     let (connection, _) =

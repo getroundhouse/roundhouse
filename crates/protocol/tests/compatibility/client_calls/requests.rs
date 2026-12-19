@@ -9,7 +9,7 @@ use super::asked;
 #[test]
 fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
     let ranges = ClientRequest::Hello(Hello {
-        rrpc: protocol::client::Rrpc::default(),
+        client_7_companion: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: 4,

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use connection_iroh::{Connection, RecvStream, SendStream};
+use connection_iroh::{Connection, SendStream};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::frame::{self, MAX_FRAME_BYTES};
 use protocol::rpc::{Route, StreamReply};
@@ -17,8 +17,6 @@ use tokio::task::JoinSet;
 
 const WRITE_WITHIN: Duration = Duration::from_secs(30);
 const READ_WITHIN: Duration = Duration::from_secs(60);
-// Match the short registration budget. JSON transfers keep their own gap limit after classification.
-const PREFIX_WITHIN: Duration = Duration::from_secs(3);
 /// Includes tasks still reading and writing. Long operations (such as waiting for a device) may hold a slot.
 const CONCURRENT: usize = 32;
 
@@ -136,68 +134,16 @@ where
     F: Fn(Result<R, serde_json::Error>, u64) -> A + Send + Sync + 'static,
     A: Future<Output = Result<StreamReply, ApiError>> + Send + 'static,
 {
-    serve_with(connection, route, answer, None, |_, _| std::future::ready(())).await;
-}
-
-// Goes at client protocol 8. Only 6 needs `serve_with` to distinguish Projects streams from JSON calls.
-// A truncated discriminator shares one registration budget, even if the bytes arrive separately.
-async fn discriminate(read: &mut (impl tokio::io::AsyncRead + Unpin), prefix: [u8; 4]) -> io::Result<Option<u8>> {
-    tokio::time::timeout(PREFIX_WITHIN, async {
-        let first = read.read_u8().await?;
-        if first != prefix[0] {
-            return Ok(Some(first));
-        }
-        let mut rest = [0; 3];
-        read.read_exact(&mut rest).await?;
-        if rest != prefix[1..] {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(None)
-    })
-    .await
-    .map_err(|_| io::ErrorKind::TimedOut)?
-}
-
-/// The control stream has agreed to a second framing. One accept loop owns both kinds of
-/// stream. The prefix cannot start a JSON object. Long-lived watches release their read slots.
-pub async fn serve_with<R, F, A, S, B>(
-    connection: Connection,
-    route: fn(&R) -> Route,
-    answer: F,
-    prefix: Option<[u8; 4]>,
-    serve_other: S,
-) where
-    R: DeserializeOwned + Send + 'static,
-    F: Fn(Result<R, serde_json::Error>, u64) -> A + Send + Sync + 'static,
-    A: Future<Output = Result<StreamReply, ApiError>> + Send + 'static,
-    S: Fn(SendStream, RecvStream) -> B + Send + Sync + 'static,
-    B: Future<Output = ()> + Send + 'static,
-{
     let slots = Arc::new(Semaphore::new(CONCURRENT));
-    let other = Arc::new(serve_other);
     let answer = Arc::new(answer);
     let mut reading = JoinSet::new();
     loop {
         let Ok(permit) = slots.clone().acquire_owned().await else { return };
-        let Ok((write, mut read)) = connection.accept_bi().await else { return };
+        let Ok((write, read)) = connection.accept_bi().await else { return };
         while reading.try_join_next().is_some() {}
         let answer = answer.clone();
-        let other = other.clone();
         reading.spawn(async move {
-            let first = if let Some(prefix) = prefix {
-                match discriminate(&mut read, prefix).await {
-                    Ok(Some(byte)) => Some(byte),
-                    Ok(None) => {
-                        drop(permit);
-                        other(write, read).await;
-                        return;
-                    }
-                    Err(_) => return,
-                }
-            } else {
-                None
-            };
-            let Ok(bytes) = receive(first.as_slice().chain(read), Some(READ_WITHIN), || {}).await else {
+            let Ok(bytes) = receive(read, Some(READ_WITHIN), || {}).await else {
                 return;
             };
             let Ok(request) = tokio::task::spawn_blocking(move || frame::decode::<R>(&bytes)).await else { return };
@@ -223,42 +169,5 @@ pub async fn serve_with<R, F, A, S, B>(
                 drop(permit);
             });
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use tokio::io::{AsyncWriteExt as _, duplex};
-    use tokio::time::Instant;
-
-    use super::*;
-
-    #[tokio::test(start_paused = true)]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "on tokio's paused clock the first byte arrives halfway through the deadline"
-    )]
-    async fn a_split_discriminator_uses_one_deadline_and_leaves_the_next_byte_alone() {
-        let prefix = *b"rrp\x01";
-        let (mut write, mut read) = duplex(8);
-        let start = Instant::now();
-        let slow = async {
-            tokio::time::sleep(PREFIX_WITHIN / 2).await;
-            write.write_all(&prefix[..1]).await.unwrap();
-        };
-        let ((), timed_out) = tokio::join!(slow, discriminate(&mut read, prefix));
-        assert_eq!(timed_out.unwrap_err().kind(), io::ErrorKind::TimedOut);
-        assert_eq!(start.elapsed(), PREFIX_WITHIN);
-
-        let (mut write, mut read) = duplex(1);
-        let split = async {
-            write.write_all(&prefix).await.unwrap();
-            write.write_u8(10).await.unwrap();
-        };
-        let ((), found) = tokio::join!(split, discriminate(&mut read, prefix));
-        assert_eq!(found.unwrap(), None);
-        assert_eq!(read.read_u8().await.unwrap(), 10);
-        write.write_u8(b'{').await.unwrap();
-        assert_eq!(discriminate(&mut read, prefix).await.unwrap(), Some(b'{'));
     }
 }

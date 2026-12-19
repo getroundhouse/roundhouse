@@ -66,10 +66,6 @@ where
     F: Fn(&str) -> A + Send + Sync + 'static,
     A: Future<Output = bool> + Send + 'static,
 {
-    fn identity(&self, key: Option<Vec<u8>>) -> rrpc::Result<rrpc::OperationId> {
-        self.session.identity(key)
-    }
-
     fn enqueue(&self, request: Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
         self.session.enqueue(request)
     }

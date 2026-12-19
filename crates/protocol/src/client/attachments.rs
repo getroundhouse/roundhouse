@@ -7,7 +7,7 @@ use crate::model::{AttachmentId, SessionId};
 #[rrpc::service]
 pub trait Attachments {
     /// Where the worker put a prompt's file, even after the hub released its bytes. The file may have changed or gone.
-    #[rpc(timeout = RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn location(chat: SessionId, id: AttachmentId) -> Query<Location>;
 }
 

@@ -27,7 +27,8 @@ fn a_clean_hub_stop_stops_workers_and_agents_and_the_next_hub_resumes() {
         })
         .unwrap();
 
-    client.hub_shutdown().unwrap();
+    client.stop_hub().unwrap();
+    assert!(!local_hub::is_running(&daemon.paths()));
     let mut hub = daemon.hub.take().unwrap();
     // Long before the hub would give up on a stuck worker, so this was a clean stop.
     wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));

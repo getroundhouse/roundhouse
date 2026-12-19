@@ -312,7 +312,6 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     use std::sync::Arc;
     use std::time::Instant;
 
-    use protocol::client::admin::HubConfigure;
     use protocol::client::switches::Switch;
 
     let service = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
@@ -324,9 +323,6 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let before = general.wait_through(service.hub_settings().rev, Instant::now() + TIMEOUT).unwrap();
     assert_eq!(before.auto_update, Some(true));
     assert!(Arc::ptr_eq(&before, &agents.current().unwrap().unwrap().value));
-    let old = HubConfigure { settings: Switch::KeepAwake.change(false) };
-    assert!(first.call(old).unwrap_err().is_unsupported());
-    assert_eq!(service.asked().count("hub_configure"), 0);
     let unchanged = hub.set_switch(round, Switch::KeepAwake, true).unwrap();
     hub.commands().finished().recv_timeout(TIMEOUT).unwrap();
     while agents.changed().try_recv().is_ok() {}
@@ -337,7 +333,7 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     agents.changed().recv_timeout(TIMEOUT).unwrap();
     assert!(general.wait_through(before.through, Instant::now()).is_err());
     let records = hub.records().unwrap();
-    assert_eq!(hub.switches(&general, &records.snapshot()), Some((None, *before)));
+    assert_eq!(hub.switches(&general), Some((None, *before)));
 
     let manual = TestHub::builder().runs_no_browser().build();
     assert_eq!(manual.hub_settings().rev, before.through);
@@ -347,7 +343,7 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     waiting::thread::until(TIMEOUT, "a refused switch read beside a working control feed", || {
         general.current().is_err() && records.snapshot().hub_settings().is_some()
     });
-    assert!(hub.switches(&general, &records.snapshot()).is_none());
+    assert!(hub.switches(&general).is_none());
 
     let second = manual.connector_with_seven()(&"desktop".into()).unwrap();
     hub.carry_on_to(&second);

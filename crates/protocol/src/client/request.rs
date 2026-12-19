@@ -20,7 +20,7 @@ use crate::model::{
 };
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 
-// Goes at client protocol 8 for JSON application calls. Keep Hello, refusals, Unsupported and pre-Hello recovery.
+// Goes at client protocol 8 for JSON application calls. Keep Hello, refusals and Unsupported.
 #[protocol]
 pub trait Client {
     #[call(stream = control, retry = never)]
@@ -63,9 +63,6 @@ pub trait Client {
     #[call(stream = independent, retry = safe)]
     fn device_revoke(request: devices::DeviceRevoke) -> ();
 
-    #[call(stream = independent, retry = never)]
-    fn hub_configure(request: admin::HubConfigure) -> HubSettings;
-
     #[call(stream = independent, retry = durable(client_request_id))]
     fn project_add(request: records::ProjectAdd) -> records::ProjectAddition;
     #[call(stream = independent, retry = never)]
@@ -76,8 +73,6 @@ pub trait Client {
     fn check_project_folder(request: records::CheckProjectFolder) -> records::ProjectFolder;
     #[call(stream = independent, retry = safe)]
     fn project_progress(request: records::ProjectProgress) -> records::ProjectAddition;
-    #[call(stream = independent, retry = durable)]
-    fn project_rename(request: records::ProjectRename) -> Project;
     #[call(stream = independent, retry = keyed(client_request_id))]
     fn start_image_setup(request: super::machines::StartImageSetup) -> new_workspace::NewWorkspaceMade;
     #[call(stream = independent, retry = never)]

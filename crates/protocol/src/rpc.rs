@@ -1,4 +1,6 @@
-//! Every call names its reply once. The reader uses that type directly on a dedicated stream. A shared stream
+//! These declarations and retry policies apply to JSON calls. An rRPC command makes one attempt.
+//!
+//! Each JSON call names its reply once. The reader uses that type directly on a dedicated stream. A shared stream
 //! has to identify the reply before the caller sees it, so it carries a tagged response.
 //!
 //! Each direction has a `#[protocol]` trait. Its methods give both the Rust type a caller receives
@@ -69,7 +71,7 @@ pub const RETRY_WINDOW: std::time::Duration = std::time::Duration::from_hours(7 
 /// Which requests can overtake one another. On a shared byte stream all three use the same framing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// Must be read in order, or works before hello.
+    /// Must be read in order on the control stream.
     Ordered,
     /// Eligible for a bidirectional stream. A caller queueing requests in order can still use control.
     Call,

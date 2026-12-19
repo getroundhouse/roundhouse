@@ -63,8 +63,8 @@ pub(crate) fn print_running(paths: &Paths) -> anyhow::Result<()> {
 }
 
 fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
-    match local_hub::admin(paths) {
-        Ok(hub) => Ok(Some(hub.status().context("reading the running hub's status")?)),
+    match local_hub::connect_running(paths, "cli") {
+        Ok(hub) => Ok(Some(hub.hub_status().context("reading the running hub's status")?)),
         Err(e) if hub_is_missing(&e) => Ok(None),
         Err(e) => Err(e).context("connecting to the running hub"),
     }
@@ -110,36 +110,21 @@ mod tests {
 
     #[test]
     fn auto_update_reports_the_saved_preference_to_the_installer_or_null_without_a_feed() {
-        use protocol::client::{ClientRequest, ClientResponse};
         use test_hub::{HubBuild, TestHub};
 
         let service = TestHub::builder().build_info(HubBuild::as_service()).build();
         let manual = TestHub::new();
         for (hub, available) in [(&service, true), (&manual, false)] {
-            let six = hub.connect("cli").unwrap();
             let change = |client, on| {
                 let printed = auto_update(client, on).unwrap();
                 assert_eq!(read_auto_update(printed.as_bytes()).unwrap(), available.then_some(on));
                 assert_eq!(hub.hub_settings().auto_update, Some(!available || on));
             };
-            change(&six, false);
-            assert_eq!(hub.asked().count("hub_configure"), 1);
             hub.wire().mask_switches();
             let seven = hub.connector_with_seven()(&"cli".into()).unwrap();
             change(&seven, true);
             change(&seven, false);
-            assert_eq!(hub.asked().count("hub_configure"), 1);
         }
-
-        // An older hub can accept the patch without knowing the field.
-        let older = TestHub::new();
-        let mut settings = older.hub_settings();
-        settings.auto_update = None;
-        older.wire().respond(
-            |r| matches!(r, ClientRequest::HubConfigure(_)),
-            move |_| Ok(ClientResponse::HubSettings(settings.clone())),
-        );
-        assert_eq!(auto_update(&older.connect("cli").unwrap(), true).unwrap(), "null");
     }
 
     fn status() -> HubStatus {

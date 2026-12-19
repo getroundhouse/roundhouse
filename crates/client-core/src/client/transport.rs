@@ -5,14 +5,8 @@ use protocol::rpc::{Route, Subscription};
 
 type FeedItem = <Subscribe as Subscription>::Item;
 
-/// Goes at client protocol 7. Clients on 6 negotiate separate calls, feeds and Projects through Hello.
+/// Goes at client protocol 7. Clients on 6 negotiate separate calls and feeds through Hello.
 pub trait Streams: Send + Sync {
-    /// Only authenticated transports with a runtime offer the service. Build the link
-    /// after hello tells us whether the peer also agreed to Zstandard frames.
-    fn projects(&self) -> Option<Box<dyn FnOnce(bool) -> super::ProjectLink + '_>> {
-        None
-    }
-
     /// Start receiving subscriptions once hello has agreed on streams. False rejects an unexpected frame.
     fn follow(&self, take: Box<dyn Fn(FeedItem) -> bool + Send + Sync>) -> io::Result<()>;
 

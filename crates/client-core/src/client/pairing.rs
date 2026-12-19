@@ -180,7 +180,7 @@ mod tests {
 
     use protocol::client::ClientRequest;
     use protocol::client::v7::ClientToHub;
-    use rrpc::{Delivery, Error, Kind, Opening, Pending, Retry};
+    use rrpc::{Delivery, Error, Kind, Opening, Pending};
 
     use super::*;
     use crate::stand_in_hub::{Does, StandIn};
@@ -204,14 +204,10 @@ mod tests {
     }
 
     impl rrpc::Link for Peer {
-        fn identity(&self, _: Option<Vec<u8>>) -> rrpc::Result<rrpc::OperationId> {
-            panic!("an invitation cannot have a receipt")
-        }
-
         fn enqueue(&self, request: rrpc::Request) -> rrpc::Result<Pending<Vec<u8>>> {
             assert_eq!(request.method.name, "Pairing.start");
-            assert_eq!(request.method.kind, Kind::Command(Retry::Never));
-            assert!(request.id.is_none());
+            assert_eq!(request.method.kind, Kind::Command);
+
             let Peer::Lost(calls) = self else { panic!("unexpected command") };
             calls.send(()).unwrap();
             let deadline = std::time::Instant::now() + request.method.timeout.unwrap();

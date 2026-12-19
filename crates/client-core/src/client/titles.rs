@@ -63,16 +63,17 @@ impl Connection {
             return Err(ClientError::Disconnected);
         }
         let mut attempt = self.lasting().recorder.begin::<R>(false);
-        let result = call.until(until).with_reply().enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from);
+        let result = call.until(until).enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
             attempt.failed(error);
         }
         drop(attempt);
-        let reply = result?;
-        match reply.value {
-            RenameOutcome::Renamed { title } => {
-                let revision = Rev::new(reply.revision.filter(|rev| *rev != 0).ok_or(Error::Malformed)?);
-                Ok(self.renamed(key, title, revision, until))
+        match result? {
+            RenameOutcome::Renamed(saved) => {
+                if saved.revision == 0 {
+                    return Err(Error::Malformed.into());
+                }
+                Ok(self.renamed(key, saved.value.0, Rev::new(saved.revision), until))
             }
             RenameOutcome::Missing => Err(ApiError::new(ErrorCode::NotFound, "The record no longer exists.").into()),
             RenameOutcome::EmptyTitle => Err(ApiError::from(TitleError::Empty).into()),

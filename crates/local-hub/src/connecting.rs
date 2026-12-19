@@ -149,6 +149,7 @@ mod tests {
         let definition = dir.path().join("dev.getroundhouse.hub.plist");
 
         let ours = daemon.clone().with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
+        ours.start_if_needed(&paths).unwrap();
         let refused = connect_or_start(&paths, &ours, "test").map(drop);
 
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");

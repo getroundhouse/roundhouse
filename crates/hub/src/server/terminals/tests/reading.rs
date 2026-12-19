@@ -44,9 +44,9 @@ async fn checking_the_worker_keeps_the_copy_on_its_record_and_within_the_callers
     let budget = Duration::from_millis(100);
     let read = async |record: Rev| {
         let method = ClientToHub::spec().method("Terminals.text").unwrap();
-        let bytes = rrpc::encode((&request, Some(record)))?;
-        let cx = Context::incoming(method, (Instant::now() + budget).into_std(), None, &bytes, None, false)?;
-        service.text(cx, request.clone(), Some(record)).await?.into_reply().map(|reply| reply.value)
+
+        let cx = Context::incoming(method, (Instant::now() + budget).into_std(), None, false)?;
+        service.text(cx, request.clone(), Some(record)).await?.into_reply()
     };
     assert_eq!(read(Rev::default()).await, Ok(Err(ReadFailure::SelectionLost)));
     assert!(checks.try_recv().is_err());

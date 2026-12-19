@@ -5,19 +5,16 @@ use std::sync::Arc;
 
 use rrpc_core::{Client, Direction, Error, Profile, Result, Router, Side, Task};
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use crate::{Compression, Limits, Pipe, Server, Session, Transport};
-
-/// Complete any per-stream setup, such as checking an Iroh prefix. A slow stream must never delay acceptance.
-pub type IncomingPipe = Task<'static, Pipe>;
 
 /// A negotiated transport. Dropping an unfinished accept must leave the next stream available.
 /// Return a terminal error when the connection closes, including when there are no open streams.
 pub trait Duplex: Transport {
     fn side(&self) -> Side;
-    fn accept(&self) -> Task<'_, IncomingPipe>;
+    fn accept(&self) -> Task<'_, Pipe>;
     /// Wake pending accepts and I/O. The host still owns the endpoint or child process.
     fn close(&self);
 }
@@ -137,7 +134,7 @@ impl<P: Profile> ConnectionBuilder<P> {
 
     fn bind(self, limits: Limits) -> Result<(Active, Option<Server>)> {
         let wire = P::WIRE;
-        if self.transport.protocol() != Some(wire.id().as_bytes())
+        if self.transport.protocol() != Some(rrpc_core::protocol_id::<P>().as_bytes())
             || self.send == Compression::Zstd && !wire.accepts_zstd()
         {
             return Err(Error::Incompatible);
@@ -216,7 +213,7 @@ impl Active {
         let (done, ended) = watch::channel(None);
         let active = self.clone();
         executor.spawn(async move {
-            let reason = Arrivals::Negotiated(&active).dispatch(server, limits).await;
+            let reason = active.dispatch(server, limits).await;
             active.stop(reason);
             let terminal = *active.stopped.borrow();
             done.send_replace(terminal);
@@ -225,40 +222,31 @@ impl Active {
     }
 }
 
+#[cfg(test)]
 impl Server {
-    /// A multiplexer with the original, unprofiled preface supplies ready pipes.
-    pub async fn serve_pipes(self, pipes: mpsc::Receiver<Pipe>) {
-        let limits = self.limits;
-        Arrivals::Ready(pipes).dispatch(Some(self), limits).await;
+    pub(crate) async fn serve_pipes(self, mut pipes: tokio::sync::mpsc::Receiver<Pipe>) {
+        let mut tasks = JoinSet::new();
+        while let Some(pipe) = pipes.recv().await {
+            while tasks.try_join_next().is_some() {}
+            let server = self.clone();
+            tasks.spawn(async move { server.serve(pipe).await });
+        }
     }
 }
 
-enum Arrivals<'a> {
-    Ready(mpsc::Receiver<Pipe>),
-    Negotiated(&'a Active),
-}
-
-impl Arrivals<'_> {
-    async fn next(&mut self) -> Result<IncomingPipe> {
-        match self {
-            Self::Ready(pipes) => {
-                let pipe = pipes.recv().await.ok_or(Error::Disconnected)?;
-                Ok(Box::pin(std::future::ready(Ok(pipe))))
+impl Active {
+    async fn next(&self) -> Result<Pipe> {
+        let mut stopped = self.stopped.subscribe();
+        tokio::select! {
+            biased;
+            reason = stopped.wait_for(Option::is_some) => {
+                Err(reason.ok().and_then(|reason| *reason).unwrap_or(Error::Disconnected))
             }
-            Self::Negotiated(active) => {
-                let mut stopped = active.stopped.subscribe();
-                tokio::select! {
-                    biased;
-                    reason = stopped.wait_for(Option::is_some) => {
-                        Err(reason.ok().and_then(|reason| *reason).unwrap_or(Error::Disconnected))
-                    }
-                    incoming = active.transport.accept() => incoming,
-                }
-            }
+            incoming = self.transport.accept() => incoming,
         }
     }
 
-    async fn dispatch(mut self, server: Option<Server>, limits: Limits) -> Error {
+    async fn dispatch(&self, server: Option<Server>, limits: Limits) -> Error {
         let mut tasks = JoinSet::new();
         let capacity = limits.calls.saturating_mul(2).saturating_add(limits.watches).max(1);
         let reason = loop {
@@ -272,18 +260,8 @@ impl Arrivals<'_> {
                     };
                     let Some(server) = server.clone() else { continue };
                     if tasks.len() < capacity {
-                        let framing = match &self {
-                            Self::Ready(_) => None,
-                            Self::Negotiated(active) => Some((active.send, active.receive)),
-                        };
-                        tasks.spawn(async move {
-                            if let Ok(Ok(mut pipe)) = tokio::time::timeout(limits.io_timeout, incoming).await {
-                                if let Some((send, receive)) = framing {
-                                    pipe = pipe.framing(send, receive);
-                                }
-                                let _ = server.serve(pipe).await;
-                            }
-                        });
+                        let pipe = incoming.framing(self.send, self.receive);
+                        tasks.spawn(async move { server.serve(pipe).await });
                     }
                 }
             }

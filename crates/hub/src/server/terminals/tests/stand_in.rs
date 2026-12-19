@@ -35,7 +35,7 @@ impl Connected {
         let (read, requests) = tokio::io::split(client);
         let mut connected = Self { frames: BufReader::new(read).lines(), requests };
         let hello = ClientRequest::Hello(Hello {
-            rrpc: protocol::client::Rrpc::default(),
+            client_7_companion: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: CLIENT_PROTOCOL_VERSION,

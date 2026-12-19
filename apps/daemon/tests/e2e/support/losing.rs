@@ -13,11 +13,7 @@ impl Transport for LoseReply {
 
     fn open(&self) -> rrpc::Task<'_, Pipe> {
         Box::pin(async {
-            let (mut send, mut recv) = self.0.open_bi().await.unwrap();
-            let prefix = rrpc_iroh::PREFIX;
-            send.write_all(&prefix[..1]).await.unwrap();
-            tokio::task::yield_now().await;
-            send.write_all(&prefix[1..]).await.unwrap();
+            let (send, mut recv) = self.0.open_bi().await.unwrap();
             let (discard, read) = tokio::io::duplex(1);
             let heard = self.1.clone();
             tokio::spawn(async move {

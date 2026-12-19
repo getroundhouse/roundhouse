@@ -193,7 +193,7 @@ impl List for UpdateStatus {
 impl<S: List> Subscription<S> {
     fn connect(self: &Arc<Self>, connection: &Connection) {
         let Some(link) = connection.inner.projects.get() else {
-            // Goes at client protocol 7. A hub on 6 can omit Projects from Hello.
+            // Goes at client protocol 7. A connection on 6 has no rRPC lists.
             return self.invalidate(Error::Unsupported);
         };
         let mut attached = link.watches.attached.lock();

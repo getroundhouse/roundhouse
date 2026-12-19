@@ -14,7 +14,7 @@ use crate::worker_link::WorkerLink;
 
 #[tokio::test]
 async fn the_application_connection_checks_the_selected_rows_before_returning_text() {
-    for protocols in [ClientProtocol::SUPPORTED, &[V6, ClientProtocol::Admin1, ClientProtocol::Legacy]] {
+    for protocols in [ClientProtocol::SUPPORTED, &[V6, ClientProtocol::Legacy]] {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_with_worktree(dir.path());
         let (sent, mut watched) = mpsc::unbounded_channel();

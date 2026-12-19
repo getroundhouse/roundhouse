@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rrpc_core::{Error, Profile, Result, Side, Task};
-use rrpc_runtime::{Duplex, IncomingPipe, Limits, Pipe, Server, Transport};
+use rrpc_runtime::{Duplex, Limits, Pipe, Transport};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::time::timeout;
@@ -12,11 +12,11 @@ use crate::preface::{confirm, parity};
 
 pub struct Stdio {
     peer: Vec<u8>,
-    profile: Option<&'static str>,
+    profile: &'static str,
     side: Side,
     next: AtomicU64,
     bridge: Bridge,
-    incoming: Option<Mutex<mpsc::Receiver<Pipe>>>,
+    incoming: Mutex<mpsc::Receiver<Pipe>>,
     stop: watch::Sender<bool>,
     ended: watch::Receiver<Option<Error>>,
 }
@@ -27,7 +27,7 @@ impl Transport for Stdio {
     }
 
     fn protocol(&self) -> Option<&[u8]> {
-        self.profile.map(str::as_bytes)
+        Some(self.profile.as_bytes())
     }
 
     fn open(&self) -> Task<'_, Pipe> {
@@ -49,19 +49,16 @@ impl Duplex for Stdio {
         self.side
     }
 
-    fn accept(&self) -> Task<'_, IncomingPipe> {
+    fn accept(&self) -> Task<'_, Pipe> {
         Box::pin(async {
-            let mut incoming = self.incoming.as_ref().ok_or(Error::Incompatible)?.lock().await;
+            let mut incoming = self.incoming.lock().await;
             let mut ended = self.ended.clone();
             tokio::select! {
                 biased;
                 reason = ended.wait_for(Option::is_some) => {
                     Err(reason.ok().and_then(|v| *v).unwrap_or(Error::Disconnected))
                 }
-                next = incoming.recv() => {
-                    let pipe = next.ok_or(Error::Disconnected)?;
-                    Ok(Box::pin(std::future::ready(Ok(pipe))) as IncomingPipe)
-                }
+                next = incoming.recv() => next.ok_or(Error::Disconnected),
             }
         })
     }
@@ -73,35 +70,13 @@ impl Duplex for Stdio {
 
 /// The host authenticates the process and chooses this preface before writing any bytes.
 pub async fn negotiate_profile<P: Profile>(
-    rx: impl AsyncRead + Unpin + Send + 'static,
-    tx: impl AsyncWrite + Unpin + Send + 'static,
-    side: Side,
-    peer: Vec<u8>,
-    limits: Limits,
-) -> Result<Stdio> {
-    connect(rx, tx, side, peer, Some(P::WIRE.id()), limits).await
-}
-
-/// Original multiplexing preface for peers without profiles.
-pub async fn negotiate<R, W>(rx: R, tx: W, side: Side, peer: Vec<u8>, server: Server, limits: Limits) -> Result<Stdio>
-where
-    R: AsyncRead + Unpin + Send + 'static,
-    W: AsyncWrite + Unpin + Send + 'static,
-{
-    let mut transport = connect(rx, tx, side, peer, None, limits).await?;
-    let incoming = transport.incoming.take().ok_or(Error::Internal)?.into_inner();
-    tokio::spawn(server.serve_pipes(incoming));
-    Ok(transport)
-}
-
-async fn connect(
     mut rx: impl AsyncRead + Unpin + Send + 'static,
     mut tx: impl AsyncWrite + Unpin + Send + 'static,
     side: Side,
     peer: Vec<u8>,
-    profile: Option<&'static str>,
     limits: Limits,
 ) -> Result<Stdio> {
+    let profile = rrpc_core::protocol_id::<P>();
     confirm(&mut rx, &mut tx, side, profile, limits.io_timeout).await?;
     let max = (limits.calls + limits.watches) * 2;
     let (outgoing, mut packets) = mpsc::channel(max.max(1));
@@ -135,7 +110,7 @@ async fn connect(
         side,
         next: AtomicU64::new(u64::from(parity(side))),
         bridge,
-        incoming: Some(Mutex::new(incoming)),
+        incoming: Mutex::new(incoming),
         stop,
         ended,
     })

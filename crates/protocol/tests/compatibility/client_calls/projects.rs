@@ -3,7 +3,7 @@ use protocol::client::{ClientRequest, ClientResponse, records};
 use super::{answered, asked};
 
 #[test]
-fn adding_repositories_and_renaming_the_project_keep_their_form() {
+fn adding_repositories_keep_their_form() {
     asked(
         ClientRequest::ProjectAdd(records::ProjectAdd {
             client_request_id: "add".into(),
@@ -12,10 +12,6 @@ fn adding_repositories_and_renaming_the_project_keep_their_form() {
             clones: None,
         }),
         r#"{"method":"project_add","client_request_id":"add","project":{"kind":"new","name":"app"},"repositories":[{"kind":"folder","path":"/web"}]}"#,
-    );
-    asked(
-        ClientRequest::ProjectRename(records::ProjectRename { id: "p".into(), name: "app".into() }),
-        r#"{"method":"project_rename","id":"p","name":"app"}"#,
     );
     asked(
         ClientRequest::ProjectProgress(records::ProjectProgress { client_request_id: "add".into(), cancel: false }),

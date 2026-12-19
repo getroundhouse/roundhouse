@@ -35,7 +35,7 @@ mod tests {
         let (service, revoke) = revocable_service(hub.clone(), &first);
         let method = ClientToHub::spec().method("Connection.set_activity").unwrap();
         let report = async |value| {
-            let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, false).unwrap();
+            let cx = Context::incoming(method, Instant::now() + WAIT, None, false).unwrap();
             service.set_activity(cx, value).await
         };
         let lost = report(Activity::Idle).await.unwrap();

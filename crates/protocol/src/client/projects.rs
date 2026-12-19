@@ -21,10 +21,7 @@ pub struct Rename {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenameOutcome {
     #[n(1)]
-    Renamed {
-        #[n(1)]
-        name: String,
-    },
+    Renamed(#[n(1)] rrpc::AtRevision<String>),
     #[n(2)]
     ProjectMissing,
     #[n(3)]
@@ -128,6 +125,6 @@ pub trait Projects {
     #[subscription]
     fn summaries() -> State<ProjectList, Change>;
 
-    #[rpc(timeout = RPC_TIMEOUT, retry = deduplicated)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn rename(request: Rename) -> Command<RenameOutcome>;
 }

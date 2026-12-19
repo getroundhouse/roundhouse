@@ -10,21 +10,18 @@ use test_hub::{HubBuild, TestHub};
 use crate::support::{StandInHub, TestDaemon, Ui, install_a_service};
 
 #[gpui_kit::test]
-fn a_hub_across_a_real_break_is_explained_and_can_be_restarted(cx: &mut TestAppContext) {
+fn an_incompatible_hub_is_left_running_until_stopped_separately(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
-    let other = daemon.start_stand_in_hub(&["--running", "2"]);
+    let mut other = daemon.start_stand_in_hub(&["--running", "2"]);
     let mut ui = Ui::open_without_waiting(cx, &daemon);
 
-    ui.wait(
-        "the app to see the hub",
-        |ui| matches!(ui.view().linking(), Linking::AcrossABreak(status) if status.running_sessions == 2),
-    );
-    ui.click("restart-hub");
+    ui.wait("a version refusal", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
+    assert!(!ui.has("restart-hub"));
+    assert!(other.0.try_wait().unwrap().is_none());
 
+    drop(other);
+    ui.click("try-hub-again");
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
-    let status = daemon.client().hub_status().unwrap();
-    assert_ne!(status.pid, other.0.id());
-    assert!(status.on_demand);
 }
 
 #[gpui_kit::test]
@@ -155,7 +152,8 @@ fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext)
 
     let paths = daemon.hub.paths.clone();
     ui.wait("the app to be back on the older hub after it refused", |ui| {
-        let refused = local_hub::admin(&paths).is_ok_and(|hub| hub.status().unwrap().running_sessions == 1);
+        let refused =
+            local_hub::connect_running(&paths, "test").is_ok_and(|hub| hub.hub_status().unwrap().running_sessions == 1);
         refused && matches!(ui.view().linking(), Linking::Ready)
     });
     assert!(older.0.try_wait().unwrap().is_none());
@@ -185,26 +183,11 @@ fn an_older_hub_started_by_hand_is_not_offered_to_finish(cx: &mut TestAppContext
     assert!(!ui.has("finish-update"));
 }
 #[gpui_kit::test]
-fn a_hub_started_by_hand_is_explained_and_left_alone(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
-    let mut other = daemon.start_stand_in_hub(&["--not-on-demand"]);
-    let mut ui = Ui::open_without_waiting(cx, &daemon);
-
-    ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
-
-    assert!(!ui.has("restart-hub"));
-    assert!(other.0.try_wait().unwrap().is_none());
-    local_hub::stop_hub(&daemon.hub.paths).unwrap();
-    ui.click("try-hub-again");
-    ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
-}
-
-#[gpui_kit::test]
 fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
-    let mut other = daemon.start_stand_in_hub(&["--not-on-demand"]);
+    let mut other = daemon.start_stand_in_hub(&["--not-on-demand", "--speaks-this-protocol"]);
     let mut ui = Ui::open_without_waiting(cx, &daemon);
-    ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
+    ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::Ready));
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
     ui.cx.update(|cx| desktop::menu_bar::use_the_item(None, cx));
     let says_by_hand = |ui: &mut Ui<'_>| {
@@ -261,23 +244,10 @@ fn a_hub_newer_than_the_app_is_not_offered_for_restart(cx: &mut TestAppContext) 
     let _newer = daemon.start_stand_in_hub(&["--newer"]);
     let mut ui = Ui::open_without_waiting(cx, &daemon);
 
-    ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
+    ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
 
     assert!(!ui.has("restart-hub"));
     assert!(ui.has("try-hub-again"));
-}
-
-#[gpui_kit::test]
-fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext) {
-    let daemon = TestDaemon::new();
-    let _other = daemon.start_stand_in_hub(&[]);
-    let mut ui = Ui::open_without_waiting(cx, &daemon);
-    ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
-    local_hub::stop_hub(&daemon.hub.paths).unwrap();
-
-    ui.click("restart-hub");
-
-    ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
 #[gpui_kit::test]

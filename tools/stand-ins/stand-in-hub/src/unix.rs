@@ -169,7 +169,7 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
         match request.request {
             ClientRequest::Hello(_) if args.speaks_this_protocol => {
                 let answer = ClientResponse::Hello(HelloReply {
-                    rrpc: protocol::client::Rrpc::default(),
+                    client_7_companion: false,
                     durable_retries_v1: false,
                     streams: false,
                     protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
@@ -196,9 +196,12 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
                 let agents = ClientResponse::Agents(admin::Agents { agents: Vec::new() });
                 reply(&writer, request.id, ReplyOutcome::Response(agents));
             }
-            ClientRequest::HubStatus => answer_status(&writer, request.id, args, paths),
-            ClientRequest::HubShutdown => stop(&writer, request.id, paths),
-            ClientRequest::HubRestart if args.keeps_workers => {
+            ClientRequest::ClientInUse(_) if args.speaks_this_protocol => {
+                reply(&writer, request.id, ReplyOutcome::Response(ClientResponse::Ok));
+            }
+            ClientRequest::HubStatus if args.speaks_this_protocol => answer_status(&writer, request.id, args, paths),
+            ClientRequest::HubShutdown if args.speaks_this_protocol => stop(&writer, request.id, paths),
+            ClientRequest::HubRestart if args.speaks_this_protocol && args.keeps_workers => {
                 reply(&writer, request.id, ReplyOutcome::Response(ClientResponse::Ok));
                 let (args, paths) = (args.clone(), paths.clone());
                 std::thread::spawn(move || restart(&args, &paths));

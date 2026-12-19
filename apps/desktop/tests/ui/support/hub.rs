@@ -59,7 +59,6 @@ impl Ui<'_> {
                     Linking::Connecting => "Connecting".to_owned(),
                     Linking::Ready => "Ready".to_owned(),
                     Linking::Failed(failure) => format!("Failed({failure:?})"),
-                    Linking::AcrossABreak(status) => format!("AcrossABreak(pid={})", status.pid),
                     Linking::Stopped(stopped) => format!("Stopped({stopped:?})"),
                 };
                 let probe =

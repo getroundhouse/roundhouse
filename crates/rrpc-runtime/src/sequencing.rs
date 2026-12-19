@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rrpc::{Context, Domain, Error, HandlerResult, Link, OperationId, Reply, Task, encode};
+use rrpc::{Context, Domain, Error, HandlerResult, Task, encode};
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, advance};
 
@@ -18,10 +18,10 @@ impl Domain for Screen {
 
 #[rrpc::service]
 trait Draw {
-    #[rpc(timeout = Duration::from_secs(5), retry = never, ordering = Screen(id))]
+    #[rpc(timeout = Duration::from_secs(5), ordering = Screen(id))]
     fn draw(id: u64) -> Command<()>;
 
-    #[rpc(timeout = Duration::from_secs(5), retry = deduplicated, key = sequence, ordering = Screen(id))]
+    #[rpc(timeout = Duration::from_secs(5), ordering = Screen(id))]
     fn clear(id: u64, sequence: u64) -> Command<u64>;
 }
 
@@ -79,19 +79,6 @@ async fn a_key_orders_different_methods_without_blocking_another_key() {
     assert!(first.await.unwrap().is_ok());
     assert_eq!(second.await.unwrap().unwrap(), 9);
     assert_eq!(seen.recv().await, Some(9));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_key_cannot_be_substituted_in_a_prepared_call_or_on_the_wire() {
-    let (session, c, mut seen, _gate) = setup();
-    let p = c.prepare_clear(5, 15).unwrap();
-    let id: OperationId = p.id().clone();
-    assert!(matches!(c.prepare_clear_with(id.clone(), 5, 16), Err(Error::Conflict)));
-    let mut request =
-        Paint::client(session.clone()).request("Draw.clear", encode((5u64, 16u64)).unwrap(), None).unwrap();
-    request.id = Some(id);
-    assert!(matches!(session.exchange(request).await, Err(Error::Conflict)));
-    assert!(seen.try_recv().is_err());
 }
 
 #[tokio::test(start_paused = true)]
@@ -167,7 +154,7 @@ async fn expiry_before_the_write_skips_only_that_request_and_leaves_no_wire_gap(
         assert_eq!(number, ticket);
         assert_eq!(rrpc::decode::<(u64, u64)>(&start.input).unwrap(), (9, sequence));
         assert_eq!(start.remaining, Duration::from_secs(4));
-        pipe.write((ticket, Frame::Reply(encode(Reply::new(sequence)).unwrap())), 4096).await.unwrap();
+        pipe.write((ticket, Frame::Reply(encode(sequence).unwrap())), 4096).await.unwrap();
     }
     assert_eq!(last.await, Ok(3));
     assert_eq!(first.await, Ok(1));
@@ -196,7 +183,7 @@ async fn an_in_flight_timeout_fences_the_key_and_replacement_discards_unsent_inp
     let mut stream = fresh.recv().await.unwrap();
     let (number, sent) = stream.read::<(u64, Start)>(4096).await.unwrap();
     assert_eq!((number, sent.name.as_str()), (0, "Draw.clear"));
-    stream.write((number, Frame::Reply(encode(Reply::new(9_u64)).unwrap())), 4096).await.unwrap();
+    stream.write((number, Frame::Reply(encode(9_u64).unwrap())), 4096).await.unwrap();
     assert_eq!(call.await, Ok(9));
     assert!(fresh.is_empty() && pending.is_empty());
 }
@@ -242,9 +229,9 @@ fn a_dedicated_producer_can_submit_in_order_and_wait_off_the_executor() {
     let c = DrawClient::new(Paint::client(session));
 
     let first = c.clear(9, 1).enqueue().unwrap();
-    let second = c.clear(9, 2).with_reply().enqueue().unwrap();
+    let second = c.clear(9, 2).enqueue().unwrap();
     let serving = runtime.spawn(async move { server.serve(peer.recv().await.unwrap()).await });
-    assert_eq!(second.wait(), Ok(Reply::new(9)));
+    assert_eq!(second.wait(), Ok(9));
     assert_eq!(first.wait(), Ok(9));
     runtime.block_on(serving).unwrap().unwrap();
     assert_eq!(seen.try_recv().unwrap(), 9);
@@ -304,9 +291,9 @@ async fn a_large_envelope_is_refused_before_taking_a_ticket_or_affecting_the_fir
     let next = c.clear(9, 1).enqueue().unwrap();
     let (ticket, _): (u64, Start) = pipe.read(128).await.unwrap();
     assert_eq!(ticket, 1);
-    pipe.write((ticket, Frame::Reply(encode(Reply::new(9_u64)).unwrap())), 128).await.unwrap();
+    pipe.write((ticket, Frame::Reply(encode(9_u64).unwrap())), 128).await.unwrap();
     assert_eq!(next.await, Ok(9));
-    pipe.write((0_u64, Frame::Reply(encode(Reply::new(())).unwrap())), 128).await.unwrap();
+    pipe.write((0_u64, Frame::Reply(encode(()).unwrap())), 128).await.unwrap();
     assert_eq!(first.await, Ok(()));
 }
 
@@ -325,42 +312,11 @@ async fn an_unreadable_value_keeps_its_place_but_an_unknown_ticket_stops_the_seq
     let third = c.draw(9).enqueue().unwrap();
     let (next, _): (u64, Start) = pipe.read(4096).await.unwrap();
     assert_eq!(next, 2);
-    pipe.write((b, Frame::Reply(encode(Reply::new(9_u64)).unwrap())), 4096).await.unwrap();
+    pipe.write((b, Frame::Reply(encode(9_u64).unwrap())), 4096).await.unwrap();
     assert_eq!(second.await, Ok(9));
 
-    pipe.write((next + 1, Frame::Reply(encode(Reply::new(())).unwrap())), 4096).await.unwrap();
+    pipe.write((next + 1, Frame::Reply(encode(()).unwrap())), 4096).await.unwrap();
     assert_eq!(third.await, Err(Error::Malformed));
     assert!(matches!(c.draw(9).enqueue(), Err(Error::Disconnected)));
     assert!(peer.is_empty());
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_prepared_call_rebinds_only_the_same_declaration_and_uses_the_new_wait() {
-    let (old, mut original) = channel();
-    let before = Instant::now();
-    let client = Paint::client(Session::new(old, Limits::default())).until(before.into());
-    let prepared = DrawClient::new(client).prepare_clear(9, 44).unwrap();
-    assert!(matches!(original.try_recv(), Err(mpsc::error::TryRecvError::Disconnected)));
-
-    let (new, mut peer) = channel();
-    let session = Session::new(new, Limits::default());
-    let mut wrong = Paint::spec();
-    wrong.direction = "Different";
-    let mut changed = Paint::spec();
-    changed.methods.retain(|m| m.name != "Draw.clear");
-    for spec in [wrong, changed] {
-        let destination = rrpc::Client::new(spec, session.clone());
-        assert!(matches!(prepared.send_on(&destination).enqueue(), Err(Error::Incompatible)));
-    }
-    let until = before + Duration::from_secs(2);
-    let client = DrawClient::new(Paint::client(session).until(until.into()));
-    let result = prepared.send_on(&client).with_reply().enqueue().unwrap();
-    let mut pipe = peer.recv().await.unwrap();
-    let (number, request): (u64, Start) = pipe.read(4096).await.unwrap();
-    assert_eq!(request.remaining, Duration::from_secs(2));
-    assert!(request.id.as_ref() == Some(prepared.id()));
-    assert_eq!(request.input, encode((9_u64, 44_u64)).unwrap());
-    let reply = Reply::committed(9_u64, 11);
-    pipe.write((number, Frame::Reply(encode(&reply).unwrap())), 4096).await.unwrap();
-    assert_eq!(result.await, Ok(reply));
 }

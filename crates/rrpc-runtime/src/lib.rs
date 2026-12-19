@@ -12,7 +12,7 @@ mod server;
 mod session;
 
 pub use compression::Compression;
-pub use connection::{Connection, ConnectionBuilder, Duplex, IncomingPipe};
+pub use connection::{Connection, ConnectionBuilder, Duplex};
 pub use frame::{Pipe, Transport};
 pub use limits::Limits;
 pub use server::Server;
@@ -37,10 +37,13 @@ mod wake_tests;
 mod refusal_tests;
 
 mod outbox;
-pub use outbox::{Outbox, Timeline};
+pub use outbox::Publishers;
 
 #[cfg(test)]
 mod replay_tests;
+
+#[cfg(test)]
+mod window_tests;
 
 mod setup;
 pub use setup::{Optional, register};

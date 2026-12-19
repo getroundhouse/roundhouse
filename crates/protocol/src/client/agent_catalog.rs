@@ -7,7 +7,7 @@ use crate::model::{AgentDescription, ModelListKey, Rev};
 #[rrpc::service]
 pub trait AgentCatalog {
     /// In the order offered for a new chat. These descriptions stay fixed until the hub restarts.
-    #[rpc(timeout = RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn agent_list() -> Query<Vec<AgentDescription>>;
 
     /// Dynamic lists in use, including pending lookups. Reading never starts discovery.

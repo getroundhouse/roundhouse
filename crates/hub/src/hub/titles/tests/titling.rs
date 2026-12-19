@@ -122,13 +122,13 @@ impl Named {
         let client = self.hub.seven_for_test("desktop", tokio::runtime::Handle::current());
         let request = WorkspaceRename { id: self.made.id.clone(), title: text.into() };
         let outcome = WorkspacesClient::new(client).rename(request).await.unwrap();
-        assert!(matches!(outcome, RenameOutcome::Renamed { title } if title.as_str() == text));
+        assert!(matches!(outcome, RenameOutcome::Renamed(saved) if saved.value.0.as_str() == text));
     }
 
     pub(super) async fn rename_chat(&self, text: &str) {
         let client = self.hub.seven_for_test("desktop", tokio::runtime::Handle::current());
         let request = SessionRename { id: self.chat.id.clone(), title: text.into() };
         let outcome = ChatsClient::new(client).rename(request).await.unwrap();
-        assert!(matches!(outcome, RenameOutcome::Renamed { title } if title.as_str() == text));
+        assert!(matches!(outcome, RenameOutcome::Renamed(saved) if saved.value.0.as_str() == text));
     }
 }

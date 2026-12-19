@@ -13,8 +13,6 @@ impl Title {
     pub const MOST_TYPED_CHARS: usize = 120;
 
     /// Line breaks become spaces, so a pasted one can't reach a sidebar row.
-    /// Client 7 replays accepted manual edits from the same input. Preserve this normalization
-    /// for outstanding receipts throughout the retry window.
     pub fn typed(text: &str) -> Result<Self, TitleError> {
         let title = Self::tidied(text).ok_or(TitleError::Empty)?;
         if title.0.chars().count() > Self::MOST_TYPED_CHARS {

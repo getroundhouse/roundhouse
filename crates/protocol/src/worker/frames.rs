@@ -61,7 +61,7 @@ pub enum WorkerFrame {
     Ask {
         id: AskId,
         /// A durable ask keeps this ID across connections. Other asks have no operation ID.
-        /// Goes at worker protocol 8 if 7 requires IDs. Only the exception for durable asks on 6 goes.
+        /// Goes at worker protocol 8 with the JSON frame. Workers on 6 can omit the ID.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         operation_id: Option<crate::model::RpcId>,
         session_id: SessionId,

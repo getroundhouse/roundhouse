@@ -283,8 +283,19 @@ async fn a_client_served_over_a_stream_is_admitted_by_its_listed_key_and_closed_
     let hub = Hub::in_memory(config).await.unwrap();
     let (mut replies, mut requests, serving) = served(&hub, "the-key");
 
-    let status = ClientFrame { id: 1, request: ClientRequest::HubStatus };
-    requests.write_all(&protocol::frame::encode(&status).unwrap()).await.unwrap();
+    let hello = ClientFrame {
+        id: 1,
+        request: ClientRequest::Hello(protocol::client::Hello {
+            protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
+            oldest_protocol_version: None,
+            client: "desktop".into(),
+            device: None,
+            streams: false,
+            durable_retries_v1: false,
+            client_7_companion: false,
+        }),
+    };
+    requests.write_all(&protocol::frame::encode(&hello).unwrap()).await.unwrap();
     assert!(replies.next_line().await.unwrap().is_some(), "answered, so it's admitted");
     assert_eq!(hub.remote.connection_count(&DeviceId::from("the-key")), 1);
 

@@ -88,10 +88,6 @@ async fn a_store_error_stops_the_dial_and_the_next_try_asks_the_store_again() {
             connect(&locked),
             Err(client_core::ClientError::NoKey(why)) if why == "the store is locked"
         ));
-        assert!(matches!(
-            client_dial::admin(&paired, &locked, Route::RelaysOnly),
-            Err(client_core::ClientError::NoKey(why)) if why == "the store is locked"
-        ));
         assert!(std::fs::read(&file).unwrap() == initial.as_bytes());
         assert!(connect(&client).unwrap().hub_status().is_ok());
         let restored = secrets.read(&paired.hub_key).unwrap().unwrap();
@@ -194,12 +190,12 @@ async fn a_cold_client_finds_the_restarted_hub_without_an_address_or_a_relay() {
     running.url = "http://127.0.0.1:9".to_string();
     running.start_again();
     assert_ne!(port(), old);
-    // A recovery dial with no saved route must discover the hub independently.
+    // A new connection with no saved route must discover the hub independently.
     let mut recovery = saved.clone();
     recovery.relay = None;
-    let admin_key = client.clone();
+    let phone = client.clone();
     let status = tokio::task::spawn_blocking(move || {
-        client_dial::admin(&recovery, &admin_key, Route::Any).unwrap().status().unwrap()
+        client_dial::connect(&recovery, &phone, Route::Any, "phone").unwrap().hub_status().unwrap()
     })
     .await
     .unwrap();

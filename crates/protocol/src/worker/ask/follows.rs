@@ -9,8 +9,7 @@ use crate::model::{AskKey, Follow, FollowId, FollowNews, FollowUntil, PullReques
 /// Starts a follow of the pull requests, with the lower ones of each one's stack, and answers with it, saying the
 /// problems they have as it starts, which it doesn't tell again. Where the chat has an open follow of the same pull
 /// requests, told through its queue, that follow takes this ask's `until` and timeout instead. Asked again with the
-/// same `key`, as a new hub is asked whatever the last didn't answer, it answers with the follow it started or changed,
-/// whether or not it has ended.
+/// same `key`, the hub returns the follow it started or changed, even if the follow has ended.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StartFollow {
     pub pull_requests: PullRequestSelection,
@@ -21,7 +20,6 @@ pub struct StartFollow {
     /// `None` when the agent's CLI doesn't name its call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,
-    /// Goes at worker protocol 8 if 7 carries the key only on the envelope. Workers on 6 send it here.
     pub key: AskKey,
 }
 

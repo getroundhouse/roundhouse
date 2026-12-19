@@ -4,12 +4,12 @@ use std::time::Instant;
 use protocol::client::sessions::SessionRename;
 use protocol::client::workspaces::WorkspaceRename;
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{Session, Title, TitleError, Workspace};
+use protocol::model::{Rev, Session, Title, Workspace};
 
-use crate::hub::{Hub, off_thread};
+use crate::hub::{Counted, Hub, off_thread};
 use crate::incoming::ClientAccess;
 use crate::store::operations::on_writer;
-use crate::store::{Retitled, SavedTitle, Store, TitleTarget};
+use crate::store::{Retitled, Store, TitleTarget};
 
 impl Hub {
     /// Goes at client protocol 8. JSON callers receive the full record.
@@ -65,13 +65,22 @@ impl Hub {
     pub(crate) async fn rename_title(
         self: &Arc<Self>,
         access: ClientAccess,
-        request: &rrpc::Operation,
         deadline: Instant,
         target: TitleTarget,
-        title: Result<Title, TitleError>,
-    ) -> Result<Option<SavedTitle>, ApiError> {
-        self.client_edit(access, request, deadline, move |hub, edit| {
-            hub.store.rename_title(edit, &target, title.as_ref().map_err(|e| *e), |record| hub.notify(record.into()))
+        title: Title,
+    ) -> Result<Option<Rev>, ApiError> {
+        let count = Counted::request(self);
+        let hub = self.clone();
+        off_thread(move || {
+            let _count = count;
+            let edit = hub.store.rename_title(deadline, &target, &title, || access.authorize_registered())?;
+            let Some(edit) = edit else { return Ok(None) };
+            let rev = edit.record.rev();
+            if edit.changed {
+                hub.notify(edit.record.into());
+            }
+            access.authorize()?;
+            Ok::<_, ApiError>(Some(rev))
         })
         .await
     }

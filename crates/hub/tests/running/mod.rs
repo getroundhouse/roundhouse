@@ -1,4 +1,3 @@
-mod admin;
 mod clients;
 mod hub;
 mod nearby;

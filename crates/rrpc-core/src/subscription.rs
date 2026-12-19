@@ -46,9 +46,12 @@ pub enum Delivery {
 
 pub type Source = Box<dyn FnMut() -> Task<'static, Delivery> + Send>;
 
+pub type Acknowledge = Box<dyn Fn(crate::Cursor) -> Result<()> + Send + Sync>;
+
 /// Install the receiver before capturing the initial value. The closure is polled
 /// serially after the entire baseline has been sent. Report overflow as Lagged.
 pub struct Feed<S, U> {
+    ack: Option<Acknowledge>,
     initial: Initial<S>,
     next: Option<Box<dyn FnMut() -> Task<'static, Change<U>> + Send>>,
 }
@@ -60,7 +63,7 @@ enum Initial<S> {
 
 impl<S: Message, U: Message> Feed<S, U> {
     pub fn new(initial: S, through: u64) -> Self {
-        Self { initial: Initial::Ready(initial, through), next: None }
+        Self { ack: None, initial: Initial::Ready(initial, through), next: None }
     }
 
     /// Finish admission and install the receiver before returning this feed.
@@ -71,7 +74,7 @@ impl<S: Message, U: Message> Feed<S, U> {
             let (value, through) = initial.await?;
             Ok((encode(value)?, through))
         }));
-        Self { initial, next: None }
+        Self { ack: None, initial, next: None }
     }
 
     #[must_use]
@@ -81,6 +84,13 @@ impl<S: Message, U: Message> Feed<S, U> {
         Fut: Future<Output = Result<Change<U>>> + Send + 'static,
     {
         self.next = Some(Box::new(move || Box::pin(next())));
+        self
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn acknowledge(mut self, ack: Acknowledge) -> Self {
+        self.ack = Some(ack);
         self
     }
 
@@ -98,7 +108,7 @@ impl<S: Message, U: Message> Feed<S, U> {
             next
         });
         Ok(match self.initial {
-            Initial::Ready(value, through) => Response::Feed { initial: encode(value)?, through, next },
+            Initial::Ready(value, through) => Response::Feed { ack: self.ack, initial: encode(value)?, through, next },
             Initial::Deferred(initial) => Response::Deferred { initial, next },
         })
     }
@@ -108,7 +118,7 @@ pub enum Response {
     Reply(Vec<u8>),
     Pending(crate::Pending<Vec<u8>>),
     Refused(Vec<u8>),
-    Feed { initial: Vec<u8>, through: u64, next: Option<Source> },
+    Feed { ack: Option<Acknowledge>, initial: Vec<u8>, through: u64, next: Option<Source> },
     Deferred { initial: Task<'static, (Vec<u8>, u64)>, next: Option<Source> },
 }
 

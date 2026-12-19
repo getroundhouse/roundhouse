@@ -10,7 +10,7 @@ pub struct Hello {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
-    /// Goes at worker protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    /// Goes at worker protocol 8. Version 6 peers negotiate durable retries in the JSON Hello.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -29,7 +29,7 @@ pub struct HelloReply {
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
-    /// Goes at worker protocol 8 if 7 requires operation IDs. Version 6 peers can omit this field.
+    /// Goes at worker protocol 8. Version 6 peers negotiate durable retries in the JSON Hello.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,
     /// The worker's build, so a hub can move a worker from another build onto its own once nothing is at work in its
@@ -99,13 +99,13 @@ pub enum StopOutcome {
 
 #[rrpc::service]
 pub trait Worker {
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT)]
     fn build() -> Query<String>;
 
     /// Bind once per worker process. A new connection must confirm the same source.
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = never)]
+    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT)]
     fn bind_github(source: GithubCredentials) -> Command<()>;
 
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = never)]
+    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT)]
     fn shutdown() -> Command<StopOutcome>;
 }

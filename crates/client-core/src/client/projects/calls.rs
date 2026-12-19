@@ -1,14 +1,11 @@
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use protocol::client::projects::{ProjectList, ProjectsClient, RPC_TIMEOUT, Rename, RenameOutcome};
-use protocol::client::records::ProjectRename;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::client_to_hub::ClientToHub;
 use protocol::model::{DeviceId, HubKey, ProjectId, Rev};
-use rrpc::{Error, Pending, Prepared, Reply, Result};
+use rrpc::{Error, Pending, Result};
 
 use crate::client::lists::Watches;
 use crate::{ClientError, Connection, Hub};
@@ -24,7 +21,7 @@ pub(in crate::client) struct Scope {
     caller: DeviceId,
 }
 
-pub struct ProjectLink {
+pub(in crate::client) struct ProjectLink {
     pub(in crate::client) scope: Arc<Scope>,
     pub(in crate::client) watches: Watches,
     client: rrpc::Client,
@@ -32,16 +29,6 @@ pub struct ProjectLink {
 }
 
 impl ProjectLink {
-    pub fn new(
-        hub: HubKey,
-        caller: DeviceId,
-        link: impl rrpc::Link,
-        start: fn(Work) -> std::io::Result<Scheduled>,
-    ) -> Self {
-        // Goes at client protocol 7. Clients on 6 build a separate Projects client after Hello.
-        Self::on(hub, caller, ClientToHub::client(link), start)
-    }
-
     pub(in crate::client) fn on(
         hub: HubKey,
         caller: DeviceId,
@@ -60,21 +47,6 @@ impl ProjectLink {
     }
 }
 
-/// A retry keeps the same authenticated endpoints, original spelling, operation ID and expiry.
-/// It can only be sent on a connection that agreed to the same service.
-pub struct PreparedRename {
-    scope: Arc<Scope>,
-    rename: Prepared<RenameOutcome>,
-    attempted: AtomicBool,
-}
-
-#[cfg(any(test, feature = "testing"))]
-impl PreparedRename {
-    pub fn id(&self) -> &rrpc::OperationId {
-        self.rename.id()
-    }
-}
-
 impl Connection {
     pub(in crate::client) fn project_link(&self) -> Result<&ProjectLink> {
         if self.is_disconnected() {
@@ -83,25 +55,10 @@ impl Connection {
         self.inner.projects.get().ok_or(Error::Unsupported)
     }
 
-    pub fn prepare_project_rename(&self, request: Rename) -> Result<PreparedRename> {
-        let link = self.project_link()?;
-        let rename = ProjectsClient::new(link.client.clone()).prepare_rename(request)?;
-        Ok(PreparedRename { scope: link.scope.clone(), rename, attempted: AtomicBool::new(false) })
-    }
-
-    /// Blocks a caller thread for one attempt. A later retry gets a fresh wait with the same operation ID.
-    pub fn send_project_rename(&self, prepared: &PreparedRename) -> Result<Reply<RenameOutcome>> {
+    pub fn send_project_rename(&self, request: Rename) -> Result<RenameOutcome> {
         let until = Instant::now() + RPC_TIMEOUT;
-        let link = self.project_link()?;
-        if link.scope != prepared.scope {
-            return Err(Error::Unauthorized);
-        }
-        // An edit already outside the retry window doesn't count as an attempt in Performance Stats.
-        prepared.rename.id().validate()?;
-        let call = prepared.rename.send_on(&link.client).until(until).with_reply();
-        let retry = prepared.attempted.swap(true, Ordering::Relaxed);
-        // Keep both transports under the same name in Performance Stats.
-        let mut attempt = self.inner.lasting.lock().recorder.begin::<ProjectRename>(retry);
+        let call = ProjectsClient::new(self.project_link()?.client(until)).rename(request);
+        let mut attempt = self.inner.lasting.lock().recorder.begin::<Rename>(false);
         let result = call.enqueue().and_then(Pending::wait);
         if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
             attempt.failed(&ClientError::from(*error));
@@ -119,16 +76,8 @@ impl Connection {
     }
 
     pub(super) fn save_project_name(&self, project: ProjectId, name: String) -> crate::Result<()> {
-        // Goes at client protocol 7. Some hubs on 6 offer only JSON rename.
-        // Choose before preparing the call. Even Unsupported after dispatch cannot authorize another write.
-        if self.inner.projects.get().is_none() {
-            self.call(ProjectRename { id: project, name })?;
-            return Ok(());
-        }
-        let call = self.prepare_project_rename(Rename { project, name })?;
-        let answer = self.send_project_rename(&call)?;
-        match answer.value {
-            RenameOutcome::Renamed { .. } => Ok(()),
+        match self.send_project_rename(Rename { project, name })? {
+            RenameOutcome::Renamed(_) => Ok(()),
             RenameOutcome::ProjectMissing => Err(ApiError::new(ErrorCode::NotFound, "No such project.").into()),
             RenameOutcome::EmptyName | RenameOutcome::ControlCharacter => {
                 Err(ApiError::new(ErrorCode::InvalidRequest, "Give the project a name.").into())
@@ -138,7 +87,6 @@ impl Connection {
 }
 
 impl Hub {
-    /// Each Settings save is a new edit. Only a caller retaining a prepared rename can replay it.
     pub fn rename_project(&self, id: ProjectId, name: String) -> crate::Reply<()> {
         self.start(move |connection| connection.save_project_name(id, name))
     }

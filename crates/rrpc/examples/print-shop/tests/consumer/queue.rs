@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use print_shop::{PrintShop, connection};
-use rrpc::{Context, Domain, HandlerResult, Reply};
+use rrpc::{Context, Domain, HandlerResult};
 use rrpc_runtime::{Connection, Limits};
 use rrpc_stdio::{Side, negotiate_profile};
 use tokio::io::{duplex, split};
@@ -19,7 +19,7 @@ impl Domain for Printer {
 
 #[rrpc::service]
 trait Pages {
-    #[rpc(timeout = Duration::from_secs(3), retry = never, ordering = Printer(printer))]
+    #[rpc(timeout = Duration::from_secs(3), ordering = Printer(printer))]
     fn print(printer: u64, page: u64) -> Command<u64>;
 }
 
@@ -45,7 +45,7 @@ impl Pages for Press {
         if page == 1 {
             self.1.notified().await;
         }
-        cx.committed(page, page)
+        cx.reply(page)
     }
 }
 
@@ -74,12 +74,12 @@ async fn one_printer_can_pause_while_another_finishes_across_iroh_and_stdio() {
 
     let first = client.print(1, 1).enqueue().unwrap();
     drop(client.print(1, 2).enqueue().unwrap());
-    let last = client.print(1, 3).with_reply().enqueue().unwrap();
+    let last = client.print(1, 3).enqueue().unwrap();
     assert_eq!(tokio::time::timeout(Duration::from_secs(3), received.recv()).await.unwrap(), Some(1));
     assert_eq!(client.print(2, 4).await, Ok(4));
     assert_eq!(received.try_recv().unwrap(), 4);
     resume.notify_one();
-    assert_eq!(last.await, Ok(Reply::committed(3, 3)));
+    assert_eq!(last.await, Ok(3));
     assert_eq!(first.await, Ok(1));
     assert_eq!(received.try_recv().unwrap(), 2);
     assert_eq!(received.try_recv().unwrap(), 3);

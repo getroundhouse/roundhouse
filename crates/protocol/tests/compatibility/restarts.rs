@@ -141,7 +141,6 @@ fn what_a_worker_says_of_a_request_tried_again_keeps_its_form() {
     assert_eq!(before.retrying, None);
 }
 
-/// It works without a hello, as a stop does, so a client can restart a hub it can't otherwise talk to.
 #[test]
 fn a_restart_and_what_says_a_hub_knows_one_keep_their_form() {
     let restart = ClientFrame { id: 2, request: ClientRequest::HubRestart };

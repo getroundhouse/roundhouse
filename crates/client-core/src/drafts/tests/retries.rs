@@ -65,7 +65,7 @@ fn connect(durable: bool) -> (Connection, flume::Receiver<Attempt>) {
             protocol_version: CLIENT_PROTOCOL_VERSION,
             hub_version: "test".into(),
             streams: true,
-            rrpc: protocol::client::Rrpc::default(),
+            client_7_companion: false,
             durable_retries_v1: durable,
         };
         let outcome = ReplyOutcome::Response(ClientResponse::Hello(answer));

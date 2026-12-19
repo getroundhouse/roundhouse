@@ -48,10 +48,6 @@ impl WireRules {
     /// Leave the other settings intact, so Agents can still read account defaults.
     pub fn mask_switches(&self) {
         self.mask_switches.store(true, std::sync::atomic::Ordering::Relaxed);
-        self.refuse(
-            |request| matches!(request, ClientRequest::HubConfigure(_)),
-            ApiError::new(protocol::client::ErrorCode::Unsupported, "use HubSwitches.set"),
-        );
     }
 
     /// Exercise the update card without either half of the Client 6 feed.

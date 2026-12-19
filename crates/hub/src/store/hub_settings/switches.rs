@@ -1,64 +1,41 @@
+use std::time::Instant;
+
 use protocol::client::ApiError;
-use protocol::model::{HubSettings, HubSettingsChange, Rev};
+use protocol::model::{HubSettings, HubSettingsChange};
 use rusqlite::{Transaction, params};
-use serde::{Deserialize, Serialize};
 
 use super::hub_settings;
-use crate::store::operations::{Edit, Saved};
-use crate::store::{Store, StoreError, lock};
+use crate::store::{Store, StoreError};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum SavedSwitch {
-    Saved(Rev),
-    Unchanged(Rev),
+pub(crate) enum SwitchEdit {
+    TimedOut,
+    Applied { changed: bool, settings: Box<HubSettings> },
     Unavailable,
 }
 
 impl Store {
     pub(crate) fn set_switch(
         &self,
-        edit: &Edit<'_>,
-        available: Option<&HubSettingsChange>,
-        publish: impl FnOnce(HubSettings),
-    ) -> Result<Option<SavedSwitch>, ApiError> {
-        self.edit(
-            edit,
-            Saved::Switch,
-            |_, saved| {
-                let Saved::Switch(result) = saved else {
-                    return Err(crate::error::internal("the receipt belongs to another operation"));
-                };
-                Ok(result)
-            },
-            |tx| {
-                let Some(change) = available else { return Ok((SavedSwitch::Unavailable, None)) };
-                let (settings, changed) = update(tx, change)?;
-                let saved =
-                    if changed { SavedSwitch::Saved(settings.rev) } else { SavedSwitch::Unchanged(settings.rev) };
-                Ok((saved, Some(settings)))
-            },
-            publish,
-        )
-    }
-
-    // Goes at client protocol 8. A Client 6 request can change several preferences atomically.
-    pub(crate) fn configure(
-        &self,
-        change: &HubSettingsChange,
+        deadline: Instant,
         authorize: impl FnOnce() -> Result<(), ApiError>,
-    ) -> Result<HubSettings, ApiError> {
-        let mut writer = lock(&self.writer);
+        available: Option<&HubSettingsChange>,
+    ) -> Result<SwitchEdit, ApiError> {
+        let Some(mut writer) = self.writer_until(Some(deadline)) else { return Ok(SwitchEdit::TimedOut) };
         let tx = writer.transaction().map_err(StoreError::from)?;
         authorize()?;
-        let (settings, _) = update(&tx, change)?;
+        let Some(change) = available else { return Ok(SwitchEdit::Unavailable) };
+        let (settings, changed) = update(&tx, change)?;
         tx.commit().map_err(StoreError::from)?;
-        Ok(settings)
+        Ok(SwitchEdit::Applied { changed, settings: Box::new(settings) })
     }
 
     #[cfg(test)]
     pub(crate) fn change_hub_settings(&self, change: &HubSettingsChange) -> Result<HubSettings, ApiError> {
-        self.configure(change, || Ok(()))
+        let mut writer = crate::store::lock(&self.writer);
+        let tx = writer.transaction().map_err(StoreError::from)?;
+        let (settings, _) = update(&tx, change)?;
+        tx.commit().map_err(StoreError::from)?;
+        Ok(settings)
     }
 }
 

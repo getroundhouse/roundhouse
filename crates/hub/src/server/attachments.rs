@@ -47,11 +47,8 @@ mod tests {
         let (service, revoke) = revocable_service(hub.clone(), &client);
         let method = ClientToHub::spec().method("Attachments.location").unwrap();
         let read = async |session: &SessionId, deadline| -> rrpc::Result<Location> {
-            let bytes = rrpc::encode((session, &file.id))?;
-            let cx = Context::incoming(method, deadline, None, &bytes, None, false)?;
-            let reply = service.location(cx, session.clone(), file.id.clone()).await?.into_reply()?;
-            assert_eq!(reply.revision, None);
-            Ok(reply.value)
+            let cx = Context::incoming(method, deadline, None, false)?;
+            service.location(cx, session.clone(), file.id.clone()).await?.into_reply()
         };
         let until = Instant::now() + WAIT;
 

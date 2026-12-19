@@ -47,12 +47,6 @@ impl AppView {
                 self.tell_tool_sign_in(cx);
             }
             Some(linking) if !same(&self.linking, &linking) => {
-                // The hub said its status, so the app has heard which release it's on. One newer than the app, which
-                // the app needs to update to talk to, would otherwise hold back every update that says the oldest
-                // release it updates from.
-                if let Linking::AcrossABreak(status) = &linking {
-                    self.keep_workers_of(status, cx);
-                }
                 self.set_linking(linking, cx);
                 cx.notify();
             }
@@ -121,7 +115,6 @@ fn shown(state: LinkState<Unconnected>) -> Option<Linking> {
         | LinkState::Waiting(unconnected)
         | LinkState::Stopped(unconnected) => Some(match unconnected {
             Unconnected::Failed(failure) => Linking::Failed(failure),
-            Unconnected::AcrossABreak(status) => Linking::AcrossABreak(status),
             Unconnected::Stopped(stopped) => Linking::Stopped(stopped),
         }),
     }
@@ -139,12 +132,8 @@ fn same(shown: &Linking, next: &Linking) -> bool {
     match (shown, next) {
         (Linking::Connecting, Linking::Connecting) => true,
         (Linking::Failed(was), Linking::Failed(is)) => was == is,
-        (Linking::AcrossABreak(was), Linking::AcrossABreak(is)) => was == is,
         (Linking::Stopped(was), Linking::Stopped(is)) => was == is,
-        (
-            Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::AcrossABreak(_) | Linking::Stopped(_),
-            _,
-        ) => false,
+        (Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::Stopped(_), _) => false,
     }
 }
 

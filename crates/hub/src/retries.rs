@@ -57,9 +57,8 @@ pub(crate) struct First<'a, R> {
     input: Digest,
 }
 
-/// Only a negotiated operation has a durable guarantee. Older peers send just the per-request key.
-/// Goes at client protocol 8 for clients on 6 if 7 requires operation IDs.
-/// Goes at worker protocol 8 for workers on 6 under the same condition. Keep keys used to resume multi-step work.
+/// Goes at client protocol 8 and worker protocol 8 with JSON retry negotiation.
+/// Without negotiation, only the key in the request can identify another attempt.
 pub(crate) fn policy<'a>(
     method: Option<&'static str>,
     id: Option<&'a RpcId>,
@@ -165,7 +164,7 @@ impl<R> Attempts<R> {
         calls.expire();
         if let Some(running) = calls.running.get_mut(&id) {
             same(running.input, input)?;
-            // Goes at client protocol 8 and worker protocol 8 if both require operation IDs at 7.
+            // Goes at client protocol 8 and worker protocol 8 with JSON retry negotiation.
             // An older peer's call can't write the receipt promised to the waiter.
             if durable && !running.durable {
                 return Err(ApiError::new(

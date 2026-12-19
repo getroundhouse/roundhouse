@@ -5,8 +5,21 @@ use rrpc::{Change, Context, Error, Feed, HandlerResult, Result};
 use tokio::sync::Mutex;
 
 use super::rpc::Service;
+use crate::hub::Counted;
 
 impl Hub for Service {
+    fn inspect(&self, cx: Context) -> impl Future<Output = HandlerResult<protocol::client::HubStatus>> {
+        std::future::ready(self.process_request(&cx, |hub| hub.status()))
+    }
+
+    fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
+        std::future::ready(self.process_request(&cx, |hub| hub.request_restart(0)))
+    }
+
+    fn shutdown(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
+        std::future::ready(self.process_request(&cx, |hub| hub.request_stop()))
+    }
+
     fn status(&self, cx: Context) -> impl Future<Output = Result<Feed<HubStatus, HubStatus>>> {
         std::future::ready(self.status_feed(&cx))
     }
@@ -26,6 +39,13 @@ impl Hub for Service {
 }
 
 impl Service {
+    /// A stream can already have been accepted when the key is revoked.
+    fn process_request<T>(&self, cx: &Context, action: impl FnOnce(&Arc<crate::hub::Hub>) -> T) -> HandlerResult<T> {
+        self.access.authorize().map_err(|_| Error::Unauthorized)?;
+        let _request = Counted::request(&self.hub);
+        cx.reply(action(&self.hub))
+    }
+
     fn status_feed(&self, cx: &Context) -> Result<Feed<HubStatus, HubStatus>> {
         self.access.authorize().map_err(|_| Error::Unauthorized)?;
         if !cx.watching() {

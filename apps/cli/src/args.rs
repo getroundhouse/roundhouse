@@ -37,7 +37,7 @@ impl Cmd {
     pub(crate) fn acts(&self) -> Acts {
         match self {
             Self::Hub(HubCmd::Install { .. } | HubCmd::Uninstall) => Acts::ForAnother,
-            // `hub stop` works on a hub of any version.
+            // `hub stop` also runs as the hub’s user during installation.
             Self::Hub(HubCmd::Place | HubCmd::Running | HubCmd::AutoUpdate { .. } | HubCmd::Stop) => Acts::AsThisBuild,
             Self::Hub(HubCmd::Status | HubCmd::Update) | Self::Device(_) => Acts::AsTheHubsBuild,
         }

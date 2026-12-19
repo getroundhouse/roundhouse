@@ -58,7 +58,7 @@ fn in_the_menu_bar(ui: &mut Ui<'_>) -> bool {
 }
 
 fn hub_runs(hub: &HubSource) -> bool {
-    local_hub::admin(&hub.paths).is_ok()
+    local_hub::connect_running(&hub.paths, "test").is_ok()
 }
 
 #[gpui_kit::test]
@@ -220,7 +220,9 @@ fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx
 fn restarting_the_app_s_hub_from_the_item_connects_to_the_next(cx: &mut gpui_kit::TestAppContext) {
     let daemon = TestDaemon::new();
     let mut ui = kept_in_the_menu_bar(cx, &daemon);
-    let pid = |daemon: &TestDaemon| local_hub::admin(&daemon.hub.paths).and_then(|hub| hub.status()).map(|s| s.pid);
+    let pid = |daemon: &TestDaemon| {
+        local_hub::connect_running(&daemon.hub.paths, "test").and_then(|hub| hub.hub_status()).map(|s| s.pid)
+    };
     let before = pid(&daemon).unwrap();
 
     use_the_item(&mut ui, Some(Choice::Restart));

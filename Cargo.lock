@@ -3168,7 +3168,6 @@ dependencies = [
  "providers",
  "recording-provider",
  "rrpc",
- "rrpc-iroh",
  "rrpc-runtime",
  "serde_json",
  "tempfile",
@@ -11844,7 +11843,7 @@ name = "print-shop"
 version = "0.1.0"
 dependencies = [
  "iroh",
- "ring",
+ "parking_lot 0.12.5",
  "rrpc",
  "rrpc-iroh",
  "rrpc-jobs",
@@ -11853,8 +11852,10 @@ dependencies = [
  "rrpc-transfer-store",
  "rrpc-transfers",
  "rrpc-views",
+ "rusqlite",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -12875,7 +12876,6 @@ dependencies = [
  "parking_lot 0.12.5",
  "rrpc-core",
  "rrpc-runtime",
- "tokio",
 ]
 
 [[package]]
@@ -12883,6 +12883,7 @@ name = "rrpc-jobs"
 version = "0.1.0"
 dependencies = [
  "rrpc",
+ "uuid",
 ]
 
 [[package]]

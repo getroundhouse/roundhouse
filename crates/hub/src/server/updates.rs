@@ -43,7 +43,7 @@ async fn losing_registration_ends_an_update_watch_and_refuses_the_next_open() {
     let method = ClientToHub::spec().method("HubUpdates.current").unwrap();
     for (at, error) in [(1, Error::Unauthorized), (2, Error::Unavailable)] {
         let (service, registration) = revocable_service(hub.clone(), &client);
-        let cx = Context::incoming(method, std::time::Instant::now() + WAIT, None, &[], None, true).unwrap();
+        let cx = Context::incoming(method, std::time::Instant::now() + WAIT, None, true).unwrap();
         let feed = service.current(cx.clone()).await.unwrap();
         let rrpc::Response::Feed { next: Some(mut next), .. } = feed.response().unwrap() else { panic!() };
 
@@ -77,7 +77,7 @@ async fn updates_enforce_the_open_deadline_and_survive_an_initial_wake_and_a_qui
     let client = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub.clone(), &client);
     let method = ClientToHub::spec().method("HubUpdates.current").unwrap();
-    let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, true).unwrap();
+    let cx = Context::incoming(method, Instant::now() + WAIT, None, true).unwrap();
     let delayed = cx.clone().with_open_deadline(Instant::now());
     assert_eq!(service.current(delayed).await.err(), Some(rrpc::Error::Timeout));
     let update = |looked_at_ms| HubUpdate { looked_at_ms, problem: None, attempt: None, rev: Rev::default() };

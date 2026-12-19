@@ -58,13 +58,13 @@ mod tests {
         let client = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub, &client);
         let method = ClientToHub::spec().method("AgentCatalog.agent_list").unwrap();
-        let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, false).unwrap();
+        let cx = Context::incoming(method, Instant::now() + WAIT, None, false).unwrap();
 
         revoke.send_replace(true);
 
         assert_eq!(service.agent_list(cx).await.err(), Some(Error::Unauthorized));
         let method = ClientToHub::spec().method("AgentCatalog.current").unwrap();
-        let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, true).unwrap();
+        let cx = Context::incoming(method, Instant::now() + WAIT, None, true).unwrap();
         assert_eq!(service.current(cx).await.err(), Some(Error::Unauthorized));
     }
 }

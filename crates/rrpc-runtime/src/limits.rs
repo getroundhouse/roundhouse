@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rrpc_core::{Error, Method, Reply, Result, encode};
+use rrpc_core::{Error, Method, Result, encode};
 use tokio::time::{Instant, timeout_at};
 
 use crate::frame::Frame;
@@ -18,8 +18,8 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            calls: 32,
-            watches: 64,
+            calls: 1024,
+            watches: 50_000,
             frame_bytes: 8 << 20,
             page_bytes: 64 << 10,
             snapshot_bytes: 32 << 20,
@@ -46,8 +46,8 @@ impl Limits {
         self.calls.saturating_sub(1).max(1)
     }
 
-    /// Use before committing an outcome that has to fit its original and replayed envelopes.
-    pub fn check_reply<T: minicbor::Encode<()>>(&self, method: Method, reply: &Reply<T>) -> Result<()> {
+    /// Check the full reply frame, including the ticket for an ordered call, before committing.
+    pub fn check_reply<T: minicbor::Encode<()>>(&self, method: Method, reply: &T) -> Result<()> {
         let frame = Frame::Reply(encode(reply)?);
         if method.ordered {
             crate::frame::bounded((u64::MAX, frame), self.frame_bytes).map(drop)

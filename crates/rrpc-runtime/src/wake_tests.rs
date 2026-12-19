@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::task::{Context, Wake, Waker};
 use std::time::Duration;
 
-use rrpc::{Domain, Error, Reply, encode};
+use rrpc::{Domain, Error, encode};
 use tokio::sync::mpsc;
 use tokio::time::{advance, timeout};
 
@@ -22,7 +22,7 @@ impl Domain for Page {
 
 #[rrpc::service]
 trait Drawing {
-    #[rpc(timeout = LIMIT, retry = never, ordering = Page(id))]
+    #[rpc(timeout = LIMIT, ordering = Page(id))]
     fn draw(id: u64) -> Command<()>;
 }
 
@@ -79,7 +79,7 @@ async fn completion_expiry_and_fencing_wake_consumers_after_unlocking() {
         let mut pipe = peer.recv().await.unwrap();
         let (ticket, _): (u64, Start) = pipe.read(4096).await.unwrap();
         match outcome {
-            Ok(()) => pipe.write((ticket, Frame::Reply(encode(Reply::new(())).unwrap())), 4096).await.unwrap(),
+            Ok(()) => pipe.write((ticket, Frame::Reply(encode(()).unwrap())), 4096).await.unwrap(),
             Err(Error::Timeout) => advance(LIMIT).await,
             Err(Error::Disconnected) => drop(pipe),
             Err(error) => pipe.write((ticket, Frame::Failed(error)), 4096).await.unwrap(),

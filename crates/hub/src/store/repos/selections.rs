@@ -107,7 +107,7 @@ mod tests {
         let qualified = BTreeMap::from([("api".into(), "service-api".into())]);
         store.finish_project(&plan, id, &additions, &qualified).unwrap();
         let rename = Rename { project: id.clone(), name: "Shared".into() };
-        store.rename_project(&rename, None, None, || Ok(())).unwrap();
+        store.rename_project(&rename, None, || Ok(())).unwrap();
     }
 
     #[test]

@@ -8,12 +8,12 @@ use client_core::Connection;
 use client_endpoint::{ClientEndpoint, Offer, Selected};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{ChatsClient, RenameOutcome, WorkspacesClient};
+use protocol::client::titles::{ChatsClient, WorkspacesClient};
 use protocol::client::v7::ClientToHub;
 use protocol::client::workspaces::WorkspaceRename;
-use protocol::model::{AttachmentId, Session, Title, TitleSource};
+use protocol::model::{AttachmentId, Session, TitleSource};
 use protocol::prompt::Prompt;
-use rrpc::{Error, Reply};
+use rrpc::Error;
 use rrpc_runtime::{Limits, Session as RpcSession};
 
 use crate::support::{
@@ -105,7 +105,7 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn lost_title_replies_survive_later_edits_and_a_hub_restart() {
+async fn lost_title_replies_do_not_overwrite_later_edits_on_restart() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (made, session) = daemon.workspace(&client);
@@ -122,26 +122,17 @@ async fn lost_title_replies_survive_later_edits_and_a_hub_restart() {
     let chats = ChatsClient::new(losing.clone());
     let workspaces = WorkspacesClient::new(losing);
     let chat = SessionRename { id: session.id.clone(), title: " Alpha\n one ".into() };
-    let first = chats.prepare_rename(chat.clone()).unwrap();
     let title = WorkspaceRename { id: made.id.clone(), title: "  Alpha\t two".into() };
-    let second = workspaces.prepare_rename_with(first.id().clone(), title).unwrap();
-    assert_eq!(first.send_on(&chats).await, Err(Error::Disconnected));
-    assert_eq!(second.send_on(&workspaces).await, Err(Error::Disconnected));
+    assert_eq!(chats.rename(chat).await, Err(Error::Disconnected));
+    assert_eq!(workspaces.rename(title).await, Err(Error::Disconnected));
     assert!(lost.try_recv().is_ok() && lost.try_recv().is_ok());
-    let chat_rev = client.session_get(&session.id).unwrap().rev;
-    let workspace_rev = workspace(&client, &made.id).rev;
+    assert_eq!(client.session_get(&session.id).unwrap().title.as_deref(), Some("Alpha one"));
+    assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Alpha two"));
     client.session_rename(&session.id, "Beta one").unwrap();
     client.workspace_rename(&made.id, "Beta two").unwrap();
     daemon.restart_hub();
 
     let fresh = daemon.client();
-    let link = fresh.application_client().unwrap();
-    let expected = |text, rev| Reply::committed(RenameOutcome::Renamed { title: Title::typed(text).unwrap() }, rev);
-    assert_eq!(first.send_on(link).with_reply().await.unwrap(), expected("Alpha one", chat_rev.get()));
-    assert_eq!(second.send_on(link).with_reply().await.unwrap(), expected("Alpha two", workspace_rev.get()));
-    let different = SessionRename { title: "Alpha one".into(), ..chat };
-    let retry = ChatsClient::new(link.clone()).prepare_rename_with(first.id().clone(), different).unwrap();
-    assert_eq!(retry.send_on(link).await, Err(Error::Conflict));
     let current = workspace(&fresh, &made.id);
     assert_eq!((current.name, current.branch), (made.name, made.branch));
     assert_eq!(current.title.as_deref(), Some("Beta two"));

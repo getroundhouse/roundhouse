@@ -200,7 +200,7 @@ mod tests {
             assert!((start + SEARCH_TIMEOUT..=submitted + SEARCH_TIMEOUT).contains(&end));
             assert_eq!(*deadline.get_or_insert(end), end);
             let found = SearchOutcome::Found { mode, groups: vec![group(workspace)], next: after };
-            respond.send(rrpc::encode(rrpc::Reply::new(found))).unwrap();
+            respond.send(rrpc::encode(found)).unwrap();
         }
         let found = result.wait().unwrap();
         assert_eq!(found.groups().count(), 2);
@@ -221,13 +221,13 @@ mod tests {
             reply: None,
             matched_reply: false,
         });
-        let answer = rrpc::encode(rrpc::Reply::new(stale)).unwrap();
+        let answer = rrpc::encode(stale).unwrap();
         respond.send(Ok(answer.clone())).unwrap();
         assert!(matches!(preview.wait(), Err(ClientError::Disconnected)));
         let fresh = found.preview(&hub, 1, 0);
         let again = next();
         assert_eq!(again.request.input, request.input);
-        again.respond.send(rrpc::encode(rrpc::Reply::new(PreviewOutcome::MatchesExpired))).unwrap();
+        again.respond.send(rrpc::encode(PreviewOutcome::MatchesExpired)).unwrap();
         assert_eq!(fresh.wait().unwrap(), None);
 
         let closing = found.preview(&hub, 1, 0);
@@ -256,12 +256,10 @@ mod tests {
         assert!(denied.wait().unwrap_err().is_unauthorized());
 
         let mode = Spelling::AsTyped;
-        let page = |after| {
-            rrpc::encode(rrpc::Reply::new(SearchOutcome::Found { mode, groups: vec![group("oak")], next: after }))
-        };
+        let page = |after| rrpc::encode(SearchOutcome::Found { mode, groups: vec![group("oak")], next: after });
         let incomplete = hub.search_transcripts(search.clone());
         next().send(page(Some(Cursor { start: 1, boundary: Boundary([4; 32]) }))).unwrap();
-        next().send(rrpc::encode(rrpc::Reply::new(SearchOutcome::CursorExpired))).unwrap();
+        next().send(rrpc::encode(SearchOutcome::CursorExpired)).unwrap();
         assert!(matches!(incomplete.wait(), Err(ClientError::Api(e)) if e.code == ErrorCode::Unavailable));
 
         let complete = hub.search_transcripts(search.clone());

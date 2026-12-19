@@ -90,7 +90,7 @@ fn connect_within(
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
     let saved = discovery.read()?;
     let deadline = Instant::now() + within;
-    let dialed = reach(hub, key, route, Offer::Application, within, saved.clone())?;
+    let dialed = reach(hub, key, route, within, saved.clone())?;
     let wire = dialed.connection().clone();
     let channel = Channel::new(dialed, None);
     discovery.check_current()?;
@@ -111,17 +111,10 @@ fn connect_within(
     Ok(connection)
 }
 
-/// Inspect or manage a paired hub even when the application protocols no longer overlap.
-pub fn admin(hub: &PairedHub, key: &ClientKey, route: Route) -> Result<client_core::HubAdmin> {
-    let saved = Discovery::for_hub(key, &hub.hub_key)?.read()?;
-    Channel::new(reach(hub, key, route, Offer::Admin, WITHIN, saved)?, None).admin()
-}
-
 fn reach(
     hub: &PairedHub,
     key: &ClientKey,
     route: Route,
-    offer: Offer,
     within: Duration,
     nearby: Option<DiscoveryKey>,
 ) -> Result<Negotiated> {
@@ -129,7 +122,9 @@ fn reach(
     block_on(async move {
         let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
         let dialed =
-            match tokio::time::timeout(within, endpoint.negotiate_with_discovery(&address, offer, nearby)).await {
+            match tokio::time::timeout(within, endpoint.negotiate_with_discovery(&address, Offer::Application, nearby))
+                .await
+            {
                 Ok(result) => result,
                 Err(_) => Err(TransportError::Dial(format!("no handshake within {within:?}")).into()),
             };
@@ -187,73 +182,6 @@ mod tests {
         let paired =
             PairedHub { hub_name: "Studio".into(), hub_key: address.key.into(), relay: None, direct: address.direct };
         (paired, hub)
-    }
-
-    /// A future hub still speaks admin v1. Keep this peer independent of the rrpc codec so a change
-    /// to the envelope or the first request can't silently strand clients on the other side of a break.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn only_admin_is_shared_so_the_first_stream_inspects_the_hub_to_identify_the_older_side() {
-        let dir = tempfile::tempdir().unwrap();
-        let key = ClientKey::make();
-        let (paired, hub) = offering(dir.path(), Some(&key), ClientProtocol::ADMIN).await;
-        let serving = tokio::spawn(async move {
-            let peer = hub.accept().await.unwrap().await.unwrap();
-            assert_eq!(peer.alpn(), b"roundhouse/admin/1");
-            let (mut send, mut recv) = peer.accept_bi().await.unwrap();
-            let mut header = [0; 8];
-            recv.read_exact(&mut header).await.unwrap();
-            assert_eq!(&header[..4], b"rrp\x01");
-            let len = u32::from_be_bytes(header[4..].try_into().unwrap()) as usize;
-            assert!(len < 100);
-            let mut request = vec![0; len];
-            recv.read_exact(&mut request).await.unwrap();
-            // Only the time remaining in the last field varies.
-            assert!(
-                request.starts_with(b"\xa5\x01\x67AdminV1\x02\x6dAdmin.inspect\x03\x41\x80\x06\xf4\x07\x82"),
-                "{request:?}"
-            );
-            // A plain Reply<HubStatus> with version "v" and only protocol 20.
-            let reply = [
-                0x82, 2, 0xa1, 1, 0x58, 40, 0xa1, 1, 0xb1, 1, 1, 2, 0x61, b'v', 3, 20, 4, 4, 5, 5, 6, 6, 7, 7, 8, 0xf5,
-                9, 0x82, 2, 0xa0, 10, 10, 11, 11, 12, 12, 13, 0xf4, 14, 0xf5, 15, 20, 16, 16, 17, 17,
-            ];
-            send.write_all(&46_u32.to_be_bytes()).await.unwrap();
-            send.write_all(&reply).await.unwrap();
-            send.finish().unwrap();
-            peer.closed().await;
-        });
-        let error = connect(&paired, &key, Route::Any, "client").err().unwrap();
-        tokio::time::timeout(WITHIN, serving).await.unwrap().unwrap();
-        assert_eq!(error.older_side(), Some(client_core::OlderSide::Client { hub_version: "v".into() }));
-        assert!(error.needs_a_person());
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn admin_inspects_an_unversioned_hub_without_a_hello() {
-        use connection_iroh::{read_frame, write_frame};
-        use serde_json::{Value, json};
-
-        let dir = tempfile::tempdir().unwrap();
-        let key = ClientKey::make();
-        let (paired, hub) = loopback(dir.path(), Some(&key)).await;
-        let serving = tokio::spawn(async move {
-            let peer = hub.accept().await.unwrap().await.unwrap();
-            assert_eq!(peer.alpn(), b"roundhouse/client");
-            let (mut send, mut recv) = peer.accept_bi().await.unwrap();
-            let first: Value = read_frame(&mut recv).await.unwrap();
-            assert_eq!(first["request"], json!({"method": "hub_status"}));
-            let reply = json!({
-                "frame": "reply", "id": first["id"],
-                "response": {"result": "hub_status", "pid": 7, "hub_version": "older", "protocol_version": 3,
-                    "started_at_ms": 1, "workers": 0, "running_sessions": 0, "clients": 1}
-            });
-            write_frame(&mut send, &reply).await.unwrap();
-            peer.closed().await;
-        });
-        let status = admin(&paired, &key, Route::Any).unwrap().status().unwrap();
-        assert_eq!(status.hub_version, "older");
-        assert!(!status.keeps_workers);
-        tokio::time::timeout(WITHIN, serving).await.unwrap().unwrap();
     }
 
     /// An older hub ignores the offer in hello. It only knows how to answer a numbered call on that same stream.

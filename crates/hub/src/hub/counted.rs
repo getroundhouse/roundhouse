@@ -1,33 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Instant;
 
-use protocol::client::ApiError;
-
-use super::{Hub, off_thread};
-use crate::incoming::ClientAccess;
-use crate::store::operations::Edit;
-
-impl Hub {
-    /// Once the writer admits an edit, shutdown waits through publication even if its caller leaves.
-    pub(super) async fn client_edit<R: Send + 'static>(
-        self: &Arc<Self>,
-        access: ClientAccess,
-        request: &rrpc::Operation,
-        deadline: Instant,
-        apply: impl FnOnce(&Hub, &Edit<'_>) -> Result<Option<R>, ApiError> + Send + 'static,
-    ) -> Result<Option<R>, ApiError> {
-        let operation = access.operation(request)?;
-        let count = Counted::request(self);
-        off_thread(move || {
-            let edit = Edit { operation, deadline, authorize: &|| access.authorize_registered() };
-            let result = apply(&count.hub, &edit)?;
-            access.authorize()?;
-            Ok::<_, ApiError>(result)
-        })
-        .await
-    }
-}
+use super::Hub;
 
 /// Counts one in a count of the hub's for as long as it lives, so the count comes down however what it counts ends:
 /// finished, dropped where it waited, or unwinding from a panic.

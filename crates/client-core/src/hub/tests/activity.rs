@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use protocol::client::ClientRequest;
 use protocol::client::connection::{Activity, ActivityOutcome};
 use protocol::client::v7::ClientToHub;
-use rrpc::{Error, Link, Pending, Reply, Result};
+use rrpc::{Error, Link, Pending, Result};
 
 use super::stand_ins::{NEVER, TIMEOUT, Tries, doesnt_know, listing};
 use crate::link::{Link as HubLink, LinkState, Waits};
@@ -20,7 +20,7 @@ struct Report {
 
 impl Report {
     fn applied(self) {
-        self.reply.send(rrpc::encode(Reply::new(ActivityOutcome::Applied))).unwrap();
+        self.reply.send(rrpc::encode(ActivityOutcome::Applied)).unwrap();
     }
 }
 
@@ -53,14 +53,10 @@ struct Peer {
 }
 
 impl Link for Peer {
-    fn identity(&self, _: Option<Vec<u8>>) -> Result<rrpc::OperationId> {
-        panic!("activity has no retry identity")
-    }
-
     fn enqueue(&self, request: rrpc::Request) -> Result<Pending<Vec<u8>>> {
         assert_eq!(request.method.name, "Connection.set_activity");
         assert!(request.order.is_some());
-        assert!(request.id.is_none());
+
         let deadline = request.deadline.unwrap();
         let (activity,) = rrpc::decode(&request.input)?;
         let (reply, result) = flume::bounded(1);

@@ -5,13 +5,13 @@ use crate::model::Title;
 
 #[rrpc::service]
 pub trait Chats {
-    #[rpc(timeout = RPC_TIMEOUT, retry = deduplicated)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn rename(request: SessionRename) -> Command<RenameOutcome>;
 }
 
 #[rrpc::service]
 pub trait Workspaces {
-    #[rpc(timeout = RPC_TIMEOUT, retry = deduplicated)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn rename(request: WorkspaceRename) -> Command<RenameOutcome>;
 }
 
@@ -20,11 +20,7 @@ pub trait Workspaces {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenameOutcome {
     #[n(1)]
-    Renamed {
-        #[n(1)]
-        #[cbor(with = "accepted")]
-        title: Title,
-    },
+    Renamed(#[n(1)] rrpc::AtRevision<AcceptedTitle>),
     #[n(2)]
     Missing,
     #[n(3)]
@@ -37,6 +33,14 @@ pub enum RenameOutcome {
 }
 
 // Only a newly accepted title has the manual input limit. Records can carry older, longer titles.
+#[rrpc::message(transparent)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AcceptedTitle(
+    #[n(1)]
+    #[cbor(with = "accepted")]
+    pub Title,
+);
+
 mod accepted {
     use rrpc::minicbor::decode::Error as DecodeError;
     use rrpc::minicbor::encode::{Error as EncodeError, Write};
@@ -65,25 +69,25 @@ mod accepted {
 
 #[cfg(test)]
 mod tests {
-    use super::RenameOutcome;
+    use super::{AcceptedTitle, RenameOutcome};
     use crate::client::v7::ClientToHub;
     use crate::model::Title;
 
     #[test]
-    fn manual_titles_use_separate_deduplicated_commands_on_seven() {
+    fn manual_titles_use_separate_commands_on_seven() {
         for name in ["Chats.rename", "Workspaces.rename"] {
             let method = ClientToHub::spec().method(name).unwrap();
-            assert_eq!(method.kind, rrpc::Kind::Command(rrpc::Retry::Deduplicated));
+            assert_eq!(method.kind, rrpc::Kind::Command);
             assert_eq!(method.timeout, Some(std::time::Duration::from_secs(3)));
             assert!(!method.ordered);
-            assert!(crate::client_to_hub::ClientToHub::spec().method(name).is_err());
         }
     }
 
     #[test]
     fn the_accepted_title_is_already_tidy_and_bounded() {
         for invalid in [String::new(), "two\nlines".into(), "x".repeat(Title::MOST_TYPED_CHARS + 1)] {
-            let reply = RenameOutcome::Renamed { title: Title::stored(invalid) };
+            let reply =
+                RenameOutcome::Renamed(rrpc::AtRevision { value: AcceptedTitle(Title::stored(invalid)), revision: 1 });
             let bytes = rrpc::encode(reply).unwrap();
             assert_eq!(rrpc::decode::<RenameOutcome>(&bytes), Err(rrpc::Error::Malformed));
         }

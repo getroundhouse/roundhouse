@@ -8,7 +8,7 @@ use crate::frame::{Frame, Start};
 use crate::limits::within;
 use crate::{Limits, Pipe, Session, Transport};
 
-type Connection = watch::Receiver<Result<Arc<dyn Transport>>>;
+pub(crate) type Connection = watch::Receiver<Result<Arc<dyn Transport>>>;
 
 struct Budget {
     open: Instant,
@@ -23,7 +23,7 @@ impl Budget {
         if let Some(deadline) = request.deadline {
             read = read.min(deadline.into());
         }
-        let open = if matches!(request.method.kind, Kind::Command(_) | Kind::Query(_)) {
+        let open = if matches!(request.method.kind, Kind::Command | Kind::Query) {
             read
         } else {
             read.min(now + request.spec.open_timeout)
@@ -34,7 +34,7 @@ impl Budget {
 
 impl Session {
     pub(crate) fn submit(&self, mut request: Request) -> Result<Pending<Vec<u8>>> {
-        if !matches!(request.method.kind, Kind::Query(_) | Kind::Command(_)) || request.watching {
+        if !matches!(request.method.kind, Kind::Query | Kind::Command) || request.watching {
             return Err(Error::Unsupported);
         }
         let executor =
@@ -69,7 +69,7 @@ impl Session {
     }
 
     pub(crate) async fn start(&self, mut request: Request) -> Result<Opening> {
-        if matches!(request.method.kind, Kind::Query(_) | Kind::Command(_)) {
+        if matches!(request.method.kind, Kind::Query | Kind::Command) {
             return self.submit(request)?.await.map(Opening::Reply);
         }
         let budget = Budget::new(&request)?;
@@ -81,10 +81,13 @@ impl Session {
             None
         };
         let (mut opening, pipe) = open(&mut connection, &mut request, &budget, self.limits).await?;
-        if let (Some(slot), Opening::Accepted { next, through, .. }) = (watch, &mut opening) {
-            request.minimum = Some(*through);
+        if let (Some(slot), Opening::Accepted { next, .. }) = (watch, &mut opening) {
             request.deadline = None;
-            *next = Some(Box::new(Reader::start(self.clone(), connection, request, pipe, slot)));
+            *next = Some(if request.processing.is_some() {
+                crate::processing::follow(self.clone(), connection, request, pipe, slot)
+            } else {
+                Box::new(Reader::start(self.clone(), connection, request, pipe, slot))
+            });
         }
         Ok(opening)
     }
@@ -126,7 +129,7 @@ async fn attempt(
     })
     .await?;
     if matches!(frame, Frame::Registered) {
-        if matches!(r.method.kind, Kind::Command(_) | Kind::Query(_)) {
+        if matches!(r.method.kind, Kind::Command | Kind::Query) {
             return Err(Error::Malformed);
         }
         frame = within(b.read, pipe.read(limit)).await?;
@@ -151,8 +154,12 @@ async fn attempt(
                 return Err(Error::TooLarge);
             }
             let initial = within(b.read, pages(&mut pipe, size, limits)).await?;
-            let (initial, through) =
-                within(b.read, crate::processing::initial(r, &mut pipe, limits, initial, through)).await?;
+            // A processing watch resumes at the validated cursor, even when the publisher is ahead.
+            let (initial, through) = if r.processing.is_some() {
+                within(b.read, crate::processing::initial(r, &mut pipe, limits, &initial, through)).await?
+            } else {
+                (initial, through)
+            };
             r.minimum = Some(through);
             Opening::Accepted { initial, through, next: None }
         }
@@ -228,14 +235,7 @@ impl Reader {
                     biased;
                     () = tx.closed() => return,
                     _ = connection.changed() => Err(Error::Lagged),
-                    frame = pipe.watch(limits) => match frame {
-                        Ok(frame) if r.processing.is_some() => tokio::select!{
-                            ()=tx.closed()=>return,
-                            _=connection.changed()=>Err(Error::Lagged),
-                            result=within(Instant::now()+limits.io_timeout,crate::processing::apply_update(&mut r,frame))=>result,
-                        },
-                        other=>update(other,&mut r),
-                    },
+                    frame = pipe.watch(limits) => update(frame,&mut r),
                 };
                 if next.is_err() {
                     recovering.send_replace(());
@@ -304,10 +304,7 @@ fn update(frame: Result<Frame>, request: &mut Request) -> Result<Delivery> {
     Ok(item)
 }
 
-async fn recover(conn: &mut Connection, r: &mut Request, limits: Limits) -> Result<(Delivery, Pipe)> {
-    if let Some(process) = &mut r.processing {
-        process.target = None;
-    }
+pub(crate) async fn recover(conn: &mut Connection, r: &mut Request, limits: Limits) -> Result<(Delivery, Pipe)> {
     let (opening, pipe) = open(conn, r, &Budget::new(r)?, limits).await?;
     match opening {
         Opening::Accepted { initial, through, .. } => Ok((Delivery::Replace(initial, through), pipe)),

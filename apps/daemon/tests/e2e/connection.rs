@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use client_core::{ClientError, Ended};
-use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, Request};
+use protocol::client::{ClientRequest, ErrorCode, ReplyOutcome, Request};
 use protocol::model::Seq;
 
 use crate::support::{RawConnection, TIMEOUT, TestDaemon, terminate, wait_until};
@@ -42,24 +42,20 @@ fn a_real_hub_says_which_build_it_is_and_carries_on_past_what_it_refuses() {
     let hello = r#"{"method":"hello","client":"newer","protocol_version":9999}"#;
     let refusal = refused.ask(1, hello);
     assert!(matches!(&refusal, ReplyOutcome::Error(e) if e.code == ErrorCode::VersionMismatch), "a hello: {refusal:?}");
-    let status = local_hub::admin(&daemon.paths()).unwrap().status().unwrap();
+    let status = local_hub::connect_running(&daemon.paths(), "cli").unwrap().hub_status().unwrap();
     assert_eq!(status.pid, daemon.hub_pid(), "the hub, after a refused hello");
     assert!(!status.on_demand, "this test daemon starts its hub by hand");
 }
 
-/// A client across a real break sends these as written, so a test can't build them from today's types.
 #[test]
-fn a_hub_shows_its_status_and_stops_without_a_hello() {
-    let mut daemon = TestDaemon::start();
-    let mut connection = RawConnection::open(&daemon);
-
-    let status = connection.ask(1, r#"{"method":"hub_status"}"#);
-
-    assert!(matches!(status, ReplyOutcome::Response(ClientResponse::HubStatus(s)) if s.pid == daemon.hub_pid()));
-    let stopped = connection.ask_unless_closed(2, r#"{"method":"hub_shutdown"}"#);
-    // It can stop before its reply gets out, which a client takes as done, as `Connection::hub_shutdown` does.
-    assert!(matches!(stopped, None | Some(ReplyOutcome::Response(ClientResponse::Ok))), "{stopped:?}");
-    daemon.hub.take().unwrap().wait().unwrap();
+fn a_hub_refuses_process_control_before_hello() {
+    let daemon = TestDaemon::start();
+    for method in ["hub_status", "hub_restart", "hub_shutdown"] {
+        let mut connection = RawConnection::open(&daemon);
+        let answer = connection.ask(1, &format!(r#"{{"method":"{method}"}}"#));
+        assert!(matches!(answer, ReplyOutcome::Error(e) if e.code == ErrorCode::VersionMismatch));
+    }
+    assert_eq!(daemon.client().hub_status().unwrap().pid, daemon.hub_pid());
 }
 
 fn mode(path: &Path) -> u32 {

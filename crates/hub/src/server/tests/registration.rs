@@ -18,7 +18,7 @@ use crate::store::tests::hold_reader;
 fn opening<'a>(router: &'a Router, name: &'static str) -> impl Future<Output = rrpc::Result<Response>> + 'a {
     let method = ClientToHub::spec().method(name).unwrap();
     let input = rrpc::encode(()).unwrap();
-    let cx = Context::incoming(method, Instant::now() + WAIT, None, &input, None, true).unwrap();
+    let cx = Context::incoming(method, Instant::now() + WAIT, None, true).unwrap();
     router.dispatch(name, cx, input)
 }
 

@@ -9,7 +9,6 @@ pub(super) fn proposal(store: &Store) -> Rev {
     store.get_proposal(&"p".into()).unwrap().rev
 }
 
-/// Makes the proposal `p`, as a new hub does again when it's asked whatever the last didn't answer.
 pub(super) fn propose(store: &Store) -> Said {
     let (Made::New(proposal) | Made::Earlier(proposal)) =
         store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap().0;
@@ -34,7 +33,6 @@ pub(super) fn answer(store: &Store) -> Said {
     }
 }
 
-/// Revises `p`, as a new hub does again when it's asked whatever the last didn't answer.
 pub(super) fn revise(store: &Store) -> Said {
     let proposed = fixtures::proposal("p").current.proposed;
     let revision =
@@ -45,7 +43,6 @@ pub(super) fn revise(store: &Store) -> Said {
     }
 }
 
-/// Withdraws `p`, as a new hub does again when it's asked whatever the last didn't answer.
 pub(super) fn withdraw(store: &Store) -> Said {
     let withdrawal = Withdrawal { why: "Decided".into(), call: None, at_ms: 7 };
     match store.withdraw_proposal(&"p".into(), &withdrawal).unwrap() {

@@ -37,7 +37,6 @@ pub(super) async fn replay(
                 added: Some(id),
             })
         }
-        Saved::Project(id) => ClientResponse::Repo(hub.blocking(move |store| store.get_project(&id)).await?),
         Saved::Workspace(id) => ClientResponse::Workspace(hub.workspace(&id).await?),
         Saved::Queued(id) | Saved::Session(id) => ClientResponse::Session(hub.session_get(id).await?),
         Saved::Draft => {
@@ -47,9 +46,6 @@ pub(super) async fn replay(
         Saved::Unconfirmed(pending) => {
             return Err(ApiError::new(protocol::client::ErrorCode::Worker, pending.message()));
         }
-        Saved::Switch(_) => return Err(crate::error::internal("a switch receipt outside the switch service")),
-        Saved::Title(_) => return Err(crate::error::internal("a title receipt outside the title service")),
-        Saved::Rename(_) => return Err(crate::error::internal("a project rename outside the project service")),
         Saved::ArchiveAfterTurn(_)
         | Saved::NeedsForce(_)
         | Saved::Follow(_)

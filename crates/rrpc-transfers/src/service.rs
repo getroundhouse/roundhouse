@@ -83,12 +83,12 @@ const STAGE: Duration = Duration::from_secs(15);
 
 #[rrpc::service]
 pub trait Transfers {
-    #[rpc(timeout=SEEK,retry=safe)]
+    #[rpc(timeout=SEEK)]
     fn read_range(range: Range) -> Query<Part>;
 
-    #[rpc(timeout=STAGE,retry=safe)]
+    #[rpc(timeout=STAGE)]
     fn checksum(object: Identity) -> Query<Result<Digest, Failure>>;
 
-    #[rpc(timeout=STAGE,retry=safe)]
+    #[rpc(timeout=STAGE)]
     fn stage(request: Upload) -> Command<Receipt>;
 }

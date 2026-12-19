@@ -37,7 +37,7 @@ impl Connection {
     pub(in crate::server) async fn greeted(hub: &Arc<Hub>, version: u32) -> Self {
         let mut connection = Self::open(hub);
         let hello = ClientRequest::Hello(Hello {
-            rrpc: protocol::client::Rrpc::default(),
+            client_7_companion: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: version,

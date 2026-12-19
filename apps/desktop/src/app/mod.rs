@@ -35,6 +35,7 @@ mod shortcuts;
 mod stopped_hub;
 mod this_hub;
 mod title_bar;
+mod update_handoff;
 mod updating_hub;
 mod view;
 mod window_buttons;

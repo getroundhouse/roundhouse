@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use rrpc::{Error, Reply, Task, Update, encode};
+use rrpc::{Error, Task, Update, encode};
 use tokio::io::{AsyncWriteExt, duplex, split};
 use tokio::sync::mpsc;
 
@@ -19,7 +19,7 @@ pub(super) trait Meter {
     #[subscription(read_timeout = READ)]
     fn history() -> State<u64, u64>;
 
-    #[rpc(timeout = READ, retry = safe)]
+    #[rpc(timeout = READ)]
     fn measure() -> Query<u64>;
 }
 
@@ -123,7 +123,7 @@ async fn a_finite_snapshot_with_a_read_override_frees_the_server_slot_at_the_ope
         assert_eq!(cx.method().timeout, Some(READ));
         Box::pin(std::future::pending())
     });
-    router.register("Meter.measure", |_, _| Box::pin(async { Ok(rrpc::Response::Reply(encode(Reply::new(7_u64))?)) }));
+    router.register("Meter.measure", |_, _| Box::pin(async { Ok(rrpc::Response::Reply(encode(7_u64)?)) }));
     let limits = Limits { calls: 1, ..Limits::default() };
     let server = crate::Server::new(router, limits);
     let (transport, mut incoming) = channel();
@@ -188,7 +188,7 @@ async fn malformed_or_missing_reply_releases_capacity_for_the_next_exchange() {
     assert_eq!(client.measure().await, Err(Error::Overloaded));
     assert_eq!(first.await.unwrap(), Err(Error::Timeout));
 
-    for (reply, expected) in [(vec![255], Err(Error::Malformed)), (encode(Reply::new(7u64)).unwrap(), Ok(7))] {
+    for (reply, expected) in [(vec![255], Err(Error::Malformed)), (encode(7u64).unwrap(), Ok(7))] {
         let (result, ()) = tokio::join!(client.measure().into_future(), async {
             let mut pipe = peer.recv().await.unwrap();
             let _: Start = pipe.read(LIMIT).await.unwrap();
@@ -199,8 +199,8 @@ async fn malformed_or_missing_reply_releases_capacity_for_the_next_exchange() {
 }
 
 #[test]
-fn checking_a_reply_accounts_for_the_envelope_at_a_length_boundary() {
-    let reply = Reply::committed("x".repeat(256), 44);
+fn checking_a_reply_counts_the_whole_frame_at_a_length_boundary() {
+    let reply = "x".repeat(256);
     let mut method = Panel::spec().method("Meter.measure").unwrap();
     let frame = Frame::Reply(encode(&reply).unwrap());
     for (ordered, bytes) in [(false, encode(&frame).unwrap()), (true, encode((u64::MAX, &frame)).unwrap())] {
@@ -281,7 +281,7 @@ async fn a_refusal_creates_no_reader_and_a_large_delta_requests_a_fresh_picture(
 async fn an_interrupted_reply_closes_the_stream_without_completing_it_with_an_error_frame() {
     use rrpc::{Response, Router};
 
-    let body = encode(Reply::new(42u64)).unwrap();
+    let body = encode(42u64).unwrap();
     let capacity = 4 + encode(Frame::Reply(body.clone())).unwrap().len() - 1;
     let mut router = Router::new(Panel::spec());
     router.register("Meter.measure", move |_, _| {
@@ -301,11 +301,10 @@ async fn an_interrupted_reply_closes_the_stream_without_completing_it_with_an_er
             direction: "Panel".to_owned(),
             name: name.to_owned(),
             input: vec![],
-            id: None,
             minimum: None,
             watching: false,
             remaining: READ,
-            incremental: None,
+            incremental: false,
         };
         client.write(request, LIMIT).await.unwrap();
         let done = tokio::time::timeout(READ + Duration::from_secs(1), &mut serving).await;

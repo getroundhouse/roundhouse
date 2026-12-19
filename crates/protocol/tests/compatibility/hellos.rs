@@ -10,7 +10,7 @@ use protocol::worker::{Hello, HelloReply, WorkerRequest, WorkerResponse};
 #[test]
 fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     let ranges = ClientRequest::Hello(client::Hello {
-        rrpc: client::Rrpc::default(),
+        client_7_companion: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: 4,
@@ -26,7 +26,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     assert_eq!(
         before_ranges,
         ClientRequest::Hello(client::Hello {
-            rrpc: client::Rrpc::default(),
+            client_7_companion: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: 3,
@@ -40,7 +40,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     assert_eq!(
         reply,
         ClientResponse::Hello(client::HelloReply {
-            rrpc: client::Rrpc::default(),
+            client_7_companion: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: 3,
@@ -50,23 +50,18 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
 }
 
 #[test]
-fn compression_is_an_independent_offer_on_the_existing_binary_protocol() {
-    let older = br#"{"method":"hello","protocol_version":6,"streams":true,"durable_retries_v1":true,"rrpc_projects_v1":true,"client":"c"}"#;
-    let ClientRequest::Hello(hello) = frame::decode(older).unwrap() else { panic!() };
-    assert_eq!(hello.rrpc, client::Rrpc { companion: false, projects_v1: true, zstd_v1: false });
-    assert_eq!(frame::encode(&ClientRequest::Hello(hello)).unwrap(), [&older[..], b"\n"].concat());
-
-    let reply = br#"{"result":"hello","protocol_version":6,"streams":true,"durable_retries_v1":true,"rrpc_projects_v1":true,"rrpc_zstd_v1":true,"hub_version":"a"}"#;
-    let ClientResponse::Hello(answer) = frame::decode(reply).unwrap() else { panic!() };
-    assert_eq!(answer.rrpc, client::Rrpc { companion: false, projects_v1: true, zstd_v1: true });
-    assert_eq!(frame::encode(&ClientResponse::Hello(answer)).unwrap(), [&reply[..], b"\n"].concat());
+fn json_hello_identifies_a_client_seven_companion() {
+    let line = br#"{"method":"hello","protocol_version":6,"streams":true,"client_7_companion":true,"client":"c"}"#;
+    let ClientRequest::Hello(hello) = frame::decode(line).unwrap() else { panic!() };
+    assert!(hello.client_7_companion);
+    assert_eq!(frame::encode(&ClientRequest::Hello(hello)).unwrap(), [&line[..], b"\n"].concat());
 }
 
 /// A hello can only gain fields that older peers ignore.
 #[test]
 fn a_clients_hello_that_says_its_device_keeps_the_rest_of_its_form() {
     let hello = ClientRequest::Hello(client::Hello {
-        rrpc: client::Rrpc::default(),
+        client_7_companion: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: 4,

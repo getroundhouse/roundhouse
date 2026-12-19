@@ -34,8 +34,8 @@ impl Hub {
         text: String,
         client_request_id: Option<ClientRequestId>,
     ) -> Result<DiffComment, ApiError> {
-        // Goes at client protocol 8 if 7 requires operation IDs. A durable call must see even an older
-        // client's comment under the writer lock so it can record the receipt before returning it.
+        // Goes at client protocol 8. A durable JSON call must read even an older client's comment
+        // under the writer lock so it can record the receipt before returning it.
         if crate::store::operations::Operation::current().is_none()
             && let Some(made) = self.made_earlier(client_request_id.as_ref()).await?
         {

@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use client_core::{ClientError, Connection, HubAdmin, Introduction, Transport};
+use client_core::{ClientError, Connection, ControlConnection, Introduction, Transport};
 use client_endpoint::{ClientEndpoint, DialError, Offer};
 use connection_iroh::Connection as Dialed;
 use hub_endpoint::client_list;
@@ -48,24 +48,45 @@ pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
     Connection::over(dial(paths)?)
 }
 
-pub fn admin(paths: &Paths) -> client_core::Result<HubAdmin> {
-    reach(paths, Offer::Admin)?.admin()
+/// Connect without starting a missing hub or opening a companion connection on Client 7.
+pub fn connect_running(paths: &Paths, client: &str) -> client_core::Result<Connection> {
+    connect_local(paths, Introduction { control: ControlConnection::OnlyOnSix, ..client.into() })
+}
+
+/// A starting or stopping hub can hold the lock without answering a dial.
+pub fn is_running(paths: &Paths) -> bool {
+    hub_runs(&paths.lock)
 }
 
 /// Returns once the hub has exited.
 pub fn stop_hub(paths: &Paths) -> client_core::Result<()> {
-    client_core::stop_hub_by(|| admin(paths))
+    stop(paths, None)
 }
 
+/// Leave a replacement alone if the hub the user was asked about has gone.
 pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
-    client_core::stop_hub_if_still_by(|| admin(paths), pid)
+    stop(paths, Some(pid))
+}
+
+fn stop(paths: &Paths, pid: Option<u32>) -> client_core::Result<()> {
+    let hub = match connect_running(paths, "cli") {
+        Ok(hub) => hub,
+        Err(e) if client_core::hub_is_missing(&e) && !is_running(paths) => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    if let Some(pid) = pid
+        && hub.hub_status()?.pid != pid
+    {
+        return Ok(());
+    }
+    hub.stop_hub()
 }
 
 /// Dials the hub on this machine by its address file, and lists this client's key for it to admit. Only a hub holding
 /// its lock is dialed, since one that has gone leaves its address file behind. An error of kind
 /// [`io::ErrorKind::NotFound`] is no hub, or one that hasn't bound its endpoint, as one that's starting hasn't.
 pub fn dial(paths: &Paths) -> Result<Transport, ClientError> {
-    reach(paths, Offer::Control)?.control(None)
+    reach(paths, Offer::Control)?.control()
 }
 
 fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channel> {

@@ -20,7 +20,7 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let events = methods.iter().filter_map(|m| {
         let method = &m.name;
 
-        m.events.as_ref().map(|body| quote! {#vis fn #method() #body})
+        m.events.as_ref().map(|(body, _)| quote! {#vis fn #method #body})
     });
     let subscriptions = methods.iter().any(|m| m.reader.is_some());
     Ok(quote! {
@@ -72,11 +72,6 @@ fn descriptor(service: &Ident, m: &Method) -> TokenStream {
 fn register(service: &Ident, m: &Method) -> TokenStream {
     let Method { name, args, inputs, .. } = m;
     let id = format!("{service}.{name}");
-    let check = m.key.as_ref().map(|k| {
-        quote! {
-            if cx.operation()?.id().key() != ::rrpc::encode(&#k)? { return Err(::rrpc::Error::Conflict); }
-        }
-    });
     let order = m.order.as_ref().map(|expr| {
         quote! {
             router.ordered(#id, |bytes| {
@@ -106,7 +101,7 @@ fn register(service: &Ident, m: &Method) -> TokenStream {
                 let handler = handler.clone();
                 Box::pin(async move {
                     let (#(#args,)*) : (#(#inputs,)*) = ::rrpc::decode(&bytes).map_err(|_| ::rrpc::Error::Unsupported)?;
-                    #check
+
                     #incoming
                     let result = <H as #service>::#name(&*handler, cx, #(#args),*).await?;
                     #reply
@@ -125,40 +120,16 @@ fn caller(service: &Ident, vis: &Visibility, m: &Method) -> TokenStream {
         self.0.request(#id, ::rrpc::encode((#(&#args,)*))?, __rrpc_order)
     });
     if let Some(read) = &m.reader {
-        let module = format_ident!("{service}Service");
-        let policy = m.events.as_ref().map(|_| quote!(, #module::#name()));
+        let policy = m.events.as_ref().map(|(_, policy)| quote!(,#policy));
         return quote! {
             #(#docs)* #vis fn #name(&self, #(#args: #inputs),*) -> #read {
                 <#read>::new(self.0.clone(), (|| #request)() #policy)
             }
         };
     }
-    let mut prepare = quote!();
-    let keyed = m.key.as_ref().map(|k| quote!(.keyed(::rrpc::encode(&#k))));
-    if m.dedup {
-        let new = format_ident!("prepare_{name}");
-        let with = format_ident!("prepare_{name}_with");
-        let key = m.key.as_ref().map_or_else(|| quote!(None), |k| quote!(Some(::rrpc::encode(&#k)?)));
-        let verify = m.key.as_ref().map(|k| {
-            quote! {
-                if __rrpc_id.key() != ::rrpc::encode(&#k)? { return Err(::rrpc::Error::Conflict); }
-            }
-        });
-        prepare = quote! {
-            #vis fn #new(&self, #(#args: #inputs),*) -> ::rrpc::Result<::rrpc::Prepared<#response>> {
-                self.#with(self.0.identity(#key)?, #(#args),*)
-            }
-            #vis fn #with(&self, __rrpc_id: ::rrpc::OperationId, #(#args: #inputs),*)
-                -> ::rrpc::Result<::rrpc::Prepared<#response>> {
-                #verify
-                ::rrpc::Prepared::new(#request?, __rrpc_id)
-            }
-        };
-    }
     quote! {
-        #prepare
-        #(#docs)* #vis fn #name(&self, #(#args: #inputs),*) -> ::rrpc::Call<#response> {
-            ::rrpc::Call::new(self.0.clone(), (|| #request)()) #keyed
+        #(#docs)* #vis fn #name(&self,#(#args:#inputs),*) -> ::rrpc::Call<#response> {
+            ::rrpc::Call::new(self.0.clone(), (|| #request)())
         }
     }
 }

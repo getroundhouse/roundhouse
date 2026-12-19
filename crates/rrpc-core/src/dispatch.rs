@@ -2,19 +2,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::{Error, Operation, OperationId, Response, Result, Task};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Retry {
-    Never,
-    Safe,
-    Deduplicated,
-}
+use crate::{Error, Response, Result, Task};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    Command(Retry),
-    Query(Retry),
+    Command,
+    Query,
     State,
     /// A state baseline with no following updates.
     Snapshot,
@@ -54,33 +47,17 @@ pub struct Context {
     method: Method,
     open_deadline: Instant,
     deadline: Instant,
-    operation: Option<Operation>,
     minimum: Option<u64>,
     watching: bool,
     incremental: bool,
 }
 
 impl Context {
-    pub fn incoming(
-        method: Method,
-        deadline: Instant,
-        id: Option<OperationId>,
-        input: &[u8],
-        minimum: Option<u64>,
-        watching: bool,
-    ) -> Result<Self> {
+    pub fn incoming(method: Method, deadline: Instant, minimum: Option<u64>, watching: bool) -> Result<Self> {
         if watching && method.kind == Kind::Snapshot {
             return Err(Error::Unsupported);
         }
-        let deduplicated = method.kind == Kind::Command(Retry::Deduplicated);
-        if deduplicated != id.is_some() {
-            return Err(Error::Malformed);
-        }
-        if let Some(id) = &id {
-            id.validate()?;
-        }
-        let operation = id.map(|id| Operation { id, method: method.name, input: input.to_vec() });
-        Ok(Self { method, open_deadline: deadline, deadline, operation, minimum, watching, incremental: false })
+        Ok(Self { method, open_deadline: deadline, deadline, minimum, watching, incremental: false })
     }
 
     /// Shorten the admission deadline without extending it beyond the original read budget.
@@ -120,10 +97,6 @@ impl Context {
 
     pub fn watching(&self) -> bool {
         self.watching
-    }
-
-    pub fn operation(&self) -> Result<&Operation> {
-        self.operation.as_ref().ok_or(Error::Malformed)
     }
 }
 

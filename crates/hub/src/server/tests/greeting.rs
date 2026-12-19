@@ -17,8 +17,6 @@ const STATUS: &str = r#"{"method":"hub_status"}"#;
 enum Then {
     Greets(u32),
     ShowsStatus,
-    /// Takes it as a request, whatever it answers, rather than refusing it for want of a hello.
-    Handles,
     Refuses(ErrorCode, String),
     /// Refuses a hello that names no version it speaks, saying which it does.
     RefusesVersions,
@@ -41,8 +39,6 @@ impl Then {
                     let speaks = Versions::from_hello(status.protocol_version, status.oldest_protocol_version);
                     status.pid == std::process::id() && speaks == HUB_SPEAKS
                 }
-                (Then::Handles, ReplyOutcome::Response(_)) => true,
-                (Then::Handles, ReplyOutcome::Error(error)) => error.code != ErrorCode::VersionMismatch,
                 (Then::Refuses(code, says), ReplyOutcome::Error(error)) => {
                     error.code == *code && error.message.contains(says.as_str())
                 }
@@ -104,9 +100,9 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
         // One it can't read can't be a hello it answers, so it's refused as any first request but a hello is.
         ("a hello this hub can't read", calls(vec![(&unreadable, mismatch("")), (STATUS, Then::Closes)])),
         ("a request before a hello", calls(vec![(repos, mismatch("")), (STATUS, Then::Closes)])),
-        // A client across a real break sends these as written, so they're spelled out rather than built from today's
-        // types. Seeing the status isn't saying hello, so nothing else works after it.
-        ("the hub's status without a hello", calls(vec![(STATUS, Then::ShowsStatus), (repos, mismatch(""))])),
+        ("status before hello", calls(vec![(STATUS, mismatch(""))])),
+        ("restart before hello", calls(vec![(r#"{"method":"hub_restart"}"#, mismatch(""))])),
+        ("shutdown before hello", calls(vec![(r#"{"method":"hub_shutdown"}"#, mismatch(""))])),
         (
             "a request this hub doesn't know",
             calls(vec![
@@ -120,16 +116,6 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
             calls(vec![(&hello_ours, Then::Greets(ours)), (undecided, unsupported()), (STATUS, Then::ShowsStatus)]),
         ),
         ("a frame naming no call", vec![(r#"{"request":{"method":"hub_status"}}"#.to_string(), 1, Then::Closes)]),
-        // Last, since they leave the hub restarting and then stopping, which in a test's process stops nothing. A
-        // restart is refused where it would stop the hub's agents, which is still answering it.
-        (
-            "restarting or stopping the hub without a hello",
-            calls(vec![
-                (r#"{"method":"hub_restart"}"#, Then::Handles),
-                (r#"{"method":"hub_shutdown"}"#, Then::Handles),
-                (repos, mismatch("")),
-            ]),
-        ),
     ]);
     cases
 }

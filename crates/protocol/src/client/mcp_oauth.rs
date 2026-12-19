@@ -274,22 +274,22 @@ const LOCAL: Duration = Duration::from_secs(5);
 
 #[rrpc::service]
 pub trait McpOAuth {
-    #[rpc(timeout = LOCAL, retry = safe)]
+    #[rpc(timeout = LOCAL)]
     fn clients(project: ProjectId) -> Query<Clients>;
 
-    #[rpc(timeout = DISCOVERY, retry = safe)]
+    #[rpc(timeout = DISCOVERY)]
     fn inspect(target: Target) -> Query<Review>;
 
-    #[rpc(timeout = DISCOVERY, retry = never)]
+    #[rpc(timeout = DISCOVERY)]
     fn begin(request: Begin) -> Command<Started>;
 
-    #[rpc(timeout = EXCHANGE, retry = never)]
+    #[rpc(timeout = EXCHANGE)]
     fn finish(request: Finish) -> Command<Finished>;
 
-    #[rpc(timeout = LOCAL, retry = never)]
+    #[rpc(timeout = LOCAL)]
     fn cancel(id: ToolSignInId) -> Command<()>;
 
-    #[rpc(timeout = LOCAL, retry = never)]
+    #[rpc(timeout = LOCAL)]
     fn manage(request: Manage) -> Command<Clients>;
 }
 

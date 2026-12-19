@@ -24,12 +24,11 @@ pub(crate) fn providers(
 pub(crate) fn switches(
     hub: &Hub,
     owner: EntityId,
-    records: &Snapshot,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<(Option<Round>, Switches)> {
     let watch = listen(format!("hub-switches-{owner}"), || hub.watch_switches(), window, cx);
-    hub.switches(&watch.read(cx).0, records)
+    hub.switches(&watch.read(cx).0)
 }
 
 fn listen<S: 'static>(

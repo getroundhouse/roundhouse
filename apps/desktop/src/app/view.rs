@@ -5,10 +5,8 @@ use gpui_kit::{
     Styled, TestSupportExt as _, Window, div,
 };
 use look::Typeset as _;
-use protocol::client::{HubStart, HubStatus};
 
-use super::restarts::restart_note;
-use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, performance, title_bar, window_buttons};
+use super::{AppView, ConnectionFailure, Linking, corner, hubs, performance, title_bar, window_buttons};
 use crate::menus::System;
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::{self, AtTheTop, Side};
@@ -97,10 +95,6 @@ impl AppView {
             Linking::Failed(ConnectionFailure::NoKey(detail)) if self.hub.remote.is_none() => without_a_key(detail, cx),
             Linking::Failed(ConnectionFailure::Local(reason)) => failed(reason, cx),
             Linking::Failed(failure) if self.pane_to_draw().is_none() => self.remote_failed(failure, cx),
-            Linking::AcrossABreak(status) => {
-                let may_restart = hub_source::may_restart(status, self.hub.build_number);
-                across_a_break(status, self.hub.build_version, may_restart, cx)
-            }
             Linking::Stopped(stopped) if self.pane_to_draw().is_none() => self.stopped(*stopped, cx),
             Linking::Ready | Linking::Connecting | Linking::Failed(_) | Linking::Stopped(_) => {
                 match self.pane_to_draw() {
@@ -223,39 +217,6 @@ fn without_a_key(detail: &str, cx: &mut Context<AppView>) -> AnyElement {
     look::empty(look::EmptyKind::Failed, "Can’t use this computer’s key")
         .says(format!("{} The app needs it to connect to any hub.", separate_sentence(detail)))
         .answer(try_again(cx))
-        .into_any_element()
-}
-
-/// `may_restart` is only for an older hub a client started.
-fn across_a_break(status: &HubStatus, app_version: &str, may_restart: bool, cx: &mut Context<AppView>) -> AnyElement {
-    let versions = format!("The hub is version {}, and this app is {app_version}.", status.hub_version);
-    let next = if may_restart {
-        restart_note(status)
-    } else {
-        let older = status.protocol_version < protocol::client::CLIENT_PROTOCOL_VERSION;
-        match status.start() {
-            HubStart::AsService if older => {
-                "It's installed as a service, so it's updated by installing a newer release's hub on its machine."
-            }
-            // A hub a client started that's older is one the app may restart.
-            HubStart::OnDemand | HubStart::AsService => "It's newer than this app, so the app needs updating.",
-            HubStart::ByHand => {
-                "It was started by hand, so it's yours to update or stop. To stop it and its agents, run \"roundhouse hub stop\"."
-            }
-        }
-        .to_string()
-    };
-    let action = if may_restart {
-        let pid = status.pid;
-        look::button("restart-hub", look::ButtonKind::Main, look::ControlSize::Large, "Restart the hub")
-            .on_click(cx.listener(move |t, _, _, cx| t.restart_hub(pid, cx)))
-    } else {
-        try_again(cx)
-    };
-    look::empty(look::EmptyKind::Failed, "This app can't talk to the running hub")
-        .says(versions)
-        .says(next)
-        .answer(action)
         .into_any_element()
 }
 

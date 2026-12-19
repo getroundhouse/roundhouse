@@ -8,7 +8,7 @@ pub trait HubSwitches {
     #[subscription]
     fn current() -> State<Switches, Switches>;
 
-    #[rpc(timeout = RPC_TIMEOUT, retry = deduplicated)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn set(setting: Switch, on: bool) -> Command<SetOutcome>;
 }
 
@@ -52,9 +52,9 @@ impl Switch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetOutcome {
     #[n(1)]
-    Saved,
+    Saved(#[n(1)] rrpc::AtRevision<bool>),
     #[n(2)]
-    Unchanged,
+    Unchanged(#[n(1)] rrpc::AtRevision<bool>),
     #[n(3)]
     Unavailable,
 }

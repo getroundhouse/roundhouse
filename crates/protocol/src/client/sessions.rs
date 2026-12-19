@@ -14,7 +14,6 @@ pub struct SessionCreate {
     #[serde(default)]
     pub settings: Settings,
     #[serde(default)]
-    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: Option<ClientRequestId>,
 }
 

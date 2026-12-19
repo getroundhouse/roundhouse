@@ -3,15 +3,14 @@
 use std::sync::Arc;
 
 use connection_iroh::{Connection, RecvStream, SendStream};
-use protocol::client::admin_v1::{AdminV1, RecoveryV1};
 use protocol::client::v7::{ClientToHub, ClientV7};
-use rrpc::{Error, Profile};
+use rrpc::Error;
 use rrpc_iroh::Iroh;
-use rrpc_runtime::{Compression, ConnectionBuilder, Limits};
+use rrpc_runtime::{Compression, Limits};
 use tokio::time::{Instant, timeout_at};
 use tracing::warn;
 
-use crate::hub::{ActivityReports, Counted, Hub, InUse};
+use crate::hub::{ActivityReports, Counted, Hub};
 use crate::incoming::{AdmittedClient, ClientAccess, Endpoint};
 
 #[derive(Clone)]
@@ -61,19 +60,6 @@ impl ClientAccess {
     }
 }
 
-pub(super) async fn admin(
-    hub: &Arc<Hub>,
-    client: &AdmittedClient,
-    connection: &Connection,
-    first: (SendStream, RecvStream),
-) {
-    let in_use = hub.updates.clients.connection();
-    let service = super::admin::service(hub.clone(), client.revoked());
-    let transport = Iroh::new(connection.clone()).with_accepted(first);
-    let builder = rrpc_runtime::Connection::<RecoveryV1>::builder(transport).serve(AdminV1::server(service));
-    serve(client, connection, builder, in_use).await;
-}
-
 pub(super) async fn client(
     hub: &Arc<Hub>,
     client: &AdmittedClient,
@@ -97,20 +83,11 @@ pub(super) async fn client(
         .with_limits(service.limits)
         .with_compression(compression)
         .serve(ClientToHub::server(service));
-    serve(client, connection, builder, in_use).await;
-}
-
-async fn serve<P: Profile>(
-    client: &AdmittedClient,
-    connection: &Connection,
-    builder: ConnectionBuilder<P>,
-    in_use: InUse,
-) {
     let mut revoked = client.revoked();
     let rpc = match builder.start() {
         Ok(rpc) => rpc,
         Err(error) => {
-            warn!(name: "rpc.failed", %error, protocol = P::WIRE.id(), "Could not serve a client connection");
+            warn!(name: "rpc.failed", %error, protocol = rrpc::protocol_id::<ClientV7>(), "Could not serve a client connection");
             return;
         }
     };
