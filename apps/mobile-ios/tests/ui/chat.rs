@@ -4,6 +4,7 @@ use gpui_kit::{BackGesturePhase, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::by_text;
 use protocol::capability::calls::Call;
+use protocol::event::EventBody;
 use protocol::fixtures::{question, typed_command};
 use protocol::model::SessionStatus;
 use spec_screens::subagent_chats;
@@ -140,7 +141,7 @@ fn review_hides_when_a_tall_question_fills_the_phone_and_the_answer_buttons_stay
         context: Some("The report will cover twelve months, starting with the one you choose.".into()),
     };
     let asked =
-        protocol::event::EventBody::QuestionAsked { question_id: "month".into(), questions: vec![month], reply: None };
+        EventBody::QuestionAsked { question_id: "month".into(), questions: vec![month], reply: None, withdrawn: None };
     hub.chat(&workspace.id, SessionStatus::Idle, vec![asked]);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);

@@ -38,7 +38,7 @@ pub(super) async fn serve(
         args.remove("toolSummary");
     }
     if method == "tools/call"
-        && params.get("name").and_then(Value::as_str) == Some(protocol::worker::ASK_QUESTION)
+        && params.get("name").and_then(Value::as_str).is_some_and(protocol::worker::is_question_tool)
         && !caller
             .session
             .agent_capabilities

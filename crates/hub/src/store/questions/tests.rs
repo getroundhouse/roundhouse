@@ -11,11 +11,58 @@ fn response() -> QuestionReply {
     QuestionReply { by: Some("other".into()), answers: vec![answer] }
 }
 
-fn first_page(store: &Store, through: Option<Seq>) -> Option<QuestionReply> {
+fn first_question(store: &Store, through: Option<Seq>) -> EventBody {
     let places = Places { subagent: None, from: Place::new(1), through };
     let (mut page, _) = store.read_places(&"s".into(), places, 1, u64::MAX, false).unwrap();
-    let EventBody::QuestionAsked { reply, .. } = page.pop().unwrap().body else { panic!("no question") };
+    page.pop().unwrap().body
+}
+
+fn first_page(store: &Store, through: Option<Seq>) -> Option<QuestionReply> {
+    let EventBody::QuestionAsked { reply, .. } = first_question(store, through) else { panic!("no question") };
     reply.map(|sent| sent.reply)
+}
+
+fn withdraw(open: &OpenQuestion) -> EventBody {
+    EventBody::QuestionWithdrawn { question_id: open.question_id.clone(), asked: open.seq, why: "Found it.".into() }
+}
+
+#[test]
+fn withdrawal_closes_one_card_and_keeps_its_reason_on_the_original_page_across_restarts() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let first = ask_question(&store, "a");
+    let id = &first.session_id;
+    let key = &first.question_id;
+    let other = ask_question(&store, "b");
+    let draft = store.draft_question(id, key, &response().answers, 2_000).unwrap();
+    let mut elsewhere = crate::store::tests::idle_session(1);
+    elsewhere.session.id = "elsewhere".into();
+    store.insert_session(&elsewhere, None).unwrap();
+
+    let foreign = store.append(&elsewhere.session.id, None, &withdraw(&first), None, None, None);
+    assert!(matches!(foreign, Err(StoreError::NotFound { .. })));
+    assert_eq!(store.open_question(id, key).unwrap(), draft);
+    let saved = store.append(id, None, &withdraw(&first), None, None, None).unwrap();
+    let Some(QuestionChange::Closed { question_id, rev }) = saved.question else { panic!("no removal") };
+    assert_eq!(question_id, *key);
+    assert!(rev > draft.rev);
+    assert!(matches!(first_question(&store, Some(other.seq)), EventBody::QuestionAsked { withdrawn: None, .. }));
+    drop(store);
+
+    let store = open_in(dir.path());
+    let original = first_question(&store, None);
+    assert!(
+        matches!(original, EventBody::QuestionAsked { withdrawn: Some(why), reply: None, .. } if why == "Found it.")
+    );
+    assert!(matches!(store.draft_question(id, key, &response().answers, 3_000), Err(StoreError::NotFound { .. })));
+    assert!(matches!(
+        store.reply_to_question(id, key, response(), "late".into(), |_, _| unreachable!()),
+        Err(StoreError::NotFound { .. })
+    ));
+    assert!(store.queue(id).unwrap().is_empty());
+    let drop = EventBody::PromptDropped { prompt: saved.event.seq };
+    assert!(store.append(id, None, &drop, None, None, None).unwrap().question.is_none());
+    assert_eq!(store.list_session_records(id).unwrap().open_questions, [other]);
 }
 
 #[test]
@@ -30,6 +77,7 @@ fn delivered_answers_leave_the_subscription_and_appear_on_the_original_page() {
     assert_eq!(listed.open_questions, [first.clone(), second.clone()]);
     let message = "m".into();
     store.reply_to_question(id, key, response(), message, |_, _| "answer".into()).unwrap();
+    assert!(matches!(store.append(id, None, &withdraw(&first), None, None, None), Err(StoreError::QuestionAnswered)));
     assert_eq!(first_page(&store, None), None);
     drop(store);
 
@@ -41,9 +89,10 @@ fn delivered_answers_leave_the_subscription_and_appear_on_the_original_page() {
         from: queued.from,
     };
     let delivery = store.append(id, None, &body, None, Some(&queued.client_msg_id), None).unwrap();
-    let Some(QuestionChange::Answered { question_id, rev }) = delivery.question else { panic!("not removed") };
+    let Some(QuestionChange::Closed { question_id, rev }) = delivery.question else { panic!("not removed") };
     assert_eq!(question_id, *key);
     assert!(rev > first.rev);
+    assert!(matches!(store.append(id, None, &withdraw(&first), None, None, None), Err(StoreError::NotFound { .. })));
     assert_eq!(first_page(&store, Some(second.seq)), None);
     assert_eq!(first_page(&store, Some(delivery.event.seq)), Some(response()));
     assert_eq!(store.list_session_records(id).unwrap().open_questions, [second]);
@@ -158,7 +207,7 @@ fn dropping_an_answer_restores_it_once_and_an_old_delivery_cannot_replace_a_retr
     assert!(matches!(record(EventBody::PromptDropped { prompt: retry }), Some(QuestionChange::Opened(_))));
     assert!(record(EventBody::PromptTaken { prompt }).is_none());
     assert_eq!(store.open_questions(id).unwrap().len(), 1);
-    assert!(matches!(record(EventBody::PromptTaken { prompt: retry }), Some(QuestionChange::Answered { .. })));
+    assert!(matches!(record(EventBody::PromptTaken { prompt: retry }), Some(QuestionChange::Closed { .. })));
     assert!(store.open_questions(id).unwrap().is_empty());
     assert_eq!(first_page(&store, None), Some(response()));
 }

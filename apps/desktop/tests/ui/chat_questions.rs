@@ -16,7 +16,7 @@ pub(crate) fn ask(key: &str) -> EventBody {
         question: question("Which branch?", &["Main", "Release"], false),
         context: Some("Choose a base.".into()),
     };
-    EventBody::QuestionAsked { question_id: key.into(), questions: vec![q], reply: None }
+    EventBody::QuestionAsked { question_id: key.into(), questions: vec![q], reply: None, withdrawn: None }
 }
 
 #[gpui_kit::test]
@@ -30,6 +30,7 @@ fn cmd_enter_sends_only_the_focused_card_and_leaves_the_composer_draft_alone(cx:
         question_id: "checks".into(),
         questions: vec![fixed("Run tests?"), fixed("Check formatting?")],
         reply: None,
+        withdrawn: None,
     };
     let (hub, chat) = one_chat(SessionStatus::Idle, vec![checks, ask("branch")]);
     hub.update_session(&chat, |s| s.queue_held = true);
@@ -221,4 +222,27 @@ fn a_dropped_answer_brings_back_review_and_the_original_choices_and_note(cx: &mu
     let sent = queued(&ui).pop().unwrap();
     assert!(matches!(sent.from, PromptFrom::QuestionReply { reply: retry, .. } if *retry == reply));
     assert!(!ui.visible("questions"));
+}
+
+#[gpui_kit::test]
+fn a_withdrawn_card_opens_to_the_questions_and_one_reason(cx: &mut TestAppContext) {
+    let mut card = ask("branch");
+    let EventBody::QuestionAsked { questions, .. } = &mut card else { unreachable!() };
+    questions.push(ChatQuestion { question: question("Which tag?", &[], false), context: None });
+    let withdrawal = EventBody::QuestionWithdrawn {
+        question_id: "branch".into(),
+        asked: protocol::model::Seq::FIRST,
+        why: "I found the release checklist.".into(),
+    };
+    let (hub, chat) = one_chat(SessionStatus::Idle, vec![card, withdrawal]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let row = "call/event/1/0";
+    ui.wait("the withdrawn card", |ui| ui.visible(row));
+    assert_eq!(ui.label(row).as_deref(), Some("Which branch? +1 more · Withdrawn"));
+    assert!(!ui.visible("skip") && !ui.visible("questions"));
+    ui.click(row);
+    ui.wait("the reason", |ui| ui.visible("asked/event/1/0"));
+    assert_eq!(ui.label(row).as_deref(), Some("2 questions withdrawn"));
+    let copied = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.all_as_copied());
+    assert_eq!(copied, "Which branch?\n\nChoose a base.\n\nWhich tag?\n\nI found the release checklist.");
 }

@@ -41,8 +41,13 @@ pub const WAIT_TOOL: &str = "wait_for_pull_request";
 pub const PROJECT_REVIEW: std::time::Duration = std::time::Duration::from_mins(30);
 
 pub const ASK_QUESTION: &str = "ask_question";
+pub const WITHDRAW_QUESTION: &str = "withdraw_question";
 pub const ASK_PARENT: &str =
-    "Only the main agent can ask the user questions. Bring this decision to your parent agent.";
+    "Only the main agent can ask or withdraw questions. Bring this decision to your parent agent.";
+
+pub fn is_question_tool(name: &str) -> bool {
+    matches!(name, ASK_QUESTION | WITHDRAW_QUESTION)
+}
 
 pub const UPDATE_PROJECT: &str = "update_project";
 
@@ -52,7 +57,7 @@ pub const UPDATE_PROJECT: &str = "update_project";
 pub struct ForwardMcp {
     pub key: crate::model::AskKey,
     pub headers: crate::mcp::Headers,
-    /// For discovery, the run offering chat questions. For `ask_question`, the run whose adapter
+    /// For discovery, the run offering chat questions. For asking or withdrawing, the run whose adapter
     /// verified the main agent made this call. Never taken from the agent's arguments.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question_run: Option<crate::model::RunId>,

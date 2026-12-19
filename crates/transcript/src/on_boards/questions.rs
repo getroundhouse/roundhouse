@@ -8,7 +8,7 @@ use look::{ButtonKind, ChipKind, ChipSize, ControlSize, Shaped as _, Signal, Spa
 use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use protocol::model::{ChatQuestion, QuestionReply};
 
-use crate::rows::answered::ChatAnswers;
+use crate::rows::answered::{ChatAnswers, Outcome};
 use crate::rows::block;
 use crate::{QuestionCard, QuestionPages};
 
@@ -295,20 +295,54 @@ pub fn past_question(example: PastQuestion, view: QuestionView) -> Undecided {
     }
     let reply = QuestionReply { by: chat.map(Into::into), answers };
     Undecided::new(move |window, cx| {
-        let answers = ChatAnswers { questions: &questions, reply: Some(&reply) };
+        let answers = ChatAnswers { questions, outcome: Outcome::Reply(reply) };
         let chip = chat.map(|title| {
             look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, title).doing(Signal::Working, Work::NoPr)
         });
-        let open = matches!(view, QuestionView::Open);
-        let details = open.then(|| {
-            let list = answers.details(|_, _, text| div().child(text.to_owned()), window, cx);
-            block::frame(cx).child(list)
-        });
-        v_flex()
-            .w_full()
-            .typeset(Type::Body, window)
-            .child(answers.line("question", open, chip))
-            .children(details)
-            .into_any_element()
+        history(&answers, view, chip, window, cx)
+    })
+}
+
+fn history(
+    answers: &ChatAnswers,
+    view: QuestionView,
+    chip: Option<look::Chip>,
+    window: &Window,
+    cx: &App,
+) -> gpui_kit::AnyElement {
+    let open = matches!(view, QuestionView::Open);
+    let details = open.then(|| {
+        let list = answers.details(|_, _, text| div().child(text.to_owned()), window, cx);
+        block::frame(cx).child(list)
+    });
+    v_flex()
+        .w_full()
+        .typeset(Type::Body, window)
+        .child(answers.line("question", open, chip))
+        .children(details)
+        .into_any_element()
+}
+
+#[derive(Clone, Copy)]
+pub enum Withdrawn {
+    Single,
+    Together,
+}
+
+pub fn withdrawn_question(example: Withdrawn, view: QuestionView) -> Undecided {
+    let (forms, reason) = match example {
+        Withdrawn::Single => {
+            let form = Form {
+                context: Some("This release has a separate branch."),
+                ..text_answer("Which branch should I use?", "")
+            };
+            (vec![form], "I found the target branch in the release checklist.")
+        }
+        Withdrawn::Together => (group(0, 0).0, "You asked me to leave the sidebar unchanged."),
+    };
+    let questions: Vec<_> = forms.into_iter().map(|form| form.sample().0).collect();
+    Undecided::new(move |window, cx| {
+        let answers = ChatAnswers { questions, outcome: Outcome::Withdrawn(reason.into()) };
+        history(&answers, view, None, window, cx)
     })
 }

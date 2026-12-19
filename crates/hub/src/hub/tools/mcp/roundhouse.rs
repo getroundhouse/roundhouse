@@ -14,6 +14,7 @@ pub(super) fn listed(reading: Value, can_ask: bool) -> Vec<Value> {
     tools.extend(proposals::definitions());
     if can_ask {
         tools.push(questions::asking());
+        tools.push(questions::withdrawing());
     }
     tools.push(questions::answering());
     tools.push(project::definition());
@@ -40,6 +41,7 @@ pub(super) enum Tool {
     GetProposal,
     AnswerProposal,
     AskQuestion,
+    WithdrawQuestion,
     AnswerQuestion,
     GetProject,
     UpdateProject,
@@ -65,6 +67,7 @@ impl Tool {
             proposals::WITHDRAW => Some(Tool::Withdraw),
             proposals::GET => Some(Tool::GetProposal),
             protocol::worker::ASK_QUESTION => Some(Tool::AskQuestion),
+            protocol::worker::WITHDRAW_QUESTION => Some(Tool::WithdrawQuestion),
             questions::ANSWER => Some(Tool::AnswerQuestion),
             proposals::ANSWER => Some(Tool::AnswerProposal),
             project::UPDATE => Some(Tool::UpdateProject),
@@ -90,6 +93,7 @@ impl Tool {
             Tool::Withdraw => proposals::withdraw(caller, params).await,
             Tool::GetProposal => proposals::get(caller, params).await,
             Tool::AskQuestion => messages::answer(questions::ask(caller, params).await),
+            Tool::WithdrawQuestion => messages::answer(questions::withdraw(caller, params).await),
             Tool::AnswerQuestion => messages::answer(questions::answer(caller, params).await),
             Tool::AnswerProposal => messages::answer(proposals::answer(caller, params).await),
             Tool::Control(control) => control.call(caller, params).await,

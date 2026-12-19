@@ -106,6 +106,7 @@ pub(super) fn keeps(body: &EventBody) -> bool {
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
         | EventBody::QuestionAsked { .. }
+        | EventBody::QuestionWithdrawn { .. }
         | EventBody::GoalBlocked { .. }
         | EventBody::GoalResolved { .. }
         | EventBody::GoalMet(_)

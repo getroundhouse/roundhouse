@@ -17,17 +17,15 @@ use super::change::{SessionChange, TurnEdge, change_session};
 
 impl Appended {
     pub(super) fn already_recorded(event: SessionEvent) -> Self {
-        let (dequeued, by_the_person, account, untaken, approvals) = (false, false, None, None, None);
-        let subagents = Vec::new();
         Appended {
             event,
             duplicate: true,
-            dequeued,
-            by_the_person,
-            account,
-            untaken,
-            approvals,
-            subagents,
+            dequeued: false,
+            by_the_person: false,
+            account: None,
+            untaken: None,
+            approvals: None,
+            subagents: Vec::new(),
             question: None,
             claims_taken_off: None,
             told: Judged::default(),
@@ -203,7 +201,9 @@ impl Store {
         appended.archive = archive.apply(&tx, session_id)?;
         if client_msg_id.is_some() {
             self.commit_rpc(tx, || super::super::Saved::Sent(appended.event.seq))?;
-        } else if let EventBody::QuestionAsked { question_id, .. } = body {
+        } else if let EventBody::QuestionAsked { question_id, .. } | EventBody::QuestionWithdrawn { question_id, .. } =
+            body
+        {
             self.commit_rpc(tx, || super::super::Saved::Question(question_id.clone()))?;
         } else if matches!(body, EventBody::AgentMode { .. } | EventBody::AgentChanged { .. }) {
             self.commit_rpc(tx, || super::super::Saved::Session(session_id.clone()))?;

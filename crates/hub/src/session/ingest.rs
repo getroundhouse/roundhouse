@@ -81,7 +81,7 @@ async fn ingest_event(
     }
 }
 
-/// Only the hub can change agents or record a chat question or its answer. A notice keeps the worker's
+/// Only the hub can change agents or record a chat question, answer or withdrawal. A notice keeps the worker's
 /// event number in the log.
 pub(super) fn from_worker(body: EventBody) -> EventBody {
     if matches!(body, EventBody::AgentChanged { .. }) {
@@ -94,6 +94,7 @@ pub(super) fn from_worker(body: EventBody) -> EventBody {
     if matches!(
         body,
         EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
             | EventBody::UserPrompt { from: protocol::prompt::PromptFrom::QuestionReply { .. }, .. }
     ) {
         return EventBody::Notice {
@@ -218,6 +219,7 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
         | EventBody::QuestionAsked { .. }
+        | EventBody::QuestionWithdrawn { .. }
         | EventBody::GoalBlocked { .. }
         | EventBody::GoalResolved { .. }
         | EventBody::GoalMet(_)

@@ -65,6 +65,7 @@ impl Lately {
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
             | EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
             | EventBody::GoalBlocked { .. }
             | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)

@@ -46,7 +46,7 @@ pub(super) async fn verify(stdin: &mut ChildStdin, output: &mut Output, login: &
 }
 
 pub(super) const QUESTION_HOOK: &str = "roundhouse-question";
-pub(super) const QUESTION_TOOL: &str = "mcp__roundhouse__ask_question";
+pub(super) const QUESTION_PREFIX: &str = "mcp__roundhouse__";
 
 /// Claude accepts initialize once. Register the callback in the same exchange that checks a pinned account.
 pub(super) async fn initialize(
@@ -66,7 +66,8 @@ pub(super) async fn initialize(
         let mut request = json!({"subtype":"initialize"});
         if questions {
             request["hooks"] = json!({"PreToolUse":[{
-                "matcher":format!("^{QUESTION_TOOL}$"), "hookCallbackIds":[QUESTION_HOOK]
+                "matcher":format!("^{QUESTION_PREFIX}({}|{})$", protocol::worker::ASK_QUESTION, protocol::worker::WITHDRAW_QUESTION),
+                "hookCallbackIds":[QUESTION_HOOK]
             }]});
         }
         let initialized = ask(stdin, output, request).await?;

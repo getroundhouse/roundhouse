@@ -276,14 +276,14 @@ fn only_the_hub_can_issue_or_resolve_a_project_approval() {
 }
 
 #[test]
-fn a_worker_event_cannot_open_or_answer_a_chat_question_or_switch_agents() {
+fn a_worker_event_cannot_open_answer_or_withdraw_a_chat_question_or_switch_agents() {
     use protocol::event::EventBody;
     use protocol::model::QuestionReply;
     use protocol::prompt::{Prompt, PromptFrom};
 
     use super::super::ingest::from_worker;
     let questions = serde_json::from_str(r#"[{"text":"Where?"}]"#).unwrap();
-    let ask = EventBody::QuestionAsked { question_id: "q".into(), questions, reply: None };
+    let ask = EventBody::QuestionAsked { question_id: "q".into(), questions, reply: None, withdrawn: None };
     let reply =
         Box::new(QuestionReply { by: None, answers: vec![protocol::capability::asking::QuestionAnswer::default()] });
     let from = PromptFrom::QuestionReply {
@@ -300,7 +300,12 @@ fn a_worker_event_cannot_open_or_answer_a_chat_question_or_switch_agents() {
         to_name: "Second".into(),
         history: protocol::capability::conversation::HistoryFormat::Messages,
     };
-    for event in [ask, answer, switch] {
+    let withdraw = EventBody::QuestionWithdrawn {
+        question_id: "q".into(),
+        asked: protocol::model::Seq::FIRST,
+        why: "Done".into(),
+    };
+    for event in [ask, answer, withdraw, switch] {
         assert!(matches!(from_worker(event), EventBody::Notice { .. }));
     }
 }

@@ -65,6 +65,7 @@ pub(crate) enum Part {
     /// What was answered to the question, after `Question`, since a call's texts go in the order of their parts.
     Answered,
     AnswerNote,
+    WithdrawalReason,
 }
 
 impl Part {
@@ -113,6 +114,7 @@ impl Part {
             Part::QuestionContext => "question-context",
             Part::Answered => "answered",
             Part::AnswerNote => "answer-note",
+            Part::WithdrawalReason => "withdrawal-reason",
         })
     }
 }

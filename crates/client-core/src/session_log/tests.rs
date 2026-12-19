@@ -362,7 +362,7 @@ fn a_question_on_an_older_page_is_updated_when_the_answer_arrives() {
     log.focus_on(0..1, Some(0));
     let mut old = page(1..251);
     let questions = serde_json::from_str(r#"[{"text":"Where?"}]"#).unwrap();
-    old[0].body = EventBody::QuestionAsked { question_id: "q".into(), questions, reply: None };
+    old[0].body = EventBody::QuestionAsked { question_id: "q".into(), questions, reply: None, withdrawn: None };
     log.install_page(Position::of_place(Place::new(1)), old);
     let reply = Box::new(QuestionReply {
         by: Some("other".into()),
@@ -382,6 +382,15 @@ fn a_question_on_an_older_page_is_updated_when_the_answer_arrives() {
     let _ = log.take_changes();
     log.apply_event(event(Seq::new(1002), EventBody::PromptDropped { prompt: Seq::new(1001) }));
     assert_eq!(log.take_changes().rows.unwrap().start, 0, "the original question needs to redraw");
+    let mut withdrawn = log.clone();
+    let body = EventBody::QuestionWithdrawn { question_id: "q".into(), asked: Seq::FIRST, why: "Found it.".into() };
+    withdrawn.apply_event(event(Seq::new(1003), body));
+    assert_eq!(withdrawn.take_changes().rows.unwrap().start, 0);
+    let Row::Event(original) = withdrawn.row(0) else { panic!("question disappeared") };
+    assert!(
+        matches!(&original.body, EventBody::QuestionAsked { reply: None, withdrawn: Some(why), .. } if why == "Found it.")
+    );
+
     log.apply_event(event(Seq::new(1003), EventBody::PromptTaken { prompt: Seq::new(1001) }));
     assert_eq!(log.take_changes().rows.unwrap().start, 0, "the worker took it after all");
 }

@@ -4,7 +4,7 @@ use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOpt
 use protocol::client::drafts::ChatQuestionAnswers;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ApprovalId, ChatQuestion, QuestionProblem};
-use protocol::worker::ASK_QUESTION;
+use protocol::worker::{ASK_QUESTION, WITHDRAW_QUESTION};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -31,10 +31,24 @@ pub(super) fn asking() -> Value {
             To recommend an option, set its `recommended` field to true. Keep the label to the answer itself. \
             Only recommend multiple options when `choose` is `several`. Never ask for secrets here. \
             Roundhouse sends the answer as a prompt. Continue with work the answer won’t change. \
-            If you need the answer to go further, end your turn. Leave the decision open until you hear back.",
+            If you need the answer to go further, end your turn. Leave the decision open until you hear back. \
+            If you no longer need an answer, use withdraw_question with the returned question_id.",
         "inputSchema":object(&["questions"],json!({"questions":nonempty(question)})),
         "outputSchema":object(&["question_id"],json!({"question_id":text()})),
         "annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    })
+}
+
+pub(super) fn withdrawing() -> Value {
+    json!({
+        "name":WITHDRAW_QUESTION,"title":"Withdraw a question",
+        "description":"Withdraw an open question you asked in this chat when you no longer need an answer. \
+            Use the question_id from ask_question. This closes the whole card and clears its unsent draft. \
+            Say why in a sentence the person can read in the chat. A queued or delivered answer prevents withdrawal. \
+            Withdrawal gives no consent.",
+        "inputSchema":object(&["question_id","why"], json!({"question_id":text(),"why":text()})),
+        "outputSchema":object(&["question_id","withdrawn"],json!({"question_id":text(),"withdrawn":flag()})),
+        "annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":false}
     })
 }
 
@@ -105,14 +119,17 @@ impl Item {
     }
 }
 
+fn question_run(caller: &Caller<'_>) -> Result<protocol::model::RunId, ApiError> {
+    caller.session.agent_capabilities.as_ref().map(|c| c.run).ok_or_else(|| invalid(protocol::worker::ASK_PARENT))
+}
+
 pub(super) async fn ask(caller: &Caller<'_>, params: &Map<String, Value>) -> Result<Value, ApiError> {
     let args: Ask = messages::args(params)?;
     let saved = caller
         .write_chat(ASK_QUESTION, call_of(params).as_ref(), args, async |args, op| {
             let questions = args.questions.into_iter().map(Item::checked).collect::<Result<Vec<_>, _>>()?;
             ChatQuestion::check_group(&questions).map_err(|e| invalid(e.to_string()))?;
-            let run =
-                caller.session.agent_capabilities.as_ref().ok_or_else(|| invalid(protocol::worker::ASK_PARENT))?.run;
+            let run = question_run(caller)?;
             let session = caller.hub.live_session(&caller.session.id).await?;
             let id = ApprovalId::from(new_id());
             op.run(session.ask_question(run, id.clone(), questions)).await?;
@@ -121,6 +138,31 @@ pub(super) async fn ask(caller: &Caller<'_>, params: &Map<String, Value>) -> Res
         .await?;
     let Saved::Question(id) = saved else { return Err(internal("wrong receipt for a question")) };
     Ok(json!({"question_id":id}))
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Withdraw {
+    question_id: ApprovalId,
+    why: String,
+}
+
+pub(super) async fn withdraw(caller: &Caller<'_>, params: &Map<String, Value>) -> Result<Value, ApiError> {
+    let args: Withdraw = messages::args(params)?;
+    let saved = caller
+        .write_chat(WITHDRAW_QUESTION, call_of(params).as_ref(), args, async |args, op| {
+            let why = args.why.trim();
+            if why.is_empty() {
+                return Err(invalid("Say why you’re withdrawing the question."));
+            }
+            let run = question_run(caller)?;
+            let session = caller.hub.live_session(&caller.session.id).await?;
+            op.run(session.withdraw_question(run, args.question_id.clone(), why.to_owned())).await?;
+            Ok(Saved::Question(args.question_id))
+        })
+        .await?;
+    let Saved::Question(id) = saved else { return Err(internal("wrong receipt for a withdrawal")) };
+    Ok(json!({"question_id":id,"withdrawn":true}))
 }
 
 #[derive(Deserialize, Serialize)]

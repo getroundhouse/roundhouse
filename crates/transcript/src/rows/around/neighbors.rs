@@ -10,7 +10,7 @@ use gpui_kit::SharedString;
 use protocol::capability::approvals::{ApprovalMode, Decision};
 use protocol::capability::asking::Question;
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{ApprovalId, ChatQuestion, Proposal, ProposalId, QuestionReply, RevisionNumber, Seq, ToolUseId};
+use protocol::model::{ApprovalId, Proposal, ProposalId, RevisionNumber, Seq, ToolUseId};
 use protocol::prompt::PromptFrom;
 use reply::{Answer, Reply};
 use settled::Settled;
@@ -23,6 +23,7 @@ use crate::attachments;
 use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
+use crate::rows::answered::{ChatAnswers, Outcome};
 use crate::transcript::{AtWork, Directed, DirectedKind, IdleCache, Model, ProposalCall};
 
 /// A result follows its call within a few events. One further away is drawn where it is.
@@ -110,7 +111,7 @@ impl Closes {
 
 pub(in super::super) enum Asked {
     Native { questions: Vec<Question>, settled: Settled },
-    Chat { questions: Vec<ChatQuestion>, reply: Option<QuestionReply>, by: Option<LiveChip> },
+    Chat { answers: ChatAnswers, by: Option<LiveChip> },
 }
 
 pub(in super::super) struct BlockAround {
@@ -217,7 +218,13 @@ impl Around {
     }
 
     fn read_question(&mut self, log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) {
-        if let EventBody::QuestionAsked { questions, reply, .. } = body {
+        if let EventBody::QuestionAsked { questions, reply, withdrawn, .. } = body {
+            self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
+            if let Some(why) = withdrawn {
+                let answers = ChatAnswers { questions: questions.clone(), outcome: Outcome::Withdrawn(why.clone()) };
+                self.asked = Some(Asked::Chat { answers, by: None });
+                return;
+            }
             let delivery = reply.as_ref().map(|sent| log.prompt_state(sent.prompt));
             let reply = if let Some(group) = m.questions.group(seq) {
                 // A queued replacement or a reopened editor takes precedence over the earlier attempt.
@@ -234,9 +241,10 @@ impl Around {
                 self.prompt = delivery.unwrap_or(PromptState::Taken);
                 reply.as_ref().filter(|_| self.prompt != PromptState::Dropped).map(|sent| &sent.reply)
             };
-            self.open = m.folds.is_open(&ItemKey::Event(seq, 0), Fold::Output);
             let by = reply.and_then(|r| r.by.as_ref()).and_then(|id| m.live_chip(seq, &Subject::Chat(id.clone())));
-            self.asked = Some(Asked::Chat { questions: questions.clone(), reply: reply.cloned(), by });
+            let outcome = reply.cloned().map_or(Outcome::Unanswered, Outcome::Reply);
+            let answers = ChatAnswers { questions: questions.clone(), outcome };
+            self.asked = Some(Asked::Chat { answers, by });
         }
     }
 

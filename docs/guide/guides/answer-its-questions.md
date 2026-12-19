@@ -22,6 +22,12 @@ If part of a question card scrolls out of view, choose **Review** above the comp
 
 On a phone, if a blocked goal covers the questions, tap their title to bring them forward.
 
+## When the agent withdraws a question
+
+If the agent no longer needs an answer, it can withdraw the whole card. Open the line marked **Withdrawn** to read the questions and the agent’s reason. The card leaves **Review** and any draft on it is cleared without being sent.
+
+Only the main agent in the chat that asked can withdraw the card. Once you or another agent sends an answer, the card can’t be withdrawn while the answer is queued or after it arrives.
+
 ## After you send
 
 If the agent has finished its turn, your answer can start another one.

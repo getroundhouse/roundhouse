@@ -35,6 +35,7 @@ pub fn needs(body: &EventBody) -> Vec<Capability> {
         // The hub records the first three itself, so they have no run to claim anything.
         EventBody::CompactionAsked { .. }
         | EventBody::QuestionAsked { .. }
+        | EventBody::QuestionWithdrawn { .. }
         | EventBody::CacheExpired { .. }
         | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }

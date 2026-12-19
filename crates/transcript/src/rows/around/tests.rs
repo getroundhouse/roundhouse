@@ -19,6 +19,7 @@ use crate::fixtures::{
 };
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
+use crate::rows::answered::Outcome;
 use crate::transcript::{AtWork, Model};
 
 #[test]
@@ -38,13 +39,14 @@ fn a_recorded_block_is_known_by_its_place_in_its_message() {
 #[test]
 fn read_only_history_keeps_the_question_when_there_is_no_editor() {
     let question = protocol::model::ChatQuestion { question: asked_as("Where?", &[], false), context: None };
-    let body = EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None };
+    let body =
+        EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None, withdrawn: None };
     let history = log([event(Seq::FIRST, body.clone())]);
     let row = Around::read(&history, &Model::default(), Seq::FIRST, &body);
     assert!(row.card.is_none());
-    let Some(Asked::Chat { questions, reply, .. }) = row.asked else { panic!("missing question") };
-    assert_eq!(questions[0].question.text, "Where?");
-    assert_eq!(reply, None);
+    let Some(Asked::Chat { answers, .. }) = row.asked else { panic!("missing question") };
+    assert_eq!(answers.questions[0].question.text, "Where?");
+    assert!(matches!(answers.outcome, Outcome::Unanswered));
 }
 
 #[test]
