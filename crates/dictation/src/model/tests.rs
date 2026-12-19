@@ -9,7 +9,7 @@ use logging::testing::Logs;
 use models::{ModelFile, ModelFiles};
 
 use super::finding::THREAD;
-use super::loading::timed;
+use super::loading::retrying_once;
 use super::{Failure, Load, Model, Readiness, RunsHere, Setup};
 use crate::fake::FakeEngine;
 use crate::{AudioIn, DoesntRunHere, Engine, EngineError, Hints, Language};
@@ -135,10 +135,23 @@ fn a_load_that_ends_while_its_off_is_let_go_of_and_turning_it_on_after_loads_it_
 }
 
 #[test]
-fn a_model_that_cant_load_says_why_and_loads_again_when_tried_again() {
+fn a_model_that_cant_load_once_is_loaded_again_before_it_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let (damaged_once, loads) = counted(1);
     let model = model(dir.path(), &[], "", damaged_once);
+
+    model.turn_on();
+
+    // A failure that showed would stay until it's tried again.
+    until(&model, "it to be ready without being tried again", |stands| matches!(stands, Readiness::Ready));
+    assert_eq!(loads.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn a_model_that_cant_load_twice_says_why_and_loads_again_when_tried_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (damaged_twice, loads) = counted(2);
+    let model = model(dir.path(), &[], "", damaged_twice);
 
     model.turn_on();
 
@@ -146,9 +159,10 @@ fn a_model_that_cant_load_says_why_and_loads_again_when_tried_again() {
     let Readiness::Failed(failure) = model.readiness() else { unreachable!() };
     assert!(matches!(*failure, Failure::Prepare(_)));
     assert_eq!((failure.step(), failure.why("this Mac").as_str()), ("prepare", "its files are damaged."));
+    assert_eq!(loads.load(Ordering::SeqCst), 2);
     model.retry();
     until(&model, "it to be ready once it loaded again", |stands| matches!(stands, Readiness::Ready));
-    assert_eq!(loads.load(Ordering::SeqCst), 2);
+    assert_eq!(loads.load(Ordering::SeqCst), 3);
 }
 
 #[test]
@@ -267,15 +281,18 @@ fn deleting_the_model_lets_go_of_it_and_has_it_ready_again_once_its_gone_if_its_
 }
 
 #[test]
-fn a_model_that_loads_is_logged_with_how_long_it_took_and_one_that_fails_is_left_to_what_asked() {
+fn a_model_that_loads_is_logged_with_how_long_it_took_and_one_that_fails_twice_is_left_to_what_asked() {
     let logs = Logs::capture();
 
-    assert!(timed(&fake(), Path::new("")).is_ok());
-    let broken: Load = Arc::new(|_| Err(EngineError("its files are damaged".to_string())));
-    assert!(timed(&broken, Path::new("")).is_err());
+    assert!(retrying_once(&counted(1).0, Path::new("")).is_ok());
+    assert!(retrying_once(&counted(2).0, Path::new("")).is_err());
 
     let events = logs.events();
-    let [loaded] = events.as_slice() else { panic!("{events:#?}") };
+    let [retried, loaded, retried_again] = events.as_slice() else { panic!("{events:#?}") };
     assert_eq!(loaded["event"], "dictation.model_loaded");
     assert!(loaded["fields"]["took_ms"].is_u64(), "{loaded}");
+    for retried in [retried, retried_again] {
+        assert_eq!(retried["event"], "dictation.model_load_retried");
+        assert_eq!(retried["fields"]["error"], "its files are damaged", "{retried}");
+    }
 }
