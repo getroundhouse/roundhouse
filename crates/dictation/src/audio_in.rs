@@ -1,4 +1,4 @@
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum AudioIn {
     /// What the microphone hears from when the recording starts until it's stopped.
     /// With no choice, follow the system default at the start of each recording.
@@ -7,7 +7,8 @@ pub enum AudioIn {
     /// system can be relied on to have one a program can play into.
     #[cfg(any(test, feature = "testing"))]
     Fed,
-    /// The same test audio, with the result of opening a named microphone before any speech.
+    /// The same test audio, with the result of opening a named microphone before any speech, once the test sends it,
+    /// as a real one can take a while to open.
     #[cfg(any(test, feature = "testing"))]
-    FedFrom(Result<sound::InputDevice, sound::MicrophoneError>),
+    FedFrom(flume::Receiver<Result<sound::InputDevice, sound::MicrophoneError>>),
 }

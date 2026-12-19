@@ -75,7 +75,11 @@ impl Field {
                 cx.notify();
             });
         });
-        self.line.update(cx, |line, cx| line.listen(dictating.recording.levels(), cx));
+        // The line shows once the microphone hears, so a slow opening, such as iOS fading out music, doesn't look like
+        // listening.
+        if !dictating.recording.opens_a_microphone() {
+            self.line.update(cx, |line, cx| line.listen(dictating.recording.levels(), cx));
+        }
         self.underway = Some(Underway { started, dictating, before, submit: false, _hearing: hearing });
         cx.notify();
     }
@@ -109,7 +113,13 @@ impl Field {
         let Some(underway) = self.underway.as_mut() else { return };
         match underway.dictating.heard(update, more) {
             None => {}
-            Some(Heard::Keep(kept)) => source::keep(*kept, cx),
+            Some(Heard::Opened(kept)) => {
+                let levels = underway.dictating.recording.levels();
+                self.line.update(cx, |line, cx| line.listen(levels, cx));
+                if let Some(kept) = kept {
+                    source::keep(*kept, cx);
+                }
+            }
             Some(Heard::Final(text)) => self.put_in(&text, window, cx),
             Some(Heard::Nothing) => cx.emit(Event::Error(NOTHING_HEARD.to_string())),
             Some(Heard::Failed(error)) => {

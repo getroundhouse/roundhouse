@@ -156,7 +156,9 @@ fn record(
         #[cfg(any(test, feature = "testing"))]
         AudioIn::Fed => None,
         #[cfg(any(test, feature = "testing"))]
-        AudioIn::FedFrom(opened) => {
+        AudioIn::FedFrom(opening) => {
+            // A test that lets go of its opening without sending one ends the recording as cancelling does.
+            let Ok(opened) = opening.recv() else { return Ok(None) };
             cancelled.send_unless_set(&updates, Update::Opened(opened?));
             None
         }

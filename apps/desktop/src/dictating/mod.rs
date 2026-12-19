@@ -11,7 +11,7 @@ mod words;
 pub(crate) use client_ui::dictation_model::{observe, observe_in, observe_progress, retry};
 pub use client_ui::dictation_status::{DELETE, RETRY, STATUS};
 #[cfg(any(test, feature = "testing"))]
-pub use dictation_ui::inputs::{microphone_lists, show_microphones};
+pub use dictation_ui::inputs::{finish_openings, hold_openings, microphone_lists, show_microphones};
 pub use elsewhere::{FIX as ELSEWHERE_FIX, STATUS as ELSEWHERE_STATUS};
 pub use keeping::{DELETE as DELETE_RECORDINGS, STATUS as RECORDINGS_STATUS};
 #[cfg(any(test, feature = "testing"))]

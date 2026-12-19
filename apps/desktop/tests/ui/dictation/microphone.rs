@@ -22,10 +22,14 @@ fn inputs(ui: &mut Ui, connected: bool) {
     ui.frame();
 }
 
-pub(super) fn disconnect_chosen(ui: &mut Ui) {
+pub(super) fn choose_desk(ui: &mut Ui) {
     inputs(ui, true);
     ui.right_click(MICROPHONE);
     ui.click_menu_item("Desk");
+}
+
+pub(super) fn disconnect_chosen(ui: &mut Ui) {
+    choose_desk(ui);
     inputs(ui, false);
 }
 

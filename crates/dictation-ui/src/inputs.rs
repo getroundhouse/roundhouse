@@ -123,7 +123,12 @@ struct TestInputs {
     inputs: Microphones,
     reads: std::cell::Cell<usize>,
     last: std::cell::RefCell<Option<MicrophoneOptions>>,
+    holding: std::cell::Cell<bool>,
+    held: std::cell::RefCell<Vec<(flume::Sender<Opened>, Opened)>>,
 }
+
+#[cfg(any(test, feature = "testing"))]
+type Opened = Result<sound::InputDevice, MicrophoneError>;
 
 #[cfg(any(test, feature = "testing"))]
 impl gpui_kit::Global for TestInputs {}
@@ -143,6 +148,21 @@ pub fn last_recording(cx: &App) -> Option<MicrophoneOptions> {
     cx.global::<TestInputs>().last.borrow().clone()
 }
 
+/// A chosen microphone that starts recording from now on stays opening until [`finish_openings`].
+#[cfg(any(test, feature = "testing"))]
+pub fn hold_openings(cx: &mut App) {
+    cx.default_global::<TestInputs>().holding.set(true);
+}
+
+#[cfg(any(test, feature = "testing"))]
+pub fn finish_openings(cx: &mut App) {
+    let test = cx.default_global::<TestInputs>();
+    test.holding.set(false);
+    for (open, opened) in test.held.take() {
+        let _ = open.send(opened);
+    }
+}
+
 #[cfg(any(test, feature = "testing"))]
 fn fed(options: MicrophoneOptions, cx: &App) -> AudioIn {
     if let Some(test) = cx.try_global::<TestInputs>() {
@@ -154,5 +174,12 @@ fn fed(options: MicrophoneOptions, cx: &App) -> AudioIn {
         sample_rate: dictation::SAMPLE_RATE,
         channels: 1,
     });
-    AudioIn::FedFrom(opened)
+    let (open, opening) = flume::bounded(1);
+    let test = cx.global::<TestInputs>();
+    if test.holding.get() {
+        test.held.borrow_mut().push((open, opened));
+    } else {
+        let _ = open.send(opened);
+    }
+    AudioIn::FedFrom(opening)
 }

@@ -193,12 +193,12 @@ fn heard(update: dictation::Update, more: &flume::Receiver<dictation::Update>, c
     let elsewhere = cx.global_mut::<Elsewhere>();
     let Some(Underway::Dictating(said)) = elsewhere.underway.as_mut() else { return };
     match said.dictating.heard(update, more) {
-        Some(Heard::Keep(kept)) => return source::keep(*kept, cx),
+        Some(Heard::Opened(Some(kept))) => return source::keep(*kept, cx),
         Some(Heard::Final(text)) => said.finals.push(text),
         Some(Heard::Failed(DictationError::Microphone(sound::MicrophoneError::Disconnected(_)))) => {
             return disconnected(cx);
         }
-        Some(Heard::Nothing | Heard::Failed(_)) | None => {}
+        Some(Heard::Opened(None) | Heard::Nothing | Heard::Failed(_)) | None => {}
     }
     if let Some(strip) = elsewhere.strip.as_ref().map(Floating::strip) {
         let words = said.words();

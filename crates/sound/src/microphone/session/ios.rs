@@ -12,7 +12,8 @@ use objc2_avf_audio::{
     AVAudioSession, AVAudioSessionCategoryOptions as Options, AVAudioSessionCategoryPlayAndRecord,
     AVAudioSessionInterruptionNotification, AVAudioSessionInterruptionType, AVAudioSessionInterruptionTypeKey,
     AVAudioSessionModeDefault, AVAudioSessionPortBuiltInMic, AVAudioSessionPortDescription as Port,
-    AVAudioSessionRouteChangeNotification, AVAudioSessionSetActiveOptions,
+    AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReason, AVAudioSessionRouteChangeReasonKey,
+    AVAudioSessionSetActiveOptions,
 };
 use objc2_foundation::{NSError, NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSString};
 use parking_lot::Mutex;
@@ -28,6 +29,10 @@ pub(in crate::microphone) struct Session {
 }
 
 struct Lease;
+
+/// How long a start waits for activation's route change. Long enough for a phone under load, and short enough that a
+/// start iOS posts none for is held up only briefly.
+const ACTIVATION_CHANGE: Duration = Duration::from_secs(1);
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
@@ -98,7 +103,8 @@ fn shared() -> Retained<AVAudioSession> {
 }
 
 fn options(pause_media: bool) -> Options {
-    let mut options = Options::AllowBluetoothA2DP | Options::AllowBluetoothHFP;
+    // Without the speaker, recording sends every app's sound to the earpiece, so music playing alongside goes quiet.
+    let mut options = Options::AllowBluetoothA2DP | Options::AllowBluetoothHFP | Options::DefaultToSpeaker;
     if !pause_media {
         options |= Options::MixWithOthers;
     }
@@ -177,6 +183,14 @@ impl Lease {
         }
         let session = shared();
         let before = Settings::of(&session);
+        // CPAL ends a stream that hears a category change, and iOS can post activation's before or after `setActive`
+        // returns. So listen from before the category is set, and build no stream until the change has arrived.
+        let (notify, recategorized) = flume::bounded(1);
+        let _observer = Observer::new(route, move |notification| {
+            if category_changed(notification) {
+                let _ = notify.try_send(());
+            }
+        });
         configure(&session, options(pause_media))?;
         if let Some(mic) = choice {
             let port = find(&session, mic)?;
@@ -191,6 +205,7 @@ impl Lease {
         // SAFETY: changes to the app's session are serialized by HELD.
         unsafe { session.setActive_error(true) }.map_err(|e| refused(&e))?;
         let active = Held { count: 1, pause_media, input: choice.map(|mic| mic.id.clone()), _restore: before };
+        super::route::changed(&recategorized, closed, Instant::now() + ACTIVATION_CHANGE)?;
         if let Some(mic) = choice {
             select(&session, mic, route, closed)?;
         }
@@ -296,10 +311,19 @@ fn refused(error: &NSError) -> MicrophoneError {
 
 fn began(notification: &NSNotification) -> bool {
     // SAFETY: as in `Session::start`.
-    let Some(key) = (unsafe { AVAudioSessionInterruptionTypeKey }) else { return false };
-    let kind = notification.userInfo().and_then(|info| info.objectForKey(key));
-    let kind = kind.and_then(|kind| kind.downcast::<NSNumber>().ok());
-    kind.is_some_and(|kind| {
-        AVAudioSessionInterruptionType(kind.unsignedIntegerValue()) == AVAudioSessionInterruptionType::Began
+    let kind = number(notification, unsafe { AVAudioSessionInterruptionTypeKey });
+    kind.is_some_and(|kind| AVAudioSessionInterruptionType(kind) == AVAudioSessionInterruptionType::Began)
+}
+
+fn category_changed(notification: &NSNotification) -> bool {
+    // SAFETY: as in `Session::start`.
+    let reason = number(notification, unsafe { AVAudioSessionRouteChangeReasonKey });
+    reason.is_some_and(|reason| {
+        AVAudioSessionRouteChangeReason(reason) == AVAudioSessionRouteChangeReason::CategoryChange
     })
+}
+
+fn number(notification: &NSNotification, key: Option<&NSString>) -> Option<usize> {
+    let value = notification.userInfo()?.objectForKey(key?)?;
+    Some(value.downcast::<NSNumber>().ok()?.unsignedIntegerValue())
 }

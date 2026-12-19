@@ -39,7 +39,8 @@ pub(crate) struct Dictating {
 }
 
 pub(crate) enum Heard {
-    Keep(Box<Keeping>),
+    /// The microphone opened, with what to keep of the recording if it waited for that.
+    Opened(Option<Box<Keeping>>),
     Final(String),
     Nothing,
     Failed(DictationError),
@@ -98,7 +99,7 @@ impl Dictating {
         match latest(first, more, &self.logged) {
             Update::Opened(device) => {
                 self.logged.opened(&device);
-                self.opened().map(Heard::Keep)
+                Some(Heard::Opened(self.opened()))
             }
             Update::Transcript { final_text, live } => {
                 self.live = live;
