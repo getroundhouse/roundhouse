@@ -31,7 +31,7 @@ pub(crate) fn spec(dir: &Path) -> AgentSpec {
         agent: AgentKind::Claude,
         cwd: dir.to_string_lossy().into_owned(),
         start: protocol::capability::conversation::Start::New { conversation: Some("s".into()) },
-        settings: agents::claude::description().defaults(),
+        settings: agents::claude::description().defaults(Some(&agents::claude::static_models())),
         env: vec![],
         tools_token: None,
         chat_questions: false,
@@ -127,7 +127,7 @@ exec sleep 100"#;
 }
 
 fn in_plan_mode(dir: &Path) -> AgentSpec {
-    let defaults = agents::claude::description().defaults();
+    let defaults = agents::claude::description().defaults(Some(&agents::claude::static_models()));
     AgentSpec { settings: Settings { mode: Some(fixtures::plan_mode()), ..defaults }, ..spec(dir) }
 }
 

@@ -47,13 +47,18 @@ mod tests {
     }
 
     #[test]
-    fn the_catalog_and_attachment_locations_are_independent_local_reads() {
-        for name in ["AgentCatalog.agent_list", "Attachments.location"] {
-            let method = ClientToHub::spec().method(name).unwrap();
-            assert_eq!(method.kind, rrpc::Kind::Query);
-            assert_eq!(method.timeout, Some(Duration::from_secs(3)));
-            assert!(!method.ordered);
-        }
+    fn the_catalog_streams_agents_and_models_while_refresh_and_attachments_stay_bounded() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("AgentCatalog.current").unwrap().kind, rrpc::Kind::State);
+        assert_eq!(spec.method("AgentCatalog.agent_list").unwrap_err(), rrpc::Error::Unsupported);
+        let refresh = spec.method("AgentCatalog.refresh").unwrap();
+        assert_eq!(refresh.kind, rrpc::Kind::Command);
+        assert_eq!(refresh.timeout, Some(Duration::from_secs(3)));
+        assert!(!refresh.ordered);
+        let attachments = spec.method("Attachments.location").unwrap();
+        assert_eq!(attachments.kind, rrpc::Kind::Query);
+        assert_eq!(attachments.timeout, Some(Duration::from_secs(3)));
+        assert!(!attachments.ordered);
     }
 
     #[test]

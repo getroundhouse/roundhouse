@@ -13,7 +13,9 @@ use test_hub::{
 };
 
 use crate::settings::{open_settings, signed_in_elsewhere};
-use crate::support::{SentBack, Ui, one_chat, open_on_the_chat, redirect_of, sidebar_row, with_a_chat};
+use crate::support::{
+    SentBack, Ui, one_chat, open_on_the_chat, open_on_the_chat_six, redirect_of, sidebar_row, with_a_chat,
+};
 
 pub(crate) fn plug_says(ui: &mut Ui<'_>, said: &str) -> bool {
     ui.labelled(said).iter().any(|plug| plug.path().last().is_some_and(|id| *id == "mcp".into()))
@@ -149,7 +151,7 @@ fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_s
     serving.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));
     hub.tool_servers().check_sign_ins();
     let button = || ElementId::from(format!("mcp-sign-in-{linear}"));
-    let mut ui = Ui::open_on(cx, &hub);
+    let mut ui = Ui::open_on_six(cx, &hub); // Goes at client protocol 7.
     ui.wait("the workspaces", |ui| ui.has(sidebar_row(&first)) && ui.has(sidebar_row(&second)));
     ui.click(sidebar_row(&first));
     ui.wait("the plug to say so", |ui| plug_says(ui, "MCP servers, Linear needs you to sign in"));
@@ -212,7 +214,7 @@ fn two_to_sign_in_to(script: ToolServerScript) -> (TestHub, ToolServerStandIn, S
 fn the_card_waits_for_the_first_sign_in_to_end_before_starting_another(cx: &mut TestAppContext) {
     let (hub, serving, chat) = two_to_sign_in_to(ToolServerScript::default());
     let asked: Asked = hub.asked();
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let mut ui = open_on_the_chat_six(cx, &hub, &chat); // Goes at client protocol 7.
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers, Linear, Notion need you to sign in"));
     open_card(&mut ui);
 
@@ -237,7 +239,7 @@ fn the_card_waits_for_the_first_sign_in_to_end_before_starting_another(cx: &mut 
 fn the_button_is_off_while_the_hub_is_away_and_says_why_where_theres_no_way_to_sign_in(cx: &mut TestAppContext) {
     let script = ToolServerScript { asks: ToolServerAsks::Nothing, ..ToolServerScript::default() };
     let (hub, _serving, chat) = two_to_sign_in_to(script);
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let mut ui = open_on_the_chat_six(cx, &hub, &chat); // Goes at client protocol 7.
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers, Linear, Notion need you to sign in"));
     open_card(&mut ui);
     ui.click("mcp-sign-in-notion");
@@ -259,7 +261,7 @@ fn a_server_that_wants_more_access_is_signed_in_to_again_from_the_card_or_from_s
     linear.url = serving.server();
     hub.tool_servers().add(&linear);
     let asked: Asked = hub.asked();
-    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let mut ui = open_on_the_chat_six(cx, &hub, &chat); // Goes at client protocol 7.
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers, Linear wants more access"));
     open_card(&mut ui);
     assert!(ui.shows_label("mcp-card", "Linear, Needs you to sign in again, Wants more access"));

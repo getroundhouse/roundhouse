@@ -1,14 +1,32 @@
-use protocol::client::ApiError;
-use protocol::client::agent_catalog::{Catalog, Choices, Entry};
-use protocol::model::ModelLookup;
+use std::collections::HashMap;
+
+use protocol::client::agent_catalog::{AgentDefault, Catalog, Choices, DefaultLogin, Entry};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{AccountId, AgentKind, ModelListKey, ModelLookup, UsageLimit};
 use tokio::sync::watch;
 
 use super::super::{Hub, observations};
-use crate::store::Scan;
+use super::catalog::ModelSource;
+use crate::store::{Scan, SessionLogin};
 
 impl Hub {
     pub(crate) fn catalog_changes(&self) -> watch::Receiver<()> {
         self.model_lists.changes.subscribe()
+    }
+
+    pub(super) async fn default_login_for(
+        &self,
+        agent: AgentKind,
+        heard: &HashMap<AccountId, Vec<UsageLimit>>,
+        now_ms: i64,
+    ) -> Result<DefaultLogin, ApiError> {
+        let heard = heard.clone();
+        match self.on_logins(move |logins| logins.selected(agent, &SessionLogin::NoneYet, &heard, now_ms)).await {
+            Ok(None) => Ok(DefaultLogin::Ambient),
+            Ok(Some(selected)) => Ok(DefaultLogin::Account(selected.account)),
+            Err(error) if error.code == ErrorCode::Conflict => Ok(DefaultLogin::Unavailable(error.message)),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) async fn model_choices(&self, scan: Scan) -> Result<(Catalog, Option<i64>), ApiError> {
@@ -18,28 +36,53 @@ impl Hub {
         let _changing = lists.changing.lock().await;
         let (through, accounts) = self.blocking(move |store| store.catalog_accounts(&scan)).await?;
         let now = self.now_ms();
+        let heard = self.observations.values_of::<observations::AccountLimits>();
         let mut expires = None;
-        let entries = lists
-            .held
-            .lock()
-            .iter()
-            .filter_map(|(key, held)| {
-                if let Some(id) = key.account() {
-                    let account = accounts.iter().find(|row| row.id == *id && row.works_for(key.agent(), now))?;
-                    expires = expires.into_iter().chain(account.held_login?.ends_at_ms).min();
+        let mut entries = Vec::new();
+        let mut defaults = Vec::new();
+
+        for offer in &self.agents {
+            match &offer.models {
+                ModelSource::Static(catalog) => {
+                    entries.push(Entry {
+                        key: ModelListKey::Static { agent: offer.kind() },
+                        choices: Choices::Ready(catalog.clone()),
+                    });
                 }
-                let previous = self.observation_value::<observations::ModelCatalog>(key);
-                let choices = match &held.list.borrow().lookup {
-                    ModelLookup::Asking => Choices::Refreshing { previous },
-                    ModelLookup::Failed { message } => Choices::Failed { previous, message: message.clone() },
-                    ModelLookup::Answered | ModelLookup::Unknown => match previous {
-                        Some(catalog) => Choices::Ready(catalog),
-                        None => Choices::Failed { previous: None, message: "Models unavailable".into() },
-                    },
+                ModelSource::Discoverable { .. } => {
+                    let login = self.default_login_for(offer.kind(), &heard, now).await?;
+                    if let DefaultLogin::Account(id) = &login
+                        && let Some(end) = accounts
+                            .iter()
+                            .find(|row| row.id == *id && row.works_for(offer.kind(), now))
+                            .and_then(|row| row.held_login.as_ref()?.ends_at_ms)
+                    {
+                        expires = expires.into_iter().chain([end]).min();
+                    }
+                    defaults.push(AgentDefault { agent: offer.kind(), login });
+                }
+            }
+        }
+
+        for (key, held) in lists.held.lock().iter() {
+            if let Some(id) = key.account() {
+                let Some(account) = accounts.iter().find(|row| row.id == *id && row.works_for(key.agent(), now)) else {
+                    continue;
                 };
-                Some(Entry { key: key.clone(), since: held.since, choices })
-            })
-            .collect();
-        Ok((Catalog { through, entries }, expires))
+                expires = expires.into_iter().chain(account.held_login.as_ref().and_then(|l| l.ends_at_ms)).min();
+            }
+            let previous = self.observation_value::<observations::ModelCatalog>(key);
+            let choices = match &held.list.borrow().lookup {
+                ModelLookup::Asking => Choices::Refreshing { previous },
+                ModelLookup::Failed { message } => Choices::Failed { previous, message: message.clone() },
+                ModelLookup::Answered | ModelLookup::Unknown => match previous {
+                    Some(catalog) => Choices::Ready(catalog),
+                    None => Choices::Failed { previous: None, message: "Models unavailable".into() },
+                },
+            };
+            entries.push(Entry { key: key.clone(), choices });
+        }
+
+        Ok((Catalog { through, agents: self.agent_list(), entries, defaults }, expires))
     }
 }

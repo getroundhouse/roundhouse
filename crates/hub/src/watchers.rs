@@ -7,7 +7,7 @@ use protocol::testing::ENV_TEST_HUB_WATCHERS;
 /// gates, aren't listed here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "testing"), derive(serde::Serialize, serde::Deserialize))]
-#[expect(clippy::struct_excessive_bools, reason = "six independent background watchers, each named for what it runs")]
+#[expect(clippy::struct_excessive_bools, reason = "seven independent background watchers, each named for what it runs")]
 pub struct Watchers {
     pub wait_deadlines: bool,
     pub pull_requests: bool,
@@ -17,6 +17,7 @@ pub struct Watchers {
     pub github_reach: bool,
     pub github_logins: bool,
     pub tool_sign_ins: bool,
+    pub model_catalog: bool,
 }
 
 impl Watchers {
@@ -27,6 +28,7 @@ impl Watchers {
         github_reach: true,
         github_logins: true,
         tool_sign_ins: true,
+        model_catalog: true,
     };
 }
 
@@ -40,6 +42,7 @@ impl Watchers {
         github_reach: false,
         github_logins: false,
         tool_sign_ins: false,
+        model_catalog: false,
     };
 
     /// What `var` gives for the variable [`Watchers::env`] names, as it wrote them, and otherwise [`Watchers::ALL`].
@@ -75,10 +78,18 @@ mod tests {
 
         #[test]
         fn a_hub_takes_the_watchers_a_test_gives_it(
-            [wait_deadlines, pull_requests, repo_links, github_reach, github_logins, tool_sign_ins] in
-                prop::array::uniform6(any::<bool>())
+            [wait_deadlines, pull_requests, repo_links, github_reach, github_logins, tool_sign_ins, model_catalog] in
+                prop::array::uniform7(any::<bool>())
         ) {
-            let given = Watchers { wait_deadlines, pull_requests, repo_links, github_reach, github_logins, tool_sign_ins };
+            let given = Watchers {
+                wait_deadlines,
+                pull_requests,
+                repo_links,
+                github_reach,
+                github_logins,
+                tool_sign_ins,
+                model_catalog,
+            };
             let (name, value) = given.env();
 
             let taken = Watchers::from_env(|asked| (asked == name).then(|| value.clone()));

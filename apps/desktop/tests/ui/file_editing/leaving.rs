@@ -11,7 +11,7 @@ use protocol::model::WorkspaceId;
 use test_hub::HeldList;
 
 use super::blocked::refused;
-use super::editing::{Editing, PATH, at, blocked_says, editing, numbered, open, says, where_it_is};
+use super::editing::{Editing, PATH, at, blocked_says, editing, editing_six, numbered, open, says, where_it_is};
 use crate::all_files::show_all_files;
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
 use crate::menus::{QUIT, choose};
@@ -327,7 +327,7 @@ fn hold_search(e: &mut Editing<'_>) -> HeldList {
 
 #[gpui_kit::test]
 fn quitting_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContext) {
-    let mut e = editing(cx, &numbered(3));
+    let mut e = editing_six(cx, &numbered(3));
     let search = hold_search(&mut e);
     let save = e.hub.wire().hold(|request| matches!(request, ClientRequest::WorkspaceFilePatch(_)));
     let commands = e.ui.view().hub().commands();
@@ -350,7 +350,7 @@ fn quitting_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContex
 /// does.
 #[gpui_kit::test]
 fn a_quit_without_the_menu_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContext) {
-    let mut e = editing(cx, &numbered(3));
+    let mut e = editing_six(cx, &numbered(3));
     let search = hold_search(&mut e);
     let commands = e.ui.view().hub().commands();
     e.type_at_the_end_of(2, "x");

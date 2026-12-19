@@ -41,6 +41,7 @@ pub struct TestHub {
     /// What the hub keeps in place of its files, which the harness reads and clears.
     pub(crate) files: FilesInMemory,
     pub(crate) credential_notices: tokio::task::JoinHandle<()>,
+    pub(crate) catalog_watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
     pub(crate) connections: Connections,
     pub(crate) scripted: Mutex<Option<ScriptedAgents>>,
     pub(crate) chosen: Chosen,
@@ -49,6 +50,8 @@ pub struct TestHub {
     pub(crate) attachment_bytes: Mutex<HashMap<AttachmentId, Vec<u8>>>,
     /// The hub's browser folder, which goes with the harness.
     pub(crate) _browser_dir: Option<tempfile::TempDir>,
+    /// Test-only resources kept alive until this [`TestHub`] drops (e.g. local stand-in servers).
+    pub(crate) kept: Mutex<Vec<Box<dyn std::any::Any + Send + Sync>>>,
 }
 
 /// Stops the hub as a hub that runs stops, and hangs up on its clients as its process ending would, so nothing it
@@ -57,6 +60,9 @@ pub struct TestHub {
 impl Drop for TestHub {
     fn drop(&mut self) {
         self.credential_notices.abort();
+        if let Some(watcher) = self.catalog_watcher.lock().take() {
+            watcher.abort();
+        }
         runtime::block_on(self.hub.stop());
         let broken = self.broken_laws();
         self.connections.hang_up();

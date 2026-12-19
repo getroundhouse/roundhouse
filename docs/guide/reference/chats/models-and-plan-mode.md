@@ -10,9 +10,9 @@ On an iPhone or iPad, tapping a repository in **New workspace** asks which agent
 
 For Codex, you can pick a model and effort before creating your first workspace. If the chat uses a [connected ChatGPT plan](../../guides/connect-codex.md), the hub asks OpenAI directly. It can show your choices before a sandbox starts. With the machine’s login, the hub asks the Codex CLI.
 
-All projects and workspaces using the same connected plan share its list. With the machine’s login, each repository and provider gets its own list.
+All projects and workspaces using the same connected plan share its list. With the machine’s login, each provider gets its own list.
 
-The hub refreshes the list the next time you need it after an hour. After a restart, it shows the saved list while it checks again. If a refresh fails, you can keep choosing from the saved list. The hub tries again on a later request. If there’s no list to show, choose **Retry**.
+The hub populates each list when a provider connects or an account changes. Connected plans and local or shared machines refresh every hour, and check again after a restart while showing the saved list. Per-workspace sandboxes without a connected plan reuse their saved list per bundled CLI version until Roundhouse updates it. If a refresh fails, you can keep choosing from the saved list while the hub backs off and tries again. If there’s no list to show, choose **Retry**.
 
 Antigravity uses the catalog in this Roundhouse build and starts with Gemini 4 Neon at High effort. Switching models keeps your effort when the model supports it. Otherwise the picker selects the model’s default.
 

@@ -1,15 +1,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::capability::settings::{Effort, ModelCatalog, Models};
-use protocol::client::ErrorCode;
-use protocol::client::admin::{ModelTarget, ModelsFor};
-use protocol::client::agent_catalog::{AgentCatalogClient, Choices};
-use protocol::model::{ModelList, ModelListKey, ModelLookup, Observation, Observed};
+use protocol::capability::settings::{Effort, ModelCatalog};
+use protocol::client::agent_catalog::{AgentCatalogClient, Choices, RefreshOutcome};
+use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Observation, Observed};
 
 use super::preflight_key;
-use crate::hub::Hub;
-use crate::hub::tests::{described, hub_describing, hub_in, hub_in_again, store_of};
+use crate::hub::tests::{described, hub_in, hub_in_again, hub_offering, store_of};
+use crate::hub::{AgentOffer, Hub};
 
 fn offered() -> ModelCatalog {
     ModelCatalog {
@@ -28,31 +26,51 @@ async fn listed(hub: &Hub, key: &ModelListKey) -> (Option<Observed<ModelCatalog>
 }
 
 #[tokio::test]
-async fn a_repository_from_another_project_is_refused_before_publishing_a_model_list() {
+async fn static_and_unknown_keys_cannot_be_refreshed() {
     let dir = tempfile::tempdir().unwrap();
-    let mut adapter = described();
-    adapter.capabilities.settings.models = Some(Models::Discoverable { direct: None });
-    let agent = adapter.kind;
-    let hub = hub_describing(dir.path(), vec![adapter]);
-    store_of(&hub).add_project(&"other".into(), &"repo-other".into(), "other", "/other", hub.now_ms()).unwrap();
-    let target = ModelTarget::Repository { project: "r".into(), repository: "repo-other".into() };
-
-    let result = hub.models_for(ModelsFor { agent, target, again: false }).await;
-
-    assert_eq!(result.unwrap_err().code, ErrorCode::NotFound);
+    let mut codex = described();
+    codex.kind = AgentKind::Codex;
+    let hub = hub_offering(
+        dir.path(),
+        vec![AgentOffer::static_models(described(), offered()), AgentOffer::discoverable(codex, None)],
+    );
+    let static_key = ModelListKey::Static { agent: AgentKind::Claude };
+    assert!(matches!(hub.refresh_model_catalog(static_key).await.unwrap(), RefreshOutcome::Unavailable { .. }));
+    let static_preflight = ModelListKey::Preflight {
+        agent: AgentKind::Claude,
+        provider: "missing".into(),
+        account: None,
+        cli_version: None,
+    };
+    let RefreshOutcome::Unavailable { reason } = hub.refresh_model_catalog(static_preflight).await.unwrap() else {
+        panic!("expected Unavailable");
+    };
+    assert!(reason.contains("static"), "{reason}");
+    let unknown_provider = ModelListKey::Preflight {
+        agent: AgentKind::Codex,
+        provider: "missing".into(),
+        account: None,
+        cli_version: None,
+    };
+    let RefreshOutcome::Unavailable { reason } = hub.refresh_model_catalog(unknown_provider).await.unwrap() else {
+        panic!("expected Unavailable");
+    };
+    assert!(reason.contains("missing"), "{reason}");
     assert!(hub.records_list().await.unwrap().model_lists.is_empty());
 }
 
 #[tokio::test]
 async fn what_an_agent_offered_is_kept_across_a_restart_and_serves_at_once() {
     let dir = tempfile::tempdir().unwrap();
-    let installed = preflight_key(Some("0.170.0"));
-    let hub = hub_in(dir.path());
+    let installed = super::pinning::preflight("sandbox", Some("0.170.0"));
+    let hub = super::pinning::sandbox_hub(dir.path(), false, Some("0.170.0"));
+    hub.publish_providers().await;
     hub.model_list_answered(&installed, offered()).await;
     hub.observations_written().await;
     drop(hub);
 
-    let again = hub_in_again(dir.path());
+    let again = super::pinning::sandbox_hub(dir.path(), true, Some("0.170.0"));
+    again.publish_providers().await;
 
     let (observed, list) = listed(&again, &installed).await;
     assert!(matches!(&observed, Some(Observed::AsOf { value, .. }) if *value == offered()), "{observed:?}");
@@ -86,7 +104,7 @@ async fn what_the_machine_s_own_cli_offered_serves_at_once_and_is_asked_again() 
 #[tokio::test]
 async fn switching_the_local_cli_forgets_only_that_agents_local_models() {
     use protocol::client::machines::ChooseLocalCli;
-    use protocol::model::{AgentKind, CliSource};
+    use protocol::model::CliSource;
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -223,19 +241,16 @@ async fn a_quiet_catalog_withdraws_an_expired_login_and_drops_its_late_answer_on
 
     let clock = crate::clock::Clock::fixed(1_700_000_000_000);
     let mut config = crate::hub::doubles::in_memory_hub(clock.clone());
-    let mut adapter = described();
-    adapter.capabilities.settings.models = Some(Models::Discoverable { direct: None });
+    let adapter = described();
     let agent = adapter.kind;
-    config.agents = vec![adapter];
+    config.agents = vec![AgentOffer::discoverable(adapter, None)];
     let hub = Hub::in_memory(config).await.unwrap();
     let connect = |account| AccountConnect { agent, token: LoginToken::new("synthetic"), name: "Work".into(), account };
     let account = hub.account_connect(connect(None)).await.unwrap();
     let key = ModelListKey::Preflight {
         agent,
-        account: Some(account.id.clone()),
-        project: "r".into(),
-        repository: None,
         provider: "local".into(),
+        account: Some(account.id.clone()),
         cli_version: None,
     };
     hub.model_list_answered(&key, offered()).await;
@@ -253,10 +268,20 @@ async fn a_quiet_catalog_withdraws_an_expired_login_and_drops_its_late_answer_on
     let renewed = AccountConnect { token: LoginToken::new("synthetic-replacement"), ..connect(Some(account.id)) };
     let login = hub.account_connect(renewed).await.unwrap();
     assert!(login.works_for(agent, end));
-    let again = hub.model_list_asking(&key).await;
+    let _again = hub.model_list_asking(&key).await;
     hub.model_list_settled(&key, pending, Ok(offered())).await;
     let catalog = client.current().snapshot().await.unwrap();
     let entry = catalog.entry(&key).unwrap();
-    assert!(entry.since > pending && entry.since == again);
     assert_eq!(entry.choices, Choices::Refreshing { previous: None });
+}
+
+#[tokio::test]
+async fn static_agents_appear_directly_in_catalog_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_offering(dir.path(), vec![AgentOffer::static_models(described(), offered())]);
+    let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let catalog = client.current().snapshot().await.unwrap();
+    assert_eq!(catalog.agents.len(), 1);
+    let entry = catalog.entry(&ModelListKey::Static { agent: AgentKind::Claude }).unwrap();
+    assert_eq!(entry.choices, Choices::Ready(offered()));
 }

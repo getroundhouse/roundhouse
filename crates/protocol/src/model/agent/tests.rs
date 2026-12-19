@@ -2,7 +2,7 @@ use serde_json::json;
 
 use super::*;
 use crate::capability::approvals::{ApprovalMode, ModeChoice, Modes, Unasked};
-use crate::capability::settings::{Effort, ModelCatalog, ModelOffer, Models, Settings};
+use crate::capability::settings::{Effort, ModelCatalog, ModelOffer, Settings};
 use crate::fixtures::offer;
 
 const OPUS: ModelName = ModelName::named("opus");
@@ -11,18 +11,14 @@ const HAIKU: ModelName = ModelName::named("haiku");
 
 /// An agent offered Opus at two levels and Haiku at one, starting a chat on Opus at High, with plan mode as well as
 /// full access, which compacts when asked.
-fn described() -> AgentDescription {
+fn described() -> (AgentDescription, ModelCatalog) {
     let mut claims = crate::capability::Capabilities::default();
     claims.approvals.modes = Some(crate::fixtures::modes());
     claims.settings.effort = Some(crate::capability::Claimed {});
-    let offered = vec![
-        offer("opus", "Opus", &[Effort::Low, Effort::High], Effort::High),
-        offer("haiku", "Haiku", &[Effort::Low], Effort::Low),
-    ];
-    claims.settings.models = Some(Models::Static(ModelCatalog { offered, default_model: Some(OPUS) }));
+    claims.settings.models = Some(crate::capability::Claimed {});
     claims.context.compaction =
         Some(crate::capability::context::Compaction { keeping: crate::capability::context::Keeping::Read });
-    AgentDescription {
+    let agent = AgentDescription {
         sign_in: None,
         capabilities: claims,
         kind: AgentKind::Claude,
@@ -30,7 +26,12 @@ fn described() -> AgentDescription {
         managed_version: None,
         usage_heading: "Agent usage".to_string(),
         login: None,
-    }
+    };
+    let offered = vec![
+        offer("opus", "Opus", &[Effort::Low, Effort::High], Effort::High),
+        offer("haiku", "Haiku", &[Effort::Low], Effort::Low),
+    ];
+    (agent, ModelCatalog { offered, default_model: Some(OPUS) })
 }
 
 fn setting(effort: Option<Effort>, mode: Option<ApprovalMode>) -> Settings {
@@ -39,29 +40,29 @@ fn setting(effort: Option<Effort>, mode: Option<ApprovalMode>) -> Settings {
 
 #[test]
 fn a_chat_is_given_only_an_effort_and_a_mode_its_agent_is_offered_and_any_model() {
-    let agent = described();
+    let (agent, models) = described();
     let plan = crate::fixtures::plan_mode();
 
-    assert_eq!(agent.takes(&setting(Some(Effort::High), Some(plan))), Ok(()));
-    assert_eq!(agent.takes(&Settings::default()), Ok(()), "nothing to change");
-    assert_eq!(agent.takes(&setting(Some(Effort::Max), None)), Err(NotOffered::Effort));
-    assert_eq!(agent.takes(&setting(Some(Effort::Unknown), None)), Err(NotOffered::Effort));
+    assert_eq!(agent.takes(Some(&models), &setting(Some(Effort::High), Some(plan))), Ok(()));
+    assert_eq!(agent.takes(Some(&models), &Settings::default()), Ok(()), "nothing to change");
+    assert_eq!(agent.takes(Some(&models), &setting(Some(Effort::Max), None)), Err(NotOffered::Effort));
+    assert_eq!(agent.takes(Some(&models), &setting(Some(Effort::Unknown), None)), Err(NotOffered::Effort));
     let haiku_high = Settings { model: Some(HAIKU), effort: Some(Effort::High), ..Settings::default() };
-    assert_eq!(agent.takes(&haiku_high), Err(NotOffered::Effort), "a level only another model is offered");
+    assert_eq!(agent.takes(Some(&models), &haiku_high), Err(NotOffered::Effort), "a level only another model offers");
     let asks_first = ApprovalMode { unasked: Unasked::Reads, plan: false, ..plan };
-    assert_eq!(agent.takes(&setting(None, Some(asks_first))), Err(NotOffered::Mode), "one it doesn't offer");
-    let mut planless = described();
+    assert_eq!(agent.takes(Some(&models), &setting(None, Some(asks_first))), Err(NotOffered::Mode));
+    let mut planless = agent.clone();
     planless.capabilities.approvals.modes.as_mut().unwrap().others.clear();
-    assert_eq!(planless.takes(&setting(None, Some(plan))), Err(NotOffered::Mode));
+    assert_eq!(planless.takes(Some(&models), &setting(None, Some(plan))), Err(NotOffered::Mode));
     assert_eq!(planless.modes(), [crate::fixtures::full_access()]);
-    assert_eq!(described().default_mode(), Some(crate::fixtures::full_access()));
+    assert_eq!(agent.default_mode(), Some(crate::fixtures::full_access()));
     let speedy = Settings { speed: Some(crate::capability::settings::Speed::Fast), ..Settings::default() };
-    assert_eq!(agent.takes(&speedy), Err(NotOffered::Settings), "a setting it doesn't claim");
+    assert_eq!(agent.takes(Some(&models), &speedy), Err(NotOffered::Settings), "a setting it doesn't claim");
 }
 
 /// Claude offered Opus at five levels, starting a chat on it at Extra high, Sonnet at the same five, starting at High,
 /// and Haiku with no effort, in full access with plan mode as well.
-fn offering_three() -> AgentDescription {
+fn offering_three() -> (AgentDescription, ModelCatalog) {
     let efforts = [Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max];
     let no_effort =
         ModelOffer { efforts: Vec::new(), default_effort: None, ..offer("haiku", "Haiku", &[], Effort::Low) };
@@ -70,36 +71,36 @@ fn offering_three() -> AgentDescription {
         offer("sonnet", "Sonnet", &efforts, Effort::High),
         no_effort,
     ];
-    let mut claude = crate::fixtures::claude();
-    claude.capabilities.settings.models = Some(Models::Static(ModelCatalog { offered, default_model: Some(OPUS) }));
-    claude
+    (crate::fixtures::claude(), ModelCatalog { offered, default_model: Some(OPUS) })
 }
 
 #[test]
 fn a_model_an_effort_or_a_mode_the_agent_doesnt_offer_is_refused_in_words_that_say_what_it_offers() {
-    let claude = offering_three();
-    let mut planless = offering_three();
+    let (claude, three) = offering_three();
+    let (small, two) = described();
+    let mut planless = claude.clone();
     planless.capabilities.approvals.modes.as_mut().unwrap().others.clear();
-    let mut codex = AgentDescription { kind: AgentKind::Codex, ..offering_three() };
-    codex.capabilities.settings.models = Some(Models::Discoverable { direct: None });
+    let codex = AgentDescription { kind: AgentKind::Codex, ..claude.clone() };
     let asks_first = ApprovalMode { unasked: Unasked::Reads, ..crate::fixtures::full_access() };
-    let mut starts_asking = offering_three();
+    let mut starts_asking = claude.clone();
     starts_asking.capabilities.approvals.modes = Some(Modes { default: asks_first, others: Vec::new() });
     let turbo = Effort::parse("turbo").unwrap();
 
     let refused = [
-        (&claude, Some(ModelName::named("opus-4")), None, None),
-        (&claude, None, Some(turbo), None),
-        (&claude, Some(HAIKU), Some(Effort::High), None),
-        (&planless, None, None, Some(ModeChoice::Plan)),
-        (&codex, Some(OPUS), None, None),
-        (&claude, None, None, Some(ModeChoice::Unknown)),
-        (&claude, Some(SONNET), Some(Effort::Unknown), None),
-        (&starts_asking, None, None, Some(ModeChoice::Plan)),
-        (&described(), Some(ModelName::named("opus-4")), None, None),
-        (&described(), Some(HAIKU), Some(Effort::Max), None),
+        (&claude, Some(&three), Some(ModelName::named("opus-4")), None, None),
+        (&claude, Some(&three), None, Some(turbo), None),
+        (&claude, Some(&three), Some(HAIKU), Some(Effort::High), None),
+        (&planless, Some(&three), None, None, Some(ModeChoice::Plan)),
+        (&codex, None, Some(OPUS), None, None),
+        (&claude, Some(&three), None, None, Some(ModeChoice::Unknown)),
+        (&claude, Some(&three), Some(SONNET), Some(Effort::Unknown), None),
+        (&starts_asking, Some(&three), None, None, Some(ModeChoice::Plan)),
+        (&small, Some(&two), Some(ModelName::named("opus-4")), None, None),
+        (&small, Some(&two), Some(HAIKU), Some(Effort::Max), None),
     ]
-    .map(|(agent, model, effort, mode)| agent.settings_for(model, effort, mode).unwrap_err().to_string());
+    .map(|(agent, models, model, effort, mode)| {
+        agent.settings_for(models, model, effort, mode).unwrap_err().to_string()
+    });
 
     assert_eq!(
         refused,
@@ -162,8 +163,8 @@ fn a_refusals_fact_is_its_first_sentence_without_what_to_ask_for_instead() {
 
 #[test]
 fn what_is_left_out_is_what_a_chat_that_names_nothing_starts_on_and_an_effort_left_out_is_the_models_default() {
-    let claude = offering_three();
-    let named = |model, effort, mode| claude.settings_for(model, effort, mode).unwrap();
+    let (claude, models) = offering_three();
+    let named = |model, effort, mode| claude.settings_for(Some(&models), model, effort, mode).unwrap();
     let plan = crate::fixtures::plan_mode();
 
     let chosen = [
@@ -178,93 +179,74 @@ fn what_is_left_out_is_what_a_chat_that_names_nothing_starts_on_and_an_effort_le
     assert_eq!(
         chosen,
         [
-            claude.defaults(),
+            claude.defaults(Some(&models)),
             settings(SONNET, Effort::High, claude.default_mode()),
             settings(OPUS, Effort::Low, Some(plan)),
             settings(HAIKU, Effort::Unset, Some(crate::fixtures::full_access())),
         ]
     );
     for each in &chosen {
-        assert_eq!(claude.takes(each), Ok(()), "{each:?}");
+        assert_eq!(claude.takes(Some(&models), each), Ok(()), "{each:?}");
     }
 }
 
 #[test]
 fn a_level_or_a_mode_from_a_newer_peer_is_never_taken_even_if_offered() {
     let newer_mode = ApprovalMode { unasked: Unasked::Unknown, ..crate::fixtures::full_access() };
-    let mut newer = described();
+    let (mut newer, _) = described();
     newer.capabilities.approvals.modes.as_mut().unwrap().others.push(newer_mode);
     let newer_level = offer("opus", "Opus", &[Effort::Unknown], Effort::Unknown);
-    newer.capabilities.settings.models =
-        Some(Models::Static(ModelCatalog { offered: vec![newer_level], default_model: None }));
+    let catalog = ModelCatalog { offered: vec![newer_level], default_model: None };
 
     let opus = Settings { model: Some(OPUS), effort: Some(Effort::Unknown), ..Settings::default() };
-    assert_eq!(newer.takes(&opus), Err(NotOffered::Effort));
-    assert_eq!(newer.takes(&setting(Some(Effort::Unknown), None)), Err(NotOffered::Effort));
-    assert_eq!(newer.takes(&setting(None, Some(newer_mode))), Err(NotOffered::Mode));
+    assert_eq!(newer.takes(Some(&catalog), &opus), Err(NotOffered::Effort));
+    assert_eq!(newer.takes(Some(&catalog), &setting(Some(Effort::Unknown), None)), Err(NotOffered::Effort));
+    assert_eq!(newer.takes(Some(&catalog), &setting(None, Some(newer_mode))), Err(NotOffered::Mode));
 }
 
 #[test]
 fn a_model_offered_is_called_by_its_label_and_any_other_has_none() {
-    let agent = described();
+    let (_, models) = described();
 
-    assert_eq!(agent.label(&HAIKU), Some("Haiku"));
-    assert_eq!(agent.label(&ModelName::named("claude-opus-5-5")), None);
+    assert_eq!(models.label(&HAIKU), Some("Haiku"));
+    assert_eq!(models.label(&ModelName::named("claude-opus-5-5")), None);
 }
 
-/// When the claims name no model that's offered, a chat starts on the first one offered, at its default effort.
+/// When the catalog names no model that's offered, a chat starts on the first one offered, at its default effort.
 #[test]
-fn a_chat_starts_on_the_model_its_claims_name_at_its_default_effort() {
-    let agent = described();
+fn a_chat_starts_on_the_model_its_catalog_names_at_its_default_effort() {
+    let (agent, mut models) = described();
     let starts = Settings {
         model: Some(OPUS),
         mode: Some(crate::fixtures::full_access()),
         effort: Some(Effort::High),
         ..Settings::default()
     };
-    assert_eq!(agent.defaults(), starts);
+    assert_eq!(agent.defaults(Some(&models)), starts);
+    assert_eq!(agent.defaults(None), Settings { mode: Some(crate::fixtures::full_access()), ..Settings::default() });
 
-    let mut unnamed = described();
-    let Some(Models::Static(catalog)) = &mut unnamed.capabilities.settings.models else { panic!("static") };
-    catalog.default_model = Some(ModelName::named("not-offered"));
-    catalog.offered.reverse();
-    assert_eq!((unnamed.defaults().model, unnamed.defaults().effort), (Some(HAIKU), Some(Effort::Low)), "the first");
-}
-
-#[test]
-fn a_kind_that_discovers_its_models_starts_a_chat_on_the_catalogs_default() {
-    let mut discovers = described();
-    discovers.capabilities.settings.models = Some(Models::Discoverable { direct: None });
-    assert!(discovers.models().is_empty());
-    assert_eq!(discovers.defaults(), Settings { mode: Some(crate::fixtures::full_access()), ..Settings::default() });
-
-    let offered = vec![
-        offer("orchard", "Orchard", &[Effort::Low], Effort::Low),
-        offer("meadow", "Meadow", &[Effort::Medium], Effort::Medium),
-    ];
-    let catalog = ModelCatalog { offered, default_model: Some(ModelName::named("meadow")) };
-    let there = discovers.with_catalog(catalog);
-
-    assert!(!there.discovers_models());
+    models.default_model = Some(ModelName::named("not-offered"));
+    models.offered.reverse();
     assert_eq!(
-        (there.defaults().model, there.defaults().effort),
-        (Some(ModelName::named("meadow")), Some(Effort::Medium))
+        (agent.defaults(Some(&models)).model, agent.defaults(Some(&models)).effort),
+        (Some(HAIKU), Some(Effort::Low)),
+        "the first"
     );
 }
 
 #[test]
 fn a_model_that_isnt_offered_takes_every_level_an_offered_one_does() {
-    let agent = described();
+    let (_, models) = described();
     let full_id = ModelName::named("claude-opus-5-5");
 
-    assert_eq!(agent.efforts_for(&full_id), [Effort::Low, Effort::High]);
-    assert_eq!(agent.effort_for_choice(&full_id, None), Effort::High);
-    assert_eq!(agent.efforts_for(&HAIKU), [Effort::Low], "an offered one takes its levels");
+    assert_eq!(models.efforts_for(&full_id), [Effort::Low, Effort::High]);
+    assert_eq!(models.effort_for_choice(&full_id, None), Effort::High);
+    assert_eq!(models.efforts_for(&HAIKU), [Effort::Low], "an offered one takes its levels");
 }
 
 #[test]
 fn it_compacts_when_asked_only_if_its_claims_say() {
-    let mut agent = described();
+    let (mut agent, _) = described();
     assert!(agent.compacts());
 
     agent.capabilities.context.compaction = None;
@@ -275,20 +257,21 @@ fn it_compacts_when_asked_only_if_its_claims_say() {
 /// What a newer hub adds is in the compatibility tests.
 #[test]
 fn on_the_wire_it_reads_as_it_was_written() {
-    let agent = described();
+    let (agent, _) = described();
     let wire = serde_json::to_value(&agent).unwrap();
     assert_eq!(
         wire,
         json!({ "kind": "claude", "name": "Agent", "usage_heading": "Agent usage", "capabilities": wire["capabilities"] })
     );
-    assert_eq!(wire["capabilities"]["settings"]["models"]["default_model"], "opus");
+    assert_eq!(wire["capabilities"]["settings"]["models"], json!({}));
     assert_eq!(serde_json::from_value::<AgentDescription>(wire).unwrap(), agent);
 }
 
 #[test]
 fn a_login_reads_as_it_was_written_and_one_that_doesnt_say_how_long_it_lasts_still_reads() {
     let login = LoginDescription { made_with: "agent make-token".to_string(), lasts_ms: Some(86_400_000) };
-    let agent = AgentDescription { login: Some(login.clone()), ..described() };
+    let (base, _) = described();
+    let agent = AgentDescription { login: Some(login.clone()), ..base };
 
     let wire = serde_json::to_value(&agent).unwrap();
     assert_eq!(wire["login"], json!({ "made_with": "agent make-token", "lasts_ms": 86_400_000 }));

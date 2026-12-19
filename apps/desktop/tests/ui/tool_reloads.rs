@@ -297,7 +297,7 @@ fn sign_in_and_cancel_keep_the_same_keyboard_stop_while_the_page_can_be_reopened
     let serving = TestHub::start_tool_server(ToolServerScript::default());
     let mut server = named("Linear", tool_server_needing_sign_in("linear"));
     server.url = serving.server();
-    hub.tool_servers().add(&server);
+    hub.tool_servers().add_to(&server, &hub.projects()[0].id);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the plug", |ui| ui.has("mcp"));
     tab_to_card(&mut ui);

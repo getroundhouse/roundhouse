@@ -1,5 +1,6 @@
-//! The opt-in worker keeps one tool listener across admitted connections.
+//! Worker 7 serves tool proxy, computer checks, and one-off preflight jobs on an admitted Iroh link.
 
+use std::future::ready;
 use std::io;
 use std::num::NonZeroU16;
 use std::ops::ControlFlow;
@@ -12,13 +13,16 @@ use protocol::model::{InstanceId, RunId, SessionId};
 use protocol::provider::machines::GithubCredentials;
 use protocol::worker::computer::{ComputerClient, Permission};
 use protocol::worker::connection::{StopOutcome, Worker as Control};
+use protocol::worker::preflight::{ModelDiscovery, ModelDiscoveryRequest, ModelDiscoverySubmission, Preflight};
 use protocol::worker::tool_proxy::{ListenOutcome, ToolProxy};
 use protocol::worker::v7::{HubToWorker, WorkerToHub, WorkerV7};
-use rrpc::{Context, Error, HandlerResult};
+use rrpc::{Admission, Context, Error, EventFeed, HandlerResult};
 use rrpc_iroh::Iroh;
+use rrpc_jobs::{Cancellation, Job, Jobs, Refusal, Run};
 use tokio::sync::watch;
 
-use super::{Config, DialFailed, dialing, worker};
+use super::super::{Config, DialFailed, dialing, worker};
+use super::preflight::{PreflightJobs, StatusFeed};
 use crate::InstanceClaim;
 use crate::tools::{Computers, ServeError, Tools};
 
@@ -71,16 +75,19 @@ type Listener = Tools<watch::Receiver<Option<HubLinkV7>>>;
 pub struct WorkerToolsV7 {
     connected: watch::Sender<Option<HubLinkV7>>,
     tools: Arc<Listener>,
+    preflight: Arc<PreflightJobs>,
 }
 
 impl WorkerToolsV7 {
-    pub fn new(config: &Config) -> Self {
-        Self::with_computers(config.build, worker::computers(config))
+    pub fn new(config: Config) -> Self {
+        let build = config.build;
+        let computers = worker::computers(&config);
+        Self::with_computers(build, computers, PreflightJobs::from_config(config))
     }
 
-    fn with_computers(build: Build, computers: Computers) -> Self {
+    fn with_computers(build: Build, computers: Computers, preflight: PreflightJobs) -> Self {
         let (connected, links) = watch::channel(None);
-        Self { connected, tools: Arc::new(Tools::new(links, build, computers)) }
+        Self { connected, tools: Arc::new(Tools::new(links, build, computers)), preflight: Arc::new(preflight) }
     }
 
     #[cfg(any(test, feature = "testing"))]
@@ -95,7 +102,11 @@ impl WorkerToolsV7 {
         machine: process::Environment,
         records: std::path::PathBuf,
     ) -> (Self, crate::TestToolsV7) {
-        let owner = Self::with_computers(build, Computers::new(helper, machine, records, computer::Limits::PRODUCT));
+        let clis = agents_managed::AgentClis::new(None, None, None, None);
+        let scratch = records.join("scratch");
+        let preflight = PreflightJobs::for_test(clis, scratch, records.clone(), machine.clone());
+        let owner =
+            Self::with_computers(build, Computers::new(helper, machine, records, computer::Limits::PRODUCT), preflight);
         let fixture = crate::TestToolsV7(owner.tools.clone());
         (owner, fixture)
     }
@@ -110,21 +121,18 @@ impl Drop for WorkerToolsV7 {
 
 struct Service {
     tools: Arc<Listener>,
+    preflight: Arc<PreflightJobs>,
     github: Arc<OnceLock<GithubCredentials>>,
     stop: Arc<Shutdown>,
 }
 
 impl Control for Service {
     fn build(&self, cx: Context) -> impl Future<Output = HandlerResult<String>> {
-        std::future::ready(cx.reply(self.tools.build.version().to_owned()))
+        ready(cx.reply(self.tools.build.version().to_owned()))
     }
 
     fn bind_github(&self, cx: Context, source: GithubCredentials) -> impl Future<Output = HandlerResult<()>> {
-        std::future::ready(if *self.github.get_or_init(|| source) == source {
-            cx.reply(())
-        } else {
-            Err(Error::Unauthorized)
-        })
+        ready(if *self.github.get_or_init(|| source) == source { cx.reply(()) } else { Err(Error::Unauthorized) })
     }
 
     async fn shutdown(&self, cx: Context) -> HandlerResult<StopOutcome> {
@@ -133,7 +141,8 @@ impl Control for Service {
         if self.stop.lose_reply.load(Ordering::SeqCst) {
             self.stop.wire.close(0u32.into(), b"lost shutdown reply");
         }
-        // The hub can keep this connection open after the reply. Stop accepting before acknowledging.
+        // The hub can keep this connection open after the reply. Stop accepting and reap jobs before acknowledging.
+        self.preflight.stop_all().await;
         self.tools.stop().await;
         cx.reply(StopOutcome::Stopping)
     }
@@ -158,7 +167,36 @@ impl ToolProxy for Service {
     }
 }
 
-/// Only for the explicit Worker 7 listener. The caller holds the instance claim for the entire loop.
+impl Preflight for Service {
+    fn start_models(
+        &self,
+        cx: Context,
+        job: Job<ModelDiscovery>,
+        request: ModelDiscoveryRequest,
+    ) -> impl Future<Output = HandlerResult<ModelDiscoverySubmission>> {
+        ready(self.preflight.start_models(job, request).and_then(|outcome| cx.reply(outcome)))
+    }
+}
+
+impl Jobs for Service {
+    fn status(&self, _cx: Context, run: Run) -> impl Future<Output = rrpc::Result<StatusFeed>> {
+        ready(self.preflight.status_feed(&run))
+    }
+
+    fn output(
+        &self,
+        _cx: Context,
+        _run: Run,
+    ) -> impl Future<Output = rrpc::Result<Admission<EventFeed<Vec<u8>, u64>, Refusal>>> {
+        ready(Ok(Admission::Refused(Refusal::UnknownOrExpired)))
+    }
+
+    fn cancel(&self, cx: Context, run: Run) -> impl Future<Output = HandlerResult<Cancellation>> {
+        ready(self.preflight.cancel(&run).and_then(|outcome| cx.reply(outcome)))
+    }
+}
+
+/// Serves Worker 7 connections while the caller holds the instance claim for the entire loop.
 pub async fn serve_dialing_v7<F>(
     dial: impl FnMut() -> F,
     _claim: &InstanceClaim,
@@ -184,6 +222,7 @@ where
     })
     .await
     .map(drop);
+    owner.preflight.stop_all().await;
     owner.tools.stop().await;
     result
 }
@@ -201,7 +240,8 @@ async fn serve(
         lose_listen: parking_lot::Mutex::default(),
         wire: wire.clone(),
     });
-    let service = Service { tools: owner.tools.clone(), github, stop: stop.clone() };
+    let service =
+        Service { tools: owner.tools.clone(), preflight: owner.preflight.clone(), github, stop: stop.clone() };
     let rpc = rrpc_runtime::Connection::<WorkerV7>::builder(Iroh::new(wire))
         .serve(HubToWorker::server(service))
         .start()

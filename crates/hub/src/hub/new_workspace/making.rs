@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::capability::settings::Settings;
-use protocol::client::admin::ModelTarget;
 use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
@@ -73,23 +72,22 @@ impl Hub {
         let again = self.made_earlier::<Workspace>(Some(&client_request_id)).await?.is_some();
         if !again
             && let (Some(agent), Some(model)) = (made_of.agent, made_of.model.as_ref())
-            && self.agent(agent)?.discovers_models()
+            && self.agent_offer(agent)?.discovers_models()
         {
-            let target = match &made_of.repository_id {
-                Some(repository) => {
-                    ModelTarget::Repository { project: project_id.clone(), repository: repository.clone() }
-                }
-                None => ModelTarget::Project(project_id.clone()),
-            };
-            let description = self.agent_for(agent, target).await?;
-            if description.label(model).is_none() {
+            let context =
+                crate::hub::ModelContext::Project { project: project_id.clone(), provider: made_of.provider.clone() };
+            let (description, catalog) = self.agent_for(agent, context).await?;
+            if catalog.label(model).is_none() {
                 return Err(ApiError::new(
                     ErrorCode::InvalidRequest,
                     "the selected model is no longer offered; choose another before sending",
                 ));
             }
             description
-                .takes(&Settings { model: Some(model.clone()), effort: made_of.effort.clone(), ..Settings::default() })
+                .takes(
+                    Some(&catalog),
+                    &Settings { model: Some(model.clone()), effort: made_of.effort.clone(), ..Settings::default() },
+                )
                 .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))?;
         }
         let files = self.dialog_files(&made_of, again).await?;

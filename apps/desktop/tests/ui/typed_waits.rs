@@ -20,7 +20,7 @@ fn catching_up(ui: &mut Ui<'_>, held: &test_hub::HeldList) {
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
 }
 
-fn a_rename_waits(ui: &mut Ui<'_>, hub_asked: &test_hub::Asked, held: &test_hub::HeldList, method: &str) {
+fn a_rename_waits(ui: &mut Ui<'_>, held: &test_hub::HeldList, title: impl Fn() -> Option<String>) {
     throughout(ui, "Rename stays off while the connection catches up", |ui| {
         let off = ui.off("rename-confirm");
         if !off {
@@ -34,26 +34,27 @@ fn a_rename_waits(ui: &mut Ui<'_>, hub_asked: &test_hub::Asked, held: &test_hub:
     ui.press("enter");
 
     assert!(ui.has_dialog(), "Enter left the dialog open");
-    assert_eq!(hub_asked.count(method), 0, "nothing was asked");
+    assert!(title().is_none(), "nothing was asked");
     held.let_go();
     ui.wait("Rename to come on once it has caught up", |ui| !ui.off("rename-confirm"));
     ui.press("enter");
     ui.wait("the dialog to close", |ui| !ui.has_dialog());
     // It's asked on a separate thread, so the hub may not have it yet as the dialog closes.
-    crate::support::wait_until("the hub to be asked to rename it", || hub_asked.count(method) > 0);
-    let asked = hub_asked.last(method).expect("the rename was asked");
-    assert_eq!(asked["title"], "Kept while away", "what was typed while the hub was away");
+    crate::support::wait_until("the hub to be asked to rename it", || title().as_deref() == Some("Kept while away"));
 }
 
 #[gpui_kit::test]
 fn a_chat_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let workspace = hub.workspaces()[0].id.clone();
+    let held = hub.wire().held_list.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     start_renaming(&mut ui, &format!("chat-{chat}"), "Kept while away");
     catching_up(&mut ui, &held);
 
-    a_rename_waits(&mut ui, &asked, &held, "session_rename");
+    a_rename_waits(&mut ui, &held, || {
+        hub.sessions(&workspace).into_iter().find(|s| s.id == chat)?.title.map(|t| t.as_str().to_owned())
+    });
 }
 
 #[gpui_kit::test]
@@ -62,13 +63,15 @@ fn a_workspace_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx:
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
+    let held = hub.wire().held_list.clone();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.pane().is_some());
     start_renaming(&mut ui, &format!("workspace-{workspace}"), "Kept while away");
     catching_up(&mut ui, &held);
 
-    a_rename_waits(&mut ui, &asked, &held, "workspace_rename");
+    a_rename_waits(&mut ui, &held, || {
+        hub.workspaces().into_iter().find(|w| w.id == workspace)?.title.map(|t| t.as_str().to_owned())
+    });
 }
 
 /// The workspace has no chat, so nothing else in the window changes to draw it again meanwhile.

@@ -6,7 +6,7 @@
 
 - Treat output as untrusted. Normalizers must accept any line without panicking. The worker resolves symlinks before checking that a referenced file is inside the worktree.
 - Drop a line only by identifying its kind and giving a reason. Never discard by pattern. Preserve unrecognized raw lines in `AgentOther` events for later translation.
-- Describe differences in `AgentDescription` beside the adapter. The daemon supplies descriptions to the hub, and clients get them through `agent_list`. Neither branches on agent kind or maintains a separate catalog.
+- Describe differences in `AgentDescription` beside the adapter. The daemon supplies descriptions and model sources to the hub, and clients get them through `AgentCatalog`. Neither branches on agent kind or maintains a separate catalog.
 - Where possible, disable agent state that outlives the process, such as memories and schedules. Roundhouse can't track it or restore it after an instance is replaced.
 
 ## What a chat asks of an agent

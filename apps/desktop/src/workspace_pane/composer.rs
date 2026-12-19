@@ -206,9 +206,10 @@ impl WorkspacePane {
         let row = h_flex().flex_1().min_w_0().children(self.models_status(cx));
         let Some(s) = self.session() else { return row };
         let note = prompt_cache::switching_note(self.shown.all(), s, look::now_ms(cx));
-        let Some(agent) = self.picker_agent().or_else(|| self.agent()) else {
+        let Some(agent) = self.agent() else {
             return row.child(AgentPicker::unavailable("model-picker", &s.model, &s.effort, cx));
         };
+        let models = self.picker_models();
         let (id, from, reply_seq) = (s.id.clone(), s.agent, s.reply_seq);
         let this = cx.weak_entity();
         let on_choice = move |choice: ChatChoice, _: &mut Window, cx: &mut App| {
@@ -223,7 +224,7 @@ impl WorkspacePane {
                     }
                     ChatChoice::Agent(_) => {}
                     ChatChoice::Setting(setting) => {
-                        t.configure(setting.change(t.picker_agent().as_ref(), &current.effort), cx);
+                        t.configure(setting.change(t.picker_models().as_ref(), &current.effort), cx);
                     }
                 }
             });
@@ -235,9 +236,10 @@ impl WorkspacePane {
             .filter(|a| a.kind == s.agent || a.capabilities.conversation.handoff.is_some())
             .cloned()
             .collect();
-        let picker = AgentPicker::new("model-picker", &agents, &agent, &s.model, &s.effort, on_choice)
-            .availability(s.switch_block(), &records.agents_needing_login(look::now_ms(cx)))
-            .switching_note(note);
+        let picker =
+            AgentPicker::new("model-picker", &agents, agent.kind, models.as_ref(), &s.model, &s.effort, on_choice)
+                .availability(s.switch_block(), &records.agents_needing_login(look::now_ms(cx)))
+                .switching_note(note);
         row.child(picker)
     }
 

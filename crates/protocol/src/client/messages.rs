@@ -91,7 +91,6 @@ crate::rpc::shared_responses! {
     RepositoryOwners(super::github_repositories::RepositoryOwners),
     GithubRepositories(super::github_repositories::GithubRepositories),
     Agents(admin::Agents),
-    ModelList(crate::model::ModelList) => |value| vec![Record::ModelList(value.clone())],
     Workspace(Workspace) => |value| vec![Record::Workspace(value.clone())],
     FileDiff(FileDiff),
     SetupLog(workspaces::SetupLog),

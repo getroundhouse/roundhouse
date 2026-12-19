@@ -303,7 +303,7 @@ fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) ->
 }
 
 fn claude_defaults() -> protocol::capability::settings::Settings {
-    agents::claude::description().defaults()
+    agents::claude::description().defaults(Some(&agents::claude::static_models()))
 }
 
 /// Sends each request as a call, numbered from 0.

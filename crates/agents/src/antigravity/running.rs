@@ -227,10 +227,8 @@ async fn transport(
 }
 
 pub(super) fn ensure_model_offers_effort(model: &ModelName, effort: &settings::Effort) -> Result<(), AgentError> {
-    if super::description::models()
-        .offered()
-        .iter()
-        .find(|offer| offer.model == *model)
+    if super::description::static_models()
+        .offer(model)
         .is_some_and(|offer| !offer.efforts.iter().any(|e| e.id() == effort))
     {
         return Err(AgentError::Refused("This Antigravity model does not offer that effort".into()));

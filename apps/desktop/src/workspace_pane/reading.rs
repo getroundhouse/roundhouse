@@ -54,7 +54,6 @@ impl WorkspacePane {
         self.file_tab_follows(cx);
         self.dictation_follows_its_composer(cx);
         self.read_showing(cx);
-        self.follow_models(false, cx);
         self.transcripts_shown(cx);
         self.terminals_shown(cx);
     }

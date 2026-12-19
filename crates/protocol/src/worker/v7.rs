@@ -14,18 +14,32 @@ impl WorkerV7 {
 
 // One short exchange on an admitted link. Waiting for a process to exit is separate.
 pub const RPC_TIMEOUT: Duration = Duration::from_secs(3);
+// Two seconds after registration for the initial pages of a worker subscription.
+pub const INITIAL_READ: Duration = Duration::from_secs(5);
 
-#[rrpc::protocol(profile = WorkerV7, caller = rrpc::Side::Responder)]
-pub trait HubToWorker: crate::worker::connection::Worker + crate::worker::tool_proxy::ToolProxy {}
+#[rrpc::protocol(
+    profile = WorkerV7,
+    caller = rrpc::Side::Responder,
+    subscription_open_timeout = RPC_TIMEOUT,
+    subscription_read_timeout = INITIAL_READ,
+)]
+pub trait HubToWorker:
+    crate::worker::connection::Worker
+    + crate::worker::tool_proxy::ToolProxy
+    + rrpc_jobs::Jobs
+    + crate::worker::preflight::Preflight
+{
+}
 
 #[rrpc::protocol(profile = WorkerV7, caller = rrpc::Side::Initiator)]
 pub trait WorkerToHub: crate::worker::computer::Computer {}
 
 #[cfg(test)]
 mod tests {
-    use rrpc::{Kind, Profile, Side};
+    use rrpc::{Kind, Processing, Profile, Side};
 
     use super::*;
+    use crate::dialing::{HubProtocol, WorkerProtocol};
 
     #[test]
     fn one_worker_profile_has_two_callers() {
@@ -36,16 +50,24 @@ mod tests {
         assert_eq!(hub.profile, worker.profile);
         assert_eq!(worker.caller, Some(Side::Responder));
         assert_eq!(hub.caller, Some(Side::Initiator));
+        assert_eq!(worker.open_timeout, RPC_TIMEOUT);
+        assert_eq!(worker.read_timeout, INITIAL_READ);
         assert_eq!(worker.method("Worker.build").unwrap().kind, Kind::Query);
         assert_eq!(worker.method("Worker.bind_github").unwrap().kind, Kind::Command);
         assert_eq!(worker.method("Worker.shutdown").unwrap().kind, Kind::Command);
         let listen = worker.method("ToolProxy.listen").unwrap();
         assert_eq!(listen.kind, Kind::Command);
         assert_eq!(listen.timeout, Some(RPC_TIMEOUT));
+        let start = worker.method("Preflight.start_models").unwrap();
+        assert_eq!(start.kind, Kind::Command);
+        assert_eq!(start.timeout, Some(RPC_TIMEOUT));
+        assert_eq!(worker.method("Jobs.status").unwrap().kind, Kind::State);
+        assert_eq!(worker.method("Jobs.output").unwrap().kind, Kind::Events(Processing::BestEffort));
+        assert_eq!(worker.method("Jobs.cancel").unwrap().kind, Kind::Command);
         assert_eq!(hub.method("Computer.allowed").unwrap().kind, Kind::Query);
         assert_eq!(crate::worker::WORKER_PROTOCOL_VERSION, 6);
         assert!(crate::worker::HUB_SPEAKS.speaks(5));
         assert!(!crate::worker::HUB_SPEAKS.speaks(7));
-        assert_eq!(crate::dialing::HubProtocol::selected(WorkerV7::ALPN), None);
+        assert_eq!(HubProtocol::selected(WorkerV7::ALPN), Some(HubProtocol::Worker(WorkerProtocol::V7)));
     }
 }

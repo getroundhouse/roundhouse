@@ -280,15 +280,12 @@ fn omit_provider(frame: &mut HubFrame) -> bool {
 }
 
 fn omit_models(frame: &mut HubFrame) -> bool {
-    use protocol::client::{ClientResponse, HubNotice};
-    use protocol::model::{ModelLookup, Observation, ObservationKey, RecordKey};
+    use protocol::client::HubNotice;
+    use protocol::model::{Observation, ObservationKey, RecordKey};
 
     if let HubFrame::Listed { listed: Listed::Hub(records), .. } = frame {
         records.model_lists.clear();
         records.observations.retain(|o| !matches!(o, Observation::ModelCatalog { .. }));
-    }
-    if let HubFrame::Reply { outcome: ReplyOutcome::Response(ClientResponse::ModelList(list)), .. } = frame {
-        list.lookup = ModelLookup::Failed { message: "used the old discovery reply".into() };
     }
     matches!(
         frame,

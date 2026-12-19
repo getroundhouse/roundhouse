@@ -9,6 +9,7 @@ pub mod connection;
 mod frames;
 mod git_credential;
 mod one_off;
+pub mod preflight;
 pub mod previous;
 pub mod reads;
 mod repo_source;

@@ -45,6 +45,7 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::OpenSettings,
             AGENTS,
             Step::Click("codex"),
+            Step::WaitFor("local-installation"),
             Step::Click("accounts-connect"),
             Step::WaitFor("accounts-panel"),
             Step::Point("settings-page-agents"),
@@ -54,7 +55,13 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "plan-connected",
         hub: Some(super::worlds::with_plan),
         frame: Frame::Layout,
-        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("codex")],
+        steps: &[
+            Step::Select(FOCUS),
+            Step::OpenSettings,
+            AGENTS,
+            Step::Click("codex"),
+            Step::WaitFor("local-installation"),
+        ],
     },
     Screen {
         name: "plan-options",

@@ -6,11 +6,16 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 
+use super::WorkerProtocol;
+
 /// It names the hub's relay and its direct addresses, so neither side publishes its addresses to n0's address lookup.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Ticket {
     pub hub: HubAddress,
     pub secret: TicketSecret,
+    /// Goes at worker protocol 8. Selects Worker 7 for preflight while workspace workers still dial JSON.
+    #[serde(default, skip_serializing_if = "WorkerProtocol::is_legacy")]
+    pub protocol: WorkerProtocol,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

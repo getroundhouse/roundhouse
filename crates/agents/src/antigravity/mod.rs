@@ -22,7 +22,7 @@ mod swap;
 mod turn;
 mod wakeup;
 
-pub use description::description;
+pub use description::{description, static_models};
 pub use one_off::{account, title_for};
 #[cfg(any(test, feature = "testing"))]
 pub use running::spawn_tapped;

@@ -156,15 +156,13 @@ fn a_failed_connection_can_be_tried_again(cx: &mut TestAppContext) {
 }
 
 fn workspace_with_model_discovery() -> (TestHub, protocol::model::WorkspaceId) {
-    use protocol::capability::settings::Models;
-
-    let mut agent = protocol::fixtures::claude();
-    let Some(Models::Static(catalog)) = agent.capabilities.settings.models.take() else { panic!() };
-    agent.capabilities.settings.models = Some(Models::Discoverable { direct: None });
-    let hub = TestHub::builder().scripted_agent().agents(vec![agent]).build();
+    let agent = protocol::fixtures::claude();
+    let catalog = protocol::fixtures::claude_models();
+    let offer = test_hub::AgentOffer::discoverable(agent, None);
+    let hub = TestHub::builder().scripted_agent().agent_offers(vec![offer]).build();
     let repo = hub.project("signals");
     hub.offer_models(AgentKind::Claude, &catalog);
-    hub.on_model_preflight(move |_, _| Ok(catalog.clone()));
+    hub.on_model_preflight(move |_, _, _| Ok(catalog.clone()));
     let workspace = hub.workspace(&repo, "ledger");
     (hub, workspace)
 }

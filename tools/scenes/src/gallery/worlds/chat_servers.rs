@@ -1,5 +1,4 @@
 use protocol::capability::setup::{BuiltInServer, ConnectsAgain, ListsTools, ServerState, ServerTool, ToolServerState};
-use protocol::client::ClientRequest;
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{
@@ -11,7 +10,6 @@ use test_hub::TestHub;
 
 use super::super::codex_screens::models;
 use super::scenarios::{chat_world, context_in};
-use super::tool_servers::{answer_sign_in, page};
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in super::super) fn chat_servers() -> TestHub {
@@ -127,12 +125,32 @@ pub(in crate::gallery) fn on_codex(hub: &TestHub) {
 }
 
 pub(in super::super) fn chat_servers_to_sign_in_to() -> TestHub {
-    answer_sign_in(needs_sign_in(), page())
+    use protocol::client::mcp_oauth::{Review, Settings, Setup, Started};
+    use protocol::client::tool_sign_ins::ToolSignInPage;
+
+    let hub = needs_sign_in();
+    hub.wire().respond_seven(
+        "McpOAuth.inspect",
+        Review::Settings(Settings {
+            issuer: "https://auth.notion.example".into(),
+            setup: Setup::Dynamic,
+            clients: Vec::new(),
+            offered: Vec::new(),
+            required: Vec::new(),
+            selected: Vec::new(),
+            current: None,
+        }),
+    );
+    hub.wire().respond_seven(
+        "McpOAuth.begin",
+        Started::Page(ToolSignInPage::new("https://auth.notion.example/authorize?state=made-up")),
+    );
+    hub
 }
 
 pub(in super::super) fn starting_sign_in() -> TestHub {
     let hub = needs_sign_in();
-    hub.wire().hold_forever(|req| matches!(req, ClientRequest::ToolSignInStart(_)));
+    hub.wire().hold_seven("McpOAuth.inspect");
     hub
 }
 
@@ -186,7 +204,7 @@ fn with_servers(linear: ToolServer, said_of: Vec<ToolServerState>) -> TestHub {
 fn with_servers_in(hub: &TestHub, linear: ToolServer, mut said_of: Vec<ToolServerState>) {
     context_in(hub);
     for server in [linear, named("Notion", tool_server("notion")), named("Runbooks", tool_server("runbooks"))] {
-        hub.tool_servers().add(&server);
+        hub.tool_servers().add_to(&server, &"repo-1".into());
     }
     said_of.extend([said("docs-search", None, ServerState::NeedsSignIn), with_tools("browser", None, 3)]);
     let chat = hub.last_session_id().unwrap();

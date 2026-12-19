@@ -5,6 +5,11 @@ use test_hub::TestHub;
 use super::open_settings;
 use crate::support::Ui;
 
+fn click_remote(ui: &mut Ui<'_>) {
+    ui.wait("the remote provider", |ui| ui.has("provider-remote"));
+    ui.click("provider-remote");
+}
+
 #[gpui_kit::test]
 fn project_scripts_are_separate_from_rebuilding_and_rolling_back_a_provider_image(cx: &mut TestAppContext) {
     let hub = TestHub::builder().with_image_provider().build();
@@ -17,7 +22,7 @@ fn project_scripts_are_separate_from_rebuilding_and_rolling_back_a_provider_imag
     assert!(!ui.has("rebuild"));
     assert!(!ui.has("size"));
     ui.click("project-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.wait("Base image", |ui| ui.has("rebuild"));
     ui.click("rebuild");
     ui.wait("the first image", |_| hub.projects()[0].images.first().is_some_and(|b| b.state == ImageState::Current));
@@ -49,7 +54,7 @@ fn an_image_script_is_edited_discarded_then_saved_and_built_on_the_named_provide
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.click("write");
     ui.click("Image script");
     ui.input("echo discard");
@@ -101,7 +106,7 @@ fn an_ordinary_setup_chat_on_the_chosen_provider_can_only_rebuild_with_a_persons
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.click("image-agent");
     ui.wait("a workspace on the chosen provider", |_| hub.workspaces().iter().any(|w| w.provider.as_str() == "remote"));
     ui.wait("the chat in place of Settings", |ui| !ui.has("settings-back"));
@@ -131,7 +136,7 @@ fn local_opens_the_hub_settings_from_the_project(cx: &mut TestAppContext) {
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
-    assert!(ui.has("provider-remote"));
+    ui.wait("the remote provider", |ui| ui.has("provider-remote"));
     ui.click("configure-local");
     ui.wait("Local", |ui| ui.has("Agent installations"));
     ui.click("Agent installations");
@@ -147,7 +152,7 @@ fn a_person_adds_a_size_and_can_switch_back_to_it_after_using_the_provider_defau
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.click("size");
     ui.click_menu_item("Custom size…");
     assert!(ui.off("size-add"));
@@ -185,7 +190,7 @@ fn deleting_the_last_image_needs_confirmation_and_keeps_its_build_log(cx: &mut T
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.click("rebuild");
     ui.wait("current image", |ui| {
         let ready = ui.view().records().projects()[0].images.first().is_some_and(|i| i.state == ImageState::Current);
@@ -225,7 +230,7 @@ fn narrowing_history_keeps_the_menu_on_the_right_and_the_log_on_the_same_build(c
     open_settings(&mut ui);
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.click("Build history");
     ui.cx.simulate_window_resize(ui.handle, size(px(1320.0), px(860.0)));
     ui.wait("both builds", |ui| ui.on(older.clone()));
@@ -253,7 +258,7 @@ fn a_hub_size_is_available_to_a_project_and_its_preference_can_follow_the_hub_ag
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.click("Machine sizes");
     ui.click("add-size");
     ui.click("size-name");
@@ -273,6 +278,7 @@ fn a_hub_size_is_available_to_a_project_and_its_preference_can_follow_the_hub_ag
     });
     ui.click(format!("settings-page-project-{project}"));
     ui.click("project-providers");
+    ui.wait("project default menu", |ui| ui.on("project-default"));
     ui.pick_item("project-default", "remote, Build Studio");
     ui.wait("the project default", |ui| {
         ui.view().records().projects()[0].preferred_provider() == Some(&remote) && ui.on("project-default")
@@ -281,7 +287,7 @@ fn a_hub_size_is_available_to_a_project_and_its_preference_can_follow_the_hub_ag
     ui.wait("following the hub", |ui| {
         ui.view().records().projects()[0].preferred_provider().is_none() && ui.on("project-default")
     });
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     ui.pick_item("size", "Build, 6 CPUs  ·  12 GiB");
     ui.wait("using the named size", |_| hub.projects()[0].machines[&remote].preset.as_deref() == Some("Build"));
     assert!(hub.projects()[0].images.is_empty());
@@ -297,6 +303,7 @@ fn adding_a_dedicated_provider_limits_the_list_and_removing_it_reaches_clients(c
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
+    ui.wait("provider list", |ui| ui.on("add-provider"));
     ui.click("add-provider");
     ui.pick_item("new-access", "roundhouse");
     ui.click("confirm-add-provider");
@@ -310,6 +317,7 @@ fn adding_a_dedicated_provider_limits_the_list_and_removing_it_reaches_clients(c
     ui.click("project-providers");
     ui.wait("only the chosen project sees it", |ui| ui.has(row()));
     ui.click("manage-providers");
+    ui.wait("new provider in hub list", |ui| ui.has(row()));
     ui.click(row());
     ui.click("provider-name");
     ui.press("secondary-a");
@@ -334,7 +342,7 @@ fn a_connection_test_replaces_the_live_status_without_moving_the_form(cx: &mut T
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     let top = ui.bounds("provider-name").top();
     assert!(ui.has("provider-status"));
     let hold = hub.wire().hold(|r| matches!(r, ClientRequest::ChangeProvider(_)));
@@ -362,7 +370,7 @@ fn a_failed_connection_test_keeps_its_details_on_the_provider_that_was_tested(cx
     let mut ui = Ui::open_on(cx, &hub);
     open_settings(&mut ui);
     ui.click("settings-page-providers");
-    ui.click("provider-remote");
+    click_remote(&mut ui);
     let top = ui.bounds("provider-name").top();
     ui.click("test-provider");
     ui.wait("the first test passes", |ui| ui.has("provider-test-passed"));

@@ -50,7 +50,7 @@ impl Harness {
         let settings = protocol::capability::settings::Settings {
             model: Some(protocol::model::ModelName::named("gpt-6-luna")),
             effort: Some(protocol::capability::settings::Effort::Low),
-            ..crate::codex::description().defaults()
+            ..crate::codex::description().defaults(None)
         };
         let mut spec = AgentSpec {
             cli_source: protocol::model::CliSource::Managed,

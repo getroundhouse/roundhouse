@@ -30,10 +30,10 @@ pub use attachments::AttachmentsHandle;
 pub use builder::{BUILD, BUILD_NUMBER, HOUR_MS, HubBuild, NOW_MS, TestHubBuilder, hub_on_store};
 pub use harness::TestHub;
 pub use hub::{
-    GhRead, GithubAnswer, GithubGate, GithubInstalled, GithubPullRequestState, GithubPullRequests, GithubRepositories,
-    GithubScript, GithubStandIn, ToolServerAsks, ToolServerGate, ToolServerPage, ToolServerPerson,
-    ToolServerRefreshing, ToolServerRegisters, ToolServerSaysAllowed, ToolServerScript, ToolServerStandIn,
-    ToolServerWants,
+    AgentOffer, GhRead, GithubAnswer, GithubGate, GithubInstalled, GithubPullRequestState, GithubPullRequests,
+    GithubRepositories, GithubScript, GithubStandIn, ModelSource, ToolServerAsks, ToolServerGate, ToolServerPage,
+    ToolServerPerson, ToolServerRefreshing, ToolServerRegisters, ToolServerSaysAllowed, ToolServerScript,
+    ToolServerStandIn, ToolServerWants,
 };
 pub use integrations::{GhHandle, HeldWorker, PairingHandle, SshHandle};
 pub use project_fixtures::{

@@ -93,6 +93,7 @@ pub struct AppView {
     pub(super) following: Option<Task<()>>,
     pub update_question: Option<UpdateQuestion>,
     pub(super) updates: client_core::ListWatch<protocol::client::updates::UpdateStatus>,
+    _catalog: client_core::ListWatch<protocol::client::agent_catalog::Catalog>,
     pub(super) hub_update_asked: Option<super::updating_hub::HubUpdateAsk>,
     pub quitting: Quitting,
     /// Reading the older hub's status, so pressing again doesn't read it twice.
@@ -130,9 +131,6 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let focus = cx.focus_handle();
-        window.focus(&focus, cx);
-        Self::observe_window(window, cx);
         let link = Link::start(hub.clone());
         let linked = link.hub();
         let mut this = Self {
@@ -140,6 +138,7 @@ impl AppView {
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
             updates: linked.watch_updates(),
+            _catalog: linked.watch_catalog(),
             linked,
             following_drafts: None,
             link,
@@ -166,7 +165,7 @@ impl AppView {
             focus_once_closed: None,
             moving_window: false,
             unreleased: crate::lost_release::Unreleased::default(),
-            focus,
+            focus: cx.focus_handle(),
             settings,
             settings_focus: cx.focus_handle(),
             tool_sign_in: Self::tool_sign_in(cx),
@@ -189,11 +188,13 @@ impl AppView {
             jump: None,
             starting_service: None,
         };
-        this.watch_hub(cx);
+        this.watch_hub(window, cx);
         this
     }
 
-    fn watch_hub(&mut self, cx: &mut Context<Self>) {
+    fn watch_hub(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        Self::observe_window(window, cx);
         quitting::wait_for(&self.linked, cx);
         self.follow_link(cx);
         Self::redraw_on(self.updates.changed().clone(), cx);

@@ -4,10 +4,10 @@
 use protocol::client::{ApiError, ErrorCode};
 use protocol::frame;
 use protocol::provider::{
-    Capabilities, ClonePersistence, Command, Create, Destroy, EndWorker, Feature, Hello, HelloReply, Instance,
-    InstanceState, Instances, KillWorker, MakeBaseImage, OpenPreflight, ProviderCall, ProviderEvent, ProviderFrame,
-    ProviderOutcome, ProviderRequest, ProviderResponse, PublishedWorker, Size, Start, WorkerBinary, WorkerBuilds,
-    WorkerEnvironment, WorkerFilesystem, WorkerLiveness, WorkerMachines, WorkerState, WorkerStateReply,
+    Capabilities, ClonePersistence, Create, Destroy, EndWorker, Feature, Hello, HelloReply, Instance, InstanceState,
+    Instances, KillWorker, MakeBaseImage, ProviderCall, ProviderEvent, ProviderFrame, ProviderOutcome, ProviderRequest,
+    ProviderResponse, PublishedWorker, Size, Start, WorkerBinary, WorkerBuilds, WorkerEnvironment, WorkerFilesystem,
+    WorkerLiveness, WorkerMachines, WorkerState, WorkerStateReply,
 };
 
 use super::keeps_its_form;
@@ -75,13 +75,6 @@ fn every_request_keeps_its_form() {
         r#"{"id":7,"request":{"method":"destroy","instance_id":"i"}}"#,
     );
     keeps_its_form(&call(ProviderRequest::List), r#"{"id":7,"request":{"method":"list"}}"#);
-    keeps_its_form(
-        &call(ProviderRequest::OpenPreflight(OpenPreflight {
-            project: protocol::model::RepoOrigin::Checkout { path: "/repo".into() },
-            agent: protocol::model::AgentKind::Codex,
-        })),
-        r#"{"id":7,"request":{"method":"open_preflight","project":{"kind":"checkout","path":"/repo"},"agent":"codex"}}"#,
-    );
     keeps_its_form(
         &call(ProviderRequest::MakeBaseImage(MakeBaseImage { instance_id: "i".into(), report_storage: false })),
         r#"{"id":7,"request":{"method":"make_base_image","instance_id":"i"}}"#,
@@ -323,20 +316,10 @@ fn a_create_leaves_out_what_it_doesnt_set() {
 }
 
 #[test]
-fn a_preflight_answers_with_a_command_and_a_provider_refuses_with_an_api_error() {
-    let command: ProviderFrame = frame::decode(
-        br#"{"frame":"reply","id":5,"response":{"result":"command","program":"incus","args":["exec","i"],"env":[["A","b"]]}}"#,
-    )
-    .unwrap();
+fn a_provider_refuses_with_an_api_error() {
     let refused: ProviderFrame =
         frame::decode(br#"{"frame":"reply","id":6,"error":{"code":"unsupported","message":"no"}}"#).unwrap();
 
-    let sent =
-        Command { program: "incus".into(), args: vec!["exec".into(), "i".into()], env: vec![("A".into(), "b".into())] };
-    assert_eq!(
-        command,
-        ProviderFrame::Reply { id: 5, outcome: ProviderOutcome::Response(ProviderResponse::Command(sent)) }
-    );
     let error = ApiError::new(ErrorCode::Unsupported, "no");
     assert_eq!(refused, ProviderFrame::Reply { id: 6, outcome: ProviderOutcome::Error(error) });
 }

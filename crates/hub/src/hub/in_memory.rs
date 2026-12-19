@@ -7,12 +7,11 @@ use std::sync::Arc;
 use github::{Github, GithubConfig};
 use protocol::Build;
 use protocol::client::HubStart;
-use protocol::model::AgentDescription;
 use providers::Provider;
 use tool_sign_in::ToolSignIn;
 
 use super::Hub;
-use super::agents::ModelPreflight;
+use super::agents::AgentOffer;
 use super::bundles::ArchiveBundles;
 use super::observations::Observations;
 use super::parts::HubParts;
@@ -37,7 +36,7 @@ use crate::tool_servers::ToolServers;
 pub struct InMemoryHub {
     pub build: Build,
     pub store: Store,
-    pub agents: Vec<AgentDescription>,
+    pub agents: Vec<AgentOffer>,
     pub start: HubStart,
     pub keeps_workers: bool,
     pub timers: Timers,
@@ -47,7 +46,6 @@ pub struct InMemoryHub {
     pub github: GithubConfig,
     pub gh: Arc<dyn Gh>,
     pub ssh: Arc<dyn Ssh>,
-    pub model_preflight: Arc<dyn ModelPreflight>,
     pub pairing: Arc<dyn PairingHost>,
     pub tool_sign_in: ToolSignIn,
     /// `None` for a hub that runs no browser.
@@ -107,7 +105,6 @@ impl Hub {
                 providers
             },
             agents: config.agents,
-            model_preflight: config.model_preflight,
             updates: Updates::new(),
             github_cache,
             observations,

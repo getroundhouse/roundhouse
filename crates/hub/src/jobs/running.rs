@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 
 use super::JobKind;
@@ -15,6 +15,7 @@ use super::supervising::{Asked, Leaves, supervise};
 /// The jobs running, by the key of what each is about, such as a workspace, so one about a key runs at a time.
 pub(crate) struct Jobs<K> {
     running: Table<K>,
+    freed: Arc<watch::Sender<u64>>,
 }
 
 /// Their supervisors take theirs off as they end. `None` once the jobs have stopped, so none starts after.
@@ -82,7 +83,11 @@ pub(crate) enum NotStarted {
 
 impl<K: Clone + Eq + Hash + Display + Send + Sync + 'static> Jobs<K> {
     pub(crate) fn new() -> Self {
-        Self { running: Arc::new(Mutex::new(Some(HashMap::new()))) }
+        Self { running: Arc::new(Mutex::new(Some(HashMap::new()))), freed: Arc::new(watch::Sender::new(0)) }
+    }
+
+    pub(crate) fn slot_freed(&self) -> watch::Receiver<u64> {
+        self.freed.subscribe()
     }
 
     /// Whether another job of `kind` may run now, so whatever decides what's due needn't look while it wouldn't.
@@ -137,7 +142,8 @@ impl<K: Clone + Eq + Hash + Display + Send + Sync + 'static> Jobs<K> {
         let (work, called_off) = (run.work.abort_handle(), run.called_off.clone());
         // The supervisor takes the key off the table as it ends, which it can't before this lock is let go of, so the
         // key is always on the table first.
-        let supervisor = tokio::spawn(supervise(Leaves::new(self.running.clone(), key.clone()), run));
+        let supervisor =
+            tokio::spawn(supervise(Leaves::new(self.running.clone(), Arc::clone(&self.freed), key.clone()), run));
         running.insert(key, Running { kind, work, supervisor: supervisor.abort_handle(), called_off, again: None });
         Ok(())
     }

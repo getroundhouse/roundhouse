@@ -5,20 +5,20 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use parking_lot::Mutex;
-use protocol::capability::settings::{Effort, ModelCatalog, Models};
+use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::account_sign_ins::{
     AccountSignInEnded, AccountSignInFinish, AccountSignInReturned, AccountSignInStart,
 };
 use protocol::client::accounts::AccountConnect;
-use protocol::client::admin::{ModelTarget, ModelsFor};
+use protocol::client::agent_catalog::RefreshOutcome;
 use protocol::model::{AgentKind, AgentSignIn, LoginToken, ModelListKey, ModelLookup, ModelName, ModelService};
 use tool_sign_in::chatgpt::{Error, ModelError, Pending, Session};
 use tool_sign_in::{Failure, Returned};
 use url::Url;
 
 use super::super::sign_ins::{PlanService, Plans};
-use crate::hub::Hub;
-use crate::hub::tests::{described, hub_describing};
+use crate::hub::tests::{described, hub_offering};
+use crate::hub::{AgentOffer, Hub, ModelContext};
 use crate::logins::plan_session;
 use crate::store::SessionLogin;
 
@@ -70,20 +70,18 @@ impl PlanService for Service {
     }
 }
 
-pub(super) fn discoverable() -> protocol::model::AgentDescription {
+pub(super) fn discoverable() -> AgentOffer {
     let mut codex = described();
     codex.kind = AgentKind::Codex;
     codex.login = None;
     codex.sign_in = Some(AgentSignIn::ChatGpt);
-    codex.capabilities.settings.models = Some(Models::Discoverable { direct: Some(ModelService::OpenAi) });
-    codex
+    AgentOffer::discoverable(codex, Some(ModelService::OpenAi))
 }
 
 pub(super) fn given(dir: &Path, service: &Arc<Service>) -> Arc<Hub> {
-    let mut hub = hub_describing(dir, vec![discoverable()]);
+    let mut hub = hub_offering(dir, vec![discoverable()]);
     let configured = Arc::get_mut(&mut hub).unwrap();
     configured.plans = Plans::new(service.clone());
-    configured.model_preflight = Arc::new(crate::hub::doubles::NoPreflight);
     hub
 }
 
@@ -167,8 +165,9 @@ async fn shutdown_waits_for_a_catalogs_token_renewal_to_be_saved_and_refuses_ano
     let AccountSignInEnded::Connected { account } = hub.account_sign_in_finish(finish).await.unwrap() else {
         panic!("expected a login")
     };
-    let ask = ModelsFor { agent: AgentKind::Codex, target: ModelTarget::Project("r".into()), again: false };
-    hub.models_for(ask).await.unwrap();
+    let key =
+        ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: account.id.clone() };
+    assert_eq!(hub.refresh_model_catalog(key).await.unwrap(), RefreshOutcome::Started);
     let limit = std::time::Duration::from_secs(5);
     waiting::task::until(limit, "the renewal to start", || service.refreshes.load(Ordering::Relaxed) == 1).await;
 
@@ -256,19 +255,19 @@ async fn a_cache_hit_needs_an_eligible_account_but_never_renews_its_access_token
     let offer = protocol::fixtures::offer("orchard", "Orchard", &[Effort::Low], Effort::Low);
     let catalog = ModelCatalog { offered: vec![offer], default_model: None };
     hub.model_list_answered(&key, catalog.clone()).await;
-    let target = ModelTarget::Project("r".into());
+    let context = ModelContext::Project { project: "r".into(), provider: None };
 
-    let models = hub.agent_for(agent, target.clone()).await.unwrap();
-    assert_eq!(models.defaults().model, Some(ModelName::named("orchard")));
+    let (description, resolved) = hub.agent_for(agent, context.clone()).await.unwrap();
+    assert_eq!(description.defaults(Some(&resolved)).model, Some(ModelName::named("orchard")));
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 0);
-    hub.models_for(ModelsFor { agent, target: target.clone(), again: true }).await.unwrap();
+    assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
     waiting::task::until(std::time::Duration::from_secs(5), "the expired plan's catalog removed", || {
         hub.model_list_held(&key).is_none() && !hub.observations.keeps::<crate::hub::observations::ModelCatalog>(&key)
     })
     .await;
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 1);
     hub.model_list_answered(&key, catalog).await;
-    assert!(hub.agent_for(agent, target).await.is_err());
+    assert!(hub.agent_for(agent, context).await.is_err());
     assert!(service.requests.lock().is_empty());
 }
 
@@ -288,25 +287,43 @@ async fn the_picker_and_launch_share_the_plans_models_without_preflight_even_aft
         panic!("expected a login")
     };
     let agent = AgentKind::Codex;
-    let ask = |again| hub.models_for(ModelsFor { agent, target: ModelTarget::Project("r".into()), again });
-    let for_launch = || hub.agent_for(agent, ModelTarget::Workspace("w".into()));
+    let key = ModelListKey::Direct { agent, service: ModelService::OpenAi, account: account.id.clone() };
+    let for_launch = || hub.agent_for(agent, ModelContext::Workspace("w".into()));
 
-    let list = ask(false).await.unwrap();
-    assert_eq!(list.key.account(), Some(&account.id));
-    let defaults = for_launch().await.unwrap().defaults();
+    let wait_settled = |rev| {
+        let (hub, key) = (Arc::clone(&hub), key.clone());
+        async move {
+            waiting::task::until(std::time::Duration::from_secs(5), "refresh settled", || {
+                hub.model_list_held(&key).is_some_and(|list| list.rev > rev && list.lookup != ModelLookup::Asking)
+            })
+            .await;
+        }
+    };
+
+    assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
+    let (description, resolved) = for_launch().await.unwrap();
+    let defaults = description.defaults(Some(&resolved));
     assert_eq!(defaults.model, Some(ModelName::named("orchard")));
     assert_eq!(defaults.effort, Some(Effort::High));
-    assert_eq!(ask(false).await.unwrap().lookup, ModelLookup::Answered);
+    assert_eq!(hub.model_list_held(&key).unwrap().lookup, ModelLookup::Answered);
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 1);
     assert_eq!(*service.requests.lock(), [LoginToken::new("first"), LoginToken::new("second")]);
 
-    ask(true).await.unwrap();
-    assert_eq!(for_launch().await.unwrap().defaults(), defaults);
-    let ModelLookup::Failed { message } = ask(false).await.unwrap().lookup else { panic!("expected a failure") };
+    let before_fail = hub.model_list_held(&key).unwrap().rev;
+    assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
+    wait_settled(before_fail).await;
+    let (description, resolved) = for_launch().await.unwrap();
+    assert_eq!(description.defaults(Some(&resolved)), defaults);
+    let ModelLookup::Failed { message } = hub.model_list_held(&key).unwrap().lookup else {
+        panic!("expected a failure")
+    };
     assert!(message.contains("503"), "{message}");
-    ask(true).await.unwrap();
-    assert_eq!(for_launch().await.unwrap().defaults().effort, Some(Effort::Low));
-    assert_eq!(ask(false).await.unwrap().lookup, ModelLookup::Answered);
+    let before_recover = hub.model_list_held(&key).unwrap().rev;
+    assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
+    wait_settled(before_recover).await;
+    let (description, resolved) = for_launch().await.unwrap();
+    assert_eq!(description.defaults(Some(&resolved)).effort, Some(Effort::Low));
+    assert_eq!(hub.model_list_held(&key).unwrap().lookup, ModelLookup::Answered);
     assert_eq!(service.requests.lock().len(), 4);
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 1);
 }
@@ -319,7 +336,10 @@ async fn a_second_refusal_stops_discovery_on_the_selected_plan() {
     let hub = given(dir.path(), &service);
     let (_, finish) = opening(&hub, asking()).await;
     hub.account_sign_in_finish(finish).await.unwrap();
-    let failure = hub.agent_for(AgentKind::Codex, ModelTarget::Project("r".into())).await.unwrap_err();
+    let failure = hub
+        .agent_for(AgentKind::Codex, ModelContext::Project { project: "r".into(), provider: None })
+        .await
+        .unwrap_err();
     assert!(failure.message == ModelError::AccessRefused.to_string(), "{failure:?}");
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 1);
     assert_eq!(service.requests.lock().len(), 2);
@@ -330,11 +350,13 @@ async fn signing_in_alone_doesnt_say_the_service_can_answer_the_agents_model_que
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(Service::default());
     let mut hub = given(dir.path(), &service);
-    let agent = &mut Arc::get_mut(&mut hub).unwrap().agents[0];
-    agent.capabilities.settings.models = Some(Models::Discoverable { direct: None });
+    Arc::get_mut(&mut hub).unwrap().agents[0].models = crate::hub::ModelSource::Discoverable { direct: None };
     let (_, finish) = opening(&hub, asking()).await;
     hub.account_sign_in_finish(finish).await.unwrap();
-    let failure = hub.agent_for(AgentKind::Codex, ModelTarget::Project("r".into())).await.unwrap_err();
-    assert!(failure.message.contains("no model preflight"), "{failure:?}");
+    let failure = hub
+        .agent_for(AgentKind::Codex, ModelContext::Project { project: "r".into(), provider: None })
+        .await
+        .unwrap_err();
+    assert!(failure.message.contains("cannot run preflight workers"), "{failure:?}");
     assert!(service.requests.lock().is_empty());
 }

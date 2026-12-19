@@ -7,7 +7,7 @@ use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 use protocol::client::HubStart;
 
 use crate::worker_reach::WorkerReach;
-use crate::{Config, hub_role, preflight, service_log, worker_role};
+use crate::{Config, hub_role, service_log, worker_role};
 
 #[derive(Parser)]
 #[command(name = protocol::paths::DAEMON_NAME, about = "Runs as a hub or a worker")]
@@ -67,12 +67,6 @@ enum Role {
         /// What to start, and where, as `process::Detached` and `process::OnPty` write it.
         #[arg(raw = true)]
         asked: Vec<OsString>,
-    },
-    #[command(hide = true)]
-    Preflight {
-        #[arg(value_parser = preflight::parse_agent)]
-        agent: protocol::model::AgentKind,
-        checkout: PathBuf,
     },
     /// Ends the worker whose state directory is `state_dir`, and what it left there, giving them a few seconds to stop
     /// by themselves, or none with `--now`. Run by a provider's program on the worker's machine.
@@ -157,7 +151,6 @@ fn start_log(role: &Role) -> anyhow::Result<()> {
         | Role::WorkerVersions
         | Role::PrintEnvironment
         | Role::StartInSession { .. }
-        | Role::Preflight { .. }
         | Role::EndWorker { .. } => false,
     };
     Ok(if has_a_file { log.json_to(std::io::stderr) } else { log.text_to(std::io::stderr) }.start()?)
@@ -245,7 +238,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     // A worker that detaches runs nothing in a workspace, and passes them on to the worker it starts, which forgets
     // them itself.
     let detaches = matches!(args.role, Role::Worker { detach: true, .. });
-    if matches!(args.role, Role::Worker { .. } | Role::Preflight { .. }) && !detaches {
+    if matches!(args.role, Role::Worker { .. }) && !detaches {
         forget_hub_variables(config.also_forgotten);
     }
     let logs_to_its_file = matches!(args.role, Role::Worker { log: Some(_), .. });
@@ -259,7 +252,6 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
             std::io::stdout(),
             std::io::stderr(),
         )?),
-        Role::Preflight { agent, checkout } => preflight::run(agent, &checkout, &clis),
         Role::WorkerVersions => say_worker_versions(),
         Role::EndWorker { state_dir, now } => {
             Ok(crate::runtime::run_to_end(providers::local::end_worker_in(&state_dir, now))?)

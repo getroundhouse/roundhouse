@@ -3171,6 +3171,7 @@ dependencies = [
  "recording-provider",
  "release-guard",
  "rrpc",
+ "rrpc-jobs",
  "rrpc-runtime",
  "serde_json",
  "tempfile",
@@ -6537,6 +6538,7 @@ dependencies = [
  "ring",
  "rrpc",
  "rrpc-iroh",
+ "rrpc-jobs",
  "rrpc-runtime",
  "rrpc-stdio",
  "rusqlite",
@@ -12020,6 +12022,7 @@ dependencies = [
  "protocol",
  "protocol-macros",
  "rrpc",
+ "rrpc-jobs",
  "serde",
  "serde_json",
  "sha1_smol",
@@ -12897,7 +12900,6 @@ name = "rrpc-jobs"
 version = "0.1.0"
 dependencies = [
  "rrpc",
- "uuid",
 ]
 
 [[package]]
@@ -15076,6 +15078,7 @@ dependencies = [
 name = "test-hub"
 version = "0.1.0"
 dependencies = [
+ "agents",
  "async-trait",
  "client-core",
  "flume",
@@ -15084,6 +15087,7 @@ dependencies = [
  "protocol",
  "providers",
  "release-guard",
+ "rrpc",
  "serde_json",
  "tempfile",
  "test-worker",
@@ -18442,6 +18446,7 @@ dependencies = [
  "protocol",
  "rrpc",
  "rrpc-iroh",
+ "rrpc-jobs",
  "rrpc-runtime",
  "same-file",
  "serde",

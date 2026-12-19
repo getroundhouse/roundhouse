@@ -1,5 +1,5 @@
 use crate::capability::approvals::{ApprovalMode, Beyond, DecisionPart, Kept, Modes, Requests, Unasked};
-use crate::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Models, Stage};
+use crate::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
 use crate::capability::{Capabilities, Claimed, context};
 use crate::model::{AgentDescription, AgentKind, ModelName};
 
@@ -33,11 +33,11 @@ pub fn offer(model: &'static str, label: &str, efforts: &[Effort], default: Effo
     }
 }
 
-pub fn claude_models() -> Models {
+pub fn claude_models() -> ModelCatalog {
     let efforts = [Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max];
     let offered = [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
         .map(|(model, label)| offer(model, label, &efforts, Effort::Xhigh));
-    Models::Static(ModelCatalog { offered: offered.to_vec(), default_model: Some(ModelName::named("opus")) })
+    ModelCatalog { offered: offered.to_vec(), default_model: Some(ModelName::named("opus")) }
 }
 
 pub fn claude() -> AgentDescription {
@@ -55,7 +55,7 @@ pub fn claude() -> AgentDescription {
 /// What Claude claims, as far as a client acts on a kind's claims.
 pub fn claude_claims() -> Capabilities {
     let mut claims = Capabilities::default();
-    claims.settings.models = Some(claude_models());
+    claims.settings.models = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
     claims.approvals.modes = Some(modes());
     let parts = vec![DecisionPart::KeepAllow, DecisionPart::Words, DecisionPart::Stop];

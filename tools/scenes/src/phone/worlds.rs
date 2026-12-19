@@ -1,13 +1,14 @@
 //! The chats are those of the desktop's screens, from `spec_screens`, so a chat reads the same in both galleries.
 
-use protocol::capability::settings::{Effort, ModelCatalog, Models};
+use protocol::capability::Claimed;
+use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::fixtures::observed;
 use protocol::model::{
     AgentDescription, AgentKind, CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title,
     WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::{chats, directed_chats, follow_chats, model_chats, proposal_chats, question_chats, subagent_chats};
-use test_hub::{GithubAnswer, GithubPullRequests, GithubScript, TestHub};
+use test_hub::{AgentOffer, GithubAnswer, GithubPullRequests, GithubScript, TestHub};
 
 /// The fourth workspace made, which each screen about a chat opens.
 pub(super) const FOCUS_ROW: &str = "workspace-ws-4";
@@ -95,10 +96,11 @@ fn finished_chat((hub, focus): (TestHub, WorkspaceId)) -> TestHub {
 
 pub(super) fn rerouted() -> TestHub {
     let mut capabilities = protocol::capability::Capabilities::default();
-    capabilities.settings.models = Some(Models::Static(ModelCatalog {
+    capabilities.settings.models = Some(Claimed {});
+    let codex_models = ModelCatalog {
         offered: vec![protocol::fixtures::offer("gpt-6-luna", "GPT-6 Luna", &[Effort::Xhigh], Effort::Xhigh)],
         default_model: None,
-    }));
+    };
     let codex = AgentDescription {
         kind: AgentKind::Codex,
         name: "Codex".into(),
@@ -108,7 +110,11 @@ pub(super) fn rerouted() -> TestHub {
         login: None,
         capabilities,
     };
-    let hub = TestHub::builder().agents(vec![protocol::fixtures::claude(), codex]).build();
+    let offers = vec![
+        AgentOffer::static_models(protocol::fixtures::claude(), protocol::fixtures::claude_models()),
+        AgentOffer::static_models(codex, codex_models),
+    ];
+    let hub = TestHub::builder().agent_offers(offers).build();
     let (hub, focus) = workspaces_in(hub);
     let change = model_chats::Change::AfterFirstReply;
     let chat = hub.chat(&focus, SessionStatus::Idle, model_chats::finished(change));

@@ -28,7 +28,7 @@ pinned! {
     "client_calls/projects.rs" => [ChangeProvider(_), SaveWorkspaceScripts(_), MachineInfo(_), ChooseLocalCli(_), ChangeMachine(_),ReadBuildLog(_),StartImageSetup(_), ProjectAdd(_), ChangeProject(_), ChangeArchive(_), CheckProjectFolder(_), ProjectProgress(_), ListRepositoryOwners(_)],
     "client_calls/requests.rs" => [
         Hello(_), HubStatus, HubShutdown, HubShutdownIfIdle, HubRestart, HubUpdateTo(_), ClientInUse(_),
-        AgentList, ModelsFor(_), AccountConnect(_),
+        AgentList, AccountConnect(_),
         AccountSetDefault(_), AccountSetAutomatic(_), AccountDisconnect(_), AccountSetReserve(_),
         GithubAccountConnect(_), GithubAccountDisconnect(_),
         ProjectGithubSet(_), GithubLoginPreview(_), GithubAccountSetDefault(_), GithubSignInStart(_), GithubSignInCancel(_), HubGhLogin, HubMachineLogins,

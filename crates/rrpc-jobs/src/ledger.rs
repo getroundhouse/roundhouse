@@ -286,7 +286,7 @@ mod tests {
     #[test]
     fn retention_starts_at_completion_and_survives_a_saved_ledger() {
         let mut ledger = Ledger::<Print>::default();
-        let job = Job::new();
+        let job = Job::from_id([5; 16]);
         let start = Start { job, exclusive: None, deadline_ms: 1000, recovery: Recovery::Resume };
         ledger.set_retention(Duration::from_millis(10));
         assert!(matches!(ledger.admit(start,0),Ok(Admission::Started(accepted)) if accepted.run()==job.run()));

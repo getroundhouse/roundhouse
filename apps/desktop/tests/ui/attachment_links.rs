@@ -13,7 +13,7 @@ use test_hub::events::{finished_turn, first_turn, text};
 use test_hub::{TestHub, WorkerAnswer};
 
 use crate::all_files::{shown_text, viewer};
-use crate::attachments::open_scripted_attached_chat;
+use crate::attachments::open_scripted_attached_chat_six;
 use crate::support::{Ui, direct_source, sidebar_row, with_a_chat};
 
 fn on_seven<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> (tempfile::TempDir, Ui<'a>) {
@@ -117,7 +117,7 @@ fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &
 
 #[gpui_kit::test]
 fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_change(cx: &mut TestAppContext) {
-    let (hub, mut ui) = open_scripted_attached_chat(cx);
+    let (hub, mut ui) = open_scripted_attached_chat_six(cx);
     ui.attach_a_file("notes.txt", "the plan");
     ui.press("enter");
     ui.wait_idle_with("the notes to reach the agent", |text| text == "attached: notes.txt: the plan");
@@ -161,7 +161,7 @@ fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_chang
 
 #[gpui_kit::test]
 fn a_hub_too_old_to_locate_text_attachments_is_asked_only_once_per_connection(cx: &mut TestAppContext) {
-    let (hub, mut ui) = open_scripted_attached_chat(cx);
+    let (hub, mut ui) = open_scripted_attached_chat_six(cx);
     let first = AtomicBool::new(true);
     hub.wire().refuse(
         move |r| matches!(r, ClientRequest::AttachmentLocate(_)) && first.swap(false, Ordering::SeqCst),

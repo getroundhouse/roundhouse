@@ -1,23 +1,18 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use github::{Github, GithubConfig, PullRequests, References, Script, StandIn};
+use github::{Github, GithubConfig};
 use protocol::Build;
 use protocol::capability::Capabilities;
-use protocol::capability::settings::Effort;
-use protocol::client::github_accounts::GithubAccountConnect;
+use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::{ApiError, ErrorCode, HubStart};
-use protocol::model::{
-    AgentDescription, AgentKind, Apart, Branch, BranchName, Branches, CommitId, Head, LoginDescription, RemoteName,
-    RepoUrl, RunId, SessionId, Upstream,
-};
+use protocol::model::{AgentDescription, AgentKind, LoginDescription, RunId, SessionId};
 use protocol::tail::{DeltaChange, StreamDelta, Tail};
 use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
 use tokio::sync::oneshot;
 
-use super::{Hub, HubDirs};
-use crate::github_logins::Connect;
+use super::super::{AgentOffer, Hub, HubDirs};
 use crate::incoming::Endpoints;
 use crate::provider_link::ProgramProvider;
 use crate::provider_set::ProviderSet;
@@ -44,15 +39,30 @@ pub(crate) fn described() -> AgentDescription {
     }
 }
 
+pub(crate) fn described_models() -> ModelCatalog {
+    let sonnet = protocol::fixtures::offer("sonnet", "Sonnet", &[Effort::Low, Effort::High], Effort::High);
+    ModelCatalog { offered: vec![sonnet], default_model: None }
+}
+
+pub(crate) fn offered_agent(description: AgentDescription) -> AgentOffer {
+    AgentOffer::static_models(description, described_models())
+}
+
+fn default_offers() -> Vec<AgentOffer> {
+    vec![offered_agent(described())]
+}
+
 pub(crate) fn claimed() -> Capabilities {
     use protocol::capability::{Claimed, approvals, context, settings};
     let modes = protocol::fixtures::modes();
     let compaction = context::Compaction { keeping: context::Keeping::Read };
-    let sonnet = protocol::fixtures::offer("sonnet", "Sonnet", &[Effort::Low, Effort::High], Effort::High);
-    let offered = settings::Models::Static(settings::ModelCatalog { offered: vec![sonnet], default_model: None });
     Capabilities {
         approvals: approvals::Claims { modes: Some(modes), ..approvals::Claims::default() },
-        settings: settings::Claims { models: Some(offered), effort: Some(Claimed {}), ..settings::Claims::default() },
+        settings: settings::Claims {
+            models: Some(Claimed {}),
+            effort: Some(Claimed {}),
+            ..settings::Claims::default()
+        },
         context: context::Claims { compaction: Some(compaction), ..context::Claims::default() },
         ..Capabilities::default()
     }
@@ -70,16 +80,21 @@ pub(crate) fn hub_in(dir: &Path) -> Arc<Hub> {
 pub(crate) fn hub_running_no_browser(dir: &Path) -> Arc<Hub> {
     let (github, dirs) =
         (Github::new(GithubConfig::at(NO_GITHUB.to_string())), HubDirs { browser: None, ..HubDirs::in_dir(dir) });
-    Arc::new(hub_on(store_with_session(dir), dirs, local(dir), vec![described()], github, &Timers::DEFAULT, &[]))
+    Arc::new(hub_on(store_with_session(dir), dirs, local(dir), default_offers(), github, &Timers::DEFAULT, &[]))
 }
 
 pub(crate) fn hub_describing(dir: &Path, agents: Vec<AgentDescription>) -> Arc<Hub> {
-    hub_of(dir, agents, Github::new(GithubConfig::at(NO_GITHUB.to_string())))
+    hub_offering(dir, agents.into_iter().map(offered_agent).collect())
+}
+
+pub(crate) fn hub_offering(dir: &Path, agents: Vec<AgentOffer>) -> Arc<Hub> {
+    let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
+    Arc::new(hub_on(store_with_session(dir), HubDirs::in_dir(dir), local(dir), agents, github, &Timers::DEFAULT, &[]))
 }
 
 pub(crate) fn hub_in_again(dir: &Path) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
-    Arc::new(hub_on(open_in(dir), HubDirs::in_dir(dir), local(dir), vec![described()], github, &Timers::DEFAULT, &[]))
+    Arc::new(hub_on(open_in(dir), HubDirs::in_dir(dir), local(dir), default_offers(), github, &Timers::DEFAULT, &[]))
 }
 
 /// Asks after a sign-in's token as often as a test's hub does, since a test that calls a stand-in can't pause tokio's
@@ -94,7 +109,7 @@ pub(crate) fn hub_calling_github_given(dir: &Path, api: String, given: &[(&str, 
         store_with_session(dir),
         HubDirs::in_dir(dir),
         local(dir),
-        vec![described()],
+        default_offers(),
         github,
         &CALLING_GITHUB,
         given,
@@ -103,7 +118,7 @@ pub(crate) fn hub_calling_github_given(dir: &Path, api: String, given: &[(&str, 
 
 pub(crate) fn hub_calling_github_again(dir: &Path, api: String) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(api));
-    Arc::new(hub_on(open_in(dir), HubDirs::in_dir(dir), local(dir), vec![described()], github, &CALLING_GITHUB, &[]))
+    Arc::new(hub_on(open_in(dir), HubDirs::in_dir(dir), local(dir), default_offers(), github, &CALLING_GITHUB, &[]))
 }
 
 const CALLING_GITHUB: Timers = Timers { sign_in_pace: Timers::FOR_TESTS.sign_in_pace, ..Timers::DEFAULT };
@@ -118,12 +133,9 @@ pub(crate) fn hub_looking_often(dir: &Path) -> Arc<Hub> {
 /// at once.
 pub(crate) const NO_GITHUB: &str = "http://127.0.0.1:9";
 
-fn hub_of(dir: &Path, agents: Vec<AgentDescription>, github: Github) -> Arc<Hub> {
-    hub_timed(dir, agents, github, &Timers::DEFAULT)
-}
-
-fn hub_timed(dir: &Path, agents: Vec<AgentDescription>, github: Github, timers: &Timers) -> Arc<Hub> {
-    Arc::new(hub_on(store_with_session(dir), HubDirs::in_dir(dir), local(dir), agents, github, timers, &[]))
+pub(super) fn hub_timed(dir: &Path, agents: Vec<AgentDescription>, github: Github, timers: &Timers) -> Arc<Hub> {
+    let offers = agents.into_iter().map(offered_agent).collect();
+    Arc::new(hub_on(store_with_session(dir), HubDirs::in_dir(dir), local(dir), offers, github, timers, &[]))
 }
 
 fn local(dir: &Path) -> Arc<dyn Provider> {
@@ -144,13 +156,12 @@ fn hub_on(
     store: Store,
     dirs: HubDirs,
     provider: Arc<dyn Provider>,
-    agents: Vec<AgentDescription>,
+    agents: Vec<AgentOffer>,
     github: Github,
     timers: &Timers,
     given: &[(&str, &str)],
 ) -> Hub {
     let (store, providers) = (Arc::new(store), ProviderSet::only(provider));
-    // Only `bin` in the test's directory, where a test about `gh` puts a stand-in for it, so no test runs the real one.
     let path = dirs.data.join("bin").display().to_string();
     let vars: Vec<(&str, &str)> = [("PATH", path.as_str())].into_iter().chain(given.iter().copied()).collect();
     let machine = crate::machine_environment::MachineEnvironment::only(&vars);
@@ -158,12 +169,13 @@ fn hub_on(
     Hub::new(Build::UNSTAMPED, store, dirs, &endpoints, providers, github, machine, agents, HubStart::ByHand, timers)
 }
 
-pub(super) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: Vec<AgentDescription>) -> Hub {
+pub(crate) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: Vec<AgentDescription>) -> Hub {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
-    hub_on(store_with_session(dir), HubDirs::in_dir(dir), provider, agents, github, &Timers::DEFAULT, &[])
+    let offers = agents.into_iter().map(offered_agent).collect();
+    hub_on(store_with_session(dir), HubDirs::in_dir(dir), provider, offers, github, &Timers::DEFAULT, &[])
 }
 
-pub(super) fn hub_provided_in_memory(
+pub(crate) fn hub_provided_in_memory(
     dir: &Path,
     provider: Arc<dyn Provider>,
     dial: crate::incoming::InMemoryDial,
@@ -174,7 +186,7 @@ pub(super) fn hub_provided_in_memory(
 
 /// As [`hub_provided_in_memory`], reading GitHub at `api` as often as a test's hub does. `again` opens the store `dir`
 /// has, as a restart does, rather than making one.
-pub(super) fn hub_reading_in_memory(
+pub(crate) fn hub_reading_in_memory(
     dir: &Path,
     provider: Arc<dyn Provider>,
     dial: crate::incoming::InMemoryDial,
@@ -183,10 +195,8 @@ pub(super) fn hub_reading_in_memory(
 ) -> Hub {
     let store = if again { open_in(dir) } else { store_with_session(dir) };
     let github = Github::new(GithubConfig::at(api));
-    dialing_in_memory(
-        hub_on(store, HubDirs::in_dir(dir), provider, vec![described()], github, &Timers::FOR_TESTS, &[]),
-        dial,
-    )
+    let hub = hub_on(store, HubDirs::in_dir(dir), provider, default_offers(), github, &Timers::FOR_TESTS, &[]);
+    dialing_in_memory(hub, dial)
 }
 
 fn dialing_in_memory(mut hub: Hub, dial: crate::incoming::InMemoryDial) -> Hub {
@@ -279,82 +289,6 @@ pub(crate) fn hub_with_worktree(dir: &Path) -> Arc<Hub> {
     hub
 }
 
-/// Its repository `r` is example/project on github.com, and its default GitHub account is `ada`, whose token is
-/// `a-token`. It runs with a test's timers, since a test that calls a stand-in can't pause tokio's clock.
-pub(crate) fn hub_reading_github(dir: &Path, api: String) -> Arc<Hub> {
-    hub_reading_github_timed(dir, api, &Timers::FOR_TESTS)
-}
-
-pub(crate) fn hub_reading_github_timed(dir: &Path, api: String, timers: &Timers) -> Arc<Hub> {
-    let hub = hub_without_account(dir, api, timers);
-    reading_as_ada(&hub);
-    hub
-}
-
-pub(crate) fn hub_without_account(dir: &Path, api: String, timers: &Timers) -> Arc<Hub> {
-    let hub = hub_timed(dir, vec![described()], Github::new(GithubConfig::at(api)), timers);
-    hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
-    let address = protocol::model::RepoUrl::try_from("https://github.com/example/project".to_string()).unwrap();
-    crate::hub::read_and_linked(&hub, &address);
-    hub
-}
-
-/// Connects ada's account as connecting it would, without asking GitHub whose it is.
-pub(crate) fn reading_as_ada(hub: &Hub) {
-    connect_github(hub, 7, "ada", "a-token");
-}
-
-pub(crate) fn connect_github(hub: &Hub, id: u64, name: &str, token: &str) -> protocol::model::GithubAccountId {
-    let asked = GithubAccountConnect { token: protocol::model::GithubToken::new(token), id: None };
-    let connect = Connect::new(asked, crate::store::now_ms()).unwrap();
-    let user = protocol::model::GithubUser { id: protocol::model::GithubUserId::new(id), name: name.into() };
-    let owner = github::TokenOwner { user, profile: github::GithubProfile::default(), ends_at_ms: None };
-    hub.github_logins.connected(&connect, &owner).unwrap().account.id
-}
-
-/// A stand-in for GitHub answering from the pull requests a test sets, and a hub reading it as [`hub_reading_github`]
-/// makes one, with `w` on `branch` at `head-7`, pushed to origin's `branch` at the same commit, as the stand-in's
-/// pull requests are from, and #7 is at.
-pub(crate) async fn hub_on_github(dir: &Path) -> (Arc<Hub>, PullRequests, StandIn) {
-    hub_on_github_timed(dir, &Timers::FOR_TESTS).await
-}
-
-pub(crate) async fn hub_on_github_timed(dir: &Path, timers: &Timers) -> (Arc<Hub>, PullRequests, StandIn) {
-    hub_on_github_answering(dir, timers, None).await
-}
-
-pub(crate) async fn hub_on_github_with(dir: &Path, references: &References) -> (Arc<Hub>, PullRequests, StandIn) {
-    hub_on_github_answering(dir, &Timers::FOR_TESTS, Some(references.clone())).await
-}
-
-async fn hub_on_github_answering(
-    dir: &Path,
-    timers: &Timers,
-    references: Option<References>,
-) -> (Arc<Hub>, PullRequests, StandIn) {
-    let pull_requests = PullRequests::default();
-    let github =
-        StandIn::with(Script { pull_requests: Some(pull_requests.clone()), references, ..Script::default() }).await;
-    let hub = hub_reading_github_timed(dir, github.api(), timers);
-    hub.branches_known(&"w".into(), pushed("head-7", "head-7", (0, 0))).await;
-    (hub, pull_requests, github)
-}
-
-/// `branch` checked out at `tip`, pushed to origin's `branch`, at `pushed`, `apart` from it as (ahead, behind), on
-/// github.com.
-pub(crate) fn pushed(tip: &str, pushed: &str, apart: (u32, u32)) -> Branches {
-    let name = BranchName::from("branch");
-    let upstream = Upstream {
-        remote: RemoteName::from("origin"),
-        name: name.clone(),
-        tip: Some(CommitId::from(pushed)),
-        address: Some(RepoUrl::try_from("https://github.com/example/project.git".to_string()).unwrap()),
-        apart: Some(Apart { ahead: apart.0, behind: apart.1 }),
-    };
-    let branch = Branch { name: name.clone(), tip: CommitId::from(tip), upstream: Some(upstream) };
-    Branches { head: Head::Branch { name }, had: vec![branch] }
-}
-
 /// Records `w` as archived, with nothing else archiving does.
 pub(crate) fn archived(hub: &Hub) {
     use crate::store::{Ended, Move};
@@ -362,36 +296,13 @@ pub(crate) fn archived(hub: &Hub) {
     hub.store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap();
 }
 
-pub(crate) fn forget_github(hub: &Hub) {
-    hub.github_cache.age(std::time::Duration::from_hours(24 * 8));
-    hub.github_cache.keep(Vec::new(), crate::store::now_ms());
-}
-
-pub(crate) fn forget_github_but_a_summary(hub: &Hub) {
-    let workspace = hub.store.get_workspace(&"w".into()).unwrap();
-    let own = hub.known_of(&workspace).and_then(|found| found.pull_request).expect("w's pull request, read");
-    forget_github(hub);
-    let summary = protocol::model::PullRequest { history: None, stack: None, checks: None, ..own.pull_request };
-    let number = protocol::model::IssueNumber::try_from(summary.number.get()).unwrap();
-    let item = crate::github_cache::Item::new(&summary.repository, number);
-    let kept = protocol::model::Reference::PullRequest(summary);
-    hub.github_cache.keep(vec![(item, Ok(Some(kept)))], crate::store::now_ms());
-}
-
-pub(crate) fn github_kept(hub: &Hub, ask: &protocol::model::ReferenceAsk, reference: protocol::model::Reference) {
-    let item = crate::github_cache::Item::new(&ask.repository, ask.number);
-    hub.github_cache.keep(vec![(item, Ok(Some(reference)))], crate::store::now_ms());
-}
-
 pub(crate) fn changes(added: u64, removed: u64) -> protocol::model::ChangeSummary {
     use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, LineCounts};
-
-    let lines = Some(LineCounts { added, removed });
     let file = ChangedFile {
         path: "a.rs".into(),
         from: None,
         status: ChangeStatus::Modified,
-        lines,
+        lines: Some(LineCounts { added, removed }),
         version: None,
         name_not_utf8: false,
     };

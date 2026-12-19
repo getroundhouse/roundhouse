@@ -1,10 +1,14 @@
-use protocol::capability::settings::{Effort, Input, ModelCatalog, ModelOffer, Models, Stage};
+use protocol::capability::settings::{Effort, Input, ModelCatalog, ModelOffer, Stage};
 use protocol::model::ModelName;
 
 /// `starts_on` is the model a chat starts on, and the effort every model thinks at when none is chosen.
-pub(crate) fn models(models: &[(ModelName, &str)], efforts: &[Effort], starts_on: &(ModelName, Effort)) -> Models {
+pub(crate) fn models(
+    models: &[(ModelName, &str)],
+    efforts: &[Effort],
+    starts_on: &(ModelName, Effort),
+) -> ModelCatalog {
     let (default_model, default) = starts_on;
-    Models::Static(ModelCatalog {
+    ModelCatalog {
         default_model: Some(default_model.clone()),
         offered: models
             .iter()
@@ -22,5 +26,5 @@ pub(crate) fn models(models: &[(ModelName, &str)], efforts: &[Effort], starts_on
                 stage: Stage::Current,
             })
             .collect(),
-    })
+    }
 }

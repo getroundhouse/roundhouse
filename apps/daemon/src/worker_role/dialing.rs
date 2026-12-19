@@ -51,7 +51,10 @@ pub(crate) fn dial(
     };
     let stops_with = std::mem::replace(&mut given.config.stops_with, Box::pin(std::future::pending()));
     let timers = given.config.worker_timers;
-    let protocol = given.config.worker_protocol;
+    let protocol = match (given.config.worker_protocol, ticket.protocol) {
+        (crate::WorkerProtocol::Seven, _) | (_, protocol::dialing::WorkerProtocol::V7) => crate::WorkerProtocol::Seven,
+        (crate::WorkerProtocol::Current, protocol::dialing::WorkerProtocol::Legacy) => crate::WorkerProtocol::Current,
+    };
     let config = config(given, None)?;
     let served = run_to_end(async {
         let endpoint = WorkerEndpoint::bind(&ticket.hub, port, advertise, timers.hub_silent_within).await?;
@@ -68,10 +71,9 @@ pub(crate) fn dial(
                 };
                 worker::serve_dialing(dial, config, timers.without_a_hub, stops_with).await
             }
-            #[cfg(any(test, feature = "testing"))]
             crate::WorkerProtocol::Seven => {
                 let dial = || hub.dial(|| endpoint.dial_admitted_v7(&ticket.secret));
-                let tools = worker::WorkerToolsV7::new(&config);
+                let tools = worker::WorkerToolsV7::new(config);
                 worker::serve_dialing_v7(dial, &claim, tools, timers.without_a_hub, stops_with).await
             }
         };

@@ -6,7 +6,8 @@ use gpui_kit::{
     TestSupportExt as _, Window, div,
 };
 use look::{ButtonKind, Type, Typeset as _};
-use protocol::capability::settings::Settings;
+use protocol::capability::settings::{ModelCatalog, Settings};
+use protocol::client::agent_catalog::Resolved;
 use protocol::client::sessions::SessionConfigure;
 use protocol::model::Session;
 
@@ -14,26 +15,30 @@ use super::view::ChatView;
 use crate::chrome::TAPPED;
 
 impl ChatView {
-    /// `again` asks even if it's been asked, as Retry does.
-    pub(super) fn follow_models(&mut self, again: bool, cx: &mut Context<Self>) {
-        let Some(session) = self.shown.as_ref().map(|shown| shown.session.clone()) else { return };
-        let records = self.feed.snapshot();
-        self.models.follow_chat(&self.hub, &records, &session, again, cx, |chat| &mut chat.models);
+    fn chat_models(&self, session: &Session) -> Option<ModelCatalog> {
+        let catalog = self.models.catalog().ok()??;
+        match catalog.for_session(session, &self.workspace.provider) {
+            Resolved::Ready { models, .. } => Some(models.clone()),
+            Resolved::Loading { .. }
+            | Resolved::Failed { .. }
+            | Resolved::Empty { .. }
+            | Resolved::Unavailable { .. }
+            | Resolved::Missing => None,
+        }
     }
 
     pub(super) fn settings_row(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(session) = self.shown.as_ref().map(|shown| &shown.session) else { return Vec::new() };
-        let records = self.feed.snapshot();
         let mut row: Vec<AnyElement> = self.plus_menu(session, cx).into_iter().collect();
-        let status = self.models.status(&records, cx, |chat, cx| chat.follow_models(true, cx));
+        let status = self.models.status_for_session(&self.hub, session, &self.workspace.provider, cx);
         let picker = status.unwrap_or_else(|| {
-            let agent = self.models.chat_agent(&records, session);
+            let models = self.chat_models(session);
             let this = cx.weak_entity();
             let picked = move |picked: Picked, _: &mut Window, cx: &mut App| {
                 let _ = this.update(cx, |chat, cx| chat.pick(picked, cx));
             };
             let effort = session.effort.clone();
-            model_picker("model-picker", agent.as_ref(), &session.model, effort, None, picked).into_any_element()
+            model_picker("model-picker", models.as_ref(), &session.model, effort, None, picked).into_any_element()
         });
         row.push(picker);
         if session.mode.plan {
@@ -62,8 +67,8 @@ impl ChatView {
 
     fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {
         let Some(session) = self.shown.as_ref().map(|shown| shown.session.clone()) else { return };
-        let agent = self.models.chat_agent(&self.feed.snapshot(), &session);
-        self.configure(&session, picked.change(agent.as_ref(), &session.effort), cx);
+        let models = self.chat_models(&session);
+        self.configure(&session, picked.change(models.as_ref(), &session.effort), cx);
     }
 
     fn plan(&mut self, planning: bool, cx: &mut Context<Self>) {

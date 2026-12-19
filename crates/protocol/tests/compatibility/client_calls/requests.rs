@@ -27,22 +27,6 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
         r#"{"method":"client_in_use","in_use":false}"#,
     );
     asked(ClientRequest::AgentList, r#"{"method":"agent_list"}"#);
-    asked(
-        ClientRequest::ModelsFor(admin::ModelsFor {
-            agent: AgentKind::Codex,
-            target: admin::ModelTarget::Project("r".into()),
-            again: false,
-        }),
-        r#"{"method":"models_for","agent":"codex","target":{"project":"r"}}"#,
-    );
-    asked(
-        ClientRequest::ModelsFor(admin::ModelsFor {
-            agent: AgentKind::Codex,
-            target: admin::ModelTarget::Session("s".into()),
-            again: true,
-        }),
-        r#"{"method":"models_for","agent":"codex","target":{"session":"s"},"again":true}"#,
-    );
 }
 
 #[test]

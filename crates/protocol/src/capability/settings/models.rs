@@ -19,6 +19,51 @@ impl ModelCatalog {
         let default = self.default_model.as_ref().and_then(|id| self.offered.iter().find(|offer| offer.model == *id));
         default.or_else(|| self.offered.first())
     }
+
+    pub fn offer(&self, model: &ModelName) -> Option<&ModelOffer> {
+        self.offered.iter().find(|offer| offer.model == *model)
+    }
+
+    pub fn label(&self, model: &ModelName) -> Option<&str> {
+        self.offer(model).map(|offer| offer.label.as_str())
+    }
+
+    /// Least first. For a model that isn't offered, every level an offered one takes, since what it takes is the
+    /// agent's CLI's to say.
+    pub fn efforts_for(&self, model: &ModelName) -> Vec<Effort> {
+        self.effort_offers(model).into_iter().map(|e| e.id().clone()).collect()
+    }
+
+    pub fn effort_offers(&self, model: &ModelName) -> Vec<EffortOffer> {
+        if let Some(offer) = self.offer(model) {
+            return offer.efforts.clone();
+        }
+        let mut every: Vec<EffortOffer> = Vec::new();
+        for level in self.offered.iter().flat_map(|offer| &offer.efforts) {
+            if level.id().known().is_some() && !every.iter().any(|seen| seen.id() == level.id()) {
+                every.push(EffortOffer::Id(level.id().clone()));
+            }
+        }
+        every
+    }
+
+    pub fn offers_effort(&self, model: &ModelName, effort: &Effort) -> bool {
+        let levels = self.efforts_for(model);
+        if levels.is_empty() { effort == &Effort::Unset } else { effort.as_str().is_some() && levels.contains(effort) }
+    }
+
+    /// For a model that isn't offered, the default is that of the one a chat starts on.
+    pub fn effort_for_choice(&self, model: &ModelName, previous: Option<&Effort>) -> Effort {
+        let levels = self.efforts_for(model);
+        let offer = self.offer(model).or_else(|| self.initial());
+        let default = offer.and_then(|offer| offer.default_effort.as_ref());
+        previous
+            .filter(|e| levels.contains(e))
+            .or_else(|| default.filter(|e| levels.contains(e)))
+            .or_else(|| levels.first())
+            .cloned()
+            .unwrap_or(Effort::Unset)
+    }
 }
 
 /// An effort a model offers, with its display name when that isn't its usual label.

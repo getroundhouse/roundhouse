@@ -25,10 +25,8 @@ impl Render for NewWorkspaceDialog {
             remove: Self::remove_attached,
         };
         let target = composer.surface(target, self.planning(), cx);
-        let warning = (self.base_agent().is_some_and(protocol::model::AgentDescription::discovers_models)
-            && self.agent().is_some()
-            && !self.selection_available())
-        .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
+        let warning = (self.needs_selection_check() && !self.selection_available())
+            .then_some("The saved model or effort is unavailable. Choose again to create this workspace.");
         let body = composer.body(v_flex().w_full().relative(), warning, |bar, cx| self.footer(bar, cx), window, cx);
         let records = &self.offer.models.0;
         let providers = crate::hub_list::providers(self.keeping.hub(), cx.entity_id(), records, window, cx).ok();
@@ -136,9 +134,9 @@ impl NewWorkspaceDialog {
     fn footer(&self, bar: Div, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.weak_entity();
         // Only once there's something to show.
-        let agent = self.agent();
+        let models = self.models().map(|(models, _)| models);
         let picker = self.shown().filter(|_| !self.models_waiting()).map(|(model, effort)| {
-            model_picker("new-workspace-model", agent.as_ref(), &model, effort, None, move |picked, _, cx| {
+            model_picker("new-workspace-model", models.as_ref(), &model, effort, None, move |picked, _, cx| {
                 let _ = this.update(cx, |t, cx| t.pick(picked, cx));
             })
             .into_any_element()

@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{Anchor, App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div};
-use protocol::capability::settings::{Effort, Settings};
-use protocol::model::{AgentDescription, ModelName};
+use protocol::capability::settings::{Effort, EffortOffer, ModelCatalog, Settings};
+use protocol::model::ModelName;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Picked {
@@ -12,11 +12,11 @@ pub enum Picked {
 }
 
 impl Picked {
-    /// Another model takes the effort `agent` says goes with it from the one the chat is at.
-    pub fn change(self, agent: Option<&AgentDescription>, effort: &Effort) -> Settings {
+    /// Another model takes the effort `catalog` says goes with it from the one the chat is at.
+    pub fn change(self, catalog: Option<&ModelCatalog>, effort: &Effort) -> Settings {
         match self {
             Picked::Model(model) => {
-                let effort = agent.map(|agent| agent.effort_for_choice(&model, Some(effort)));
+                let effort = catalog.map(|catalog| catalog.effort_for_choice(&model, Some(effort)));
                 Settings { model: Some(model), effort, ..Settings::default() }
             }
             Picked::Effort(effort) => Settings { effort: Some(effort), ..Settings::default() },
@@ -24,35 +24,29 @@ impl Picked {
     }
 }
 
-pub fn model_label<'a>(model: &'a ModelName, agent: Option<&'a AgentDescription>) -> &'a str {
-    agent.and_then(|agent| agent.label(model)).unwrap_or(model.as_str())
+pub fn model_label<'a>(model: &'a ModelName, catalog: Option<&'a ModelCatalog>) -> &'a str {
+    catalog.and_then(|catalog| catalog.label(model)).unwrap_or(model.as_str())
 }
 
 #[derive(Debug, PartialEq, Eq)]
 struct Offered {
     models: Vec<(ModelName, SharedString)>,
-    efforts: Vec<protocol::capability::settings::EffortOffer>,
+    efforts: Vec<EffortOffer>,
 }
 
 impl Offered {
-    /// What the picker offers for `agent`. Before the hub has described it, or for a kind this build has no description
-    /// of, that's only what the chat runs now, since nothing else is known to be one it takes.
-    fn to(agent: Option<&AgentDescription>, model: &ModelName, effort: Effort) -> Offered {
-        let Some(agent) = agent else {
+    /// What the picker offers from `catalog`. Before the hub has supplied one, that's only what the chat runs now,
+    /// since nothing else is known to be one it takes.
+    fn to(catalog: Option<&ModelCatalog>, model: &ModelName, effort: Effort) -> Offered {
+        let Some(catalog) = catalog else {
             let models = vec![(model.clone(), SharedString::from(model.as_str().to_string()))];
             return Offered {
                 models,
-                efforts: effort
-                    .as_str()
-                    .is_some()
-                    .then_some(effort)
-                    .map(protocol::capability::settings::EffortOffer::Id)
-                    .into_iter()
-                    .collect(),
+                efforts: effort.as_str().is_some().then_some(effort).map(EffortOffer::Id).into_iter().collect(),
             };
         };
-        let models = agent.models().iter().map(|offer| (offer.model.clone(), offer.label.clone().into())).collect();
-        Offered { models, efforts: agent.effort_offers(model) }
+        let models = catalog.offered.iter().map(|offer| (offer.model.clone(), offer.label.clone().into())).collect();
+        Offered { models, efforts: catalog.effort_offers(model) }
     }
 }
 
@@ -60,7 +54,7 @@ impl Offered {
 /// costs to write again.
 pub fn model_picker(
     id: &'static str,
-    agent: Option<&AgentDescription>,
+    catalog: Option<&ModelCatalog>,
     model: &ModelName,
     effort: Effort,
     switching: Option<String>,
@@ -68,10 +62,10 @@ pub fn model_picker(
 ) -> impl IntoElement {
     ModelPicker {
         id,
-        label: model_label(model, agent).to_string(),
+        label: model_label(model, catalog).to_string(),
         model: model.clone(),
         effort: effort.clone(),
-        offered: Offered::to(agent, model, effort),
+        offered: Offered::to(catalog, model, effort),
         switching: switching.map(Into::into),
         on_pick: Rc::new(on_pick),
     }
@@ -147,54 +141,45 @@ fn picks(row: look::MenuRow, picked: Picked, on_pick: &OnPick) -> look::MenuRow 
 
 #[cfg(test)]
 mod tests {
-    use protocol::capability::settings::{ModelCatalog, Models};
     use protocol::fixtures::offer;
 
     use super::*;
 
     const OPUS: ModelName = ModelName::named("opus");
 
-    /// An agent offered Opus, at two levels this build can name and one it can't, and Fable.
-    fn agent() -> AgentDescription {
-        let mut agent = protocol::fixtures::claude();
+    /// A catalog offering Opus, at two levels this build can name and one it can't, and Fable.
+    fn catalog() -> ModelCatalog {
         let offered = vec![
             offer("opus", "Opus", &[Effort::High, Effort::Unknown, Effort::Max], Effort::High),
             offer("fable", "Fable", &[Effort::High], Effort::High),
         ];
-        agent.capabilities.settings.models = Some(Models::Static(ModelCatalog { offered, default_model: Some(OPUS) }));
-        agent
+        ModelCatalog { offered, default_model: Some(OPUS) }
     }
 
     #[test]
-    fn a_model_is_called_what_its_agent_calls_it_and_any_other_by_its_name() {
-        let named = |id, agent: Option<&AgentDescription>| model_label(&ModelName::named(id), agent).to_string();
+    fn a_model_is_called_what_its_catalog_calls_it_and_any_other_by_its_name() {
+        let named = |id, models: Option<&ModelCatalog>| model_label(&ModelName::named(id), models).to_string();
 
-        assert_eq!(named("fable", Some(&agent())), "Fable");
-        assert_eq!(named("claude-opus-5-5", Some(&agent())), "claude-opus-5-5", "a full ID the agent doesn't offer");
-        assert_eq!(named("opus", None), "opus", "with no description of its agent");
+        assert_eq!(named("fable", Some(&catalog())), "Fable");
+        assert_eq!(named("claude-opus-5-5", Some(&catalog())), "claude-opus-5-5", "a full ID not offered");
+        assert_eq!(named("opus", None), "opus", "with no catalog");
     }
 
     #[test]
-    fn the_menu_offers_what_the_agent_is_offered_that_this_build_can_name() {
-        let offered = Offered::to(Some(&agent()), &ModelName::named("claude-opus-5-5"), Effort::Low);
+    fn the_menu_offers_what_the_catalog_offers_that_this_build_can_name() {
+        let offered = Offered::to(Some(&catalog()), &ModelName::named("claude-opus-5-5"), Effort::Low);
 
         let models: Vec<_> = offered.models.iter().map(|(model, label)| (model.as_str(), label.as_ref())).collect();
         assert_eq!(models, [("opus", "Opus"), ("fable", "Fable")]);
-        assert_eq!(
-            offered.efforts.iter().map(protocol::capability::settings::EffortOffer::id).collect::<Vec<_>>(),
-            [&Effort::High, &Effort::Max]
-        );
+        assert_eq!(offered.efforts.iter().map(EffortOffer::id).collect::<Vec<_>>(), [&Effort::High, &Effort::Max]);
     }
 
     #[test]
-    fn with_no_description_the_menu_offers_only_what_the_chat_runs() {
+    fn with_no_catalog_the_menu_offers_only_what_the_chat_runs() {
         let offered = Offered::to(None, &OPUS, Effort::Xhigh);
         assert_eq!(
             offered,
-            Offered {
-                models: vec![(OPUS, "opus".into())],
-                efforts: vec![protocol::capability::settings::EffortOffer::Id(Effort::Xhigh)]
-            }
+            Offered { models: vec![(OPUS, "opus".into())], efforts: vec![EffortOffer::Id(Effort::Xhigh)] }
         );
 
         let newer = Offered::to(None, &OPUS, Effort::Unknown);

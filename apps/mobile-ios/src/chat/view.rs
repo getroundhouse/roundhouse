@@ -103,6 +103,8 @@ impl ChatView {
             chat.showing_changed(cx);
             cx.notify();
         });
+        let mut models = client_ui::FollowedModels::default();
+        models.watch(&hub, cx);
         let mut chat = ChatView {
             changes,
             _changes_events: changes_events,
@@ -119,7 +121,7 @@ impl ChatView {
             dictation: Dictation::default(),
             links,
             read: ChatReading::new(window, cx),
-            models: client_ui::FollowedModels::default(),
+            models,
             error: None,
             put_back: None,
             opening: None,
@@ -164,7 +166,6 @@ impl ChatView {
         self.sync_steps(records, cx);
         self.take_draft_from_elsewhere(reconnected, cx);
         self.showing_changed(cx);
-        self.follow_models(false, cx);
         self.over_records_changed(records, cx);
         self.set_agents(records.agents(), cx);
     }
@@ -263,8 +264,6 @@ impl ChatView {
             self.keep_typed(true, cx);
         }
         self.showing_changed(cx);
-        self.models.reset();
-        self.follow_models(false, cx);
         cx.notify();
     }
 

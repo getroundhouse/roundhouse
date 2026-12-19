@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use protocol::capability::settings::Settings;
-use protocol::client::admin::ModelTarget;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Refusal, Session, StartedBy, WorkspaceId};
 use tracing::{Instrument as _, error, warn};
@@ -124,13 +123,13 @@ impl Hub {
         if start.model.is_none() && start.effort.is_none() && start.mode.is_none() {
             return Ok(());
         }
-        let target = ModelTarget::Workspace(chat.workspace_id.clone());
-        let description = self
-            .agent_for(start.agent, target)
+        let context = crate::hub::ModelContext::Workspace(chat.workspace_id.clone());
+        let (description, catalog) = self
+            .agent_for(start.agent, context)
             .await
             .map_err(|e| Refusal::ModelsUnread { agent: start.agent, why: Some(e.message) }.fact())?;
         let asked = description
-            .settings_for(start.model.clone(), start.effort.clone(), start.mode)
+            .settings_for(Some(&catalog), start.model.clone(), start.effort.clone(), start.mode)
             .map_err(|refusal| refusal.fact())?;
         let change = Settings { model: asked.model, mode: asked.mode, effort: asked.effort, ..Settings::default() };
         let now = ChatSettings::of(chat);

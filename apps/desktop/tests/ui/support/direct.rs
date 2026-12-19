@@ -21,6 +21,12 @@ pub(crate) const CLAUDE_STARTS_WITH: (ModelName, Effort) = (ModelName::named("op
 /// `settings.json` or model files before opening the window).
 pub(crate) fn direct_source(hub: &TestHub) -> (TempDir, HubSource) {
     let (dir, source) = data_dir();
+    (dir, source.with_direct(hub.connector_with_seven()))
+}
+
+// Goes at client protocol 7. Only tests explicitly exercising legacy Client 6 wire paths need this.
+pub(crate) fn direct_source_six(hub: &TestHub) -> (TempDir, HubSource) {
+    let (dir, source) = data_dir();
     (dir, source.with_direct(hub.connector()))
 }
 
@@ -28,7 +34,22 @@ pub(crate) fn direct_source(hub: &TestHub) -> (TempDir, HubSource) {
 #[cfg(target_os = "macos")]
 pub(crate) fn direct_source_as(hub: &TestHub, key: &str) -> (TempDir, HubSource) {
     let (dir, source) = data_dir();
-    (dir, source.with_direct(hub.connector_as(key)))
+    (dir, source.with_direct(hub.connector_with_seven_as(key)))
+}
+
+/// Full adapter offers matching `apps/daemon/src/hub_role.rs`, including real static catalogs for Claude and
+/// Antigravity.
+pub(crate) fn agent_offers() -> Vec<test_hub::AgentOffer> {
+    agents::descriptions()
+        .into_iter()
+        .filter_map(|description| {
+            let models = match agents::model_source(description.kind)? {
+                agents::ModelSource::Static(catalog) => test_hub::ModelSource::Static(catalog),
+                agents::ModelSource::Discoverable { direct } => test_hub::ModelSource::Discoverable { direct },
+            };
+            Some(test_hub::AgentOffer { description, models })
+        })
+        .collect()
 }
 
 fn data_dir() -> (TempDir, HubSource) {
@@ -51,6 +72,14 @@ impl<'a> Ui<'a> {
     /// Opens the app directly on `hub` as a stamped build, with a fresh temporary client directory.
     pub(crate) fn open_on(cx: &'a mut TestAppContext, hub: &TestHub) -> Self {
         Self::open_on_from(cx, hub, None)
+    }
+
+    // Goes at client protocol 7. Only tests explicitly exercising legacy Client 6 wire paths need this.
+    pub(crate) fn open_on_six(cx: &'a mut TestAppContext, hub: &TestHub) -> Self {
+        let (dir, source) = direct_source_six(hub);
+        let mut ui = Self::open_on_source(cx, source);
+        ui.client_dir = Some(dir);
+        ui
     }
 
     /// A Client 7 reader must work even when no provider rows or notices arrive on the control connection.
@@ -109,8 +138,16 @@ pub(crate) fn one_chat(status: SessionStatus, events: Vec<EventBody>) -> (TestHu
 
 /// Opens the desktop app directly on `hub`, selects `chat`, and waits for its newest event to draw.
 pub(crate) fn open_on_the_chat<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
+    show_chat(Ui::open_on(cx, hub), hub, chat)
+}
+
+// Goes at client protocol 7.
+pub(crate) fn open_on_the_chat_six<'a>(cx: &'a mut TestAppContext, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
+    show_chat(Ui::open_on_six(cx, hub), hub, chat)
+}
+
+fn show_chat<'a>(mut ui: Ui<'a>, hub: &TestHub, chat: &SessionId) -> Ui<'a> {
     let events = hub.events_from(chat, Seq::default());
-    let mut ui = Ui::open_on(cx, hub);
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.activate_chat(chat);
     // Its events reach the transcript's log before the rows it draws, so a test waits for the newest it follows.
@@ -132,5 +169,15 @@ pub(crate) fn scripted_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
     let ui = open_on_the_chat(cx, &hub, &chat);
+    (hub, ui)
+}
+
+// Goes at client protocol 7.
+pub(crate) fn scripted_workspace_six(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let hub = TestHub::scripted();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let ui = open_on_the_chat_six(cx, &hub, &chat);
     (hub, ui)
 }

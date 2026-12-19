@@ -1,53 +1,41 @@
 use std::sync::Arc;
 
-use protocol::capability::settings::{Effort, ModelCatalog, Models};
-use protocol::client::admin::{ModelTarget, ModelsFor};
-use protocol::client::agent_catalog::Choices;
+use protocol::capability::settings::{Effort, ModelCatalog};
+use protocol::client::agent_catalog::{Choices, RefreshOutcome};
 use protocol::dialing::ClientProtocol;
 use protocol::model::ModelListKey;
 use tokio::time::timeout;
 
 use super::dual_client::{Listener, WITHIN, ready};
+use crate::hub::AgentOffer;
 
 fn synthetic(dir: &std::path::Path) -> (Arc<crate::hub::Hub>, ModelListKey, ModelCatalog) {
-    let mut description = crate::hub::tests::described();
-    description.capabilities.settings.models = Some(Models::Discoverable { direct: None });
+    let description = crate::hub::tests::described();
     let agent = description.kind;
-    let hub = crate::hub::tests::hub_describing(dir, vec![description]);
-    let key = ModelListKey::Preflight {
-        agent,
-        project: "r".into(),
-        repository: Some("repo-r".into()),
-        provider: "local".into(),
-        account: None,
-        cli_version: None,
-    };
+    let hub = crate::hub::tests::hub_offering(dir, vec![AgentOffer::discoverable(description, None)]);
+    let key = ModelListKey::Preflight { agent, provider: "local".into(), account: None, cli_version: None };
     let offer = protocol::fixtures::offer("pear", "Pear", &[Effort::Low, Effort::High], Effort::High);
     let catalog = ModelCatalog { offered: vec![offer], default_model: None };
     (hub, key, catalog)
 }
 
 #[tokio::test]
-async fn model_choices_come_only_from_the_current_connections_shared_watch() {
+async fn model_choices_come_only_from_the_hub_wide_catalog_watch_and_reconnect_cleanly() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, key, mut catalog) = synthetic(dir.path());
     hub.model_list_answered(&key, catalog.clone()).await;
-    let agent = key.agent();
     let listener = Listener::with_hub(dir.path(), ClientProtocol::SUPPORTED, hub.clone()).await;
     let (window, mut connections) = listener.window();
     let pair = listener.pair().await;
     let client = ready(&window, &mut connections).await;
     let app = window.hub();
-    let round = app.round();
     let before = app.records().unwrap().snapshot();
     assert!(before.list_of_models(&key).is_none());
-    let watch = app.watch_models(false).unwrap().unwrap();
-    let other = client.watch_models().unwrap();
-    let request = ModelsFor { agent, target: ModelTarget::Project("r".into()), again: false };
-    let (selected, rev) = app.request_models(round, request.clone()).recv().await.unwrap();
-    assert_eq!(selected, key);
+    let watch = app.watch_catalog();
+    let other = app.watch_catalog();
+    waiting::task::until(WITHIN, "initial catalog", || watch.current().ok().flatten().is_some_and(|l| l.fresh)).await;
     let initial = watch.current().unwrap().unwrap();
-    assert!(initial.fresh && initial.value.through >= rev);
+    assert!(initial.fresh);
     assert_eq!(initial.value.entry(&key).unwrap().choices.catalog(), Some(&catalog));
     assert!(Arc::ptr_eq(&initial.value, &other.current().unwrap().unwrap().value));
 
@@ -66,16 +54,18 @@ async fn model_choices_come_only_from_the_current_connections_shared_watch() {
     })
     .await;
     assert!(!app.records().unwrap().snapshot().changes_since(&before).model_lists());
+
+    // Disconnect and reconnect: the hub-wide catalog watch automatically reconnects on the replacement link.
     let _ = other.changed().try_recv();
     pair[0].close(0u32.into(), b"lost");
     timeout(WITHIN, other.changed().recv_async()).await.unwrap().unwrap();
+    assert!(!other.current().unwrap().unwrap().fresh);
     let _replacement = listener.pair().await;
     let next = ready(&window, &mut connections).await;
-    assert!(!other.current().unwrap().unwrap().fresh);
-    assert!(app.request_models(round, ModelsFor { again: true, ..request }).recv().await.is_err());
-    let new = next.watch_models().unwrap();
-    waiting::task::until(WITHIN, "new watch", || new.current().unwrap().is_some()).await;
-    assert!(!Arc::ptr_eq(&new.current().unwrap().unwrap().value, &other.current().unwrap().unwrap().value));
-    drop((new, watch, other, next, client, window));
+    waiting::task::until(WITHIN, "reconnected catalog", || other.current().ok().flatten().is_some_and(|l| l.fresh))
+        .await;
+    let outcome = app.refresh_models(ModelListKey::Static { agent: key.agent() }).recv().await.unwrap();
+    assert!(matches!(outcome, RefreshOutcome::Unavailable { .. }));
+    drop((watch, other, next, client, window));
     listener.empty().await;
 }

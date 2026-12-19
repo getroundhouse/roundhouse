@@ -100,8 +100,6 @@ pub trait Client {
 
     #[call(stream = independent, retry = safe, unit)]
     fn agent_list(request: admin::AgentList) -> admin::Agents;
-    #[call(stream = independent, retry = never)]
-    fn models_for(request: admin::ModelsFor) -> crate::model::ModelList;
 
     #[call(stream = independent, retry = never)]
     fn workspace_archive(request: workspaces::WorkspaceArchive) -> Workspace;

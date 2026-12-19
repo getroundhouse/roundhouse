@@ -5,7 +5,6 @@
 //!
 //! The JSON protocols use Hello to agree on a version, as [`versions`] describes. Client 6 can carry
 //! control requests and records alongside a [Client 7 connection](dialing::ClientProtocol).
-//! A [`preflight`] stream carries a single question and answer with its own version and no Hello.
 //!
 //! Compatible additions can keep the same version. JSON readers ignore unknown fields and decode unknown variants
 //! as `Unknown`. A hub, worker or provider answers a request it doesn't know or can't read with
@@ -34,7 +33,6 @@ pub mod mcp;
 pub mod model;
 pub mod pairing;
 pub mod paths;
-pub mod preflight;
 pub mod prompt;
 pub mod provider;
 pub mod rpc;

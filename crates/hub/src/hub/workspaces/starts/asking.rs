@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use protocol::attachment::Attachment;
-use protocol::client::admin::ModelTarget;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
     AgentKind, AskKey, Follow, FollowId, FollowOf, ProjectId, Repository, SessionId, StartedBy, ToldBy, Workspace,
@@ -106,8 +105,8 @@ impl Hub {
         checked_files(&asked.attachments)?;
         let agent = asked.agent.unwrap_or_else(|| self.new_chat_kind());
         let repository = repositories::named(&self.project_repositories(project).await?, asked.repository.as_deref())?;
-        let target = ModelTarget::Repository { project: project.clone(), repository: repository.id.clone() };
-        self.settings_for_start(agent, target, asked.model.clone(), asked.effort.clone(), asked.mode).await?;
+        let context = crate::hub::ModelContext::Project { project: project.clone(), provider: None };
+        self.settings_for_start(agent, context, asked.model.clone(), asked.effort.clone(), asked.mode).await?;
         Ok((repository, agent))
     }
 

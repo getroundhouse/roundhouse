@@ -47,14 +47,64 @@ impl TestHub {
         self.connector_allowing(|_| std::future::ready(true))
     }
 
+    pub fn connector_with_seven_as(
+        &self,
+        key: &str,
+    ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
+        let (connect, hub, key, wire) = (self.connector_as(key), self.hub.clone(), key.to_string(), self.wire.clone());
+        let pair_on_status = self.stand_ins.pair_on_status.clone();
+        move |intro| {
+            let connection = connect(intro)?;
+            let (pair_hub, pair_on_status, wire) = (hub.clone(), pair_on_status.clone(), wire.clone());
+            let client = hub.seven_with(
+                &key,
+                runtime::handle(),
+                move |name| {
+                    if name == "Pairing.status"
+                        && let Some(device) = pair_on_status.said()
+                    {
+                        let pair_hub = pair_hub.clone();
+                        runtime::handle().spawn(async move {
+                            let code = protocol::pairing::PairingCode::from(crate::stand_ins::PAIRING_CODE);
+                            let _ = pair_hub.pair_device(&code, &device, "dev-1").await;
+                        });
+                    }
+                    std::future::ready(true)
+                },
+                move |name| wire.intercept_seven(name),
+            );
+            connection.use_client_seven(client, |work| Ok(runtime::schedule(work)))?;
+            Ok(connection)
+        }
+    }
+
     pub fn connector_allowing<F: Future<Output = bool> + Send + 'static>(
         &self,
         allow: impl Fn(&str) -> F + Send + Sync + Clone + 'static,
     ) -> impl Fn(&Introduction) -> client_core::Result<Connection> + Send + Sync + Clone + 'static {
-        let (connect, hub) = (self.connector(), self.hub.clone());
+        let (connect, hub, wire) = (self.connector(), self.hub.clone(), self.wire.clone());
+        let pair_on_status = self.stand_ins.pair_on_status.clone();
         move |intro| {
             let connection = connect(intro)?;
-            let client = hub.seven_allowing(CLIENT_KEY, runtime::handle(), allow.clone());
+            let (pair_hub, pair_on_status, allow, wire) =
+                (hub.clone(), pair_on_status.clone(), allow.clone(), wire.clone());
+            let client = hub.seven_with(
+                CLIENT_KEY,
+                runtime::handle(),
+                move |name| {
+                    if name == "Pairing.status"
+                        && let Some(device) = pair_on_status.said()
+                    {
+                        let pair_hub = pair_hub.clone();
+                        runtime::handle().spawn(async move {
+                            let code = protocol::pairing::PairingCode::from(crate::stand_ins::PAIRING_CODE);
+                            let _ = pair_hub.pair_device(&code, &device, "dev-1").await;
+                        });
+                    }
+                    allow(name)
+                },
+                move |name| wire.intercept_seven(name),
+            );
             connection.use_client_seven(client, |work| Ok(runtime::schedule(work)))?;
             Ok(connection)
         }

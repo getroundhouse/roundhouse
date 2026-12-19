@@ -1,5 +1,5 @@
 use protocol::client::listed::SessionRecords;
-use protocol::model::{Account, Records, Rev, SessionId};
+use protocol::model::{Account, AgentKind, ProviderName, Records, Rev, SessionId};
 use rusqlite::{Row, Transaction};
 
 use super::accounts::accounts;
@@ -25,6 +25,25 @@ impl Store {
         let listed = (current_rev(&tx)?, accounts(&tx, Some(scan))?);
         tx.commit()?;
         Ok(listed)
+    }
+
+    /// Distinct `(agent, provider)` pairs with an open session pinned to the ambient login.
+    pub(crate) fn open_ambient_agent_providers(&self) -> Result<Vec<(AgentKind, ProviderName)>, StoreError> {
+        use super::{ByColumn as _, text_at};
+        super::columns! {
+            struct Ambient { agent = "s.agent", provider = "w.provider" }
+        }
+        let c = Ambient::at(0);
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT DISTINCT {} FROM sessions s
+             JOIN workspaces w ON w.id = s.workspace_id
+             WHERE s.closed_at_ms IS NULL AND w.archived_at_ms IS NULL AND s.account_source = 'ambient'",
+            Ambient::LIST
+        ))?;
+        let rows = statement
+            .query_map([], |row| Ok((text_at(row, c.agent)?, ProviderName::from(row.at::<String>(c.provider)?))))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Lists every record in one transaction, so it's everything as of one revision. Each kind is in the order

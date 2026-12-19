@@ -191,13 +191,17 @@ async fn joining_returns_the_active_run_and_only_a_controller_can_request_cancel
     let (desk, _) = print_desk();
     let client = desk.connect(Access::Controller);
     let printing = PrintingClient::new(client.clone());
+    fn new_job() -> Job<Print> {
+        Job::from_id(*uuid::Uuid::new_v4().as_bytes())
+    }
+
     let order = OrderId::new();
-    let proposed = Job::<Print>::new();
+    let proposed = new_job();
     let Submission::Started(first) = printing.start(order, proposed).await.unwrap() else { panic!() };
     assert_eq!(first.run(), proposed.run());
     assert!(matches!(printing.start(order, proposed).await, Ok(Submission::IdInUse)));
 
-    let second = Job::<Print>::new();
+    let second = new_job();
     let Submission::Existing(active) = printing.start(order, second).await.unwrap() else { panic!() };
     assert_eq!(active.run(), first.run());
     let jobs = JobsClient::new(client);
@@ -220,7 +224,7 @@ async fn joining_returns_the_active_run_and_only_a_controller_can_request_cancel
     }
     assert!(matches!(status.next().await.unwrap().phase, Phase::Cancelled));
     desk.state.lock().now_ms = 2;
-    let Submission::Started(fresh) = printing.start(order, Job::new()).await.unwrap() else { panic!() };
+    let Submission::Started(fresh) = printing.start(order, new_job()).await.unwrap() else { panic!() };
     assert_ne!(fresh.run(), active.run());
     assert_eq!(active.cancel(&jobs).await.unwrap(), Cancellation::AlreadyFinished);
 }
@@ -228,7 +232,8 @@ async fn joining_returns_the_active_run_and_only_a_controller_can_request_cancel
 pub(super) async fn printer(finished: bool) -> (Desk, Client, Job<Print>, Identity) {
     let (desk, target) = print_desk();
     let client = desk.connect(Access::Controller);
-    let start = PrintingClient::new(client.clone()).start(OrderId::new(), Job::new());
+    let start =
+        PrintingClient::new(client.clone()).start(OrderId::new(), Job::from_id(*uuid::Uuid::new_v4().as_bytes()));
     let Submission::Started(job) = start.await.unwrap() else { panic!() };
     if finished {
         let result = desk.files.lock().source.as_ref().unwrap().reference();

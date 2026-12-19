@@ -46,7 +46,6 @@ pinned! {
     "terminals.rs" => [Terminal(_), TerminalRows(_)],
     "terminal_text.rs" => [TerminalBounds(_), TerminalText(_)],
     "terminal_fit.rs" => [TerminalFit(_)],
-    "model_lists.rs" => [ModelList(_)],
     "subscribe.rs" => [Subscribed(_)],
 }
 

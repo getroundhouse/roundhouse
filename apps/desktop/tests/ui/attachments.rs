@@ -17,7 +17,7 @@ use test_hub::events::{finished_turn, first_turn, text};
 use test_hub::{AgentTurn, TestHub};
 use transcript::TranscriptEvent;
 
-use crate::support::{Ui, scripted_workspace};
+use crate::support::{Ui, scripted_workspace, scripted_workspace_six};
 
 /// Real, so the app can read its size, as it does for any image it shows.
 pub(crate) fn png() -> Vec<u8> {
@@ -60,6 +60,16 @@ fn describe_attached(turn: &AgentTurn) -> String {
 
 pub(crate) fn open_scripted_attached_chat(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let (hub, ui) = scripted_workspace(cx);
+    hub.on_prompt(|mut turn| async move {
+        let reply = describe_attached(&turn);
+        turn.say(reply);
+    });
+    (hub, ui)
+}
+
+// Goes at client protocol 7.
+pub(crate) fn open_scripted_attached_chat_six(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
+    let (hub, ui) = scripted_workspace_six(cx);
     hub.on_prompt(|mut turn| async move {
         let reply = describe_attached(&turn);
         turn.say(reply);

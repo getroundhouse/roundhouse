@@ -77,13 +77,6 @@ impl Provider for ProgramProvider {
         Ok(self.call(List).await?.instances)
     }
 
-    async fn open_preflight(
-        &self,
-        launch: &providers::OpenPreflight,
-    ) -> Result<protocol::provider::Command, ProviderError> {
-        self.call(launch.clone()).await
-    }
-
     async fn worker_state(&self, instance_id: &InstanceId) -> Result<WorkerLiveness, ProviderError> {
         Ok(self.call(WorkerState { instance_id: instance_id.clone() }).await?.state)
     }

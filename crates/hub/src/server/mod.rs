@@ -34,7 +34,7 @@ mod hello;
 mod replay;
 mod rpc;
 #[cfg(feature = "testing")]
-mod seven;
+pub(crate) mod seven;
 
 #[cfg(test)]
 mod tests;

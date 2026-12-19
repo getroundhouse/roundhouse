@@ -105,7 +105,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
             vec![Record::Workspace(made.workspace.clone()), Record::Session(made.session.clone())]
         }
         C::Repo(repo) => vec![Record::Project(repo.clone())],
-        C::ModelList(model_list) => vec![Record::ModelList(model_list.clone())],
         C::Workspace(workspace) => vec![Record::Workspace(workspace.clone())],
         C::Comment(comment) => vec![Record::Comment(comment.clone())],
         C::Session(session) => vec![Record::Session(session.clone())],

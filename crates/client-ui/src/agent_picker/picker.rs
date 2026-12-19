@@ -14,7 +14,7 @@ use gpui_kit::{
 use look::{
     ButtonKind, ControlSize, IconSize, IconSizing as _, InRegion as _, Lined as _, RowSize, Space, Type, Typeset as _,
 };
-use protocol::capability::settings::Effort;
+use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::model::{AgentDescription, AgentKind, ModelName, SwitchBlock};
 
 use super::keys::{self, Column};
@@ -62,11 +62,12 @@ impl RenderOnce for AgentPicker {
 }
 
 impl AgentPicker {
-    /// `current` includes the model list for this chat's login. Only the names of the other agents are needed.
+    /// `models` is the active catalog for `current` (if available). Only the names of the other agents are needed.
     pub fn new(
         id: &'static str,
         agents: &[AgentDescription],
-        current: &AgentDescription,
+        current: AgentKind,
+        models: Option<&ModelCatalog>,
         model: &ModelName,
         effort: &Effort,
         on_pick: impl Fn(ChatChoice, &mut Window, &mut App) + 'static,
@@ -74,22 +75,22 @@ impl AgentPicker {
         let agents = agents
             .iter()
             .filter(|agent| agent.kind != AgentKind::Unknown)
-            .map(|agent| OptionRow::new(&agent.name, ChatChoice::Agent(agent.kind), agent.kind == current.kind))
+            .map(|agent| OptionRow::new(&agent.name, ChatChoice::Agent(agent.kind), agent.kind == current))
             .collect();
-        let mut models: Vec<_> = current
-            .models()
+        let mut model_rows: Vec<_> = models
+            .map_or_default(|catalog| catalog.offered.as_slice())
             .iter()
             .map(|offer| {
                 let choice = ChatChoice::Setting(Picked::Model(offer.model.clone()));
                 OptionRow::new(&offer.label, choice, offer.model == *model)
             })
             .collect();
-        if models.is_empty() {
+        if model_rows.is_empty() {
             let choice = ChatChoice::Setting(Picked::Model(model.clone()));
-            models.push(OptionRow::new(model.as_str(), choice, true));
+            model_rows.push(OptionRow::new(model.as_str(), choice, true));
         }
-        let efforts: Vec<_> = current
-            .effort_offers(model)
+        let efforts: Vec<_> = models
+            .map_or_default(|catalog| catalog.effort_offers(model))
             .iter()
             .filter_map(|level| {
                 let choice = ChatChoice::Setting(Picked::Effort(level.id().clone()));
@@ -103,10 +104,10 @@ impl AgentPicker {
             .or_else(|| effort.label().map(str::to_owned));
         Self {
             id,
-            model: model_label(model, Some(current)).to_owned(),
+            model: model_label(model, models).to_owned(),
             effort,
             agents,
-            models,
+            models: model_rows,
             efforts,
             reason: None,
             switching: None,

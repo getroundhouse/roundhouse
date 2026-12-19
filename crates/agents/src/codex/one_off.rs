@@ -46,6 +46,16 @@ pub(super) async fn open(
     running::transport(&binary(options)?, cwd, &[], settings, tx, options, false, None).await
 }
 
+pub(super) async fn open_uninitialized(
+    options: &AgentOptions,
+    cwd: &Path,
+) -> Result<std::sync::Arc<running::CodexProcess>, AgentError> {
+    let (tx, rx) = mpsc::channel(1);
+    drop(rx);
+    let settings = crate::registry::on(AgentKind::Codex, ONE_OFF_MODEL)?;
+    running::open_process(&binary(options)?, cwd, &[], settings, tx, options, false, None).await
+}
+
 pub async fn title_for(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,

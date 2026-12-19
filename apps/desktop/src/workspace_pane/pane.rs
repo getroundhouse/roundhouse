@@ -161,6 +161,8 @@ impl WorkspacePane {
         let on_dictation = crate::dictating::observe(cx, |_, cx| cx.notify());
         let [needs_dictation, needs_speech] = crate::conversing::observe_needs(window, cx, Self::start_once_ready);
         let composer_references = queue::references(shown.workspace().id.clone(), &records, cx);
+        let mut model_lookup = client_ui::FollowedModels::default();
+        model_lookup.watch(&linked, cx);
         let mut this = Self {
             linked,
             round,
@@ -182,7 +184,7 @@ impl WorkspacePane {
             busy: Busy::Free,
             retitling: false,
             reading: Reading::default(),
-            model_lookup: client_ui::FollowedModels::default(),
+            model_lookup,
             dictation_chat: None,
             talking: None,
             conversations,
@@ -332,7 +334,6 @@ impl WorkspacePane {
         // Once the sessions and the terminals are both taken in, whichever the next tab is.
         self.show_next(cx);
         self.pass_on_agents(cx);
-        self.follow_models(false, cx);
         self.sync_composer_state(&now);
         if changes.workspace_changes(&id) {
             self.take_changed_files(cx);

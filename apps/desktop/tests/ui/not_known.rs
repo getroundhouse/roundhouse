@@ -35,20 +35,14 @@ fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut Te
 }
 
 #[gpui_kit::test]
-fn the_model_picker_waits_for_a_list_a_lookup_answered(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+fn the_model_picker_waits_while_discovery_is_running(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let key = ModelListKey::Preflight {
-        repository: hub.workspace_record(&workspace).repository_id,
-        agent: AgentKind::Codex,
-        project,
-        provider: "local".into(),
-        account: None,
-        cli_version: None,
-    };
-    hub.add_model_list(ModelList { key, lookup: ModelLookup::Answered, rev: Rev::default() }, None);
+    let key =
+        ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None };
+    hub.add_model_list(ModelList { key, lookup: ModelLookup::Asking, rev: Rev::default() }, None);
     let mut ui = Ui::open_on(cx, &hub);
 
     ui.open_new_workspace();

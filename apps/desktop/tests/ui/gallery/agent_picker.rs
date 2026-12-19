@@ -22,21 +22,27 @@ struct Sheet {
 impl Render for Sheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let agents = agents::descriptions();
-        let mut agent = agents.iter().find(|agent| agent.kind == self.kind).unwrap().clone();
-        if self.kind == AgentKind::Codex {
-            let mut catalog = scenes::fixtures::models();
-            if self.effort == Effort::Unset {
-                let first = &mut catalog.offered[0];
-                first.label = "Model with a long display name".to_owned();
-                first.efforts.clear();
-                first.default_effort = None;
+        let agent = agents.iter().find(|agent| agent.kind == self.kind).unwrap().clone();
+        let models = match self.kind {
+            AgentKind::Codex => {
+                let mut catalog = scenes::fixtures::models();
+                if self.effort == Effort::Unset {
+                    let first = &mut catalog.offered[0];
+                    first.label = "Model with a long display name".to_owned();
+                    first.efforts.clear();
+                    first.default_effort = None;
+                }
+                catalog
             }
-            agent = agent.with_catalog(catalog);
-        }
+            AgentKind::Claude => agents::claude::static_models(),
+            AgentKind::Antigravity => agents::antigravity::static_models(),
+            AgentKind::Unknown => protocol::capability::settings::ModelCatalog::default(),
+        };
         let picker = AgentPicker::new(
             "model-picker",
             &agents,
-            &agent,
+            agent.kind,
+            Some(&models),
             &ModelName::named(self.model),
             &self.effort,
             |_, _, _| {},

@@ -5,7 +5,6 @@ mod hello;
 mod instances;
 pub mod inventory;
 pub mod machines;
-mod preflight;
 pub mod v2;
 pub use hello::{
     Capabilities, ClonePersistence, Feature, Hello, HelloReply, ProviderDetail, ProviderInfo, WorkerEnvironment,
@@ -15,7 +14,6 @@ pub use instances::{
     AllocationId, BaseImageMade, Command, Create, Destroy, EndWorker, Instance, InstanceState, Instances, KillWorker,
     List, MakeBaseImage, Size, Start, WorkerLiveness, WorkerState, WorkerStateReply,
 };
-pub use preflight::OpenPreflight;
 
 mod worker_builds;
 pub use worker_builds::{PublishedWorker, WorkerBinary, WorkerBuild, WorkerBuilds};

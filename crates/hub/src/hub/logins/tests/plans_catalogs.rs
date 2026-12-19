@@ -2,14 +2,13 @@ use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::account_sign_ins::AccountSignInEnded;
-use protocol::client::admin::{ModelTarget, ModelsFor};
-use protocol::client::agent_catalog::AgentCatalogClient;
+use protocol::client::agent_catalog::{AgentCatalogClient, DefaultLogin, RefreshOutcome};
 use protocol::model::{AgentKind, LoginToken, ModelListKey, ModelLookup, ModelName, ModelService};
 
 use super::super::sign_ins::Plans;
 use super::plans::{Service, asking, discoverable, given, opening};
-use crate::hub::Hub;
 use crate::hub::tests::store_of;
+use crate::hub::{Hub, ModelContext};
 use crate::logins::plan_session;
 
 #[tokio::test]
@@ -31,21 +30,18 @@ async fn a_plan_has_one_catalog_across_projects_even_without_a_default_provider(
     let choices = AgentCatalogClient::new(client);
     let watching = choices.current().watch().await.unwrap();
     assert!(watching.initial.entries.is_empty());
+    assert_eq!(watching.initial.default_login(AgentKind::Codex), Some(&DefaultLogin::Account(account.id.clone())));
     assert!(service.requests.lock().is_empty());
     let agent = AgentKind::Codex;
-    let target = ModelTarget::Project("r".into());
-    let first = hub.models_for(ModelsFor { agent, target, again: false }).await.unwrap();
-    let target = ModelTarget::Repository { project: "other".into(), repository: "repo-other".into() };
-    let other = hub.models_for(ModelsFor { agent, target: target.clone(), again: false }).await.unwrap();
-    let models = hub.agent_for(agent, target).await.unwrap();
+    let key = ModelListKey::Direct { agent, service: ModelService::OpenAi, account: account.id };
+    hub.reconcile_model_catalogs().await;
+    let (description, resolved) =
+        hub.agent_for(agent, ModelContext::Project { project: "other".into(), provider: None }).await.unwrap();
 
-    assert_eq!(first.key, ModelListKey::Direct { agent, service: ModelService::OpenAi, account: account.id });
-    assert_eq!(other.key, first.key);
-    assert_eq!(models.defaults().model, Some(ModelName::named("orchard")));
+    assert_eq!(description.defaults(Some(&resolved)).model, Some(ModelName::named("orchard")));
     let current = choices.current().snapshot().await.unwrap();
     assert_eq!(current.entries.len(), 1);
-    let shared = current.entry(&first.key).unwrap();
-    assert!(shared.since <= first.rev && shared.since <= other.rev);
+    let shared = current.entry(&key).unwrap();
     assert_eq!(shared.choices.catalog().unwrap().offered[0].label, "Orchard");
     assert_eq!(service.requests.lock().len(), 1);
 }
@@ -65,7 +61,10 @@ async fn a_chats_plan_and_the_default_plan_get_separate_catalogs_for_the_same_wo
     let hub = given(dir.path(), &service);
     let agent = AgentKind::Codex;
     let (_, finish) = opening(&hub, asking()).await;
-    hub.account_sign_in_finish(finish).await.unwrap();
+    let AccountSignInEnded::Connected { account: first_account } = hub.account_sign_in_finish(finish).await.unwrap()
+    else {
+        panic!("expected a login")
+    };
     let mut other = plan_session("other-workspace", "other-access");
     other.expires_at_ms += hub.now_ms();
     let account = hub.logins.connect_plan(agent, None, other, hub.now_ms()).unwrap().account.id;
@@ -73,22 +72,20 @@ async fn a_chats_plan_and_the_default_plan_get_separate_catalogs_for_the_same_wo
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
     let chat = hub.session_create("w".into(), agent, Settings::default(), None).await.unwrap();
     assert_eq!(chat.model, ModelName::named("apple"));
-    let target = ModelTarget::Session(chat.id.clone());
-    let first = hub.models_for(ModelsFor { agent, target: target.clone(), again: false }).await.unwrap();
-    let pending = hub.model_list_asking(&first.key).await;
+    let first_key = ModelListKey::Direct { agent, service: ModelService::OpenAi, account: first_account.id };
+    let second_key = ModelListKey::Direct { agent, service: ModelService::OpenAi, account: account.clone() };
+    let pending = hub.model_list_asking(&first_key).await;
     hub.session_assign_account(SessionAssignAccount { id: chat.id.clone(), account, force: false }).await.unwrap();
-    let selected = hub.agent_for(agent, ModelTarget::Session(chat.id)).await.unwrap();
-    let second = hub.models_for(ModelsFor { agent, target, again: false }).await.unwrap();
-    assert_ne!(first.key, second.key);
-    hub.model_list_settled(&first.key, pending, Ok(catalog("pear").unwrap())).await;
+    let (selected_desc, selected_models) = hub.agent_for(agent, ModelContext::Session(chat.id)).await.unwrap();
+    hub.model_list_settled(&first_key, pending, Ok(catalog("pear").unwrap())).await;
     let client = hub.seven_for_test("phone", tokio::runtime::Handle::current());
     let current = AgentCatalogClient::new(client).current().snapshot().await.unwrap();
     let offered = |key| current.entry(key).unwrap().choices.catalog().unwrap().offered[0].model.clone();
-    assert_eq!(offered(&first.key), ModelName::named("pear"));
-    assert_eq!(offered(&second.key), ModelName::named("plum"));
-    let default = hub.agent_for(agent, ModelTarget::Workspace("w".into())).await.unwrap();
-    assert_eq!(selected.defaults().model, Some(ModelName::named("plum")));
-    assert_eq!(default.defaults().model, Some(ModelName::named("pear")));
+    assert_eq!(offered(&first_key), ModelName::named("pear"));
+    assert_eq!(offered(&second_key), ModelName::named("plum"));
+    let (default_desc, default_models) = hub.agent_for(agent, ModelContext::Workspace("w".into())).await.unwrap();
+    assert_eq!(selected_desc.defaults(Some(&selected_models)).model, Some(ModelName::named("plum")));
+    assert_eq!(default_desc.defaults(Some(&default_models)).model, Some(ModelName::named("pear")));
     assert_eq!(*service.requests.lock(), [LoginToken::new("first"), LoginToken::new("other-access")]);
 }
 
@@ -101,19 +98,20 @@ async fn a_connected_plan_can_answer_before_the_first_checkout() {
     Arc::get_mut(&mut hub).unwrap().plans = Plans::new(service.clone());
     service.replies.lock().push_back(Ok(ModelCatalog::default()));
     let (_, finish) = opening(&hub, asking()).await;
-    hub.account_sign_in_finish(finish).await.unwrap();
+    let AccountSignInEnded::Connected { account } = hub.account_sign_in_finish(finish).await.unwrap() else {
+        panic!("expected a login")
+    };
     assert!(hub.store.list_projects().unwrap().is_empty());
 
-    let agent = AgentKind::Codex;
-    let target = ModelTarget::Project("no-checkout".into());
-    let list = hub.models_for(ModelsFor { agent, target, again: false }).await.unwrap();
+    let key = ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: account.id };
+    assert_eq!(hub.refresh_model_catalog(key.clone()).await.unwrap(), RefreshOutcome::Started);
     waiting::task::until(std::time::Duration::from_secs(5), "an empty answer", || {
-        hub.model_list_held(&list.key).is_some_and(|list| list.lookup == ModelLookup::Answered)
+        hub.model_list_held(&key).is_some_and(|list| list.lookup == ModelLookup::Answered)
     })
     .await;
     let client = hub.seven_for_test("phone", tokio::runtime::Handle::current());
     let current = AgentCatalogClient::new(client).current().snapshot().await.unwrap();
-    let entry = current.entry(&list.key).unwrap();
+    let entry = current.entry(&key).unwrap();
     assert_eq!(entry.choices.catalog(), Some(&ModelCatalog::default()));
     assert_eq!(service.requests.lock().len(), 1);
 }

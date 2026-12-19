@@ -23,11 +23,16 @@ fn main() {
     if args.first().map(String::as_str) == Some("models") {
         run_models();
     }
-    let (script_bytes, root) = if let Ok(bytes) = std::fs::read("native-script.json") {
-        (bytes, Path::new("."))
+    let (script_bytes, root): (Vec<u8>, std::path::PathBuf) = if let Ok(bytes) = std::fs::read("native-script.json") {
+        (bytes, Path::new(".").to_path_buf())
+    } else if let Ok(bytes) = std::fs::read("../native-script.json") {
+        (bytes, Path::new("..").to_path_buf())
+    } else if let Some(dir) = std::env::var_os("NATIVE_STANDIN_DIR").map(std::path::PathBuf::from) {
+        (std::fs::read(dir.join("native-script.json")).unwrap(), dir)
     } else {
-        (std::fs::read("../native-script.json").unwrap(), Path::new(".."))
+        panic!("native-script.json not found in CWD, parent, or NATIVE_STANDIN_DIR");
     };
+    let root = root.as_path();
     let mut calls = prior_calls(root);
     record_line(root, &json!({ "launch_args": args }));
     let rules: Vec<Value> = serde_json::from_slice(&script_bytes).unwrap();

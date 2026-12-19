@@ -2,7 +2,8 @@ use protocol::capability::settings::{Effort, Settings};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentDescription, AgentKind, ModelName, WorkspaceId};
 
-use crate::hub::tests::{claimed, described, hub_describing, hub_in};
+use crate::hub::AgentOffer;
+use crate::hub::tests::{claimed, described, described_models, hub_describing, hub_in, hub_offering};
 use crate::session::ChatSettings;
 
 const W: &str = "w";
@@ -26,7 +27,7 @@ async fn a_new_chat_runs_what_its_agents_description_says_unless_it_names_someth
     let chosen = Settings { effort: Some(Effort::Low), ..Settings::default() };
     let low = hub.session_create(W.into(), AgentKind::Claude, chosen, None).await.unwrap();
 
-    let defaults = described().defaults();
+    let defaults = described().defaults(Some(&described_models()));
     let (model, effort) = (defaults.model.unwrap(), defaults.effort.unwrap());
     let given = ChatSettings { model, mode: protocol::fixtures::full_access(), effort };
     assert_eq!(ChatSettings::of(&made), given, "its kind's defaults, in the mode its claims give first");
@@ -104,12 +105,9 @@ async fn an_effort_or_a_mode_the_agent_isnt_offered_is_refused_for_a_new_chat_an
 #[tokio::test]
 async fn a_change_is_refused_for_the_settings_it_leaves_the_chat_with_as_well_as_for_what_it_names() {
     let dir = tempfile::tempdir().unwrap();
-    let mut claims = claimed();
-    let Some(protocol::capability::settings::Models::Static(catalog)) = &mut claims.settings.models else {
-        panic!("its models are claimed")
-    };
+    let mut catalog = described_models();
     catalog.offered.push(protocol::fixtures::offer("haiku", "Haiku", &[Effort::Low], Effort::Low));
-    let hub = hub_describing(dir.path(), vec![AgentDescription { capabilities: claims, ..described() }]);
+    let hub = hub_offering(dir.path(), vec![AgentOffer::static_models(described(), catalog)]);
     ready(&hub);
     let (haiku, sonnet) = (ModelName::named("haiku"), ModelName::named("sonnet"));
     let on = |model: &ModelName, effort| Settings {

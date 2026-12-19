@@ -27,7 +27,7 @@ mod turn;
 mod turn_reports;
 mod usage;
 
-pub use catalog::models_for;
+pub use catalog::{models_for, models_for_until};
 pub use description::description;
 pub use one_off::{account, title_for};
 #[cfg(any(test, feature = "testing"))]

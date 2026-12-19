@@ -36,14 +36,7 @@ pub(super) fn chip() -> ReferenceAsk {
 }
 
 pub(super) fn models() -> ModelListKey {
-    ModelListKey::Preflight {
-        repository: None,
-        agent: AgentKind::Codex,
-        project: "r".into(),
-        provider: "local".into(),
-        account: None,
-        cli_version: None,
-    }
+    ModelListKey::Preflight { agent: AgentKind::Codex, provider: "local".into(), account: None, cli_version: None }
 }
 
 pub(super) fn every_kind(hub: &crate::hub::Hub) -> Vec<ObservationKey> {

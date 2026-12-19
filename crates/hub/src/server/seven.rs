@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use protocol::client::v7::ClientToHub;
 use rrpc::{Link, Request};
@@ -10,6 +11,13 @@ use tokio::sync::watch;
 use super::rpc::Service;
 use crate::hub::Hub;
 use crate::incoming::ClientAccess;
+
+/// What an in-memory Client 7 test link does with a unary call (`Link::enqueue`).
+pub enum SevenAction {
+    Forward,
+    HoldForever,
+    Reply(Vec<u8>),
+}
 
 struct InMemory {
     server: Server,
@@ -47,27 +55,45 @@ impl Hub {
         executor: Handle,
         allow: impl Fn(&str) -> F + Send + Sync + 'static,
     ) -> rrpc::Client {
+        self.seven_with(key, executor, allow, |_| SevenAction::Forward)
+    }
+
+    /// Like [`Self::seven_allowing`], also intercepting unary Client 7 calls before they reach the server.
+    pub fn seven_with<F: Future<Output = bool> + Send + 'static>(
+        self: &Arc<Self>,
+        key: &str,
+        executor: Handle,
+        allow: impl Fn(&str) -> F + Send + Sync + 'static,
+        intercept: impl Fn(&str) -> SevenAction + Send + Sync + 'static,
+    ) -> rrpc::Client {
         let limits = Limits::default();
         let (access, revoke) = ClientAccess::for_test(key);
         let activity = self.updates.clients.connection().reports.clone();
         let service = Service { hub: self.clone(), access, limits, paired: None, activity };
         let streams = InMemory { server: Server::new(ClientToHub::server(service), limits), _revoke: revoke };
-        ClientToHub::client(Filtered { session: Session::with_executor(streams, limits, executor), allow })
+        ClientToHub::client(Filtered { session: Session::with_executor(streams, limits, executor), allow, intercept })
     }
 }
 
-struct Filtered<F> {
+struct Filtered<F, I> {
     session: Session,
     allow: F,
+    intercept: I,
 }
 
-impl<F, A> Link for Filtered<F>
+impl<F, A, I> Link for Filtered<F, I>
 where
     F: Fn(&str) -> A + Send + Sync + 'static,
     A: Future<Output = bool> + Send + 'static,
+    I: Fn(&str) -> SevenAction + Send + Sync + 'static,
 {
     fn enqueue(&self, request: Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
-        self.session.enqueue(request)
+        let deadline = request.deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(60));
+        match (self.intercept)(request.method.name) {
+            SevenAction::Forward => self.session.enqueue(request),
+            SevenAction::HoldForever => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::pending()))),
+            SevenAction::Reply(bytes) => Ok(rrpc::Pending::new(deadline, Box::pin(std::future::ready(Ok(bytes))))),
+        }
     }
 
     fn exchange(&self, request: Request) -> rrpc::Task<'_, rrpc::Opening> {

@@ -132,7 +132,11 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
         let hub =
             HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
         let secret = TicketSecret::from("the-secret".to_string());
-        let ticket = WorkerTicket::from(&Ticket { hub: hub.address().await.unwrap(), secret: secret.clone() });
+        let ticket = WorkerTicket::from(&Ticket {
+            hub: hub.address().await.unwrap(),
+            secret: secret.clone(),
+            protocol: protocol::dialing::WorkerProtocol::Legacy,
+        });
         let mut worker = worker_command(dir.path(), &ticket).spawn().unwrap();
 
         let (first, mut send, mut recv, key, said) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
@@ -184,6 +188,7 @@ fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
         let ticket = WorkerTicket::from(&Ticket {
             hub: hub.address().await.unwrap(),
             secret: TicketSecret::from("the-secret".to_string()),
+            protocol: protocol::dialing::WorkerProtocol::Legacy,
         });
         for ticket_on_stdin in [false, true] {
             let (worker_dir, port, admitted, stdin) =
@@ -215,6 +220,7 @@ fn a_detached_worker_that_cant_bind_its_port_says_why_in_its_log() {
         let ticket = WorkerTicket::from(&Ticket {
             hub: hub.address().await.unwrap(),
             secret: TicketSecret::from("the-secret".to_string()),
+            protocol: protocol::dialing::WorkerProtocol::Legacy,
         });
         let taken = std::net::UdpSocket::bind(("0.0.0.0", 0)).unwrap();
 
@@ -311,7 +317,11 @@ fn end_worker_ends_the_worker_serving_its_state_directory() {
         .block_on(HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None))
         .unwrap();
     let secret = TicketSecret::from("the-secret".to_string());
-    let ticket = WorkerTicket::from(&Ticket { hub: runtime.block_on(hub.address()).unwrap(), secret });
+    let ticket = WorkerTicket::from(&Ticket {
+        hub: runtime.block_on(hub.address()).unwrap(),
+        secret,
+        protocol: protocol::dialing::WorkerProtocol::Legacy,
+    });
     let mut worker = worker_command(dir.path(), &ticket).spawn().unwrap();
     let _admitted = runtime.block_on(async { tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap() });
 

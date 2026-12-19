@@ -54,7 +54,7 @@ impl<'a> Phone<'a> {
         for paired in kept {
             vault.keep(paired.clone());
         }
-        let connector = hub.connector();
+        let connector = hub.connector_with_seven();
         let connect = move |paired: &PairedHub| {
             if !reaches(paired) {
                 return Err(ClientError::Io(std::io::Error::from(std::io::ErrorKind::TimedOut)));

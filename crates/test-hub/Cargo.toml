@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+agents.workspace = true
 async-trait.workspace = true
 client-core = { workspace = true, features = ["testing"] }
 flume.workspace = true
@@ -15,6 +16,7 @@ parking_lot.workspace = true
 protocol = { workspace = true, features = ["testing"] }
 providers.workspace = true
 release-guard = { workspace = true, features = ["testing"] }
+rrpc.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 test-worker = { workspace = true, features = ["terminals"] }

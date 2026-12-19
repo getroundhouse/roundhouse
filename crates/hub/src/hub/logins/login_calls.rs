@@ -12,13 +12,14 @@ use crate::logins::{AccountChange, Connect, Handed, Launching, Logins, Selected}
 use crate::store::SessionLogin;
 
 impl Hub {
-    /// The kind's lists of models are let go of, since the login can be another plan's.
+    /// This account's lists of models are let go of, since a reconnected login can be another plan's.
     pub(crate) async fn account_connect(&self, asked: AccountConnect) -> Result<Account, ApiError> {
-        let (login, agent) = (self.login_of(asked.agent)?, asked.agent);
+        let login = self.login_of(asked.agent)?;
         let connect = Connect::new(asked, &login, self.now_ms())?;
         let observations = self.holding_observations().await;
         let change = self.on_logins(move |logins| logins.connect(&connect)).await?;
-        observations.forget_model_lists(|key| key.agent() == agent).await;
+        let id = change.account.id.clone();
+        observations.forget_model_lists(|key| key.account() == Some(&id)).await;
         Ok(self.announce_account(change))
     }
 
@@ -38,6 +39,7 @@ impl Hub {
     pub(crate) async fn account_set_reserve(&self, asked: AccountSetReserve) -> Result<Account, ApiError> {
         let AccountSetReserve { account, reserve } = asked;
         let change = self.on_logins(move |logins| logins.set_reserve(&account, reserve)).await?;
+        self.wake_model_catalogs();
         Ok(self.announce_account(change))
     }
 
@@ -121,23 +123,20 @@ impl Hub {
 
     pub(crate) async fn account_set_default(&self, asked: AccountSetDefault) -> Result<HubSettings, ApiError> {
         self.check_login(asked.agent)?;
-        let agent = asked.agent;
         let clock = self.clock().clone();
-        let observations = self.holding_observations().await;
+        let _observations = self.holding_observations().await;
         let settings =
             self.on_logins(move |logins| logins.set_default(asked.agent, &asked.account, clock.now_ms())).await?;
-        // A launch that names no account is handed another login now, so its lists of models no longer apply.
-        observations.forget_model_lists(|key| key.agent() == agent).await;
+        self.wake_model_catalogs();
         Ok(self.tell_settings(settings))
     }
 
     pub(crate) async fn account_set_automatic(&self, asked: AccountSetAutomatic) -> Result<HubSettings, ApiError> {
         let agent = asked.agent;
         self.login_of(agent)?;
-        let observations = self.holding_observations().await;
+        let _observations = self.holding_observations().await;
         let settings = self.on_logins(move |logins| logins.set_automatic(agent)).await?;
-        // A launch that names no account may be handed another login now, so its lists of models no longer apply.
-        observations.forget_model_lists(|key| key.agent() == agent).await;
+        self.wake_model_catalogs();
         Ok(self.tell_settings(settings))
     }
 
@@ -151,7 +150,7 @@ impl Hub {
         account
     }
 
-    pub(super) async fn on_logins<T, F>(&self, f: F) -> Result<T, ApiError>
+    pub(in crate::hub) async fn on_logins<T, F>(&self, f: F) -> Result<T, ApiError>
     where
         T: Send + 'static,
         F: FnOnce(&Logins) -> Result<T, ApiError> + Send + 'static,

@@ -12,6 +12,7 @@ use super::{AgentPicker, ChatChoice};
 
 struct Chat {
     agents: Vec<AgentDescription>,
+    catalogs: Vec<Option<ModelCatalog>>,
     active: AgentKind,
     model: ModelName,
     effort: Effort,
@@ -25,11 +26,13 @@ impl Chat {
             offer("luna", "Luna", &[Effort::Low, Effort::High], Effort::Low),
             offer("sol", "Sol", &[Effort::Medium, Effort::High], Effort::Medium),
         ];
-        let codex = AgentDescription { name: "Codex".to_owned(), kind: AgentKind::Codex, ..claude() }
-            .with_catalog(ModelCatalog { offered, default_model: None });
+        let codex = AgentDescription { name: "Codex".to_owned(), kind: AgentKind::Codex, ..claude() };
         let third = AgentDescription { name: "Antigravity".to_owned(), kind: AgentKind::Antigravity, ..claude() };
+        let claude_models = protocol::fixtures::claude_models();
+        let codex_models = ModelCatalog { offered, default_model: None };
         Self {
             agents: vec![claude(), codex, third],
+            catalogs: vec![Some(claude_models.clone()), Some(codex_models), Some(claude_models)],
             active: AgentKind::Claude,
             model: ModelName::named("opus"),
             effort: Effort::Xhigh,
@@ -38,17 +41,19 @@ impl Chat {
         }
     }
 
-    fn current(&self) -> &AgentDescription {
-        self.agents.iter().find(|agent| agent.kind == self.active).unwrap()
+    fn current(&self) -> (&AgentDescription, Option<&ModelCatalog>) {
+        let index = self.agents.iter().position(|agent| agent.kind == self.active).unwrap();
+        (&self.agents[index], self.catalogs[index].as_ref())
     }
 
     fn choose(&mut self, choice: ChatChoice) {
         let settings = match choice {
             ChatChoice::Agent(agent) => {
                 self.active = agent;
-                self.current().defaults()
+                let (desc, models) = self.current();
+                desc.defaults(models)
             }
-            ChatChoice::Setting(picked) => picked.change(Some(self.current()), &self.effort),
+            ChatChoice::Setting(picked) => picked.change(self.current().1, &self.effort),
         };
         if let Some(model) = settings.model {
             self.model = model;
@@ -62,10 +67,12 @@ impl Chat {
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
+        let (current, models) = self.current();
         let picker = AgentPicker::new(
             "picker",
             &self.agents,
-            self.current(),
+            current.kind,
+            models,
             &self.model,
             &self.effort,
             move |choice, _, cx| {
@@ -155,7 +162,7 @@ fn only_the_long_list_scrolls_and_reopening_shows_the_model_chosen_at_the_end(cx
         .map(|id| offer(id, id, &[Effort::Low, Effort::High], Effort::High))
         .to_vec();
     let mut chat = Chat { model: ModelName::named("first"), effort: Effort::High, ..Chat::new() };
-    chat.agents[0] = claude().with_catalog(ModelCatalog { offered, default_model: None });
+    chat.catalogs[0] = Some(ModelCatalog { offered, default_model: None });
     let cx = open(chat, cx);
     let agent = ("Agent", 1usize);
     let effort = ("Effort", 1usize);
@@ -236,8 +243,7 @@ fn a_turn_starting_with_the_picker_open_disables_the_focused_agent(cx: &mut Test
 #[gpui_kit::test]
 fn the_current_model_and_other_agents_are_available_while_models_load(cx: &mut TestAppContext) {
     let mut chat = Chat::new();
-    chat.agents[0].capabilities.settings.models =
-        Some(protocol::capability::settings::Models::Discoverable { direct: None });
+    chat.catalogs[0] = None;
     let cx = open(chat, cx);
     cx.update(|window, _| {
         assert_eq!(window.find(("Model", 0usize)).label(), Some("opus"));

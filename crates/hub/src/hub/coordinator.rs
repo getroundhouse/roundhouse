@@ -10,8 +10,7 @@ use parking_lot::Mutex;
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode, HubStart, HubStatus};
 use protocol::model::{
-    AgentDescription, AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, SessionId, Workspace,
-    WorkspaceId,
+    AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, SessionId, Workspace, WorkspaceId,
 };
 use providers::Provider;
 use sessions::Sessions;
@@ -20,7 +19,7 @@ use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
 use tracing::{Span, warn};
 
-use super::agents::{ModelLists, ModelPreflight, PreflightProgram};
+use super::agents::{AgentOffer, ModelLists};
 use super::bundles::ArchiveBundles;
 use super::followers::Followers;
 use super::observations::{self, Observations};
@@ -78,7 +77,7 @@ pub struct Hub {
     pub(super) providers: parking_lot::RwLock<Arc<ProviderSet>>,
     pub(super) provider_changes: watch::Sender<()>,
     pub(super) provider_records: AsyncMutex<Vec<protocol::model::ConfiguredProvider>>,
-    pub(super) agents: Vec<AgentDescription>,
+    pub(super) agents: Vec<AgentOffer>,
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
     pub(super) worker_v7: super::worker_v7::Links,
     pub(crate) disconnected: super::Disconnected,
@@ -101,7 +100,8 @@ pub struct Hub {
     pub(super) setup_gates: Mutex<HashMap<WorkspaceId, SetupGate>>,
     pub(super) terminals: Terminals,
     pub(super) model_lists: ModelLists,
-    pub(super) model_preflight: Arc<dyn ModelPreflight>,
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) preflight_stand_in: Mutex<Option<super::agents::PreflightStandIn>>,
     pub(crate) updates: Updates,
     pub(super) pull_requests: pull_requests::Reading,
     pub(super) follows_judged: AsyncMutex<()>,
@@ -158,7 +158,7 @@ impl Hub {
         providers: ProviderSet,
         github: Github,
         machine: MachineEnvironment,
-        agents: Vec<AgentDescription>,
+        agents: Vec<AgentOffer>,
         start: HubStart,
         timers: &Timers,
     ) -> Self {
@@ -180,7 +180,6 @@ impl Hub {
             github,
             gh: Arc::new(GhProgram::new(machine.clone(), dirs.data)),
             ssh: Arc::new(SshProgram::new(machine.clone())),
-            model_preflight: Arc::new(PreflightProgram::new(machine.clone())),
             machine,
             providers,
             agents,

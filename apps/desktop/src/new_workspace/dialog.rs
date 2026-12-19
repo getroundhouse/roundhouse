@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use client_core::hints::Field;
 use client_core::records::Snapshot;
-use client_core::{Agents, FileToSend, FilesFor};
+use client_core::{Agents, FileToSend, FilesFor, ListWatch};
 use client_ui::references::Links;
-use client_ui::{MessageEditor, MessageOptions, ModelCheck, plan_mode};
+use client_ui::{MessageEditor, MessageOptions, plan_mode};
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels, Subscription, Window, px};
 use keeping::Keeping;
@@ -51,6 +51,7 @@ pub(crate) enum DialogEvent {
 
 pub struct NewWorkspaceDialog {
     pub(super) model_lookup: client_ui::FollowedModels,
+    pub(super) providers: ListWatch<protocol::client::providers::Configurations>,
     pub(super) project: ProjectId,
     pub(super) repository: Option<RepositoryId>,
     /// `None` for wherever the project's workspaces run.
@@ -95,7 +96,6 @@ pub(crate) fn open(
     dialog.update(cx, |dialog, cx| {
         dialog.shown = true;
         dialog.links.set_shown(true);
-        dialog.follow_models(ModelCheck::Open, cx);
         dialog.prompt.dictation.update(cx, |field, cx| field.set_enabled(true, cx));
         dialog.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
     });
@@ -154,6 +154,9 @@ impl NewWorkspaceDialog {
                 this.prompt.input.update(cx, |prompt, cx| prompt.focus(window, cx));
             }
         });
+        let mut model_lookup = client_ui::FollowedModels::default();
+        model_lookup.watch(keeping.hub(), cx);
+        let providers = keeping.hub().watch_providers();
         let (model, effort, mode, attached) = (None, None, None, Attachments::default());
         Self {
             project,
@@ -161,7 +164,8 @@ impl NewWorkspaceDialog {
             provider: None,
             offer,
             prompt,
-            model_lookup: client_ui::FollowedModels::default(),
+            model_lookup,
+            providers,
             links,
             shown: false,
             chosen_agent: None,
@@ -191,7 +195,6 @@ impl NewWorkspaceDialog {
             self.project = project;
             self.repository = None;
             self.provider = None;
-            self.follow_models(ModelCheck::Follow, cx);
             self.keep(true, cx);
             cx.notify();
         }
@@ -207,7 +210,6 @@ impl NewWorkspaceDialog {
 
     pub(super) fn select_repository(&mut self, id: RepositoryId, cx: &mut Context<Self>) {
         self.repository = Some(id);
-        self.follow_models(ModelCheck::Follow, cx);
         self.keep(true, cx);
         cx.notify();
     }
@@ -230,15 +232,14 @@ impl NewWorkspaceDialog {
     }
 
     pub(super) fn can_create(&self) -> bool {
-        self.offer.can_create
-            && self.base_agent().is_none_or(|agent| !agent.discovers_models() || self.selection_available())
+        self.offer.can_create && !self.models_waiting() && (!self.needs_selection_check() || self.selection_available())
     }
 
     /// Keeps the project, repository, provider, model and effort for the next workspace. The hub goes on keeping what's
     /// asked for until the new workspace's first chat has it, and emptying the prompt here isn't a change the hub hears
     /// of.
     pub(crate) fn take_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Request {
-        if self.base_agent().is_some_and(AgentDescription::discovers_models) {
+        if self.needs_selection_check() {
             (self.model, self.effort) = self.to_run();
         }
         self.keep(true, cx);

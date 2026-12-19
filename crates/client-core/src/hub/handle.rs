@@ -48,6 +48,15 @@ impl Hub {
         self.kept.watch_switches()
     }
 
+    pub fn watch_catalog(&self) -> crate::ListWatch<protocol::client::agent_catalog::Catalog> {
+        self.kept.watch_catalog()
+    }
+
+    /// Re-opens a failed or stale `AgentCatalog.current` subscription on the current connection.
+    pub fn retry_catalog(&self) {
+        self.kept.retry_catalog();
+    }
+
     /// Settings can only offer an edit on the connection that supplied a fresh reading.
     pub fn switches(&self, watch: &crate::ListWatch<Switches>) -> Option<(Option<Round>, Switches)> {
         let (round, ready) = self.kept.connection_round();

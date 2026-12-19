@@ -78,7 +78,7 @@ impl Harness {
         seed(room.path());
         let bin = program();
         std::fs::write(room.path().join("native-script.json"), serde_json::to_vec(rules).unwrap()).unwrap();
-        let mut settings = crate::antigravity::description().defaults();
+        let mut settings = crate::antigravity::description().defaults(Some(&crate::antigravity::static_models()));
         settings.mode = Some(mode);
         if let Some(model) = model {
             settings.model = Some(model);
