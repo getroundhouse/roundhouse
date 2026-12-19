@@ -26,7 +26,7 @@ Focus the text field before using these shortcuts. You can also click the microp
 
 ![Dictating into the composer](../../spec/screens/dictation.png)
 
-A fine copper line responds quietly along the bottom of the field. It settles during pauses and stays still with Reduce Motion enabled. The normal controls give way to Cancel and Finish dictation until the last words settle. Only your live words appear under the text, with no listening or finishing label.
+A fine copper line responds quietly along the bottom of the field. It appears once the microphone is listening. It settles during pauses and stays still with Reduce Motion enabled. The normal controls give way to Cancel and Finish dictation until the last words settle. Only your live words appear under the text, with no listening or finishing label.
 
 Finishing releases the microphone while the model works on the last words. Cancelling or leaving the field also releases it, even if the model is still loading or processing speech.
 
@@ -76,7 +76,7 @@ On a Mac or Windows, turn on **Mute sound while dictating**, under Voice in Sett
 
 On a Mac or Windows, turn on **Pause media while dictating**, beside it, to pause music or video while you dictate. Roundhouse pauses only the app your keyboard's play key controls, which a Mac shows as Now Playing, and Windows in its media controls. It resumes playback after you stop. If you've played it again yourself, or something else has started playing in its place, it's left as it is.
 
-On an iPhone or iPad, **Pause media while dictating** is off by default. Turn it on under **Settings › Voice** to have iOS interrupt playback while you dictate. The app playing the media decides whether to resume.
+On an iPhone or iPad, **Pause media while dictating** is off by default, and what's playing goes on through the speaker or your headphones. Turn it on under **Settings › Voice** to have iOS interrupt playback while you dictate. iOS fades it out first, so the line appears about a second after you tap. The app playing the media decides whether to resume.
 
 Using a Bluetooth headset's microphone can lower the sound quality. On a Mac, Roundhouse waits briefly for the headphones to switch back to music quality before resuming playback. Start dictating again during that wait and the music stays paused.
 

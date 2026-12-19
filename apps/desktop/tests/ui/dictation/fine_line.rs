@@ -5,6 +5,7 @@ use gpui_kit::{AppContext as _, Focusable as _, KeyDownEvent, KeyUpEvent, Keystr
 use protocol::model::SessionStatus;
 use test_hub::TestHub;
 
+use super::microphone::choose_desk;
 use super::support::{ended, hear, hearing, open_on_a_chat, ready, say, sent};
 use crate::support::{Ui, open_on_the_chat};
 
@@ -107,6 +108,24 @@ fn recording_replaces_the_toolbar_and_restores_it_after_finish_or_cancel(cx: &mu
     ui.input(" here");
     assert_eq!(ui.composer_text(), "Keep this Fix the test. here", "cancel restores text and input focus");
     assert!(ui.has("send") && !ui.has(dictation_ui::STOP));
+}
+
+#[gpui_kit::test]
+fn the_line_shows_only_once_a_slow_microphone_has_opened(cx: &mut TestAppContext) {
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    ready(&mut ui);
+    choose_desk(&mut ui);
+    ui.allow_motion();
+    ui.cx.update(desktop::dictating::hold_openings);
+
+    ui.click("dictate");
+    ui.settle(Duration::from_millis(20));
+    hear(&mut ui, &[0.1; 480]);
+    let while_opening = ui.play(Duration::from_millis(200));
+    ui.cx.update(desktop::dictating::finish_openings);
+
+    assert_eq!(while_opening, 0, "no line while the microphone opens");
+    ui.wait("the opened microphone to show the line", |ui| ui.play(Duration::from_millis(20)) > 0);
 }
 
 #[gpui_kit::test]

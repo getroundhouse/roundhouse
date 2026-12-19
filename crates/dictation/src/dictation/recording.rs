@@ -79,6 +79,18 @@ impl Recording {
         }
     }
 
+    /// Whether it's heard only once a microphone opens, which [`Update::Opened`] announces. A recording a test feeds
+    /// without one is heard from the start.
+    pub fn opens_a_microphone(&self) -> bool {
+        match self.audio {
+            AudioIn::Microphone(_) => true,
+            #[cfg(any(test, feature = "testing"))]
+            AudioIn::Fed => false,
+            #[cfg(any(test, feature = "testing"))]
+            AudioIn::FedFrom(_) => true,
+        }
+    }
+
     /// Quiets what's playing until the recording is stopped or dropped, then puts it back as it was. Does nothing once
     /// it's stopped, or from the microphone where [`Quieting::is_possible`] is false. A recording a test feeds quiets
     /// nothing, and [`Recording::quiets`] says whether it was asked to.
