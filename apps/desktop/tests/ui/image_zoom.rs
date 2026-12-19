@@ -191,7 +191,7 @@ fn an_image_keeps_its_zoom_and_place_as_its_read_again_and_another_file_starts_f
     let was = image(&mut ui);
 
     ui.cx.update(|cx| viewer.update(cx, FileView::refresh));
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
 
     assert_eq!(image(&mut ui), was);
     ui.click("all-file-shot.png");

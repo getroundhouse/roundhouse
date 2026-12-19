@@ -124,9 +124,9 @@ fn a_double_click_waits_for_its_preview_unless_the_selection_changes(cx: &mut Te
     double_click_archived(&mut ui);
     ui.press("escape");
     held.let_go();
-    ui.wait_for_every_call();
-    assert!(!ui.has_dialog());
-    assert_eq!(ui.active_chat(), current);
+    crate::catching_up::throughout(&mut ui, "the late preview leaves the chat alone", |ui| {
+        !ui.has_dialog() && ui.active_chat() == current
+    });
 
     ui.wait_out_the_dialog_going();
     ui.press("secondary-shift-k");

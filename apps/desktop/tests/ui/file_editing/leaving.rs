@@ -5,12 +5,16 @@
 use desktop::app::Quitting;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{App, SharedString, TestAppContext, VisualTestContext};
+use protocol::client::transcripts::Search;
+use protocol::client::{ClientRequest, log};
 use protocol::model::WorkspaceId;
+use test_hub::HeldList;
 
 use super::blocked::refused;
-use super::editing::{PATH, at, blocked_says, editing, numbered, open, says, where_it_is};
+use super::editing::{Editing, PATH, at, blocked_says, editing, numbered, open, says, where_it_is};
 use crate::all_files::show_all_files;
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
+use crate::menus::{QUIT, choose};
 use crate::subagents::showing;
 
 /// Each way the file tab leaves a file.
@@ -314,28 +318,48 @@ fn typing_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) 
     assert_eq!(where_it_is(&e.ui), at(PATH));
 }
 
-/// Quitting waits for what's on its way to the hub, so what's typed is sent first, from the menu and as the window
-/// closes.
+fn hold_search(e: &mut Editing<'_>) -> HeldList {
+    let search = e.hub.wire().hold(|request| matches!(request, ClientRequest::TranscriptSearch(_)));
+    drop(e.ui.view().hub().search_transcripts(Search { query: "plan".into(), scope: log::TranscriptScope::default() }));
+    e.ui.wait("the search to reach the hub", |_| search.held() == 1);
+    search
+}
+
 #[gpui_kit::test]
-fn quitting_saves_what_s_typed(cx: &mut TestAppContext) {
+fn quitting_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
+    let search = hold_search(&mut e);
+    let save = e.hub.wire().hold(|request| matches!(request, ClientRequest::WorkspaceFilePatch(_)));
+    let commands = e.ui.view().hub().commands();
     e.type_at_the_end_of(2, "x");
 
-    e.ui.quit();
+    choose(&mut e.ui, QUIT.0, QUIT.1);
+    e.ui.wait("the file save to reach the hub", |_| save.held() == 1);
+    assert_eq!(e.ui.view().quitting, Quitting::Waiting);
+    assert_eq!(e.saved(), numbered(3));
+    save.let_go();
 
+    e.ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert_eq!(e.saved(), numbered(3).replace("line 2\n", "line 2x\n"));
+    assert_eq!(search.held(), 1);
+    assert!(commands.finished().try_recv().is_ok(), "Quit reached its deadline waiting for a search");
+    e.ui.cx.update(App::shutdown);
 }
 
 /// A quit the system starts, from the Dock or at logout, comes without the menu, and saves what's typed as the menu's
 /// does.
 #[gpui_kit::test]
-fn a_quit_without_the_menu_saves_what_s_typed(cx: &mut TestAppContext) {
+fn a_quit_without_the_menu_saves_whats_typed_with_a_search_still_blocked(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(3));
+    let search = hold_search(&mut e);
+    let commands = e.ui.view().hub().commands();
     e.type_at_the_end_of(2, "x");
 
     e.ui.cx.update(App::shutdown);
 
     assert_eq!(e.saved(), numbered(3).replace("line 2\n", "line 2x\n"));
+    assert_eq!(search.held(), 1);
+    assert!(commands.finished().try_recv().is_ok(), "the native quit hook timed out waiting for a search");
 }
 
 #[gpui_kit::test]

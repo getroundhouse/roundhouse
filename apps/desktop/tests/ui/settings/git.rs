@@ -112,7 +112,7 @@ fn disconnecting_asks_first_and_removes_the_account_leaving_no_default_until_one
     ui.click_menu_item("Disconnect");
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("disconnect-github-account-keep");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(the_hubs(&hub).len(), 2, "nothing is forgotten without asking");
 
     ui.click(more(&ada));

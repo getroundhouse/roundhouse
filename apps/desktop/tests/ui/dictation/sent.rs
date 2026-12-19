@@ -238,7 +238,7 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
     ui.input("Only typed");
     ui.press("enter");
     ui.wait("the first answer", |_| asked.count("session_decide") == 1);
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
 
     assert!(worker.emit_agent_event(
         chat.clone(),

@@ -51,7 +51,6 @@ fn history_keeps_the_recorded_reply_and_invalidates_the_next_page_when_a_reply_i
     );
 
     let pending = reader.proposal_revisions(&answered, next, ONE);
-    reader.commands().finished().recv_timeout(WAIT).unwrap();
     reader.carry_on_to(&connect());
     assert!(matches!(pending.wait(), Err(ClientError::Disconnected)));
     let session = hub.session(&answered.session_id).unwrap();

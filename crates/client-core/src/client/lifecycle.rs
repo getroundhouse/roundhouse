@@ -130,19 +130,26 @@ mod tests {
     use rrpc::{Error, Kind, Link, Opening, Pending, Request, Task};
 
     use super::*;
+    use crate::Hub;
     use crate::client::queries::control_pipe;
     use crate::stand_in_hub::Does;
 
-    struct NoStatus(flume::Sender<Request>);
+    struct StatusRead {
+        request: Request,
+        refuse: flume::Sender<Error>,
+    }
 
-    impl Link for NoStatus {
+    struct StatusPeer(flume::Sender<StatusRead>);
+
+    impl Link for StatusPeer {
         fn enqueue(&self, _: Request) -> rrpc::Result<Pending<Vec<u8>>> {
             panic!("status must open a snapshot")
         }
 
         fn exchange(&self, request: Request) -> Task<'_, Opening> {
-            self.0.send(request).unwrap();
-            Box::pin(async { Err(Error::Timeout) })
+            let (refuse, error) = flume::bounded(1);
+            self.0.send(StatusRead { request, refuse }).unwrap();
+            Box::pin(async move { Err(error.recv_async().await.unwrap()) })
         }
     }
 
@@ -151,20 +158,30 @@ mod tests {
         let (client, heard) = control_pipe("phone");
         let (asked, requests) = flume::unbounded();
         client
-            .use_client_seven(ClientToHub::client(NoStatus(asked)), |_| panic!("status needs no scheduled watch"))
+            .use_client_seven(ClientToHub::client(StatusPeer(asked)), |_| panic!("status needs no scheduled watch"))
             .unwrap();
+        let hub = Hub::caught_up_on(&client);
+        let budget = Duration::from_secs(5);
 
         let started = Instant::now();
-        assert!(matches!(client.hub_status(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
-
-        let request = requests.try_recv().unwrap();
+        let read = hub.read_status();
+        let StatusRead { request, refuse } = requests.recv_timeout(budget).unwrap();
         assert_eq!(request.method.name, "Hub.status");
         assert_eq!(request.method.kind, Kind::State);
         assert!(!request.watching);
-        let budget = Duration::from_secs(5);
         assert!((started + budget..=Instant::now() + budget).contains(&request.deadline.unwrap()));
+        assert!(hub.commands().finished().try_recv().is_ok(), "status shouldn't hold up exit");
+        refuse.send(Error::Timeout).unwrap();
+        assert!(matches!(read.wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+
+        let revoked = hub.read_status();
+        let StatusRead { refuse, .. } = requests.recv_timeout(budget).unwrap();
+        client.disconnect();
+        refuse.send(Error::Unauthorized).unwrap();
+        assert!(revoked.wait().unwrap_err().is_unauthorized());
+
         assert!(requests.is_empty());
-        assert!(heard.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
+        assert!(!heard.try_iter().any(|request| matches!(request, ClientRequest::HubStatus)));
     }
 
     #[test]

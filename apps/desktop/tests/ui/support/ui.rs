@@ -129,13 +129,12 @@ impl<'a> Ui<'a> {
         waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, said);
     }
 
-    /// Waits until every call to the hub has ended, so whatever a call started by mistake would have done has been
-    /// done.
+    /// Waits for the commands the app would wait for on exit.
     #[track_caller]
-    pub(crate) fn wait_for_every_call(&mut self) {
+    pub(crate) fn wait_for_commands(&mut self) {
         self.frame();
         let finished = self.view().hub().commands().finished();
-        self.wait("every call to end", |_| finished.try_recv().is_ok());
+        self.wait("the pending commands to finish", |_| finished.try_recv().is_ok());
         self.frame();
     }
 

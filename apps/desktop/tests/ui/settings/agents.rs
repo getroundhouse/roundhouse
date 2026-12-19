@@ -203,7 +203,7 @@ fn reserving_part_of_a_week_waits_for_save_then_the_hub_and_the_app_have_it(cx: 
     ui.click("reserve");
     ui.wait("the panel", |ui| ui.has("reserve-panel"));
     ui.click("reserve-25");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(the_hubs(&hub)[0].reserve, None, "nothing is saved until Save");
     ui.click("submit");
 
@@ -308,7 +308,7 @@ fn disconnecting_asks_first_and_leaves_the_account_to_connect_again(cx: &mut Tes
     ui.click("disconnect");
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("disconnect-agent-account-keep");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert!(the_hubs(&hub)[0].held_login.is_some(), "nothing is forgotten without asking");
 
     ui.click("disconnect");
@@ -356,7 +356,7 @@ fn what_the_hub_answers_a_panel_that_went_lands_on_no_other(cx: &mut TestAppCont
         })
         .unwrap();
 
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     ui.wait("the second", |ui| called(ui, "Second").is_some());
     assert!(!ui.has("accounts-panel"), "the second's panel went as it connected");
     assert!(!ui.has("accounts-refused"));

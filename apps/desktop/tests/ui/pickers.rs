@@ -96,7 +96,7 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     ui.press("escape");
     ui.wait("the model", |_| hub.session(&chat).unwrap().model == ModelName::named("sonnet"));
     // Once the picker's call has ended, any agent it started again is in the log ahead of the next turn.
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     ui.paste_text("say:on sonnet");
     ui.press("enter");
     ui.wait_idle_with("a turn on the new model", |text| text.ends_with("sonnet: on sonnet"));

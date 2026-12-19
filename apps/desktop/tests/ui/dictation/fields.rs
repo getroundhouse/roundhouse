@@ -312,7 +312,7 @@ fn dictating_feedback_never_turns_an_empty_denial_into_allow(cx: &mut TestAppCon
     hold_option_space(&mut ui);
     ui.press("enter");
     ended(&mut ui);
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(asked.count("session_decide"), 0, "the empty denial sent nothing");
 
     ui.click("question-other");

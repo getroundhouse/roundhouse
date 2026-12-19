@@ -211,7 +211,7 @@ fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestA
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
     ui.wait("the answer sent", |_| asked.count("session_decide") == 1);
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert!(worker.emit_agent_event(chat.clone(), run, finished_turn(1, 0.01)));
     ui.wait("the composer back", |ui| !ui.has(id("question")) && ui.session_status() == Some(SessionStatus::Idle));
     hold_on_to_dictate(&mut ui);

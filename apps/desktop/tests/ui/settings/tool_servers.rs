@@ -160,7 +160,7 @@ fn a_servers_menu_removes_it_once_asked_forgetting_its_key(cx: &mut TestAppConte
     ui.click_menu_item("Remove…");
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("remove-mcp-server-keep");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(hub.tool_servers().secrets_holding(KEY), 1, "nothing is forgotten without asking");
     ui.click(more(&server));
     ui.click_menu_item("Remove…");
