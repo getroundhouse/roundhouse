@@ -6,34 +6,16 @@ use rrpc::{Error, Result};
 
 use crate::model::Rev;
 
-/// Each update replaces the whole reading. A new connection starts with its own baseline.
+/// Process details and activity at the same sample. Each update replaces the whole reading.
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HubStatus {
     /// Orders readings within this process only. Never compare it to a stored record's revision.
     #[n(1)]
     pub through: Rev,
+    /// Includes the connected client. Reading or following this status adds no requests.
     #[n(2)]
-    pub workers: u32,
-    #[n(3)]
-    pub running_sessions: u32,
-    #[n(4)]
-    pub running_setups: u32,
-    #[n(5)]
-    pub open_terminals: u32,
-    /// Includes the connected client.
-    #[n(6)]
-    pub clients: u32,
-    /// Reading or following this status adds no requests.
-    #[n(7)]
-    pub requests: u32,
-    /// Whether the hub is actually keeping its machine awake.
-    #[n(8)]
-    pub keeping_awake: bool,
-    #[n(9)]
-    pub hub_version: String,
-    #[n(10)]
-    pub build_number: Option<u64>,
+    pub reading: crate::client::HubStatus,
 }
 
 impl rrpc::Apply<HubStatus> for HubStatus {
@@ -84,9 +66,6 @@ const RPC_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[rrpc::service]
 pub trait Hub {
-    #[rpc(timeout = RPC_TIMEOUT)]
-    fn inspect() -> Query<crate::client::HubStatus>;
-
     /// Keep workers running while the hub drains requests and setup scripts.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn restart() -> Command<()>;

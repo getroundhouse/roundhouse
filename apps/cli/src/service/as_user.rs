@@ -9,7 +9,7 @@ use std::process::Stdio;
 use anyhow::Context;
 use client_core::{Connection, ControlConnection, Introduction, hub_is_missing};
 use protocol::client::HubStatus;
-use protocol::client::switches::Switch;
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::paths::Paths;
 
 use super::service_user::ServiceUser;
@@ -79,8 +79,12 @@ pub(crate) fn print_auto_update(paths: &Paths, on: bool) -> anyhow::Result<()> {
 }
 
 fn auto_update(hub: &Connection, on: bool) -> anyhow::Result<String> {
-    let saved = hub.set_switch(Switch::AutomaticUpdates, on).context("changing whether the hub updates itself")?;
-    serde_json::to_string(&saved.map(|(value, _)| value)).context("writing whether the hub updates itself")
+    let outcome = hub.set_switch(Switch::AutomaticUpdates, on).context("changing whether the hub updates itself")?;
+    let value = match outcome {
+        SetOutcome::Applied => Some(on),
+        SetOutcome::Unavailable => None,
+    };
+    serde_json::to_string(&value).context("writing whether the hub updates itself")
 }
 
 fn read_auto_update(printed: &[u8]) -> anyhow::Result<Option<bool>> {
@@ -109,7 +113,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auto_update_reports_the_saved_preference_to_the_installer_or_null_without_a_feed() {
+    fn auto_update_reports_the_requested_preference_to_the_installer_or_null_without_a_feed() {
         use test_hub::{HubBuild, TestHub};
 
         let service = TestHub::builder().build_info(HubBuild::as_service()).build();

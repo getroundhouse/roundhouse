@@ -20,8 +20,9 @@ pub struct Rename {
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenameOutcome {
+    /// The hub accepted the edit. Readers get the name from the records or project summaries.
     #[n(1)]
-    Renamed(#[n(1)] rrpc::AtRevision<String>),
+    Renamed,
     #[n(2)]
     ProjectMissing,
     #[n(3)]

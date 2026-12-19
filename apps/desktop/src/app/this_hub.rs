@@ -1,7 +1,7 @@
 //! Stopping this machine's hub holds the app back from starting another, so it stays stopped until someone starts it.
 
 use gpui_kit::Context;
-use protocol::client::{HubStart, HubStatus, admin};
+use protocol::client::{HubStart, HubStatus};
 
 use super::restarts::stopping_note;
 use super::{Agents, AppView};
@@ -17,7 +17,7 @@ impl AppView {
         if !self.is_connected() {
             return then(self, None, cx);
         }
-        let reading = self.linked.ask(admin::HubStatus);
+        let reading = self.linked.read_status();
         cx.spawn(async move |this, cx| {
             let status = reading.recv().await.ok();
             let _ = this.update(cx, |t, cx| then(t, status, cx));

@@ -10,5 +10,4 @@ mod tests;
 mod folding;
 mod subscription;
 pub(super) use folding::Folding;
-pub use folding::Visibility;
 pub use subscription::RecordsFeed;

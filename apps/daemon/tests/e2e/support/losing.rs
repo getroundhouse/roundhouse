@@ -2,9 +2,10 @@
 
 use rrpc_runtime::{Pipe, Transport};
 use tokio::io::AsyncReadExt as _;
+use tokio::sync::{mpsc, oneshot};
 
-/// Consume the start of the reply on the QUIC stream and close it without forwarding any bytes.
-pub(crate) struct LoseReply(pub connection_iroh::Connection, pub tokio::sync::mpsc::Sender<u8>);
+/// Wait for the hub's reply, then let the test decide when to close the stream without forwarding it.
+pub(crate) struct LoseReply(pub connection_iroh::Connection, pub mpsc::Sender<oneshot::Sender<()>>);
 
 impl Transport for LoseReply {
     fn peer(&self) -> Vec<u8> {
@@ -17,7 +18,10 @@ impl Transport for LoseReply {
             let (discard, read) = tokio::io::duplex(1);
             let heard = self.1.clone();
             tokio::spawn(async move {
-                heard.send(recv.read_u8().await.unwrap()).await.unwrap();
+                recv.read_u8().await.unwrap();
+                let (release, wait) = oneshot::channel();
+                heard.send(release).await.unwrap();
+                let _ = wait.await;
                 drop(discard);
             });
             Ok(Pipe::new(send, read))

@@ -8,6 +8,7 @@ pub trait HubSwitches {
     #[subscription]
     fn current() -> State<Switches, Switches>;
 
+    /// Applying the value also succeeds when it was already set. Read switch values through `current`.
     #[rpc(timeout = RPC_TIMEOUT)]
     fn set(setting: Switch, on: bool) -> Command<SetOutcome>;
 }
@@ -52,9 +53,7 @@ impl Switch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetOutcome {
     #[n(1)]
-    Saved(#[n(1)] rrpc::AtRevision<bool>),
-    #[n(2)]
-    Unchanged(#[n(1)] rrpc::AtRevision<bool>),
+    Applied,
     #[n(3)]
     Unavailable,
 }

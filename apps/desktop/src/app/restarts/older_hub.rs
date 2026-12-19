@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui_kit::{App, Context, Task};
-use protocol::client::{HubStatus, admin};
+use protocol::client::HubStatus;
 use protocol::paths::Paths;
 
 use super::super::{AppView, ConnectionFailure, Linking, Unconnected, hub_source};
@@ -69,7 +69,7 @@ impl AppView {
         }
         let (true, Some(OlderHub { pid, .. })) = (self.is_connected(), self.restartable_hub) else { return };
         let build = self.hub.build_number;
-        let reading = self.linked.ask(admin::HubStatus);
+        let reading = self.linked.read_status();
         self.looking.under_way = Some(cx.spawn(async move |this, cx| {
             let status = reading.recv().await;
             let _ = this.update(cx, |t, cx| {
@@ -202,7 +202,7 @@ impl AppView {
         let (true, Some(OlderHub { pid, .. }), None) = (self.is_connected(), self.restartable_hub, &self.asking) else {
             return;
         };
-        let reading = self.linked.ask(admin::HubStatus);
+        let reading = self.linked.read_status();
         self.asking = Some(cx.spawn(async move |this, cx| {
             let status = reading.recv().await;
             let _ = this.update(cx, |t, cx| {

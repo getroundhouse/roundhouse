@@ -227,7 +227,9 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 
 ### Read on request, and not kept
 
-The hub reads these from a worker, or from its own machine, each time a client asks, and keeps nothing of them: one file's diff and the whole diff, the file list, a file's lines, a folder, the setup log, git's status for an archive, a terminal's rows and text, and who `gh` and the SSH key on the hub's machine are. It answers from its memory with its status (`HubStatus`), what each kind of agent it runs offers (`AgentList`), and a code to pair a device, which it keeps only until the code expires.
+The hub reads these from a worker, or from its own machine, each time a client asks, and keeps nothing of them: one file's diff and the whole diff, the file list, a file's lines, a folder, the setup log, git's status for an archive, a terminal's rows and text, and who `gh` and the SSH key on the hub's machine are. It answers from its memory with what each kind of agent it runs offers (`AgentList`) and a code to pair a device, which it keeps only until the code expires.
+
+Client 7 reads or watches the hub's process details and activity through `Hub.status`. The hub samples while watched and sends a whole reading when it changes. A status read or watch adds no requests to its own count. Conditional shutdown checks the hub's current work, counting out its own request and refusing if a worker is disconnected.
 
 ### What the hub keeps for itself, served to no client
 

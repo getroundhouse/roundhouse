@@ -9,7 +9,7 @@ use agents::testing::Process;
 use hub::{Hub, WorkerLinkV7};
 use hub_endpoint::HubEndpoint;
 use process::Program;
-use protocol::client::switches::Switch;
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::model::{InstanceId, RunId, SessionId, SessionStatus};
 use protocol::worker::ToolsToken;
 use protocol::worker::connection::StopOutcome;
@@ -115,11 +115,8 @@ fn each_computer_call_needs_the_launch_token_its_run_and_the_current_setting() {
         assert!(error && answer.contains("couldn't confirm this chat's run"), "{answer}");
         e.hub().seed_worker_v7_run(&e.chat, &link, RUN).await.unwrap();
         assert_eq!(windows(&tools, &token).await, 1);
-        tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, false))
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
+        let outcome = tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, false)).await.unwrap();
+        assert_eq!(outcome.unwrap(), SetOutcome::Applied);
         let (error, answer) = open(&tools, &token).await;
         assert!(error && answer.contains("Computer use is off"), "{answer}");
         e.helpers_gone().await;
@@ -159,7 +156,7 @@ fn replacing_the_launch_during_a_body_or_a_permission_wait_protects_the_next_hel
             ok = allow => ok.unwrap(),
         }
         let client = tokio::task::spawn_blocking(move || {
-            client.set_switch(Switch::Computer, false).unwrap().unwrap();
+            assert_eq!(client.set_switch(Switch::Computer, false).unwrap(), SetOutcome::Applied);
             client
         })
         .await
@@ -171,7 +168,8 @@ fn replacing_the_launch_during_a_body_or_a_permission_wait_protects_the_next_hel
             ok = refuse => ok.unwrap(),
         }
 
-        tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, true)).await.unwrap().unwrap().unwrap();
+        let outcome = tokio::task::spawn_blocking(move || client.set_switch(Switch::Computer, true)).await.unwrap();
+        assert_eq!(outcome.unwrap(), SetOutcome::Applied);
         let run = RunId::new(42);
         e.hub().seed_worker_v7_run(&e.chat, &link, run).await.unwrap();
         let mut replacement = None;

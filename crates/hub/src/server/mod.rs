@@ -6,7 +6,6 @@ mod proposals;
 mod providers;
 // Goes at client protocol 8. The JSON session feed sends events and live output through this pump.
 mod pump;
-mod repositories;
 mod status;
 // Goes at client protocol 8. Clients on 6 can send JSON calls on independent streams.
 mod streams;

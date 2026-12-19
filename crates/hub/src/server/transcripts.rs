@@ -76,17 +76,33 @@ impl Service {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::task::{Poll, Waker};
+
+    use protocol::client::transcripts::TranscriptsClient;
     use protocol::client::v7::ClientToHub;
+    use protocol::client_to_hub::INITIAL_READ;
     use protocol::find::NeedleError;
     use protocol::fixtures::events::user_prompt;
+    use protocol::model::PromptLine;
+    use rrpc_runtime::Limits;
 
     use super::*;
     use crate::hub::tests::hub_in;
-    use crate::server::tests::{WAIT, revocable_service};
+    use crate::server::tests::{Pause, WAIT, application_client, revocable_service};
+    use crate::store::tests::hold_reader;
 
     fn context(name: &str, deadline: Instant) -> Context {
         let method = ClientToHub::spec().method(name).unwrap();
         Context::incoming(method, deadline, None, false).unwrap()
+    }
+
+    async fn read_outline(
+        service: &Service,
+        deadline: Instant,
+        cursor: Option<OutlineCursor>,
+    ) -> rrpc::Result<Feed<OutlineOutcome, ()>> {
+        service.outline(context("Transcripts.outline", deadline), "s".into(), cursor).await
     }
 
     #[tokio::test]
@@ -98,30 +114,83 @@ mod tests {
         let client = hub.updates.clients.connection();
         let (mut service, revoke) = revocable_service(hub, &client);
         service.limits.snapshot_bytes = 1024;
-        let read = |deadline, cursor| service.outline(context("Transcripts.outline", deadline), "s".into(), cursor);
         let registered = |feed: Feed<OutlineOutcome, ()>| {
             let rrpc::Response::Deferred { initial, next: None } = feed.response().unwrap() else { panic!() };
             initial
         };
         let until = Instant::now() + WAIT;
-        let (bytes, end) = registered(read(until, None).await.unwrap()).await.unwrap();
+        let (bytes, end) = registered(read_outline(&service, until, None).await.unwrap()).await.unwrap();
         let OutlineOutcome::Found(first) = rrpc::decode(&bytes).unwrap() else { panic!() };
         assert_eq!(first.through.get(), end);
         let cursor = Some(OutlineCursor { from: first.next.unwrap(), through: first.through });
-        let (bytes, _) = registered(read(until, cursor).await.unwrap()).await.unwrap();
+        let (bytes, _) = registered(read_outline(&service, until, cursor).await.unwrap()).await.unwrap();
         let OutlineOutcome::Found(last) = rrpc::decode(&bytes).unwrap() else { panic!() };
         last.validate(&"s".into(), cursor).unwrap();
         assert_eq!(last.next, None);
-        assert_eq!(registered(read(Instant::now(), cursor).await.unwrap()).await, Err(Error::Timeout));
+        assert_eq!(
+            registered(read_outline(&service, Instant::now(), cursor).await.unwrap()).await,
+            Err(Error::Timeout)
+        );
 
-        let pending = registered(read(until, cursor).await.unwrap());
-        revoke.send_replace(true);
-        assert_eq!(pending.await, Err(Error::Unauthorized));
-        assert_eq!(read(until, cursor).await.err(), Some(Error::Unauthorized));
-        revoke.send_replace(false);
-        let pending = registered(read(until, cursor).await.unwrap());
-        drop(revoke);
-        assert_eq!(pending.await, Err(Error::Unavailable));
+        let mut pending = registered(read_outline(&service, until, cursor).await.unwrap());
+        let mut cx = std::task::Context::from_waker(Waker::noop());
+        {
+            let _held = hold_reader(service.hub.store());
+            assert!(pending.as_mut().poll(&mut cx).is_pending());
+            revoke.send_replace(true);
+            assert_eq!(pending.as_mut().poll(&mut cx), Poll::Ready(Err(Error::Unauthorized)));
+        }
+        assert_eq!(read_outline(&service, until, cursor).await.err(), Some(Error::Unauthorized));
+
+        let (old, connection) = revocable_service(service.hub.clone(), &client);
+        let queued = registered(read_outline(&old, until, cursor).await.unwrap());
+        let mut started = registered(read_outline(&old, until, cursor).await.unwrap());
+        {
+            let _held = hold_reader(service.hub.store());
+            assert!(started.as_mut().poll(&mut cx).is_pending());
+            drop(connection);
+        }
+        let (replacement, _revoke) = revocable_service(service.hub.clone(), &client);
+        assert_eq!(queued.await, Err(Error::Unavailable));
+        assert_eq!(started.await, Err(Error::Unavailable));
+        assert_eq!(registered(read_outline(&replacement, until, cursor).await.unwrap()).await.unwrap().1, end);
+    }
+
+    #[tokio::test]
+    async fn an_outline_snapshot_holds_its_log_boundary_and_times_out_without_all_its_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let session = SessionId::from("s");
+        let text = "Outline ".repeat(24);
+        let events = hub.store().seed_events(&session, &[(2, user_prompt(&text))]).unwrap();
+        let client = hub.updates.clients.connection();
+        let (mut service, _revoke) = revocable_service(hub.clone(), &client);
+        service.limits = Limits { frame_bytes: 256, page_bytes: 32, ..Limits::default() };
+        let pause = Arc::new(Pause::default());
+        let reader = TranscriptsClient::new(application_client(service.clone(), Some(pause.clone())));
+        let unpaused = TranscriptsClient::new(application_client(service, None));
+
+        let opening = tokio::spawn(reader.outline(session.clone(), None).snapshot());
+        tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
+        let latest = hub.store().seed_events(&session, &[(3, user_prompt("Later"))]).unwrap();
+        pause.resume.notify_one();
+        let OutlineOutcome::Found(held) = opening.await.unwrap().unwrap() else { panic!() };
+        assert_eq!(held.through, events[0].seq);
+        assert_eq!(held.prompts.len(), 1);
+        assert_eq!(held.prompts[0].text(), text.trim_end());
+        let OutlineOutcome::Found(fresh) = unpaused.outline(session.clone(), None).snapshot().await.unwrap() else {
+            panic!()
+        };
+        assert_eq!(fresh.through, latest[0].seq);
+        let prompts: Vec<_> = fresh.prompts.iter().map(PromptLine::text).collect();
+        assert_eq!(prompts, [text.trim_end(), "Later"]);
+
+        let pending = tokio::spawn(reader.outline(session, None).snapshot());
+        tokio::time::timeout(WAIT, pause.started.notified()).await.unwrap();
+        tokio::time::pause();
+        tokio::time::advance(INITIAL_READ).await;
+        assert_eq!(pending.await.unwrap(), Err(Error::Timeout));
+        pause.resume.notify_one();
     }
 
     #[tokio::test]

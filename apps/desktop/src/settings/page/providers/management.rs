@@ -5,6 +5,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, Entity, ParentElement as _, Styled as _, Task, Window, div};
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::client::machines::{ChangeProvider, ProviderChange};
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::model::{ConfiguredProvider, ProviderSettings};
 
 use super::feedback::Feedback;
@@ -39,7 +40,7 @@ impl Editor {
         if project == on || self.disabled(cx) {
             return;
         }
-        let setting = protocol::client::switches::Switch::LocalProjectGithub;
+        let setting = Switch::LocalProjectGithub;
         let Some(reply) = self.within.linked.set_switch(round, setting, project) else { return };
         self.state.update(cx, |state, cx| {
             state.feedback = Feedback::Working;
@@ -48,8 +49,10 @@ impl Editor {
                 let answer = reply.recv().await;
                 let _ = this.update(cx, |state, cx| {
                     state.feedback = match answer {
-                        Ok(Some(_)) => Feedback::Idle,
-                        Ok(None) => Feedback::Error("This hub can’t change the GitHub login on Local.".into()),
+                        Ok(SetOutcome::Applied) => Feedback::Idle,
+                        Ok(SetOutcome::Unavailable) => {
+                            Feedback::Error("This hub can’t change the GitHub login on Local.".into())
+                        }
                         Err(error) => Feedback::Error(error.to_string()),
                     };
                     cx.notify();

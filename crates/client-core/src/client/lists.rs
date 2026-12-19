@@ -76,7 +76,7 @@ impl<S> ListWatch<S> {
         self.view.changed()
     }
 
-    /// Wait for local application only. A timeout here leaves the committed rename intact.
+    /// Wait for the subscription to apply a list through this revision.
     pub fn wait_through(&self, revision: Rev, deadline: Instant) -> Result<Arc<S>> {
         self.view.wait_through(revision.get(), deadline)
     }

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use client_core::records::{Snapshot, WorkerBuild};
 use gpui_kit::{Context, Task};
-use protocol::client::{HubStatus, admin};
+use protocol::client::HubStatus;
 use protocol::model::Workspace;
 
 use super::{AppView, hub_source};
@@ -41,7 +41,7 @@ impl AppView {
 fn read_status_after(wait: Duration, cx: &mut Context<AppView>) -> Task<()> {
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(wait).await;
-        let asked = this.update(cx, |this, _| this.is_connected().then(|| this.linked.ask(admin::HubStatus)));
+        let asked = this.update(cx, |this, _| this.is_connected().then(|| this.linked.read_status()));
         let Ok(Some(reading)) = asked else { return };
         // A hub that doesn't answer is going, and the app reads the next one's status as it connects to it.
         let Ok(status) = reading.recv().await else { return };

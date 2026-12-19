@@ -77,7 +77,7 @@ impl Connection {
 
     pub(super) fn save_project_name(&self, project: ProjectId, name: String) -> crate::Result<()> {
         match self.send_project_rename(Rename { project, name })? {
-            RenameOutcome::Renamed(_) => Ok(()),
+            RenameOutcome::Renamed => Ok(()),
             RenameOutcome::ProjectMissing => Err(ApiError::new(ErrorCode::NotFound, "No such project.").into()),
             RenameOutcome::EmptyName | RenameOutcome::ControlCharacter => {
                 Err(ApiError::new(ErrorCode::InvalidRequest, "Give the project a name.").into())

@@ -210,7 +210,9 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
                 if args.asked_to_stop_if_idle == IfIdle::Busy {
                     std::fs::write(paths.data_dir.join(RUNNING), "1").unwrap();
                 }
-                if status(args, paths).is_idle() {
+                let mut current = status(args, paths);
+                current.requests = current.requests.saturating_sub(1);
+                if current.is_idle() {
                     stop(&writer, request.id, paths);
                 }
                 let busy = ApiError::new(ErrorCode::Conflict, "the hub is busy, so it wasn't stopped");

@@ -53,7 +53,7 @@ async fn a_legacy_connection_cannot_claim_to_be_the_companion_of_a_client_on_sev
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_paired_client_compresses_a_large_rename_its_reply_and_the_snapshot_pages() {
+async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
     use protocol::client::projects::{Rename, RenameOutcome};
 
     let running = Running::start().await;
@@ -82,12 +82,11 @@ async fn a_paired_client_compresses_a_large_rename_its_reply_and_the_snapshot_pa
     let after = traffic.stats();
 
     assert_eq!(list.projects[0].name, name);
-    let RenameOutcome::Renamed(saved) = saved else { panic!() };
-    assert_eq!(saved.value, name);
+    assert_eq!(saved, RenameOutcome::Renamed);
     let sent = after.udp_tx.bytes - before.udp_tx.bytes;
     let received = after.udp_rx.bytes - before.udp_rx.bytes;
     assert!((1..size).contains(&sent), "sent {sent} bytes for a {size}-byte name");
-    assert!((1..size).contains(&received), "received {received} bytes for two copies of a {size}-byte name");
+    assert!((1..size).contains(&received), "received {received} bytes for a {size}-byte name");
 }
 
 /// Whether the hub answers on `connection` in [`ANSWERS_WITHIN`]. Another thread asks, which is left behind if the

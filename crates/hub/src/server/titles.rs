@@ -1,9 +1,9 @@
 use protocol::client::ErrorCode;
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{AcceptedTitle, Chats, RenameOutcome, Workspaces};
+use protocol::client::titles::{Chats, RenameOutcome, Workspaces};
 use protocol::client::workspaces::WorkspaceRename;
 use protocol::model::{Title, TitleError};
-use rrpc::{AtRevision, Context, Error, HandlerResult};
+use rrpc::{Context, Error, HandlerResult};
 
 use super::lists::failure;
 use super::rpc::Service;
@@ -32,10 +32,8 @@ impl Service {
                 return cx.reply(RenameOutcome::TitleTooLong { maximum });
             }
         };
-        let accepted = |revision| RenameOutcome::Renamed(AtRevision { value: AcceptedTitle(title.clone()), revision });
-        self.limits.check_reply(cx.method(), &accepted(u64::MAX))?;
-        match self.hub.rename_title(self.access.clone(), cx.deadline(), target, title.clone()).await {
-            Ok(Some(rev)) => cx.reply(accepted(rev.get())),
+        match self.hub.rename_title(self.access.clone(), cx.deadline(), target, title).await {
+            Ok(Some(())) => cx.reply(RenameOutcome::Renamed),
             Ok(None) => Err(Error::Timeout),
             Err(e) if e.code == ErrorCode::NotFound => cx.reply(RenameOutcome::Missing),
             Err(e) => Err(failure(e.code)),

@@ -103,19 +103,6 @@ impl<H> Reach<H> {
         Some(read(&shared.held.lock()))
     }
 
-    pub(in crate::client) fn wait_until(
-        &self,
-        changed: impl FnOnce(&H) -> Arc<parking_lot::Condvar>,
-        deadline: Instant,
-        ready: impl Fn(&H) -> Option<bool>,
-    ) -> bool {
-        let Some(shared) = self.0.upgrade() else { return true };
-        let mut held = shared.held.lock();
-        let changed = changed(&held);
-        changed.wait_while_until(&mut held, |value| ready(value).is_none(), deadline);
-        ready(&held).unwrap_or(false)
-    }
-
     pub(in crate::client) fn reaches(&self, follow: &Following<H>) -> bool {
         std::ptr::eq(self.0.as_ptr(), Arc::as_ptr(&follow.shared))
     }

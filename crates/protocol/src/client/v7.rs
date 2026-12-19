@@ -27,7 +27,6 @@ pub trait ClientToHub:
     + crate::client::pairing::Pairing
     + crate::client::proposals::Proposals
     + crate::client::providers::Providers
-    + crate::client::repositories::Repositories
     + crate::client::transcripts::Transcripts
     + crate::client::titles::Chats
     + crate::client::titles::Workspaces
@@ -39,6 +38,13 @@ mod tests {
     use std::time::Duration;
 
     use super::ClientToHub;
+
+    #[test]
+    fn hub_status_is_the_only_process_and_activity_read() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("Hub.status").unwrap().kind, rrpc::Kind::State);
+        assert_eq!(spec.method("Hub.inspect").unwrap_err(), rrpc::Error::Unsupported);
+    }
 
     #[test]
     fn the_catalog_and_attachment_locations_are_independent_local_reads() {

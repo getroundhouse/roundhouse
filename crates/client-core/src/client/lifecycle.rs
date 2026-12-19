@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use protocol::client::hub::HubClient;
 use protocol::client::{ErrorCode, HubStatus, admin};
+use protocol::client_to_hub::INITIAL_READ;
 
 use super::{ClientError, Connection, Result, hub_is_missing};
 
@@ -9,11 +10,17 @@ use super::{ClientError, Connection, Result, hub_is_missing};
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl Connection {
+    /// A one-time reading of the hub's process and activity, excluding the read itself from the request count.
     pub fn hub_status(&self) -> Result<HubStatus> {
-        let Some(client) = self.application_client() else {
-            return self.call(admin::HubStatus);
-        };
-        Ok(HubClient::new(client.clone()).inspect().enqueue()?.wait()?)
+        if self.application_client().is_none() {
+            let mut reading = self.call(admin::HubStatus)?;
+            reading.requests = reading.requests.saturating_sub(1);
+            return Ok(reading);
+        }
+        let deadline = Instant::now() + INITIAL_READ;
+        // Read from the application link so revocation keeps its own error after the connection closes.
+        let snapshot = self.status()?.until(deadline).snapshot();
+        Ok(rrpc::Pending::new(deadline, Box::pin(snapshot)).wait()?.reading)
     }
 
     pub fn hub_shutdown(&self) -> Result<()> {
@@ -113,5 +120,73 @@ pub fn stop_hub_if_idle(connection: &Connection) -> Result<IdleStop> {
         Ok(()) => wait_for_exit(connection).map(|()| IdleStop::Stopped),
         Err(ClientError::Api(e)) if e.code == ErrorCode::Conflict => Ok(IdleStop::Busy),
         Err(e) => Err(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::v7::ClientToHub;
+    use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome};
+    use rrpc::{Error, Kind, Link, Opening, Pending, Request, Task};
+
+    use super::*;
+    use crate::client::queries::control_pipe;
+    use crate::stand_in_hub::Does;
+
+    struct NoStatus(flume::Sender<Request>);
+
+    impl Link for NoStatus {
+        fn enqueue(&self, _: Request) -> rrpc::Result<Pending<Vec<u8>>> {
+            panic!("status must open a snapshot")
+        }
+
+        fn exchange(&self, request: Request) -> Task<'_, Opening> {
+            self.0.send(request).unwrap();
+            Box::pin(async { Err(Error::Timeout) })
+        }
+    }
+
+    #[test]
+    fn a_management_status_snapshot_has_a_shorter_deadline_and_does_not_retry() {
+        let (client, heard) = control_pipe("phone");
+        let (asked, requests) = flume::unbounded();
+        client
+            .use_client_seven(ClientToHub::client(NoStatus(asked)), |_| panic!("status needs no scheduled watch"))
+            .unwrap();
+
+        let started = Instant::now();
+        assert!(matches!(client.hub_status(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+
+        let request = requests.try_recv().unwrap();
+        assert_eq!(request.method.name, "Hub.status");
+        assert_eq!(request.method.kind, Kind::State);
+        assert!(!request.watching);
+        let budget = Duration::from_secs(5);
+        assert!((started + budget..=Instant::now() + budget).contains(&request.deadline.unwrap()));
+        assert!(requests.is_empty());
+        assert!(heard.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
+    }
+
+    #[test]
+    fn a_json_status_read_discounts_its_own_request() {
+        let reading = |requests| {
+            let status = serde_json::from_str::<HubStatus>(&format!(
+                r#"{{"pid":7,"hub_version":"older","protocol_version":6,"started_at_ms":0,"workers":0,
+                    "running_sessions":0,"clients":1,"requests":{requests}}}"#
+            ))
+            .unwrap();
+            let (client, _) = crate::stand_in_hub::pipe(move |request| {
+                assert!(matches!(request, ClientRequest::HubStatus));
+                Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::HubStatus(status.clone()))))
+            });
+            client.hub_status().unwrap()
+        };
+
+        let busy = reading(2);
+        assert_eq!(busy.requests, 1);
+        assert!(!busy.is_idle());
+        let idle = reading(1);
+        assert_eq!(idle.requests, 0);
+        assert!(idle.is_idle());
     }
 }

@@ -1,21 +1,12 @@
 use std::sync::Arc;
-use std::time::Instant;
 
 use parking_lot::Mutex;
 use protocol::client::Reply;
-use protocol::model::{Record, RecordKey, Rev};
+use protocol::model::Record;
 
 use super::super::follow::{Following, Reach};
 use crate::Connection;
 use crate::records::HubRecords;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Visibility {
-    /// Every attached feed applied this revision or a later change to the same record.
-    Applied,
-    /// The save succeeded but local readers could not confirm it within the wait.
-    Unconfirmed,
-}
 
 #[derive(Default)]
 pub(in super::super) struct Folding {
@@ -37,41 +28,6 @@ impl Folding {
         if !into.iter().any(|reach| reach.reaches(records)) {
             into.push(records.reach());
         }
-    }
-
-    pub(in super::super) fn disconnected(&self) {
-        for reader in self.into.lock().iter() {
-            reader.change(|records| {
-                records.applied.notify_all();
-                false
-            });
-        }
-    }
-
-    pub(in super::super) fn visibility(
-        &self,
-        connection: &Connection,
-        key: &RecordKey,
-        rev: Rev,
-        deadline: Instant,
-    ) -> Visibility {
-        let readers = self.into.lock().clone();
-        let applied = readers.iter().all(|reader| {
-            reader.wait_until(
-                |records| records.applied.clone(),
-                deadline,
-                |records| {
-                    if !self.owns(records) {
-                        return Some(false);
-                    }
-                    if records.covers(key, rev) {
-                        return Some(true);
-                    }
-                    connection.is_disconnected().then_some(false)
-                },
-            )
-        });
-        if applied { Visibility::Applied } else { Visibility::Unconfirmed }
     }
 }
 

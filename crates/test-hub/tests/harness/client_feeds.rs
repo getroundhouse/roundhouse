@@ -312,7 +312,7 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     use std::sync::Arc;
     use std::time::Instant;
 
-    use protocol::client::switches::Switch;
+    use protocol::client::switches::{SetOutcome, Switch};
 
     let service = TestHub::builder().build_info(test_hub::HubBuild::as_service()).build();
     let first = service.connector_with_seven()(&"desktop".into()).unwrap();
@@ -323,7 +323,7 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     let before = general.wait_through(service.hub_settings().rev, Instant::now() + TIMEOUT).unwrap();
     assert_eq!(before.auto_update, Some(true));
     assert!(Arc::ptr_eq(&before, &agents.current().unwrap().unwrap().value));
-    let unchanged = hub.set_switch(round, Switch::KeepAwake, true).unwrap();
+    let applied = hub.set_switch(round, Switch::KeepAwake, true).unwrap();
     hub.commands().finished().recv_timeout(TIMEOUT).unwrap();
     while agents.changed().try_recv().is_ok() {}
     drop(service);
@@ -349,30 +349,12 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
     hub.carry_on_to(&second);
     let after = agents.wait_through(before.through, Instant::now() + TIMEOUT).unwrap();
     assert_eq!((after.browser_on, after.auto_update), (None, None));
-    assert_eq!(unchanged.wait().unwrap(), Some((true, before.through)));
+    assert_eq!(applied.wait().unwrap(), SetOutcome::Applied);
     assert!(hub.set_switch(round, Switch::KeepAwake, false).is_none());
     assert!(manual.hub_settings().keep_awake);
-    let (_, saved) = hub.set_switch(hub.round(), Switch::KeepAwake, false).unwrap().wait().unwrap().unwrap();
-    assert!(!general.wait_through(saved, Instant::now() + TIMEOUT).unwrap().keep_awake);
-}
-
-#[test]
-fn refusing_selections_on_seven_never_uses_a_control_list_even_when_one_is_available() {
-    use protocol::client::records::Projects;
-    use protocol::client::{ClientRequest, ClientResponse};
-    use protocol::fixtures::project;
-
-    let hub = TestHub::builder().runs_no_browser().build();
-    hub.wire().respond(
-        |call| matches!(call, ClientRequest::RepoList),
-        |_| Ok(ClientResponse::Repos(Projects { projects: vec![project("old")], repositories: vec![] })),
-    );
-    let connect = hub.connector_allowing(|method| std::future::ready(method != "Repositories.selections"));
-    let denied = connect(&"cli".into()).unwrap();
-    assert!(denied.repository_selections().is_err_and(|e| e.is_unauthorized()));
-    assert_eq!(hub.asked().count("repo_list"), 0);
-    let old = hub.connect("cli").unwrap().repository_selections().unwrap();
-    assert_eq!(hub.asked().count("repo_list"), 1);
-    assert!(old[0].repositories.is_empty());
-    assert_eq!(old[0].origin.checkout(), Some("/old"));
+    let applied = hub.set_switch(hub.round(), Switch::KeepAwake, false).unwrap();
+    assert_eq!(applied.wait().unwrap(), SetOutcome::Applied);
+    waiting::thread::until(TIMEOUT, "the listener to show Keep awake off", || {
+        hub.switches(&general).is_some_and(|(_, switches)| !switches.keep_awake)
+    });
 }

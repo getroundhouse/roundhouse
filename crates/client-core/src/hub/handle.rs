@@ -4,7 +4,7 @@ use std::time::Instant;
 use protocol::attachment::Attachment;
 use protocol::client::Request;
 use protocol::client::hub::HubStatus;
-use protocol::client::switches::{Switch, Switches};
+use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
 
@@ -22,9 +22,14 @@ pub struct Hub {
 }
 
 impl Hub {
-    /// Read or follow the build and counters on the current connection. A reconnect needs a fresh read.
+    /// Read or follow the hub's process details and activity. A reconnect needs a fresh read.
     pub fn status(&self) -> rrpc::Result<rrpc::Read<HubStatus, HubStatus>> {
         self.ready().map_err(|_| rrpc::Error::Disconnected)?.status()
+    }
+
+    /// A one-time reading, also available on a connection with only the control stream.
+    pub fn read_status(&self) -> Reply<protocol::client::HubStatus> {
+        self.start(Connection::hub_status)
     }
 
     pub fn watch_projects(&self) -> crate::ProjectWatch {
@@ -51,12 +56,7 @@ impl Hub {
         Some((edit.filter(|_| reading.fresh), *reading.value))
     }
 
-    pub fn set_switch(
-        &self,
-        round: Round,
-        setting: Switch,
-        on: bool,
-    ) -> Option<Reply<Option<(bool, protocol::model::Rev)>>> {
+    pub fn set_switch(&self, round: Round, setting: Switch, on: bool) -> Option<Reply<SetOutcome>> {
         let deadline = Instant::now() + RPC_TIMEOUT;
         let connection = self.on_round(round)?;
         Some(connection.start(move |c| c.set_switch_until(setting, on, deadline)))
