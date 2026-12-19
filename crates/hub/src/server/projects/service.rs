@@ -1,7 +1,6 @@
-use protocol::client::projects::{Change, ProjectList, Projects, Rename, RenameOutcome};
+use protocol::client::projects::{ProjectList, Projects, Rename, RenameOutcome};
 use rrpc::{Context, Error, Feed, HandlerResult, Result};
 
-use crate::hub::projects::changes;
 use crate::hub::{Counted, Hub, off_thread};
 use crate::server::lists::{List, failure};
 use crate::server::rpc::Service;
@@ -28,13 +27,13 @@ impl Projects for Service {
         }
     }
 
-    async fn summaries(&self, cx: Context) -> Result<Feed<ProjectList, Change>> {
+    async fn summaries(&self, cx: Context) -> Result<Feed<ProjectList, ProjectList>> {
         self.list(cx, self.hub.project_changes()).await
     }
 }
 
 impl List for ProjectList {
-    type Change = Change;
+    type Change = Self;
 
     async fn read(hub: &Hub, scan: Scan) -> Result<(Self, Option<i64>)> {
         let list = hub.blocking(move |store| store.project_summaries(&scan)).await.map_err(|e| failure(e.code))?;
@@ -45,7 +44,7 @@ impl List for ProjectList {
         self.through.get()
     }
 
-    fn changes(&self, next: &Self) -> Option<Change> {
-        changes(self, next)
+    fn changes(&self, next: &Self) -> Option<Self> {
+        (self.projects != next.projects).then(|| next.clone())
     }
 }

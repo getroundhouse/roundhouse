@@ -1,21 +1,74 @@
 //! One authenticated application connection. The dialer owns its transport and reports how it ended.
 
+use std::pin::Pin;
 use std::sync::{Arc, Weak};
+use std::time::Instant;
 
+use parking_lot::Mutex;
 use protocol::client::hub::{HubClient, HubStatus};
-use protocol::model::DeviceId;
+use protocol::client_to_hub::INITIAL_READ;
+use protocol::model::{DeviceId, HubKey};
 use rrpc::{Client, Error, Read, Result};
 
 use super::connection::Inner;
 use super::frames::end_connection;
+use super::lists::Watches;
 use super::transport::Closer;
-use super::{Connection, Ends, ProjectLink, Scheduled, Work};
+use super::{Connection, Ends};
 
+/// The dialer runs these futures on its existing runtime. Dropping the handle cancels the wait.
+pub type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
+pub type Scheduled = Box<dyn Send + Sync>;
+
+/// Only keys proved by the transport identify which cached lists can survive a reconnect.
+#[derive(PartialEq, Eq)]
+pub(super) struct Scope {
+    hub: HubKey,
+    device: DeviceId,
+}
+
+/// Owns the client, authenticated identity, scheduler and attached readers for Client 7.
 pub(super) struct Application {
-    failure: parking_lot::Mutex<Option<super::ClientError>>,
-    pub(super) owner: Weak<Closer>,
+    pub(super) scope: Arc<Scope>,
+    pub(super) watches: Watches,
+    client: Client,
+    start: fn(Work) -> std::io::Result<Scheduled>,
+    // In-memory generated services close through their control pipe.
+    lifetime: Option<Lifetime>,
+}
+
+struct Lifetime {
+    failure: Mutex<Option<super::ClientError>>,
+    owner: Weak<Closer>,
     closed: flume::Receiver<()>,
-    pub(super) signal: flume::Sender<()>,
+    signal: flume::Sender<()>,
+}
+
+impl Application {
+    fn new(scope: Scope, client: Client, start: fn(Work) -> std::io::Result<Scheduled>) -> Self {
+        Self { scope: Arc::new(scope), watches: Watches::default(), client, start, lifetime: None }
+    }
+
+    pub(super) fn device(&self) -> &DeviceId {
+        &self.scope.device
+    }
+
+    pub(in crate::client) fn client(&self, deadline: Instant) -> Client {
+        self.client.clone().until(deadline)
+    }
+
+    pub(super) fn schedule(&self, work: Work) -> Result<Scheduled> {
+        (self.start)(work).map_err(|_| Error::Internal)
+    }
+
+    pub(super) fn close_transport(&self) {
+        if let Some(lifetime) = &self.lifetime {
+            if let Some(owner) = lifetime.owner.upgrade() {
+                owner.close();
+            }
+            let _ = lifetime.signal.try_send(());
+        }
+    }
 }
 
 impl Connection {
@@ -55,23 +108,13 @@ impl Connection {
         inner: Inner,
     ) -> Result<(Self, impl FnOnce(Error) + Send)> {
         let closer = Arc::new(closer);
-        let hub = closer.hub_key().ok_or(Error::Unauthorized)?;
+        let hub = HubKey::from(closer.hub_key().ok_or(Error::Unauthorized)?);
         let device = DeviceId::from(closer.client_key().ok_or(Error::Unauthorized)?);
-        let projects = ProjectLink::on(hub.into(), device.clone(), client.clone(), schedule);
-        let (signal, disconnected) = flume::bounded(1);
-        let application = Application {
-            failure: parking_lot::Mutex::default(),
-            closed: disconnected,
-            signal,
-            owner: Arc::downgrade(&closer),
-        };
-        let inner = Arc::new(Inner {
-            seven: client.into(),
-            device: device.into(),
-            projects: projects.into(),
-            application: Some(application),
-            ..inner
-        });
+        let mut application = Application::new(Scope { hub, device }, client, schedule);
+        let (signal, closed) = flume::bounded(1);
+        application.lifetime =
+            Some(Lifetime { failure: Mutex::default(), closed, signal, owner: Arc::downgrade(&closer) });
+        let inner = Arc::new(Inner { application: application.into(), ..inner });
         let connection = Self { inner, closer };
         let ended = connection.application_ended();
         Ok((connection, ended))
@@ -83,9 +126,9 @@ impl Connection {
         move |reason| {
             if let Some(inner) = ended.upgrade() {
                 if reason == Error::Unauthorized
-                    && let Some(link) = inner.projects.get()
+                    && let Some(application) = inner.application.get()
                 {
-                    link.ended(true);
+                    application.ended(true);
                 }
                 end_connection(&inner);
             }
@@ -97,29 +140,54 @@ impl Connection {
         let current = Arc::downgrade(&self.inner);
         move |error| {
             if let Some(inner) = current.upgrade()
-                && let Some(app) = &inner.application
+                && let Some(lifetime) = inner.application.get().and_then(|app| app.lifetime.as_ref())
             {
-                *app.failure.lock() = Some(error);
+                *lifetime.failure.lock() = Some(error);
                 end_connection(&inner);
             }
         }
     }
 
     pub(crate) fn take_application_failure(&self) -> Option<super::ClientError> {
-        self.inner.application.as_ref()?.failure.lock().take()
+        self.inner.application.get()?.lifetime.as_ref()?.failure.lock().take()
     }
 
     /// In-memory hubs attach their generated services after greeting the control pipe.
     #[cfg(any(test, feature = "testing"))]
     pub fn use_client_seven(&self, client: Client, schedule: fn(Work) -> std::io::Result<Scheduled>) -> Result<()> {
-        let device = self.closer.client_key().ok_or(Error::Unauthorized)?;
-        let link = ProjectLink::on("in-memory".into(), device.into(), client.clone(), schedule);
-        self.inner.projects.set(link).map_err(|_| Error::Conflict)?;
-        self.inner.seven.set(client).map_err(|_| Error::Conflict)
+        let device = self.closer.client_key().ok_or(Error::Unauthorized)?.into();
+        let application = Application::new(Scope { hub: "in-memory".into(), device }, client, schedule);
+        self.inner.application.set(application).map_err(|_| Error::Conflict)
     }
 
     pub fn application_client(&self) -> Option<&Client> {
-        self.inner.seven.get()
+        self.inner.application.get().map(|app| &app.client)
+    }
+
+    pub(in crate::client) fn ready_application(&self) -> Result<&Application> {
+        if self.is_disconnected() {
+            return Err(Error::Disconnected);
+        }
+        self.inner.application.get().ok_or(Error::Unsupported)
+    }
+
+    /// Run a finite read on the application's executor. The caller and the exchange share one deadline.
+    pub(super) fn snapshot<S, F>(&self, start: impl FnOnce(Client) -> F) -> Result<S>
+    where
+        S: Send + 'static,
+        F: Future<Output = Result<S>> + Send + 'static,
+    {
+        let until = Instant::now() + INITIAL_READ;
+        let application = self.ready_application()?;
+        let read = start(application.client(until));
+        let (send, recv) = flume::bounded(1);
+        let _running = application.schedule(Box::pin(async move {
+            let _ = send.try_send(read.await);
+        }))?;
+        recv.recv_deadline(until).map_err(|error| match error {
+            flume::RecvTimeoutError::Timeout => Error::Timeout,
+            flume::RecvTimeoutError::Disconnected => Error::Disconnected,
+        })?
     }
 
     pub(crate) fn has_control(&self) -> bool {
@@ -128,7 +196,7 @@ impl Connection {
 
     /// An application connection can go away before any subscription has opened.
     pub(crate) fn application_closed(&self) -> Option<&flume::Receiver<()>> {
-        self.inner.application.as_ref().map(|app| &app.closed)
+        self.inner.application.get()?.lifetime.as_ref().map(|lifetime| &lifetime.closed)
     }
 
     /// Read or follow the hub's process details and activity on this connection.

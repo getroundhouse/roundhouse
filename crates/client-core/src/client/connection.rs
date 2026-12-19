@@ -106,7 +106,7 @@ type PendingReply = flume::Sender<Result<ClientResponse>>;
 type Waiting = (u64, flume::Receiver<Result<ClientResponse>>);
 
 pub(super) struct Inner {
-    pub(super) application: Option<super::application::Application>,
+    pub(super) application: OnceLock<super::application::Application>,
     pub(super) writer: Option<Mutex<Box<dyn Write + Send>>>,
     pub(super) pending: Mutex<HashMap<u64, PendingReply>>,
     pub(super) subscriptions: Mutex<Channels>,
@@ -114,11 +114,9 @@ pub(super) struct Inner {
     pub(super) next_id: AtomicU64,
     pub(super) disconnected: Mutex<bool>,
     pub(super) streams: OnceLock<()>,
-    pub(super) seven: OnceLock<rrpc::Client>,
-    pub(super) projects: OnceLock<super::ProjectLink>,
     pub(super) durable: OnceLock<()>,
     pub(super) hub_version: OnceLock<String>,
-    pub(super) device: OnceLock<DeviceId>,
+    pub(super) control_device: OnceLock<DeviceId>,
     pub(super) lasting: Mutex<Lasting>,
     /// Files this connection has added to a session or read back, so a prompt that carries one doesn't send its bytes.
     pub(super) given: Mutex<HashSet<(SessionId, AttachmentId)>>,
@@ -137,7 +135,7 @@ pub(crate) struct Lasting {
 impl Inner {
     pub(super) fn new() -> Self {
         Self {
-            application: None,
+            application: OnceLock::new(),
             writer: None,
             pending: Mutex::new(HashMap::new()),
             subscriptions: Mutex::new(Channels::default()),
@@ -146,10 +144,8 @@ impl Inner {
             disconnected: Mutex::new(false),
             hub_version: OnceLock::new(),
             streams: OnceLock::new(),
-            seven: OnceLock::new(),
-            projects: OnceLock::new(),
             durable: OnceLock::new(),
-            device: OnceLock::new(),
+            control_device: OnceLock::new(),
             lasting: Mutex::default(),
             given: Mutex::default(),
             folding: Folding::default(),
@@ -235,7 +231,7 @@ impl Connection {
 
     /// The key this client dialed as. A JSON-only caller can omit its device from Hello.
     pub fn device(&self) -> Option<&DeviceId> {
-        self.inner.device.get()
+        self.inner.application.get().map_or_else(|| self.inner.control_device.get(), |app| Some(app.device()))
     }
 
     /// Set before any request fails with [`ClientError::Disconnected`], and every request fails that way from then on.

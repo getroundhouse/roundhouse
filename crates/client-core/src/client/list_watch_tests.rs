@@ -3,13 +3,13 @@ use std::sync::{Arc, Weak};
 use std::task::{Context, Waker};
 use std::time::{Duration, Instant};
 
-use protocol::client::projects::{Change, Edit, ProjectList, Summary};
+use protocol::client::projects::{ProjectList, Summary};
 use protocol::client::v7::ClientToHub;
 use protocol::model::Rev;
 use rrpc::{Delivery, Error, Generation, Incoming, Opening, Result, Task};
 
-use super::{ProjectLink, Scheduled, Work};
-use crate::stand_in_hub::{self, Does};
+use crate::client::{Scheduled, Work};
+use crate::stand_in_hub::{self, Does, StandIn};
 use crate::{Connection, Hub};
 
 // Keep the old task pollable even after cancellation, as if the executor had already started its last poll.
@@ -108,68 +108,47 @@ impl rrpc::Link for Link {
     }
 }
 
-fn row(id: &str, name: &str, revision: u64) -> Summary {
-    Summary { id: id.into(), name: name.to_owned(), revision: Rev::new(revision) }
+fn list(name: &str, revision: u64) -> ProjectList {
+    let row = Summary { id: "a".into(), name: name.to_owned() };
+    ProjectList { through: Rev::new(revision), projects: vec![row] }
 }
 
-fn list(name: &str, revision: u64) -> ProjectList {
-    ProjectList { through: Rev::new(revision), projects: vec![row("a", name, revision)] }
+struct Device {
+    hub: String,
+    caller: String,
+}
+
+impl crate::Ends for Device {
+    fn end(&self) {}
+
+    fn hub_key(&self) -> Option<String> {
+        Some(self.hub.clone())
+    }
+
+    fn client_key(&self) -> Option<String> {
+        Some(self.caller.clone())
+    }
+
+    fn on_this_machine(&self) -> bool {
+        false
+    }
 }
 
 fn connect(hub: &str, caller: &str, initial: ProjectList) -> (Connection, flume::Sender<Result<Delivery>>) {
-    let (client, _) = stand_in_hub::pipe(|_| Does::Nothing);
     let (tx, rx) = flume::bounded(4);
-    let link = ProjectLink::on(hub.into(), caller.into(), ClientToHub::client(Link::new(initial, rx)), schedule);
-    assert!(client.inner.projects.set(link).is_ok());
-    (client, tx)
-}
-
-fn batch(through: u64, first: Edit, rest: Vec<Edit>) -> Result<Delivery> {
-    let change = Change { through: Rev::new(through), first, rest };
-    Ok(Delivery::Value(rrpc::encode(change)?, through))
+    let device = Device { hub: hub.into(), caller: caller.into() };
+    let client = ClientToHub::client(Link::new(initial, rx));
+    let (connection, _) = Connection::application(client, None, device, schedule).unwrap();
+    (connection, tx)
 }
 
 #[test]
-fn apply_the_whole_batch_then_advance_and_keep_stale_edits_out_after_removal() {
-    let (client, tx) = connect("hub", "device", list("Alpha", 1));
-    let names = client.watch_projects();
-    let mut driver = Driver::take();
-    let wait = |n| names.wait_through(Rev::new(n), Instant::now());
-    let beta = Edit::Replace(row("c", "Beta", 3));
-    tx.send(batch(4, Edit::Replace(row("a", "Zulu", 2)), vec![beta, Edit::Replace(row("b", "Beta", 4))])).unwrap();
-    assert!(!driver.poll());
-    assert_eq!(wait(4).unwrap().projects, [row("b", "Beta", 4), row("c", "Beta", 3), row("a", "Zulu", 2)]);
-
-    tx.send(batch(5, Edit::Removed("a".into()), vec![])).unwrap();
-    tx.send(batch(6, Edit::Replace(row("a", "Alpha", 1)), vec![])).unwrap();
-    assert!(!driver.poll());
-    assert_eq!(wait(6).unwrap().projects.len(), 2);
-
-    let recovered = list("New", 7);
-    tx.send(Ok(Delivery::Replace(rrpc::encode(&recovered).unwrap(), 7))).unwrap();
-    tx.send(Ok(Delivery::Progress(8))).unwrap();
-    assert!(!driver.poll());
-    let applied = wait(8).unwrap();
-    assert_eq!(applied.through, Rev::new(8));
-    assert_eq!(applied.projects, recovered.projects);
-
-    tx.send(batch(5, Edit::Removed("a".into()), vec![])).unwrap();
-    assert!(driver.poll());
-    assert_eq!(wait(8), Err(Error::Lagged));
-    assert_eq!(names.current().unwrap().unwrap().value, applied);
-}
-
-#[test]
-fn a_failing_edit_keeps_the_entire_previous_list_and_its_position() {
-    let invalid = Edit::Replace(row("b", "Future", 3));
-    let wrong = Change { through: Rev::new(3), first: Edit::Removed("a".into()), rest: vec![] };
-    for malformed in [
-        batch(2, Edit::Removed("a".into()), vec![invalid]).unwrap(),
-        Delivery::Value(rrpc::encode(wrong).unwrap(), 2),
-        Delivery::Replace(rrpc::encode(list("Future", 3)).unwrap(), 2),
-    ] {
+fn an_invalid_list_keeps_the_entire_previous_list_and_its_position() {
+    let wrong = rrpc::encode(list("Future", 3)).unwrap();
+    for malformed in [Delivery::Value(wrong.clone(), 2), Delivery::Replace(wrong, 2)] {
         let (client, tx) = connect("hub", "device", list("Alpha", 1));
-        let names = client.watch_projects();
+        let hub = Hub::caught_up_on(&client);
+        let names = hub.watch_projects();
         let mut driver = Driver::take();
         assert!(!driver.poll());
 
@@ -231,9 +210,9 @@ fn a_reconnect_needs_its_own_list_even_at_the_same_revision_and_ignores_a_late_c
     assert!(!current.poll());
     assert_eq!(*wait().unwrap(), list("New", 5));
 
-    tx.send(batch(6, Edit::Removed("a".into()), vec![])).unwrap();
+    tx.send(Ok(Delivery::Value(rrpc::encode(list("Late", 6)).unwrap(), 6))).unwrap();
     assert!(previous.poll());
-    old.inner.projects.get().unwrap().ended(true);
+    old.application_ended()(Error::Unauthorized);
     assert_eq!(*wait().unwrap(), list("New", 5));
     let (restored, _tx) = connect("hub", "device", list("Restored", 1));
     hub.carry_on_to(&restored);
@@ -249,14 +228,16 @@ fn a_reconnect_needs_its_own_list_even_at_the_same_revision_and_ignores_a_late_c
 fn a_refused_records_subscription_invalidates_the_names_on_that_connection() {
     use protocol::client::ErrorCode;
 
-    let (client, _) = stand_in_hub::pipe(|request| {
-        Does::Answers(Box::new(stand_in_hub::refusing_every_start(&request, ErrorCode::Unauthorized, "revoked")))
-    });
+    let (client, _) = StandIn::default()
+        .dialed_as("device")
+        .connect_pipe("test", |request| {
+            Does::Answers(Box::new(stand_in_hub::refusing_every_start(&request, ErrorCode::Unauthorized, "revoked")))
+        })
+        .unwrap();
     let (_tx, rx) = flume::bounded(1);
-    let link =
-        ProjectLink::on("hub".into(), "device".into(), ClientToHub::client(Link::new(list("Alpha", 1), rx)), schedule);
-    assert!(client.inner.projects.set(link).is_ok());
-    let names = client.watch_projects();
+    client.use_client_seven(ClientToHub::client(Link::new(list("Alpha", 1), rx)), schedule).unwrap();
+    let mut views = super::lists::Views::<ProjectList>::default();
+    let names = views.watch(Some(&client));
     let mut driver = Driver::take();
     assert!(!driver.poll());
     assert!(names.current().unwrap().unwrap().fresh);
@@ -288,7 +269,7 @@ fn only_the_same_authenticated_scope_can_keep_names_while_waiting_for_a_replacem
         replacement.disconnect();
     }
     let (revoked, _tx) = connect("other", "new", list("Lost", 2));
-    revoked.inner.projects.get().unwrap().ended(true);
+    revoked.application_ended()(Error::Unauthorized);
     hub.carry_on_to(&revoked);
     assert_eq!(names.current(), Err(Error::Unauthorized));
     assert!(STARTED.take().is_none());
@@ -302,7 +283,7 @@ fn only_the_same_authenticated_scope_can_keep_names_while_waiting_for_a_replacem
 }
 
 #[test]
-fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without_a_transport_reason() {
+fn a_revoked_activity_reply_clears_names_only_when_it_belongs_to_the_current_connection() {
     let (updates, stream) = flume::bounded(1);
     let connect = |name| {
         let (reply, replies) = flume::bounded(1);
@@ -313,13 +294,10 @@ fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without
     };
     let (first, first_reply) = connect("Old");
     let hub = Hub::caught_up_on(&first);
-    let direct = first.watch_projects();
-    let mut original = Driver::take();
-    assert!(!original.poll());
     let names = hub.watch_projects();
     let mut previous = Driver::take();
     assert!(!previous.poll());
-    assert!(direct.current().unwrap().unwrap().fresh);
+    assert!(names.current().unwrap().unwrap().fresh);
     hub.set_in_use(false);
 
     let (second, second_reply) = connect("New");
@@ -329,7 +307,6 @@ fn a_revoked_activity_reply_clears_only_readers_still_on_that_connection_without
     first_reply.send(Err(Error::Unauthorized)).unwrap();
     let within = Duration::from_secs(5);
     waiting::thread::until(within, "the revoked connection stayed open", || first.is_disconnected());
-    assert_eq!(direct.current(), Err(Error::Unauthorized));
     let new = names.current().unwrap().unwrap();
     assert!(new.fresh);
     assert_eq!(*new.value, list("New", 1));

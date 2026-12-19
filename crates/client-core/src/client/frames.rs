@@ -14,8 +14,8 @@ pub(super) fn read_frames(inner: &Arc<Inner>, stream: impl std::io::Read) {
         frame::clear_buffer(&mut line);
         match reader.read_until(b'\n', &mut line) {
             Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-                if let Some(link) = inner.projects.get() {
-                    link.ended(true);
+                if let Some(application) = inner.application.get() {
+                    application.ended(true);
                 }
                 break;
             }
@@ -71,14 +71,9 @@ pub(super) fn feed(inner: &Inner, frame: HubFrame) -> bool {
 
 pub(super) fn end_connection(inner: &Inner) {
     *inner.disconnected.lock() = true;
-    if let Some(link) = inner.projects.get() {
-        link.ended(false);
-    }
-    if let Some(app) = &inner.application {
-        if let Some(owner) = app.owner.upgrade() {
-            owner.close();
-        }
-        let _ = app.signal.try_send(());
+    if let Some(application) = inner.application.get() {
+        application.ended(false);
+        application.close_transport();
     }
     let pending: Vec<_> = inner.pending.lock().drain().collect();
     for (_, reply) in pending {

@@ -1,7 +1,5 @@
 //! The project names a client can read without opening a settings or repository list.
 
-use std::collections::HashMap;
-
 use rrpc::{Error, Result};
 
 pub use crate::client_to_hub::RPC_TIMEOUT;
@@ -47,8 +45,6 @@ pub struct Summary {
     pub id: ProjectId,
     #[n(2)]
     pub name: String,
-    #[n(3)]
-    pub revision: Rev,
 }
 
 impl Summary {
@@ -57,61 +53,17 @@ impl Summary {
     }
 }
 
-#[rrpc::message]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Change {
-    #[n(1)]
-    pub through: Rev,
-    #[n(2)]
-    pub first: Edit,
-    #[n(3)]
-    pub rest: Vec<Edit>,
-}
-
-#[rrpc::message]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Edit {
-    #[n(1)]
-    Replace(#[n(1)] Summary),
-    #[n(2)]
-    Removed(#[n(1)] ProjectId),
-}
-
-impl rrpc::Apply<Change> for ProjectList {
+impl rrpc::Apply<Self> for ProjectList {
     fn validate(&self, through: u64) -> Result<()> {
-        if self.through.get() != through || self.projects.iter().any(|row| row.revision > self.through) {
+        if self.through.get() != through {
             return Err(Error::Malformed);
         }
         Ok(())
     }
 
-    fn apply(&mut self, change: Change, through: u64) -> Result<()> {
-        if change.through.get() != through {
-            return Err(Error::Malformed);
-        }
-        if change.through == self.through {
-            return Ok(());
-        }
-        let mut rows: HashMap<_, _> = self.projects.drain(..).map(|row| (row.id.clone(), row)).collect();
-        for edit in std::iter::once(change.first).chain(change.rest) {
-            match edit {
-                Edit::Replace(row) => {
-                    if row.revision > change.through {
-                        return Err(Error::Malformed);
-                    }
-                    // Even a row absent after a removal is covered by the previous list.
-                    if row.revision > self.through {
-                        rows.insert(row.id.clone(), row);
-                    }
-                }
-                Edit::Removed(id) => {
-                    rows.remove(&id);
-                }
-            }
-        }
-        self.projects.extend(rows.into_values());
-        self.projects.sort_by(Summary::by_name);
-        self.through = change.through;
+    fn apply(&mut self, next: Self, through: u64) -> Result<()> {
+        next.validate(through)?;
+        *self = next;
         Ok(())
     }
 
@@ -124,7 +76,7 @@ impl rrpc::Apply<Change> for ProjectList {
 #[rrpc::service]
 pub trait Projects {
     #[subscription]
-    fn summaries() -> State<ProjectList, Change>;
+    fn summaries() -> State<ProjectList, ProjectList>;
 
     #[rpc(timeout = RPC_TIMEOUT)]
     fn rename(request: Rename) -> Command<RenameOutcome>;

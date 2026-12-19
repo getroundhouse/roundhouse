@@ -1,7 +1,6 @@
-use std::collections::BTreeMap;
 use std::time::Instant;
 
-use protocol::client::projects::{Change, Edit, ProjectList, Rename};
+use protocol::client::projects::Rename;
 use protocol::client::{ApiError, HubNotice};
 use tokio::sync::watch;
 
@@ -38,19 +37,4 @@ impl Hub {
     pub(crate) fn project_changes(&self) -> watch::Receiver<()> {
         self.store.project_changes()
     }
-}
-
-/// Reconcile whole lists. A project's revision also advances for settings and builds, which a
-/// name-only reader never needs. A round trip to the same name can advance just the watermark.
-pub(crate) fn changes(previous: &ProjectList, current: &ProjectList) -> Option<Change> {
-    let mut before: BTreeMap<_, _> = previous.projects.iter().map(|row| (&row.id, &row.name)).collect();
-    let mut edits = Vec::new();
-    for row in &current.projects {
-        if before.remove(&row.id) != Some(&row.name) {
-            edits.push(Edit::Replace(row.clone()));
-        }
-    }
-    edits.extend(before.into_keys().cloned().map(Edit::Removed));
-    let mut edits = edits.into_iter();
-    Some(Change { through: current.through, first: edits.next()?, rest: edits.collect() })
 }

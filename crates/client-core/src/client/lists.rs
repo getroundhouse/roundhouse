@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use parking_lot::Mutex;
 use protocol::client::agent_catalog::{self, AgentCatalogClient, Catalog};
-use protocol::client::projects::{Change, ProjectList, ProjectsClient};
+use protocol::client::projects::{ProjectList, ProjectsClient};
 use protocol::client::providers::{Configurations, ProvidersClient};
 use protocol::client::updates::{HubUpdatesClient, UpdateStatus};
 use protocol::client_to_hub::INITIAL_READ;
@@ -11,8 +11,8 @@ use protocol::model::Rev;
 use rrpc::{Apply, Error, Message, Read, Result};
 use rrpc_views::{Published, View, ViewExt as _};
 
-use super::projects::Scope;
-use super::{ProjectLink, Scheduled};
+use super::Scheduled;
+use super::application::{Application, Scope};
 use crate::Connection;
 
 pub type ProjectWatch = ListWatch<ProjectList>;
@@ -109,47 +109,10 @@ impl crate::Hub {
 }
 
 impl Connection {
-    pub(super) fn list_snapshot<S: List>(&self, minimum: Option<Rev>) -> Result<S> {
-        self.snapshot(|client| {
-            let mut read = S::read(client);
-            if let Some(through) = minimum {
-                read = read.at_least(through.get());
-            }
-            read.snapshot()
-        })
-    }
-
-    /// Run a finite read on the link's executor. The caller and the exchange share one deadline.
-    pub(super) fn snapshot<S, F>(&self, start: impl FnOnce(rrpc::Client) -> F) -> Result<S>
-    where
-        S: Send + 'static,
-        F: Future<Output = Result<S>> + Send + 'static,
-    {
-        let until = Instant::now() + INITIAL_READ;
-        let link = self.project_link()?;
-        let read = start(link.client(until));
-        let (send, recv) = flume::bounded(1);
-        let _running = link.schedule(Box::pin(async move {
-            let _ = send.try_send(read.await);
-        }))?;
-        recv.recv_deadline(until).map_err(|error| match error {
-            flume::RecvTimeoutError::Timeout => Error::Timeout,
-            flume::RecvTimeoutError::Disconnected => Error::Disconnected,
-        })?
-    }
-
-    pub fn watch_projects(&self) -> ProjectWatch {
-        match self.inner.projects.get() {
-            Some(link) => link.watches.direct.lock().watch(Some(self)),
-            None => Views::default().watch(Some(self)),
-        }
-    }
-
     /// A demand revision only identifies a list on this connection. Rebind after reconnect.
     pub fn watch_models(&self) -> Option<ListWatch<Catalog>> {
-        self.application_client()?;
-        let link = self.inner.projects.get()?;
-        Some(link.watches.models.lock().watch(Some(self)))
+        let application = self.inner.application.get()?;
+        Some(application.watches.models.lock().watch(Some(self)))
     }
 }
 
@@ -167,9 +130,9 @@ impl List for Catalog {
 }
 
 impl List for ProjectList {
-    type Change = Change;
+    type Change = Self;
 
-    fn read(client: rrpc::Client) -> Read<Self, Change> {
+    fn read(client: rrpc::Client) -> Read<Self, Self> {
         ProjectsClient::new(client).summaries()
     }
 }
@@ -192,17 +155,17 @@ impl List for UpdateStatus {
 
 impl<S: List> Subscription<S> {
     fn connect(self: &Arc<Self>, connection: &Connection) {
-        let Some(link) = connection.inner.projects.get() else {
+        let Some(application) = connection.inner.application.get() else {
             // Goes at client protocol 7. A connection on 6 has no rRPC lists.
             return self.invalidate(Error::Unsupported);
         };
-        let mut attached = link.watches.attached.lock();
+        let mut attached = application.watches.attached.lock();
         // The connection can close between a successful hello and the handoff to the hub's readers.
         if attached.revoked {
             return self.invalidate(Error::Unauthorized);
         }
         let mut active = self.active.lock();
-        if active.as_ref().is_some_and(|previous| previous.scope != link.scope) {
+        if active.as_ref().is_some_and(|previous| previous.scope != application.scope) {
             self.view.invalidate(Error::Unauthorized);
         }
         let owner = Arc::downgrade(self);
@@ -211,14 +174,14 @@ impl<S: List> Subscription<S> {
         attached.readers.push(owner);
         if connection.is_disconnected() {
             self.view.disconnect();
-            *active = Some(Active { scope: link.scope.clone(), task: None });
+            *active = Some(Active { scope: application.scope.clone(), task: None });
             return;
         }
-        let read = S::read(link.client(Instant::now() + INITIAL_READ));
+        let read = S::read(application.client(Instant::now() + INITIAL_READ));
         let driver = self.view.connect(read.view());
         *active = None;
-        match link.schedule(Box::pin(driver)) {
-            Ok(task) => *active = Some(Active { scope: link.scope.clone(), task: Some(task) }),
+        match application.schedule(Box::pin(driver)) {
+            Ok(task) => *active = Some(Active { scope: application.scope.clone(), task: Some(task) }),
             Err(error) => self.view.invalidate(error),
         }
     }
@@ -232,7 +195,6 @@ impl<S: List> Subscription<S> {
 
 #[derive(Default)]
 pub(super) struct Watches {
-    direct: Mutex<Views<ProjectList>>,
     models: Mutex<Views<Catalog>>,
     attached: Mutex<Attached>,
 }
@@ -243,7 +205,7 @@ struct Attached {
     readers: Vec<Weak<dyn Reader>>,
 }
 
-impl ProjectLink {
+impl Application {
     pub(in crate::client) fn ended(&self, revoked: bool) {
         let mut attached = self.watches.attached.lock();
         if attached.revoked {

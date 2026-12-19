@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::client::updates::{Check, Reading, UpdateStatus};
+use protocol::client::updates::{Check, HubUpdatesClient, Reading, UpdateStatus};
 use protocol::model::{Observation, ObservationKey, Observed, Rev};
 
 use crate::records::{HubRecords, Snapshot};
@@ -10,7 +10,7 @@ impl Connection {
     /// One finite reading on the same connection that can confirm the release.
     pub fn update_status(&self) -> Result<UpdateStatus> {
         if self.application_client().is_some() {
-            return Ok(self.list_snapshot(None)?);
+            return Ok(self.snapshot(|client| HubUpdatesClient::new(client).current().snapshot())?);
         }
         // Goes at client protocol 7. Earlier service hubs only publish the record and observation.
         let mut records = HubRecords::default();

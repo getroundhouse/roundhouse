@@ -251,8 +251,8 @@ async fn a_six_only_hub_serves_records_but_no_binary_projects() {
     .await;
     assert!(window.hub().test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
     assert!(window.hub().oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
-    let projects = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await;
-    assert!(projects.unwrap_err().is_unsupported());
+    let projects = window.hub().watch_projects();
+    assert_eq!(projects.current(), Err(rrpc::Error::Unsupported));
     assert_eq!(listener.hub.status().clients, 1);
     activity(&window, false).await;
     assert!(listener.hub.updates.clients.none());

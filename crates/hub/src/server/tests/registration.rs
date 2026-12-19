@@ -124,12 +124,12 @@ async fn a_watch_losing_its_registration_during_a_refresh_cannot_return_the_resu
 
 #[tokio::test]
 async fn dropping_an_active_list_read_stops_before_the_next_row() {
-    let accounts = cancelled_after_first_row("AgentCatalog.current", "accounts").await;
-    let projects = cancelled_after_first_row("Projects.summaries", "projects").await;
+    let accounts = cancelled_after_first_row("AgentCatalog.current", "accounts", "rev").await;
+    let projects = cancelled_after_first_row("Projects.summaries", "projects", "name").await;
     assert_eq!((accounts, projects), (1, 1));
 }
 
-async fn cancelled_after_first_row(name: &'static str, table: &str) -> usize {
+async fn cancelled_after_first_row(name: &'static str, table: &str, column: &str) -> usize {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let client = hub.updates.clients.connection();
@@ -141,7 +141,7 @@ async fn cancelled_after_first_row(name: &'static str, table: &str) -> usize {
     for id in ["one", "two"] {
         hub.store().add_project(&id.into(), &id.into(), id, &format!("/{id}"), 0).unwrap();
     }
-    let FirstRow { entered, seen, release } = pause_first_row(&hub, table);
+    let FirstRow { entered, seen, release } = pause_first_row(&hub, table, column);
     tokio::select! {
         result = opening(&router, name) => panic!("{name} returned early: {:?}", result.err()),
         result = tokio::time::timeout(WAIT, entered.notified()) => result.unwrap(),
@@ -162,7 +162,7 @@ struct FirstRow {
     release: std::sync::mpsc::Sender<rusqlite::Result<()>>,
 }
 
-fn pause_first_row(hub: &Hub, table: &str) -> FirstRow {
+fn pause_first_row(hub: &Hub, table: &str, column: &str) -> FirstRow {
     let entered = Arc::new(Notify::new());
     let first = entered.clone();
     let seen = Arc::new(AtomicUsize::new(0));
@@ -176,12 +176,12 @@ fn pause_first_row(hub: &Hub, table: &str) -> FirstRow {
                     first.notify_one();
                     resume.recv_timeout(WAIT).unwrap()?;
                 }
-                cx.get::<i64>(0)
+                cx.get::<rusqlite::types::Value>(0)
             })
             .unwrap();
         reader
             .execute_batch(&format!(
-                "CREATE TEMP VIEW {table} AS SELECT rowid, visited(rev) AS rev, * FROM main.{table};"
+                "CREATE TEMP VIEW {table} AS SELECT rowid, visited({column}) AS {column}, * FROM main.{table};"
             ))
             .unwrap();
     }
@@ -208,7 +208,7 @@ async fn a_slow_refresh_gets_one_bounded_relist_and_a_failed_read_gets_none() {
         let client = ProjectsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
         let mut watch = client.summaries().watch().await.unwrap();
         let through = watch.through();
-        let row = pause_first_row(&hub, "projects");
+        let row = pause_first_row(&hub, "projects", "name");
         hub.store().add_project(&"another".into(), &"rep".into(), "Beta", "/another", 0).unwrap();
         tokio::time::timeout(WAIT, row.entered.notified()).await.unwrap();
 

@@ -1,10 +1,10 @@
 use protocol::client::projects::{ProjectList, Summary};
 use tokio::sync::watch;
 
-use super::super::{ByColumn, Columns, Scan, Store, StoreError, columns, current_rev, rev_of};
+use super::super::{ByColumn, Columns, Scan, Store, StoreError, columns, current_rev};
 
 columns! {
-    struct Names { id, name, rev }
+    struct Names { id, name }
 }
 
 impl Store {
@@ -31,11 +31,7 @@ impl Store {
                 if !scan.active() {
                     return Err(StoreError::ListExpired);
                 }
-                projects.push(Summary {
-                    id: row.at::<String>(c.id)?.into(),
-                    name: row.at(c.name)?,
-                    revision: rev_of(row, c.rev)?,
-                });
+                projects.push(Summary { id: row.at::<String>(c.id)?.into(), name: row.at(c.name)? });
             }
         }
         tx.commit()?;

@@ -5,8 +5,7 @@ use protocol::client::projects::{RPC_TIMEOUT, Rename};
 use protocol::client::v7::ClientToHub;
 use rrpc::Error;
 
-use super::ProjectLink;
-use crate::stand_in_hub::{self, Does};
+use crate::stand_in_hub::{Does, StandIn};
 
 struct TimedOut(flume::Sender<rrpc::Request>);
 
@@ -24,17 +23,13 @@ impl rrpc::Link for TimedOut {
     }
 }
 
-fn timed_out(calls: flume::Sender<rrpc::Request>, hub: &str, caller: &str) -> ProjectLink {
-    ProjectLink::on(hub.into(), caller.into(), ClientToHub::client(TimedOut(calls)), |_| {
-        panic!("a rename must not use the subscription scheduler")
-    })
-}
-
 #[test]
 fn a_timeout_ends_the_attempt() {
     let (calls, admitted) = flume::unbounded();
-    let (client, heard) = stand_in_hub::pipe(|_| Does::HangsUp);
-    assert!(client.inner.projects.set(timed_out(calls.clone(), "hub", "cli")).is_ok());
+    let (client, heard) = StandIn::default().dialed_as("cli").connect_pipe("test", |_| Does::HangsUp).unwrap();
+    client
+        .use_client_seven(ClientToHub::client(TimedOut(calls)), |_| panic!("a rename must not schedule a watch"))
+        .unwrap();
     let request = Rename { project: "a".into(), name: " Alpha ".into() };
     let stats = client.inner.lasting.lock().recorder.watch();
     let result = client.save_project_name(request.project.clone(), request.name.clone());
