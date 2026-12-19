@@ -30,7 +30,7 @@ pub(super) fn numbered(count: usize) -> String {
 }
 
 pub(super) struct Editing<'a> {
-    hub: TestHub,
+    pub(super) hub: TestHub,
     pub(super) ui: Ui<'a>,
     /// The workspace the window shows, which `a.txt` is opened in.
     pub(super) showing: WorkspaceId,
@@ -84,7 +84,7 @@ impl Editing<'_> {
 
     /// How many saves reached the hub, once every call the app started has ended, so none is still on its way.
     pub(super) fn saves_made(&mut self) -> usize {
-        self.ui.wait_for_every_call();
+        self.ui.wait_for_commands();
         self.saves()
     }
 
@@ -110,7 +110,7 @@ impl Editing<'_> {
 
     /// How many times the file was read, once every call the app started has ended.
     pub(super) fn reads(&mut self) -> usize {
-        self.ui.wait_for_every_call();
+        self.ui.wait_for_commands();
         self.asked.count("workspace_file_read")
     }
 

@@ -135,8 +135,10 @@ fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_chang
     };
     let finish = |ui: &mut Ui<'_>| {
         held.let_go();
-        ui.wait_for_every_call();
-        assert_eq!(ui.cx.read_entity(&pane, |pane, _| pane.file_tab()), None);
+        ui.wait("the lookup released", |_| held.held() == 0);
+        crate::catching_up::throughout(ui, "the late lookup leaves the file tab alone", |ui| {
+            ui.cx.read_entity(&pane, |pane, _| pane.file_tab()).is_none()
+        });
     };
 
     click(&mut ui);

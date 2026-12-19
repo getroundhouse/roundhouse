@@ -231,7 +231,7 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     let answered = sent_back_to(&serving, &page).follow();
 
     assert!(answered.body.contains("Go back to Roundhouse, which says why."), "{}", answered.body);
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert!(!ui.has("mcp-panel") && !ui.has("mcp-refused"));
     fill_in(&mut ui, "Linear", serving.server().as_str());
     ui.wait("the first project's draft to be ready for review", |ui| {

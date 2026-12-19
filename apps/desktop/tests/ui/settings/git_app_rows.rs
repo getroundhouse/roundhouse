@@ -84,7 +84,7 @@ fn removing_an_app_asks_first_and_the_hub_forgets_it_leaving_its_installation_th
     ui.click_menu_item("Remove app");
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("remove-github-app-keep");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(
         hub.connect("test").unwrap().records().unwrap().github_apps.len(),
         1,

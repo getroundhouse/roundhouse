@@ -276,7 +276,6 @@ mod tests {
         let slow = hub.search_transcripts(search);
         let reply = next();
         reply.send(page(None)).unwrap();
-        hub.commands().finished().recv_timeout(Duration::from_secs(5)).unwrap();
         let (second, _) = open(&send);
         hub.carry_on_to(&second);
         assert!(matches!(slow.wait(), Err(ClientError::Disconnected)));

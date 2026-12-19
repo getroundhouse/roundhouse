@@ -189,7 +189,6 @@ mod tests {
         assert!(matches!(malformed, Err(ClientError::Api(e)) if e.code == ErrorCode::Internal));
 
         let old = locate(reply(Location::Placed("/w/old.log".into())));
-        hub.commands().finished().recv_timeout(Duration::from_secs(5)).unwrap();
         connection.disconnect();
         assert!(matches!(old.wait(), Err(ClientError::Disconnected)));
         assert!(!legacy.try_iter().any(|r| matches!(r, ClientRequest::AttachmentLocate(_))));

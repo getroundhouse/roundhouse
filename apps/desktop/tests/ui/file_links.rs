@@ -124,7 +124,7 @@ fn a_folder_link_opens_the_folder_in_all_files_and_leaves_the_file_tab(cx: &mut 
     ui.wait("the folder lookup", |_| held.held() == 1);
     ui.show_chat(&other);
     held.let_go();
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(marked(&ui), None, "a late reply mustn't reveal the folder in another chat");
 
     ui.show_chat(&chat);

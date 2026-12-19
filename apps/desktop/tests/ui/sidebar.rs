@@ -333,7 +333,7 @@ fn nothing_else_is_archived_or_restored_while_a_workspace_is_being_archived(cx: 
     assert!(ui.off("restore-workspace"));
     held.release();
 
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(held.runs(), 1, "the second press didn't archive it again");
     assert_eq!(ui.view().error, None);
     assert!(archived(&ui, &id));

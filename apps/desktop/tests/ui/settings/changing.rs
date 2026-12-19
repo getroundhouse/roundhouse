@@ -76,7 +76,7 @@ fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_wa
     open_settings(&mut ui);
     ui.press("secondary-w");
     assert!(!settings_showing(&mut ui), "Cmd-W goes back");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(ui.open_chats().len(), 1, "Cmd-W leaves the chat open");
     assert_eq!(hub.asked().count("session_close"), 0, "and asked the hub to close nothing");
     assert_eq!(ui.view().error, None);
@@ -249,7 +249,7 @@ fn before_switches_arrive(ui: &mut Ui<'_>, hub: &TestHub) {
 
     ui.click("settings-page-agents");
     ui.wait("the independent machine information request", |_| hub.asked().count("machine_info") > 0);
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert!(!ui.has("preferences"));
 }
 

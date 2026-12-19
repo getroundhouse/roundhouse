@@ -1,11 +1,10 @@
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::model::SessionId;
 
-use super::connection::Inner;
 use super::{ClientError, Connection, Lasting, Place, Result};
-use crate::Hub;
+use crate::{Hub, Round};
 
 #[derive(Default)]
 pub(super) struct Running {
@@ -60,7 +59,7 @@ impl Commands {
         Reply::spawn(Some(Ending(self.0.clone())), call)
     }
 
-    /// Hears once no call is under way, at once if none is.
+    /// Hears once no command is under way, at once if none is.
     pub fn finished(&self) -> flume::Receiver<()> {
         self.0.finished()
     }
@@ -77,21 +76,20 @@ impl Drop for Ending {
 
 pub struct Reply<T> {
     answer: flume::Receiver<Result<T>>,
-    source: Option<(Hub, Weak<Inner>)>,
+    source: Option<(Hub, Round)>,
 }
 
 impl Hub {
-    /// Only a read can discard an answer when a new connection takes over. A command may have committed.
+    /// A read can be left behind on exit. Its answer is useful only on the connection that asked for it.
     pub(crate) fn start_read<T: Send + 'static>(
         &self,
         read: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
     ) -> Reply<T> {
-        let connection = match self.ready() {
-            Ok(connection) => connection,
-            Err(error) => return Reply::now(Err(error)),
+        let (round, Some(connection)) = self.connection_round() else {
+            return Reply::now(Err(ClientError::Disconnected));
         };
-        let mut reply = connection.start(read);
-        reply.source = Some((self.clone(), Arc::downgrade(&connection.inner)));
+        let mut reply = Reply::read(move || read(&connection));
+        reply.source = Some((self.clone(), round));
         reply
     }
 }
@@ -134,13 +132,16 @@ impl<T> Reply<T> {
 
     // Check on delivery, including when the answer waited in the channel across a reconnect.
     fn received(&self, result: std::result::Result<Result<T>, flume::RecvError>) -> Result<T> {
+        let result = result.unwrap_or(Err(ClientError::Disconnected));
         if let Some((hub, source)) = &self.source {
-            let current = hub.ready()?;
-            if current.is_disconnected() || !source.ptr_eq(&Arc::downgrade(&current.inner)) {
+            let (round, current) = hub.connection_round();
+            // A revocation can close the connection before its error is delivered.
+            let revoked = result.as_ref().is_err_and(ClientError::is_unauthorized);
+            if round != *source || (!revoked && current.is_none_or(|connection| connection.is_disconnected())) {
                 return Err(ClientError::Disconnected);
             }
         }
-        result.unwrap_or(Err(ClientError::Disconnected))
+        result
     }
 
     /// A call that ended without a reply, which only a panic does, counts as the connection lost.
@@ -198,9 +199,40 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::client::queries::control_pipe;
+    use crate::hub::Kept;
     use crate::stand_in_hub::{self, Does};
 
     const TIMEOUT: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn a_buffered_read_answer_is_rejected_after_reconnecting_even_if_the_replacement_is_gone() {
+        let (first, _) = control_pipe("phone");
+        let kept = Arc::new(Kept::new());
+        kept.connected(&first);
+        kept.set_ready(Some(first.clone()));
+        let hub = Hub::of(kept.clone());
+        let buffered = |reply: Reply<i32>| {
+            waiting::thread::until(TIMEOUT, "the answer to reach the reply channel", || !reply.answer.is_empty());
+            reply
+        };
+        let success = buffered(hub.start_read(|_| Ok(5)));
+        let refused = || buffered(hub.start_read(|_| Err(rrpc::Error::Unauthorized.into())));
+        let same_round = refused();
+        let old_round = refused();
+
+        first.disconnect();
+        kept.set_ready(None);
+        assert!(same_round.wait().unwrap_err().is_unauthorized());
+
+        let (next, _) = control_pipe("phone");
+        hub.carry_on_to(&next);
+        assert!(matches!(success.wait(), Err(ClientError::Disconnected)));
+
+        next.disconnect();
+        kept.set_ready(None);
+        assert!(matches!(old_round.wait(), Err(ClientError::Disconnected)));
+    }
 
     fn connected(socket: &Path) -> Connection {
         stand_in_hub::connect(socket, |_| Does::Nothing)

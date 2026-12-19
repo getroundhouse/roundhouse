@@ -46,7 +46,7 @@ fn another_chat_ends_dictation_and_nothing_goes_in_either(cx: &mut TestAppContex
     say(&mut ui, &engine, "in hub");
     ui.click(dictation_ui::STOP);
     ui.wait("only what's said in this chat", |ui| ui.composer_text() == "In hub.");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(ui.view().records().session(&first).unwrap().draft.text, "");
     ui.show_chat(&first);
     assert_eq!(ui.composer_text(), "");
@@ -73,7 +73,7 @@ fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext)
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
     ui.wait("the answer to be sent", |_| asked.count("session_decide") == 1);
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert!(worker.emit_agent_event(chat.clone(), run, finished_turn(1, 0.01)));
     ui.wait("the composer to come back", |ui| !ui.has(id("question")) && ui.has("dictate"));
 

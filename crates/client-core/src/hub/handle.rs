@@ -29,7 +29,7 @@ impl Hub {
 
     /// A one-time reading, also available on a connection with only the control stream.
     pub fn read_status(&self) -> Reply<protocol::client::HubStatus> {
-        self.start(Connection::hub_status)
+        self.start_read(Connection::hub_status)
     }
 
     pub fn watch_projects(&self) -> crate::ProjectWatch {
@@ -125,8 +125,13 @@ impl Hub {
     }
 
     fn on_round(&self, round: Round) -> Option<Connection> {
-        let (current, connection) = self.kept.connection_round();
-        connection.filter(|_| Round(current) == round)
+        let (current, connection) = self.connection_round();
+        connection.filter(|_| current == round)
+    }
+
+    pub(crate) fn connection_round(&self) -> (Round, Option<Connection>) {
+        let (round, connection) = self.kept.connection_round();
+        (Round(round), connection)
     }
 
     /// Asks as [`Hub::ask`] does, once everything typed so far has been kept, such as for a comment saved from what's
@@ -155,7 +160,7 @@ impl Hub {
         }
     }
 
-    /// The calls started on every connection. A client about to exit waits for them with [`Commands::finished`].
+    /// The commands started on every connection. A client about to exit waits for them with [`Commands::finished`].
     pub fn commands(&self) -> Commands {
         self.kept.lasting().commands()
     }

@@ -57,7 +57,7 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     ui.input("Never mind");
     ui.press("escape");
     assert!(!ui.has_dialog());
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     assert_eq!(hub.workspace_record(&workspace).label(), "Login bug");
     assert_eq!(asked.count("workspace_rename"), 0);
 }
@@ -84,7 +84,7 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     rename(&mut ui, &tab);
     ui.press("enter");
     assert!(!ui.has_dialog(), "Return alone keeps the title it has");
-    ui.wait_for_every_call();
+    ui.wait_for_commands();
     let saved = hub.session(&chat).unwrap();
     assert_eq!(saved.title.as_deref(), Some("First try"));
     assert_eq!(saved.title_source, TitleSource::ByHand);

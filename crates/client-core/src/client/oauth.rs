@@ -19,11 +19,11 @@ impl Hub {
     }
 
     pub fn oauth_clients(&self, project: ProjectId) -> Reply<Clients> {
-        self.start(move |connection| Ok(connection.oauth()?.clients(project).enqueue()?.wait()?))
+        self.start_read(move |connection| Ok(connection.oauth()?.clients(project).enqueue()?.wait()?))
     }
 
     pub fn inspect_oauth(&self, target: Target) -> Reply<Review> {
-        self.start(move |connection| Ok(connection.oauth()?.inspect(target).enqueue()?.wait()?))
+        self.start_read(move |connection| Ok(connection.oauth()?.inspect(target).enqueue()?.wait()?))
     }
 
     pub fn begin_oauth(&self, request: Begin) -> Reply<Started> {
