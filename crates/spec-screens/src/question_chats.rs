@@ -22,7 +22,7 @@ pub fn in_chat() -> Vec<EventBody> {
     next.header = None;
     let context = Some("You can have the same workspace open on your phone and desktop.".into());
     let questions = vec![ChatQuestion { question: first, context }, ChatQuestion { question: next, context: None }];
-    events.push(EventBody::QuestionAsked { question_id: "source".into(), questions, reply: None });
+    events.push(EventBody::QuestionAsked { question_id: "source".into(), questions, reply: None, withdrawn: None });
     events
 }
 
@@ -48,7 +48,12 @@ pub fn answered_in_chat() -> Vec<EventBody> {
     {
         let asked = next_seq(&events);
         let prompt = Prompt::new(item.question.said(&answer).collect::<Vec<_>>().join(", "));
-        events.push(EventBody::QuestionAsked { question_id: id.into(), questions: vec![item], reply: None });
+        events.push(EventBody::QuestionAsked {
+            question_id: id.into(),
+            questions: vec![item],
+            reply: None,
+            withdrawn: None,
+        });
         let from = PromptFrom::QuestionReply {
             question_id: id.into(),
             asked,
@@ -68,7 +73,7 @@ pub fn further_up() -> Vec<EventBody> {
     events.push(text("msg-3", "While you decide, I checked what the sidebar already knows about a workspace. It has the repository and branch name, so it can show a pull request without opening the chat."));
     let question = protocol::fixtures::question(MARK, &["Open", "Merged", "Closed", "Draft"], true);
     let questions = vec![ChatQuestion { question, context: None }];
-    events.push(EventBody::QuestionAsked { question_id: "mark".into(), questions, reply: None });
+    events.push(EventBody::QuestionAsked { question_id: "mark".into(), questions, reply: None, withdrawn: None });
     events.push(text("msg-4", "I’ll check how much room the mark has next to a long workspace name."));
     events
 }

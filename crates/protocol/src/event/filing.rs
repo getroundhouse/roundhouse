@@ -34,6 +34,7 @@ impl EventBody {
             EventBody::AgentCompacting { .. } => "agent_compacting",
             EventBody::AgentCompacted { .. } => "agent_compacted",
             EventBody::QuestionAsked { .. } => "question_asked",
+            EventBody::QuestionWithdrawn { .. } => "question_withdrawn",
             EventBody::GoalBlocked { .. } => "goal_blocked",
             EventBody::GoalResolved { .. } => "goal_resolved",
             EventBody::GoalMet(_) => "goal_met",
@@ -82,6 +83,7 @@ impl EventBody {
             | EventBody::AgentCompacting { .. }
             | EventBody::AgentCompacted { .. }
             | EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
             | EventBody::GoalBlocked { .. }
             | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)

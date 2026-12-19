@@ -2,7 +2,7 @@
 use board::prelude::*;
 use client_ui::CardLocation;
 use client_ui::on_boards::{Reminders, TrayContents};
-use transcript::on_boards::{Answer, PastQuestion, Placement, QuestionView};
+use transcript::on_boards::{Answer, PastQuestion, Placement, QuestionView, Withdrawn};
 
 fn badge_reminder(location: CardLocation) -> Part {
     holder("reminder", look::on_boards::transcript_card()).of([frame("jump", transcript::on_boards::badge_reminder(location))])
@@ -38,7 +38,7 @@ fn while_working() -> Part {
         says("If the card is taller than the chat, hide Review while the card fills the chat, including the small gap above the card after a jump. Show it again when the card starts to scroll away."),
         each([Combination::PHONE]).down([Width::Compact]).draws(questions_on_phone),
         part("After sending a separate message").of([
-            says("Sending the message clears the composer. Your answer stays selected until you send it, skip the question or another agent answers."),
+            says("Sending the message clears the composer. Your answer stays selected until you send it, skip the question, another agent answers or the asking agent withdraws the card."),
             holder("desk-window", transcript::on_boards::approval_window()).of([
                 scene("steered").window().cut(0, 0, 2208, 860),
                 holder("desk-steer", transcript::on_boards::approval_chat(Placement::InChat, 96)).of([
@@ -126,6 +126,36 @@ fn after_answering() -> Part {
             ]),
             says("The name beside an answer from another chat opens that chat."),
         ]),
+    ])
+}
+
+fn withdrawn_at(width: u16) -> Part {
+    stack()
+        .id("withdrawn")
+        .gap(Space::XLarge)
+        .align(Align::Start)
+        .of([reuse("one", withdrawal(width, Withdrawn::Single)), reuse("many", withdrawal(width, Withdrawn::Together))])
+}
+
+fn withdrawal(width: u16, example: Withdrawn) -> Part {
+    stack().id("history").width(width).pad(Space::Large).gap(Space::Large).fill(Color::pane()).ink(Color::text()).of([
+        frame("withdrawn-closed", transcript::on_boards::withdrawn_question(example, QuestionView::Closed)),
+        frame("withdrawn-open", transcript::on_boards::withdrawn_question(example, QuestionView::Open)),
+    ])
+}
+
+fn withdrawn_on_phone(_: Combination, _: Width) -> Part {
+    withdrawn_at(402)
+}
+
+fn withdrawn() -> Part {
+    section("When the agent withdraws a card").id("withdrawal").of([
+        says("Keep the first question in the chat with the count of any others and mark it Withdrawn. Remove the card from Review."),
+        says("Open the line to read the questions together above the agent’s reason. One reason applies to the whole card."),
+        across()
+            .gap(Space::XXLarge)
+            .align(Align::Start)
+            .of([withdrawn_at(776), each([Combination::PHONE]).down([Width::Compact]).draws(withdrawn_on_phone)]),
     ])
 }
 
@@ -422,7 +452,7 @@ pub fn questions_and_composer() -> Board {
     board("Questions and the composer").status(Status::Ready).of([
         says("Answer a question where the agent asked it. Keep the composer available for another message, even with a question open."),
         across().align(Align::Start).of([
-            stack().id("questions").of([while_working(), kinds(), dictation(), after_answering(), together()]),
+            stack().id("questions").of([while_working(), kinds(), dictation(), after_answering(), together(), withdrawn()]),
             stack().id("composer").of([separate(), mixed(), goals(), active_goal(), queued_prompts()]),
         ]),
     ])

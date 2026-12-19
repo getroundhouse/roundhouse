@@ -97,8 +97,10 @@ pub struct ProposalReply {
 }
 
 impl Recorded<'_> {
-    pub fn opened_question(&self, answer: Option<&str>) -> bool {
-        matches!(*self,Self::Typed(Call::Mcp {server,tool,..}) if server.as_str()==protocol::worker::TOOLS_SERVER && tool==protocol::worker::ASK_QUESTION)
+    pub fn changed_question(&self, answer: Option<&str>) -> bool {
+        let Self::Typed(Call::Mcp { server, tool, .. }) = *self else { return false };
+        server.as_str() == protocol::worker::TOOLS_SERVER
+            && protocol::worker::is_question_tool(tool)
             && answer
                 .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
                 .is_some_and(|record| record["question_id"].is_string())

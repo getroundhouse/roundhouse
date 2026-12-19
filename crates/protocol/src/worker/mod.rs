@@ -53,7 +53,7 @@ pub use tool_servers::{ProxiedServer, ServerHeader, ServerHeaderValue, ServerSig
 pub use tools::{
     ASK_PARENT, ASK_QUESTION, BROWSER_SERVER, COMPUTER_SERVER, ForwardMcp, PROJECT_REVIEW, ReadToolFiles, ServeTools,
     TOOL_FILE_TRANSFER, TOOLS_SERVER, ToolFile, ToolFileKind, ToolFiles, ToolsServing, ToolsToken, UPDATE_PROJECT,
-    WAIT_TOOL, WAITS_TOOL,
+    WAIT_TOOL, WAITS_TOOL, WITHDRAW_QUESTION, is_question_tool,
 };
 pub use workspaces::{
     ArchiveScript, CancelSetup, NamesGitHas, NamesGitHasReply, PrepareWorkspace, RemoveWorkspace, RestoreWorkspace,

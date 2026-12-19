@@ -103,6 +103,7 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
         | EventBody::QuestionAsked { .. }
+        | EventBody::QuestionWithdrawn { .. }
         | EventBody::GoalBlocked { .. }
         | EventBody::GoalResolved { .. }
         | EventBody::GoalMet(_)

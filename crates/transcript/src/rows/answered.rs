@@ -1,4 +1,4 @@
-//! A chat question stays where the agent asked it, with the reply beside it until the line is opened.
+//! A chat question stays where the agent asked it. Open the line to see the answers or why it was withdrawn.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
@@ -15,34 +15,51 @@ use crate::find::Part;
 const SKIPPED: &str = "Skipped";
 const UNANSWERED: &str = "Not answered";
 
-pub(crate) struct ChatAnswers<'a> {
-    pub(crate) questions: &'a [ChatQuestion],
-    pub(crate) reply: Option<&'a QuestionReply>,
+pub(crate) struct ChatAnswers {
+    pub(crate) questions: Vec<ChatQuestion>,
+    pub(crate) outcome: Outcome,
 }
 
-impl ChatAnswers<'_> {
+pub(crate) enum Outcome {
+    Reply(QuestionReply),
+    Withdrawn(String),
+    Unanswered,
+}
+
+impl ChatAnswers {
     fn by_chat(&self) -> bool {
-        self.reply.is_some_and(|reply| reply.by.is_some())
+        matches!(&self.outcome, Outcome::Reply(reply) if reply.by.is_some())
     }
 
     fn answers(&self) -> &[QuestionAnswer] {
-        self.reply.map_or(&[], |reply| &reply.answers)
+        match &self.outcome {
+            Outcome::Reply(reply) => &reply.answers,
+            Outcome::Withdrawn(_) | Outcome::Unanswered => &[],
+        }
     }
 
     fn title(&self, open: bool) -> String {
         let count = self.questions.len();
         let answered = self.answers().iter().filter(|a| !a.is_empty()).count();
-        if let [one] = self.questions {
-            return match (open, self.reply, answered) {
+        if let [one] = self.questions.as_slice() {
+            return match (open, &self.outcome, answered) {
                 (false, _, _) => first_line(&one.question.text),
-                (true, None, _) => UNANSWERED,
-                (true, Some(_), 0) => "Question skipped",
-                (true, Some(_), _) => "Question answered",
+                (true, Outcome::Unanswered, _) => UNANSWERED,
+                (true, Outcome::Withdrawn(_), _) => "Question withdrawn",
+                (true, Outcome::Reply(_), 0) => "Question skipped",
+                (true, Outcome::Reply(_), _) => "Question answered",
             }
             .to_owned();
         }
-        if self.reply.is_none() {
-            return format!("{count} questions");
+        match &self.outcome {
+            Outcome::Unanswered => return format!("{count} questions"),
+            Outcome::Withdrawn(_) => {
+                if !open && let Some(first) = self.questions.first() {
+                    return first_line(&first.question.text).to_owned();
+                }
+                return format!("{count} questions withdrawn");
+            }
+            Outcome::Reply(_) => {}
         }
         let total = if answered == count { count.to_string() } else { format!("{answered} of {count}") };
         match (self.by_chat(), answered) {
@@ -54,7 +71,16 @@ impl ChatAnswers<'_> {
     }
 
     fn summary(&self) -> Option<String> {
-        let Some(reply) = self.reply else { return Some(UNANSWERED.to_owned()) };
+        let reply = match &self.outcome {
+            Outcome::Unanswered => return Some(UNANSWERED.to_owned()),
+            Outcome::Withdrawn(_) => {
+                return Some(match self.questions.len().saturating_sub(1) {
+                    0 => "Withdrawn".to_owned(),
+                    others => format!("+{others} more · Withdrawn"),
+                });
+            }
+            Outcome::Reply(reply) => reply,
+        };
         let single = self.questions.len() == 1;
         let mut parts = Vec::new();
         for (question, answer) in self.questions.iter().zip(&reply.answers) {
@@ -106,14 +132,16 @@ impl ChatAnswers<'_> {
                 .child(muted().flex_none().child(label))
                 .child(value.min_w_0().flex_1())
         };
+        let item = || v_flex().p(Space::Medium).gap(Space::Medium).typeset(Type::Body, window);
+        if let Outcome::Withdrawn(why) = &self.outcome {
+            let prompts = self.questions.iter().enumerate().map(|(i, q)| prompt(i, q, &mut text, cx));
+            return item()
+                .child(v_flex().gap(Space::Small).children(prompts))
+                .child(labeled("Reason", text(self.questions.len(), Part::WithdrawalReason, why)));
+        }
         let mut list = v_flex();
         for (i, question) in self.questions.iter().enumerate() {
-            let mut prompt =
-                v_flex().gap(Space::XSmall).child(text(i, Part::Question, &question.question.text).emphasis());
-            if let Some(context) = &question.context {
-                prompt = prompt.child(text(i, Part::QuestionContext, context).text_color(colors.text_muted));
-            }
-            let mut item = v_flex().p(Space::Medium).gap(Space::Medium).typeset(Type::Body, window).child(prompt);
+            let mut item = item().child(prompt(i, question, &mut text, cx));
             match self.answers().get(i) {
                 None => item = item.child(muted().child(UNANSWERED)),
                 Some(answer) if answer.is_empty() => item = item.child(muted().child(SKIPPED)),
@@ -132,6 +160,13 @@ impl ChatAnswers<'_> {
         }
         list
     }
+}
+
+fn prompt(i: usize, question: &ChatQuestion, text: &mut impl FnMut(usize, Part, &str) -> Div, cx: &App) -> Div {
+    let prompt = v_flex().gap(Space::XSmall).child(text(i, Part::Question, &question.question.text).emphasis());
+    prompt.when_some(question.context.as_ref(), |d, context| {
+        d.child(text(i, Part::QuestionContext, context).text_color(look::colors(cx).text_muted))
+    })
 }
 
 fn choices(question: &ChatQuestion, answer: &QuestionAnswer) -> String {
@@ -158,11 +193,11 @@ mod tests {
 
     #[test]
     fn the_question_leads_and_the_preview_keeps_the_exact_labels() {
-        let mut questions = [places()];
+        let mut questions = vec![places()];
         questions[0].question.options[1].label = "Home (recommended)".into();
         let answer = QuestionAnswer { picked: vec![0, 1], typed: Some("Home (recommended)\nOn mobile only.".into()) };
         let reply = sent(vec![answer]);
-        let row = ChatAnswers { questions: &questions, reply: Some(&reply) };
+        let row = ChatAnswers { questions, outcome: Outcome::Reply(reply) };
 
         assert_eq!(row.title(false), "Where should the badge appear?");
         assert_eq!(
@@ -170,26 +205,26 @@ mod tests {
             Some("You chose “Sidebar, Home (recommended)” · You wrote “Home (recommended)”")
         );
         assert_eq!(row.title(true), "Question answered");
-        assert_eq!(choices(&questions[0], &reply.answers[0]), "Sidebar, Home (recommended)");
+        assert_eq!(choices(&row.questions[0], &row.answers()[0]), "Sidebar, Home (recommended)");
     }
 
     #[test]
     fn writing_is_attributed_to_whoever_answered_even_before_a_chat_name_arrives() {
-        let questions = [places()];
-        let reply = sent(vec![QuestionAnswer { picked: vec![], typed: Some("Neither".into()) }]);
-        let summary = |reply: &QuestionReply| ChatAnswers { questions: &questions, reply: Some(reply) }.summary();
+        let summary = |by| {
+            let answer = QuestionAnswer { picked: vec![], typed: Some("Neither".into()) };
+            let reply = QuestionReply { by, answers: vec![answer] };
+            ChatAnswers { questions: vec![places()], outcome: Outcome::Reply(reply) }.summary()
+        };
 
-        assert_eq!(summary(&reply).as_deref(), Some("You wrote “Neither”"));
-        let reply = QuestionReply { by: Some("another".into()), ..reply };
-        assert_eq!(summary(&reply).as_deref(), Some("“Neither”"));
+        assert_eq!(summary(None).as_deref(), Some("You wrote “Neither”"));
+        assert_eq!(summary(Some("another".into())).as_deref(), Some("“Neither”"));
     }
 
     #[test]
     fn a_missing_reply_is_distinct_from_a_skip() {
-        let questions = [places()];
         let skipped = sent(vec![QuestionAnswer::default()]);
-        let absent = ChatAnswers { questions: &questions, reply: None };
-        let row = ChatAnswers { questions: &questions, reply: Some(&skipped) };
+        let absent = ChatAnswers { questions: vec![places()], outcome: Outcome::Unanswered };
+        let row = ChatAnswers { questions: vec![places()], outcome: Outcome::Reply(skipped) };
 
         assert_eq!(absent.summary().as_deref(), Some("Not answered"));
         assert_eq!(row.summary().as_deref(), Some("Skipped"));
@@ -198,15 +233,16 @@ mod tests {
 
     #[test]
     fn a_group_counts_questions_once_even_when_one_has_multiple_choices() {
-        let questions = [places(), places()];
-        let mut reply = sent(vec![QuestionAnswer::default(), QuestionAnswer { picked: vec![0, 1], typed: None }]);
-        let row = ChatAnswers { questions: &questions, reply: Some(&reply) };
+        let group = |second| ChatAnswers {
+            questions: vec![places(), places()],
+            outcome: Outcome::Reply(sent(vec![QuestionAnswer::default(), second])),
+        };
+        let row = group(QuestionAnswer { picked: vec![0, 1], typed: None });
 
         assert_eq!(row.title(false), "You answered 1 of 2 questions");
         assert_eq!(row.summary().as_deref(), Some("Sidebar, Home"));
 
-        reply.answers[1] = QuestionAnswer::default();
-        let row = ChatAnswers { questions: &questions, reply: Some(&reply) };
+        let row = group(QuestionAnswer::default());
         assert_eq!(row.title(false), "You skipped 2 questions");
         assert_eq!(row.summary(), None);
     }

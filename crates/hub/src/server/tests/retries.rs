@@ -150,7 +150,8 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
     let (link, _link_registration) = unread_connection();
     let id = "s".into();
     let question = ChatQuestion { question: protocol::fixtures::question("Where?", &[], false), context: None };
-    let ask = EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None };
+    let ask =
+        EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None, withdrawn: None };
     hub.store().append(&id, None, &ask, None, None, None).unwrap();
     hub.store().hold_queue(&id).unwrap();
     let change = |text: &str| ChatQuestionAnswers {

@@ -315,7 +315,10 @@ fn control_request(value: &Value) -> Parsed {
                 !id.is_empty()
                     && request["tool_use_id"].as_str() == Some(*id)
                     && input["hook_event_name"] == "PreToolUse"
-                    && input["tool_name"] == crate::claude::login_check::QUESTION_TOOL
+                    && input["tool_name"]
+                        .as_str()
+                        .and_then(|name| name.strip_prefix(crate::claude::login_check::QUESTION_PREFIX))
+                        .is_some_and(protocol::worker::is_question_tool)
                     && input.get("agent_id").is_none()
             })
             .map(Into::into);

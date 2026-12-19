@@ -44,7 +44,7 @@ Replies arrive as prompts. Question replies include the full answers. For propos
 
 Check whether the person or another agent replied. Unanswered questions remain undecided.
 
-Revise an existing proposal to change it, even after an answer. Withdraw pending proposals you no longer need.
+Revise an existing proposal to change it, even after an answer. Withdraw pending proposals and question cards you no longer need. Give the person a reason.
 
 **Pushing branches**
 

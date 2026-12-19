@@ -139,6 +139,7 @@ macro_rules! no_line {
     () => {
         EventBody::GoalBlocked { resolution: None, .. }
             | EventBody::GoalResolved { .. }
+            | EventBody::QuestionWithdrawn { .. }
             | EventBody::UserPrompt { from: PromptFrom::QuestionReply { .. }, .. }
             | EventBody::PromptTaken { .. }
             | EventBody::PromptDropped { .. }

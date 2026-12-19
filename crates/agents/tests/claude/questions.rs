@@ -54,7 +54,7 @@ done
     let args = std::fs::read_to_string(room.path().join("args")).unwrap();
     assert!(args.contains("--disallowedTools\nAskUserQuestion\n"));
     let hook = &read("init")["request"]["hooks"]["PreToolUse"][0];
-    assert_eq!(hook["matcher"], "^mcp__roundhouse__ask_question$");
+    assert_eq!(hook["matcher"], "^mcp__roundhouse__(ask_question|withdraw_question)$");
     assert_eq!(hook["hookCallbackIds"], json!(["roundhouse-question"]));
     let denied = &read("denied")["response"]["response"]["hookSpecificOutput"];
     assert_eq!(denied["permissionDecision"], "deny");

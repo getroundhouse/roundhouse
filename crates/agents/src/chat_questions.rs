@@ -1,5 +1,5 @@
 //! Discovery can precede the launch reply. Give the worker and the adapter the same decision before starting
-//! the CLI. Only a call from the main conversation can carry that run's authority to open a question.
+//! the CLI. Only a call from the main conversation can carry that run's authority to open or withdraw a question.
 
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
@@ -71,7 +71,7 @@ impl ChatQuestions {
     pub fn for_request(&self, headers: &Headers, body: &[u8]) -> Option<RunId> {
         let launch = self.0.as_ref()?;
         if let Said::Value(name) = &headers.name
-            && name != protocol::worker::ASK_QUESTION
+            && !protocol::worker::is_question_tool(name)
         {
             return None;
         }
@@ -79,7 +79,7 @@ impl ChatQuestions {
         match request.method.as_str() {
             "tools/list" => Some(launch.run),
             "tools/call"
-                if request.params.get("name")?.as_str()? == protocol::worker::ASK_QUESTION
+                if protocol::worker::is_question_tool(request.params.get("name")?.as_str()?)
                     && launch.main.verified(&request.params) =>
             {
                 Some(launch.run)
@@ -112,7 +112,7 @@ mod tests {
     use protocol::capability::asking::Capability;
     use protocol::capability::conversation::Start;
     use protocol::fixtures::mcp::{body, headers, offering_tasks, said};
-    use protocol::worker::{ASK_QUESTION, ToolsToken};
+    use protocol::worker::{ASK_QUESTION, ToolsToken, WITHDRAW_QUESTION};
     use serde_json::json;
 
     use super::*;
@@ -138,8 +138,8 @@ mod tests {
         }
     }
 
-    fn call(questions: &ChatQuestions, meta: &Value) -> Option<RunId> {
-        let params = json!({"name":ASK_QUESTION,"arguments":{"threadId":"main"},"_meta":meta});
+    fn call(questions: &ChatQuestions, name: &str, meta: &Value) -> Option<RunId> {
+        let params = json!({"name":name,"arguments":{"threadId":"main"},"_meta":meta});
         questions.for_request(&said(), &body("tools/call", &params))
     }
 
@@ -167,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_launching_conversation_can_ask_even_when_a_child_names_the_same_root() {
+    fn only_the_launching_conversation_can_ask_or_withdraw_even_when_a_child_names_the_same_root() {
         for (agent, main, child) in [
             (AgentKind::Codex, json!({"threadId":"main"}), json!({"threadId":"child","sessionId":"main"})),
             (
@@ -177,17 +177,19 @@ mod tests {
             ),
         ] {
             let spec = launch(agent);
-            let questions = ChatQuestions::for_launch(&spec);
-            assert_eq!(call(&questions, &main), None);
-            questions.opened_thread("main");
-            assert_eq!(call(&questions, &main), Some(spec.run));
-            for invalid in [
-                child,
-                json!({}),
-                json!({"antigravity.google/conversation_id":"main"}),
-                json!({"antigravity.google/root_conversation_id":"other","antigravity.google/conversation_id":"main"}),
-            ] {
-                assert_eq!(call(&questions, &invalid), None);
+            for name in [ASK_QUESTION, WITHDRAW_QUESTION] {
+                let questions = ChatQuestions::for_launch(&spec);
+                assert_eq!(call(&questions, name, &main), None);
+                questions.opened_thread("main");
+                assert_eq!(call(&questions, name, &main), Some(spec.run));
+                for invalid in [
+                    child.clone(),
+                    json!({}),
+                    json!({"antigravity.google/conversation_id":"main"}),
+                    json!({"antigravity.google/root_conversation_id":"other","antigravity.google/conversation_id":"main"}),
+                ] {
+                    assert_eq!(call(&questions, name, &invalid), None);
+                }
             }
         }
     }
@@ -197,34 +199,40 @@ mod tests {
         use crate::claude::{Normalizer, Parsed};
         let spec = launch(AgentKind::Claude);
         let questions = ChatQuestions::for_launch(&spec);
-        let mut input = json!({"tool_use_id":"toolu_1", "hook_event_name":"PreToolUse",
-            "tool_name":"mcp__roundhouse__ask_question","agent_type":"primary"});
-        let check = |input: &Value| {
-            let event = json!({"type":"control_request","request_id":"a","request":{
-                "subtype":"hook_callback","callback_id":"roundhouse-question","input":input,"tool_use_id":"toolu_1"}});
-            let Parsed::QuestionCheck { main_call, .. } = Normalizer::default().line(&event.to_string()).parsed else {
-                panic!()
+        for name in [ASK_QUESTION, WITHDRAW_QUESTION] {
+            let mut input = json!({
+                "tool_use_id":"toolu_1", "hook_event_name":"PreToolUse",
+                "tool_name":format!("mcp__roundhouse__{name}"),"agent_type":"primary"
+            });
+            let check = |input: &Value| {
+                let event = json!({"type":"control_request","request_id":"a","request":{
+                    "subtype":"hook_callback","callback_id":"roundhouse-question","input":input,"tool_use_id":"toolu_1"
+                }});
+                let Parsed::QuestionCheck { main_call, .. } = Normalizer::default().line(&event.to_string()).parsed
+                else {
+                    panic!()
+                };
+                main_call.is_some_and(|id| questions.checked_call(id))
             };
-            main_call.is_some_and(|id| questions.checked_call(id))
-        };
-        let ask = || {
-            questions.for_request(
-                &headers("tools/call", Some(ASK_QUESTION)),
-                &offering_tasks("tools/call", &json!({"name":ASK_QUESTION,"arguments":{}})),
-            )
-        };
-        assert_eq!(ask(), None);
-        assert!(check(&input));
-        assert_eq!(call(&questions, &json!({"claudecode/toolUseId":"other"})), None);
-        assert_eq!(ask(), Some(spec.run));
-        assert_eq!(ask(), None);
-        assert!(check(&input));
-        questions.turn_ended();
-        assert_eq!(ask(), None);
-        input["agent_id"] = json!("child");
-        assert!(!check(&input));
-        assert_eq!(ask(), None);
-        assert!(!check(&json!({})));
+            let request = || {
+                questions.for_request(
+                    &headers("tools/call", Some(name)),
+                    &offering_tasks("tools/call", &json!({"name":name,"arguments":{}})),
+                )
+            };
+            assert_eq!(request(), None);
+            assert!(check(&input));
+            assert_eq!(call(&questions, name, &json!({"claudecode/toolUseId":"other"})), None);
+            assert_eq!(request(), Some(spec.run));
+            assert_eq!(request(), None);
+            assert!(check(&input));
+            questions.turn_ended();
+            assert_eq!(request(), None);
+            input["agent_id"] = json!("child");
+            assert!(!check(&input));
+            assert_eq!(request(), None);
+            assert!(!check(&json!({})));
+        }
     }
 
     fn configured(kind: AgentKind, resumed: bool, plan: bool, path: &std::path::Path) -> AgentSpec {
@@ -299,7 +307,9 @@ mod tests {
             let id = if resumed { "saved" } else { "session-1" };
             json!({"antigravity.google/conversation_id":id,"antigravity.google/root_conversation_id":id})
         };
-        assert_eq!(call(&questions, &meta), Some(run));
+        for name in [ASK_QUESTION, WITHDRAW_QUESTION] {
+            assert_eq!(call(&questions, name, &meta), Some(run));
+        }
         process.stop().await;
     }
 

@@ -36,7 +36,7 @@ impl LiveSession {
             if let Some(change) = &item.question {
                 hub.notify(match change {
                     QuestionChange::Opened(open) => HubNotice::OpenQuestion(*open.clone()),
-                    QuestionChange::Answered { question_id, rev } => {
+                    QuestionChange::Closed { question_id, rev } => {
                         let record =
                             RecordKey::OpenQuestion { session_id: self.id.clone(), question_id: question_id.clone() };
                         HubNotice::Removed { record, rev: *rev }

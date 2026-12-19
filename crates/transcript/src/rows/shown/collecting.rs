@@ -113,9 +113,7 @@ fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
     let seq = event.seq;
     match &event.body {
         // Only ordinary prompts show their text. Answers and news have their own presentation.
-        EventBody::UserPrompt { client_msg_id, prompt, from }
-            if prompt.says_anything() && from.is_written() =>
-        {
+        EventBody::UserPrompt { client_msg_id, prompt, from } if prompt.says_anything() && from.is_written() => {
             gather.written(&ItemKey::prompt(seq, client_msg_id.as_ref()), Part::Prompt, &prompt.text);
         }
         EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } => {
@@ -142,6 +140,7 @@ fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
             }
         }
         EventBody::QuestionAsked { .. }
+        | EventBody::QuestionWithdrawn { .. }
         | EventBody::GoalBlocked { resolution: None, .. }
         | EventBody::GoalResolved { .. }
         | EventBody::UserPrompt { .. }

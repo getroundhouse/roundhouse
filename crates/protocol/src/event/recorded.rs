@@ -186,12 +186,19 @@ pub enum EventBody {
     },
     /// A request went to another model. The agent might make more requests in this turn.
     ModelRerouted(ModelReroute),
-    /// A page read fills in the answer from the prompt that delivered it.
+    /// A page read includes the later answer or withdrawal, even from another page.
     QuestionAsked {
         question_id: ApprovalId,
         questions: Vec<crate::model::ChatQuestion>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reply: Option<Box<crate::model::SentQuestionReply>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        withdrawn: Option<String>,
+    },
+    QuestionWithdrawn {
+        question_id: ApprovalId,
+        asked: Seq,
+        why: String,
     },
     /// Recorded beside the reply. A page read can include the later decision even if it's on another page.
     GoalBlocked {

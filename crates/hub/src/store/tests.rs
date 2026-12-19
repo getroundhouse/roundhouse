@@ -75,7 +75,7 @@ pub(super) fn notice(text: &str) -> EventBody {
 pub(super) fn ask_question(store: &Store, key: &str) -> OpenQuestion {
     let question = protocol::fixtures::question("Where?", &[], false);
     let questions = vec![ChatQuestion { question, context: Some("Pick a branch.".into()) }];
-    let body = EventBody::QuestionAsked { question_id: key.into(), questions, reply: None };
+    let body = EventBody::QuestionAsked { question_id: key.into(), questions, reply: None, withdrawn: None };
     let saved = store.append(&"s".into(), None, &body, None, None, None).unwrap();
     let Some(QuestionChange::Opened(open)) = saved.question else { panic!("no question") };
     *open

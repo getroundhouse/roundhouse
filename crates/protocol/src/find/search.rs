@@ -161,7 +161,8 @@ fn any_text(body: &EventBody, found: &mut impl FnMut(&str) -> bool) -> bool {
         EventBody::TurnEnded { result, errors, .. } => {
             result.as_deref().is_some_and(&mut *found) || errors.iter().any(|error| found(error))
         }
-        EventBody::GoalResolved { .. }
+        EventBody::QuestionWithdrawn { .. }
+        | EventBody::GoalResolved { .. }
         | EventBody::PromptTaken { .. }
         | EventBody::PromptDropped { .. }
         | EventBody::AgentStarted { .. }

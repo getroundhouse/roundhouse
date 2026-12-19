@@ -53,7 +53,7 @@ fn group(conn: &Connection, id: &SessionId, question: &ApprovalId) -> Result<Ope
 
 pub(crate) enum QuestionChange {
     Opened(Box<OpenQuestion>),
-    Answered { question_id: ApprovalId, rev: Rev },
+    Closed { question_id: ApprovalId, rev: Rev },
 }
 
 pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<Option<QuestionChange>, StoreError> {
@@ -67,7 +67,13 @@ pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<
         )?;
         return Ok(Some(QuestionChange::Opened(Box::new(group(tx, id, question_id)?))));
     }
-    if let EventBody::UserPrompt { from: PromptFrom::QuestionReply { question_id, asked, .. }, .. } = &event.body {
+    if let EventBody::QuestionWithdrawn { question_id, .. } = &event.body {
+        accepting(tx, id, question_id)?;
+    }
+    if let EventBody::UserPrompt { from: PromptFrom::QuestionReply { question_id, asked, .. }, .. }
+    | EventBody::QuestionWithdrawn { question_id, asked, .. } = &event.body
+    {
+        // The index points to the event that closed the card. Only a reply prompt can be dropped.
         let changed = tx.execute(
             "UPDATE chat_questions SET replied = ?, dropped = 0, draft = NULL
             WHERE session_id = ? AND question_id = ? AND asked = ? AND (replied IS NULL OR dropped)",
@@ -76,7 +82,7 @@ pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<
         if changed == 0 {
             return Err(StoreError::NotFound { kind: "open question", id: question_id.to_string() });
         }
-        return Ok(Some(QuestionChange::Answered { question_id: question_id.clone(), rev: current_rev(tx)? }));
+        return Ok(Some(QuestionChange::Closed { question_id: question_id.clone(), rev: current_rev(tx)? }));
     }
     let Some((prompt, at)) = SettledAt::of(event) else { return Ok(None) };
     let dropped = at.how == Some(Settlement::Dropped);
@@ -89,7 +95,9 @@ pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<
                     JOIN sessions s ON s.id = e.session_id
                     WHERE e.session_id = ?1 AND e.seq = ?2 AND s.closed_at_ms IS NULL
                 ) END
-             WHERE session_id = ?1 AND replied = ?2 AND dropped <> ?3 RETURNING question_id",
+             WHERE session_id = ?1 AND replied = ?2 AND dropped <> ?3
+             AND EXISTS (SELECT 1 FROM events WHERE session_id = ?1 AND seq = ?2 AND kind = 'user_prompt')
+             RETURNING question_id",
         )?
         .query_row(params![id.as_str(), seq_column(prompt), dropped, event.ts_ms], OneValue::read::<String>)
         .optional()?;
@@ -97,7 +105,7 @@ pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<
     if dropped {
         Ok(Some(QuestionChange::Opened(Box::new(group(tx, id, &question_id)?))))
     } else {
-        Ok(Some(QuestionChange::Answered { question_id, rev: current_rev(tx)? }))
+        Ok(Some(QuestionChange::Closed { question_id, rev: current_rev(tx)? }))
     }
 }
 
@@ -110,7 +118,7 @@ pub(in super::super) fn show_replies(
     columns! { struct Sent { seq = "e.seq", body = "e.body" } }
     let c = Sent::at(0);
     for event in events {
-        let EventBody::QuestionAsked { question_id, reply, .. } = &mut event.body else { continue };
+        let EventBody::QuestionAsked { question_id, reply, withdrawn, .. } = &mut event.body else { continue };
         let mut statement = conn.prepare_cached(&format!(
             "SELECT {} FROM chat_questions q JOIN events e ON e.session_id = q.session_id AND e.seq = q.replied
             WHERE q.session_id = ? AND q.question_id = ? AND q.replied <= ?",
@@ -118,10 +126,11 @@ pub(in super::super) fn show_replies(
         ))?;
         let mut rows =
             statement.query(params![id.as_str(), question_id.as_str(), through.map_or(i64::MAX, seq_column)])?;
-        if let Some(row) = rows.next()?
-            && let EventBody::UserPrompt { from: PromptFrom::QuestionReply { reply: sent, .. }, .. } =
-                required_json_at(row, c.body)?
-        {
+        let Some(row) = rows.next()? else { continue };
+        let outcome = required_json_at(row, c.body)?;
+        if let EventBody::QuestionWithdrawn { why, .. } = outcome {
+            *withdrawn = Some(why);
+        } else if let EventBody::UserPrompt { from: PromptFrom::QuestionReply { reply: sent, .. }, .. } = outcome {
             *reply = Some(Box::new(SentQuestionReply { prompt: seq_of(row, c.seq)?, reply: *sent }));
         }
     }

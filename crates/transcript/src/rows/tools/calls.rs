@@ -60,7 +60,7 @@ pub(in super::super) fn call(
 ) -> AnyElement {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
-    if recorded.opened_question(answer.and_then(Answer::success)) {
+    if recorded.changed_question(answer.and_then(Answer::success)) {
         return super::super::empty();
     }
     // Drawn from its proposal's record, which says it's the call that made it, whatever the tool's called.
@@ -102,7 +102,7 @@ pub(in super::super) fn call(
 pub(in super::super) fn shown(key: &ItemKey, recorded: Recorded<'_>, drawing: &BlockAround, gather: &mut Gather) {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
-    if recorded.opened_question(answer.and_then(Answer::success)) {
+    if recorded.changed_question(answer.and_then(Answer::success)) {
         return;
     }
     if drawing.directed.is_some() {

@@ -136,6 +136,17 @@ impl SessionLog {
             *sent = Some(Box::new(protocol::model::SentQuestionReply { prompt: event.seq, reply: *reply.clone() }));
             self.touched(index..index + 1);
         }
+        if let EventBody::QuestionWithdrawn { asked, why, .. } = &event.body
+            && let Some(position) = self.position_of(*asked)
+            && let Some(index) = position.row()
+            && let Some(original) = self.events.get_mut(&position)
+            && let EventBody::QuestionAsked { reply, withdrawn, .. } = &mut Arc::make_mut(original).body
+        {
+            // A dropped answer can have reopened this question.
+            *reply = None;
+            *withdrawn = Some(why.clone());
+            self.touched(index..index + 1);
+        }
         // Page reads already carry the outcome. A live decision also changes the row under the original reply.
         if let EventBody::GoalResolved { blocked, resolution } = &event.body
             && let Some(position) = self.position_of(*blocked)

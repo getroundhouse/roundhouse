@@ -219,6 +219,7 @@ impl Tail {
             | EventBody::TaskChanged { .. }
             | EventBody::AgentOther { .. }
             | EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
             | EventBody::GoalBlocked { .. }
             | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)

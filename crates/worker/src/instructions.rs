@@ -83,7 +83,7 @@ mod tests {
         );
         assert!(input.contains("whether the person or another agent replied"), "{input}");
         assert!(input.contains("Unanswered questions remain undecided."), "{input}");
-        assert!(input.contains("Withdraw pending proposals"), "{input}");
+        assert!(input.contains("Withdraw pending proposals and question cards"), "{input}");
     }
 
     #[test]

@@ -199,10 +199,9 @@ impl HintCollector {
                 *text_messages += 1;
             }
             EventBody::ApprovalRequested { .. } if *tool_events < MAX_TOOL_EVENTS => {
-                if let Some(call) = Recorded::asked(body) {
-                    self.add_call(ToolCall::read(call));
-                    *tool_events += 1;
-                }
+                let Some(call) = Recorded::asked(body) else { return };
+                self.add_call(ToolCall::read(call));
+                *tool_events += 1;
             }
             EventBody::SubagentStarted { description, prompt, .. } if *tool_events < MAX_TOOL_EVENTS => {
                 for text in description.iter().chain(prompt) {
@@ -240,6 +239,7 @@ impl HintCollector {
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacted { .. }
             | EventBody::QuestionAsked { .. }
+            | EventBody::QuestionWithdrawn { .. }
             | EventBody::GoalBlocked { .. }
             | EventBody::GoalResolved { .. }
             | EventBody::GoalMet(_)

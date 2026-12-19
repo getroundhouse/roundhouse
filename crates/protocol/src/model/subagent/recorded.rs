@@ -137,6 +137,7 @@ fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
         | EventBody::AgentCompacting { .. }
         | EventBody::AgentCompacted { .. }
         | EventBody::QuestionAsked { .. }
+        | EventBody::QuestionWithdrawn { .. }
         | EventBody::GoalBlocked { .. }
         | EventBody::GoalResolved { .. }
         | EventBody::GoalMet(_)

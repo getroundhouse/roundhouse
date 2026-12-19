@@ -12,7 +12,6 @@ use look::{IconSizing as _, Typeset as _};
 use protocol::capability::asking::Question;
 use protocol::model::Seq;
 
-use super::answered::ChatAnswers;
 use super::around::{AnswerTo, Around, Asked, Settled};
 use super::line::{self, CallLine, call_line};
 use super::text::place;
@@ -57,8 +56,7 @@ pub(super) fn draw(seq: Seq, around: &Around, shared: &Shared, window: &Window, 
             let opened = || (!questions.is_empty()).then(|| answers(questions, settled, &toggle, window, cx));
             line::drawn(line, None, opened, &toggle, window, cx)
         }
-        Asked::Chat { questions, reply, by } => {
-            let answers = ChatAnswers { questions, reply: reply.as_ref() };
+        Asked::Chat { answers, by } => {
             let chip = by.as_ref().map(|by| shared.chip(by, key.element("answered-by")));
             let line = answers.line(toggle.line_id(), open, chip);
             let opened = || {
