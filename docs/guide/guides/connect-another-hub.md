@@ -31,7 +31,7 @@ The selected hub shows its status in the switcher and explains why it can't conn
 
 **Access revoked** means the hub doesn't list this computer, because it was revoked. Choose **Pair again…** to paste a fresh pairing link. **Update required** means this app and the hub's Roundhouse are too far apart to connect, and the app says which one to update:
 
-- **The other machine needs updating.** Update Roundhouse there. If its app is open, choose **Restart to update**. If its hub is [installed as a service](../reference/updates.md#a-hub-installed-as-a-service), it updates itself once nobody is using it, unless that's turned off. To update it now, run `roundhouse hub update` on that machine, more than once if it's several updates behind. This app reconnects by itself.
+- **The other machine needs updating.** Update Roundhouse there. If its app is open, choose **Restart to update**. If its hub is [installed as a service](../reference/updates.md#a-hub-installed-as-a-service), it updates itself once nobody is using it, unless that's turned off. To update the service now, use the `roundhouse` that came with the running hub and run `roundhouse hub update` on that machine. Repeat if it's several updates behind. This app reconnects by itself.
 - **This app needs updating.** Choose **Restart to update**, or **Check for updates** if nothing is downloaded yet.
 
 You can't restart another machine's hub from here.

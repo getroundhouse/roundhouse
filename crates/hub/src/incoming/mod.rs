@@ -20,6 +20,8 @@ mod nearby;
 #[cfg(test)]
 mod provider_reads;
 #[cfg(test)]
+mod raw_control;
+#[cfg(test)]
 mod terminal_reads;
 #[cfg(test)]
 mod tests;

@@ -10,8 +10,13 @@ use std::time::Duration;
 
 use connection_iroh::Incoming;
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
-use protocol::dialing::CLIENT_ALPN;
+use protocol::client::hub::{Hub, HubService, HubStatus};
+use protocol::client::v7::{ClientToHub, ClientV7};
+use protocol::client::{CLIENT_PROTOCOL_VERSION, HubStatus as Reading};
+use protocol::dialing::ClientProtocol;
+use protocol::model::Rev;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, LOOPBACK_WORKER_ENDPOINT_FILE, Paths};
+use rrpc_iroh::Iroh;
 use tokio::io::AsyncWriteExt as _;
 use tokio::sync::oneshot;
 
@@ -20,8 +25,7 @@ const DELIVERED_WITHIN: Duration = Duration::from_secs(1);
 
 /// Lets a client on this machine reach a stand-in for a hub that serves the client protocol on a Unix socket, as it
 /// reaches a hub. It binds a loopback endpoint that admits the clients in `authorized-clients`, writes where that is to
-/// the address file, and passes each client that dials it on to the stand-in, on a connection to the stand-in's socket.
-/// Dropping it closes the endpoint, which ends those connections.
+/// the address file, serves Client 7 and passes JSON through to the stand-in's socket. Dropping it closes the endpoint.
 pub struct Door {
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
@@ -37,7 +41,27 @@ impl Door {
     ///
     /// If the endpoint can't be bound, or the address file written.
     pub fn open(paths: &Paths, stand_in: &Path) -> io::Result<Self> {
-        Self::opened(paths, stand_in, None)
+        Self::opened(paths, stand_in, None, Some(admission))
+    }
+
+    /// Serve a stand-in's process controls on Client 7 as well as its JSON socket.
+    pub fn with_application(paths: &Paths, stand_in: &Path, service: impl Hub) -> io::Result<Self> {
+        let service = std::sync::Arc::new(service);
+        Self::opened(
+            paths,
+            stand_in,
+            None,
+            Some(move || {
+                let mut router = rrpc::Router::new(ClientToHub::spec());
+                HubService::register(&mut router, service.clone());
+                router
+            }),
+        )
+    }
+
+    /// A hub from before Client 7, with only its explicit raw control path.
+    pub fn control_only(paths: &Paths, stand_in: &Path) -> io::Result<Self> {
+        Self::opened::<fn() -> rrpc::Router>(paths, stand_in, None, None)
     }
 
     /// Holds the hub's lock as well, for as long as it's open, for a stand-in in the test's process.
@@ -54,14 +78,19 @@ impl Door {
             }
             std::fs::TryLockError::Error(e) => e,
         })?;
-        Self::opened(paths, stand_in, Some(lock))
+        Self::opened(paths, stand_in, Some(lock), Some(admission))
     }
 
-    fn opened(paths: &Paths, stand_in: &Path, lock: Option<File>) -> io::Result<Self> {
+    fn opened<F: Fn() -> rrpc::Router + Send + 'static>(
+        paths: &Paths,
+        stand_in: &Path,
+        lock: Option<File>,
+        application: Option<F>,
+    ) -> io::Result<Self> {
         let key_file = paths.data_dir.join(LOOPBACK_WORKER_ENDPOINT_FILE);
         let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
         let clients = Clients {
-            protocols: &[protocol::dialing::ClientProtocol::Legacy],
+            protocols: if application.is_some() { ClientProtocol::SUPPORTED } else { &[ClientProtocol::V6] },
             list: paths.authorized_clients.clone(),
             pairing: false,
         };
@@ -70,7 +99,15 @@ impl Door {
         let (stop, stopped) = oneshot::channel();
         let thread = std::thread::Builder::new().name("stand-in-door".to_string()).spawn(move || {
             match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                Ok(runtime) => runtime.block_on(serve(&key_file, &address_file, &clients, &stand_in, &opened, stopped)),
+                Ok(runtime) => runtime.block_on(serve(
+                    &key_file,
+                    &address_file,
+                    &clients,
+                    &stand_in,
+                    &opened,
+                    stopped,
+                    application.as_ref(),
+                )),
                 Err(e) => {
                     let _ = opened.send(Err(e));
                 }
@@ -97,6 +134,7 @@ async fn serve(
     stand_in: &Path,
     opened: &mpsc::Sender<io::Result<()>>,
     mut stopped: oneshot::Receiver<()>,
+    application: Option<&impl Fn() -> rrpc::Router>,
 ) {
     let bound = async {
         let failed = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
@@ -119,7 +157,8 @@ async fn serve(
             _ = &mut stopped => break,
             incoming = endpoint.accept() => {
                 let Some(incoming) = incoming else { break };
-                passing.spawn(pass_on(incoming, stand_in.to_path_buf()));
+                let router = application.map(|make| make());
+                passing.spawn(pass_on(incoming, stand_in.to_path_buf(), router));
             }
         }
     }
@@ -129,12 +168,22 @@ async fn serve(
 
 /// Carries what crosses one client's stream to and from a separate connection to the stand-in, until either end hangs
 /// up.
-async fn pass_on(incoming: Incoming, stand_in: PathBuf) {
+async fn pass_on(incoming: Incoming, stand_in: PathBuf, router: Option<rrpc::Router>) {
     let Ok(connection) = incoming.await else { return };
-    if connection.alpn() != CLIENT_ALPN {
-        connection.close(0u32.into(), b"only clients come through here");
-        return;
+    match ClientProtocol::selected(connection.alpn()) {
+        Some(ClientProtocol::V7) => {
+            let Some(router) = router else { return };
+            let serving = rrpc_runtime::Connection::<ClientV7>::builder(Iroh::new(connection)).serve(router).start();
+            if let Ok(serving) = serving {
+                serving.closed().await;
+            }
+        }
+        Some(ClientProtocol::V6 | ClientProtocol::Legacy) => pass_json(connection, stand_in).await,
+        None => connection.close(0u32.into(), b"only clients come through here"),
     }
+}
+
+async fn pass_json(connection: connection_iroh::Connection, stand_in: PathBuf) {
     let Ok((mut send, mut recv)) = connection.accept_bi().await else { return };
     let Ok(stand_in) = tokio::net::UnixStream::connect(&stand_in).await else {
         connection.close(0u32.into(), b"the stand-in isn't listening");
@@ -158,9 +207,38 @@ async fn pass_on(incoming: Incoming, stand_in: PathBuf) {
     connection.close(0u32.into(), b"the stand-in hung up");
 }
 
+fn admission() -> rrpc::Router {
+    let mut router = rrpc::Router::new(ClientToHub::spec());
+    router.register("Hub.status", |_, _| {
+        Box::pin(async {
+            let reading = Reading {
+                pid: std::process::id(),
+                hub_version: "a".into(),
+                protocol_version: CLIENT_PROTOCOL_VERSION,
+                started_at_ms: 0,
+                workers: 0,
+                running_sessions: 0,
+                clients: 1,
+                on_demand: false,
+                started_by: None,
+                build_number: None,
+                running_setups: 0,
+                requests: 0,
+                keeping_awake: false,
+                keeps_workers: false,
+                oldest_protocol_version: None,
+                oldest_running_worker_protocol: None,
+                open_terminals: 0,
+            };
+            rrpc::Feed::<_, HubStatus>::new(HubStatus { through: Rev::default(), reading }, 0).response()
+        })
+    });
+    router
+}
+
 #[cfg(test)]
 mod tests {
-    use client_core::stand_in_hub::{self, Does};
+    use client_core::stand_in_hub::{Does, StandIn};
     use protocol::client::ClientRequest;
 
     use super::*;
@@ -171,7 +249,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::tests::paths_in(dir.path());
         let stand_in = dir.path().join("stand-in.sock");
-        let asked = stand_in_hub::listen(&stand_in, |_| Does::Nothing);
+        let asked = StandIn::default().as_companion().listen(&stand_in, |_| Does::Nothing);
         let door = Door::holding_the_lock(&paths, &stand_in).unwrap();
 
         let client = crate::connect_local(&paths, "test").unwrap();

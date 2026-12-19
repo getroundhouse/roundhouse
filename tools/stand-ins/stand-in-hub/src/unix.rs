@@ -1,5 +1,6 @@
 #![expect(clippy::unwrap_used, clippy::expect_used, reason = "a test program, so failing loudly is what it should do")]
 
+use std::future::ready;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, OnceLock};
@@ -7,6 +8,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use parking_lot::Mutex;
+use protocol::client::hub::{Hub, HubStatus as Status, Nearby, NearbyOffer};
 use protocol::client::listed::Listed;
 use protocol::client::{
     ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HelloReply, HubFrame, HubNotice, HubStatus,
@@ -14,6 +16,7 @@ use protocol::client::{
 };
 use protocol::model::{Linking, Project, ProjectId, RepoOrigin, Rev};
 use protocol::paths::Paths;
+use rrpc::{Context, Error, Feed, HandlerResult};
 
 #[derive(Parser)]
 #[expect(clippy::struct_excessive_bools, reason = "each is a flag, which a test passes or leaves out")]
@@ -68,6 +71,7 @@ const STATUS_HELD: &str = "stand-in-status-held";
 const STATUS_HOLDING: &str = "stand-in-status-holding";
 
 const RESTARTED: &str = "stand-in-restarted";
+const VERSION: &str = "stand-in";
 
 fn written(paths: &Paths, file: &str, otherwise: u32) -> u32 {
     let written = std::fs::read_to_string(paths.data_dir.join(file)).ok();
@@ -136,7 +140,7 @@ fn status(args: &Args, paths: &Paths) -> HubStatus {
     let running = written(paths, RUNNING, args.running);
     HubStatus {
         pid: std::process::id(),
-        hub_version: "from-before-the-break".to_string(),
+        hub_version: VERSION.to_string(),
         protocol_version: if args.speaks_this_protocol {
             protocol::client::CLIENT_PROTOCOL_VERSION
         } else if args.newer {
@@ -167,13 +171,13 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
         let Ok(line) = line else { return };
         let request: ClientFrame = protocol::frame::decode(line.as_bytes()).unwrap();
         match request.request {
-            ClientRequest::Hello(_) if args.speaks_this_protocol => {
+            ClientRequest::Hello(hello) if args.speaks_this_protocol => {
                 let answer = ClientResponse::Hello(HelloReply {
-                    client_7_companion: false,
+                    client_7_companion: hello.client_7_companion,
                     durable_retries_v1: false,
                     streams: false,
                     protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
-                    hub_version: "stand-in".to_string(),
+                    hub_version: VERSION.to_string(),
                 });
                 reply(&writer, request.id, ReplyOutcome::Response(answer));
             }
@@ -267,6 +271,42 @@ fn stop(writer: &Writer, id: u64, paths: &Paths) -> ! {
 
 static LOCK: OnceLock<std::fs::File> = OnceLock::new();
 
+struct Application {
+    args: Arc<Args>,
+    paths: Arc<Paths>,
+}
+
+impl Hub for Application {
+    async fn status(&self, _: Context) -> rrpc::Result<Feed<Status, Status>> {
+        let mut reading = status(&self.args, &self.paths);
+        reading.requests = reading.requests.saturating_sub(1);
+        if self.paths.data_dir.join(STATUS_HELD).exists() {
+            let paths = self.paths.clone();
+            tokio::task::spawn_blocking(move || hold_while_asked(&paths)).await.map_err(|_| Error::Internal)?;
+        }
+        Ok(Feed::new(Status { through: Rev::default(), reading }, 0))
+    }
+
+    fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
+        if !self.args.keeps_workers {
+            return ready(Err(Error::Unsupported));
+        }
+        let (args, paths) = (self.args.clone(), self.paths.clone());
+        std::thread::spawn(move || restart(&args, &paths));
+        ready(cx.reply(()))
+    }
+
+    fn shutdown(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
+        let paths = self.paths.clone();
+        std::thread::spawn(move || go(&paths));
+        ready(cx.reply(()))
+    }
+
+    fn nearby(&self, _: Context, _: NearbyOffer) -> impl Future<Output = HandlerResult<Nearby>> {
+        ready(Err(Error::Unsupported))
+    }
+}
+
 /// Where it listens in the hub's data directory, which its door passes clients on to. Shorter than the name of the
 /// hub's socket, which a socket's path limit allowed for.
 const LISTENS_AT: &str = "in.sock";
@@ -294,7 +334,12 @@ pub(super) fn main() {
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket).unwrap();
     // A client reaches it as it reaches a hub, while it holds the lock. Open until it exits.
-    let _door = local_hub::Door::open(&paths, &socket).unwrap();
+    let _door = if args.speaks_this_protocol {
+        local_hub::Door::with_application(&paths, &socket, Application { args: args.clone(), paths: paths.clone() })
+    } else {
+        local_hub::Door::control_only(&paths, &socket)
+    }
+    .unwrap();
     for stream in listener.incoming() {
         let (stream, args, paths) = (stream.unwrap(), args.clone(), paths.clone());
         std::thread::spawn(move || serve(stream, &args, &paths));

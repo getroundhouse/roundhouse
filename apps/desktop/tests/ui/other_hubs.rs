@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use desktop::app::{Agents, BuildLine, Linking, Quitting, StoppedHub, Updating};
+use desktop::app::{Agents, BuildLine, ConnectionFailure, Linking, Quitting, StoppedHub, Updating};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::TestAppContext;
 use test_hub::{HubBuild, TestHub};
@@ -15,7 +15,12 @@ fn an_incompatible_hub_is_left_running_until_stopped_separately(cx: &mut TestApp
     let mut other = daemon.start_stand_in_hub(&["--running", "2"]);
     let mut ui = Ui::open_without_waiting(cx, &daemon);
 
-    ui.wait("a version refusal", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
+    ui.wait("a version refusal", |ui| {
+        matches!(
+            ui.view().linking(),
+            Linking::Failed(ConnectionFailure::Local(why)) if why.contains("no application protocol in common")
+        )
+    });
     assert!(!ui.has("restart-hub"));
     assert!(other.0.try_wait().unwrap().is_none());
 

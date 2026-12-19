@@ -30,7 +30,7 @@ use crate::hub::{Counted, Hub};
 pub(super) const WITHIN: Duration = Duration::from_secs(10);
 
 pub(super) struct Listener {
-    address: HubAddress,
+    pub(super) address: HubAddress,
     bound: Arc<HubEndpoint>,
     accepting: JoinHandle<()>,
     serving: JoinHandle<()>,

@@ -1,7 +1,7 @@
 use gpui_kit::px;
 use protocol::model::{PrState, QueueState, SessionStatus, Title};
 use spec_screens::chats;
-use test_hub::TestHub;
+use test_hub::{PAIRING_CODE, TestHub};
 
 use super::frame::{Frame, SIDEBAR, SIDEBAR_MENU};
 use super::pull_requests;
@@ -79,6 +79,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(pairing_waiting),
         frame: Frame::Dialog,
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("hub-switcher"),
             Step::ClickItem("Pair a device with this Mac…"),
@@ -88,12 +89,15 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "pair-device-paired",
-        hub: Some(pairing_connected),
+        hub: Some(pairing_waiting),
         frame: Frame::Dialog,
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("hub-switcher"),
             Step::ClickItem("Pair a device with this Mac…"),
+            Step::WaitFor("pairing-link-text"),
+            Step::ChangeHub(pair_device),
             Step::WaitFor("paired-device-card"),
             Step::MoveAway,
         ],
@@ -125,10 +129,9 @@ fn pairing_waiting() -> TestHub {
     hub
 }
 
-fn pairing_connected() -> TestHub {
-    let hub = conversation();
-    hub.pairing().pair_when_waited("Ada’s MacBook Air");
-    hub
+#[expect(clippy::unwrap_used, reason = "a failed pairing invalidates the scene")]
+fn pair_device(hub: &TestHub) {
+    client_dial::block_on(hub.hub().pair_device(&PAIRING_CODE.into(), "Ada’s MacBook Air", "dev-1")).unwrap().unwrap();
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]

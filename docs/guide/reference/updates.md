@@ -53,7 +53,7 @@ A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-se
 
 ![The card once a hub on another machine has found a newer release](../../spec/screens/hub-update-ready.png)
 
-`roundhouse hub update`, on the hub's machine, does the same from a terminal. [Keep a server's hub up to date](../guides/keep-a-servers-hub-up-to-date.md) says when the app counts as in use, and how to have the hub wait for you instead.
+On the hub's machine, run `roundhouse hub update` with the build that came with the running hub. [Keep a server's hub up to date](../guides/keep-a-servers-hub-up-to-date.md) says when the app counts as in use, and how to have the hub wait for you instead.
 
 ## Problems
 

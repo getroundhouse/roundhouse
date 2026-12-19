@@ -72,7 +72,7 @@ fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
 
 /// `roundhouse hub auto-update`, which prints what [`AsUser::auto_update`] reads.
 pub(crate) fn print_auto_update(paths: &Paths, on: bool) -> anyhow::Result<()> {
-    let cli = Introduction { control: ControlConnection::OnlyOnSix, .."cli".into() };
+    let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
     let hub = local_hub::connect_local(paths, cli).context("connecting to the running hub")?;
     println!("{}", auto_update(&hub, on)?);
     Ok(())

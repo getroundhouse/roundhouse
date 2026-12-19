@@ -185,15 +185,36 @@ fn pairing_and_service_status_need_no_control_connection_on_seven() {
 }
 
 #[test]
-fn a_device_list_needs_control_on_seven_and_works_on_six() {
+fn a_device_list_uses_the_json_companion() {
     let local = Local::new();
     client_dial::block_on(async {
-        for (offer, selected) in [(&[V6][..], &[V6][..]), (ClientProtocol::SUPPORTED, &[V7, V6])] {
-            let endpoint = local.bind(offer).await;
-            let devices = local.run(&endpoint, &["device", "list"], selected).await;
-            assert!(devices.starts_with("no device has paired."), "{devices}");
-            endpoint.close().await;
+        let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
+        let devices = local.run(&endpoint, &["device", "list"], &[V7, V6]).await;
+        assert!(devices.starts_with("no device has paired."), "{devices}");
+        endpoint.close().await;
+    })
+    .unwrap();
+}
+
+#[test]
+fn application_commands_report_a_client_six_hub_as_incompatible() {
+    let local = Local::with_daemon();
+    client_dial::block_on(async {
+        let endpoint = local.bind(&[V6]).await;
+        for args in [["hub", "status"], ["hub", "stop"], ["hub", "update"], ["hub", "running"], ["device", "list"]] {
+            let reject = async {
+                assert!(endpoint.accept().await.unwrap().await.is_err(), "{args:?} dialed Client 6");
+            };
+            let (output, ()) =
+                timeout(WITHIN, async { tokio::join!(local.command(&args).output(), reject) }).await.unwrap();
+            let output = output.unwrap();
+            assert!(!output.status.success(), "{args:?} succeeded");
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert!(stderr.contains("no application protocol in common"), "{args:?}: {stderr}");
+            assert!(output.stdout.is_empty(), "{args:?} printed a successful result");
         }
+        assert!(!local.paths.log.exists(), "a replacement was attempted");
+        endpoint.close().await;
     })
     .unwrap();
 }

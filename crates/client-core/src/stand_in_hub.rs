@@ -84,6 +84,15 @@ impl StandIn {
         }
     }
 
+    #[cfg(unix)]
+    #[must_use]
+    pub fn as_companion(mut self) -> Self {
+        if let ReplyOutcome::Response(ClientResponse::Hello(hello)) = &mut self.hello {
+            hello.client_7_companion = true;
+        }
+        self
+    }
+
     /// Takes a connection over a pipe to have dialed as `key`, so it's on the device `key` names.
     #[must_use]
     pub fn dialed_as(self, key: &str) -> Self {

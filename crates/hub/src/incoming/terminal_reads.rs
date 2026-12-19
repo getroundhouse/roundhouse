@@ -9,6 +9,7 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 use super::client_seven::{Listener, WITHIN};
+use super::raw_control;
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w};
 use crate::worker_link::WorkerLink;
 
@@ -29,9 +30,14 @@ async fn the_application_connection_checks_the_selected_rows_before_returning_te
         let key = ClientKey::make();
         let listener = Listener::offering(dir.path(), &hub, &key, protocols).await;
         let paired = listener.paired();
+        let address = listener.address.clone();
         let seven = protocols.contains(&V7);
         let window = client_core::OnHub::connect(move || {
-            let client = client_dial::connect(&paired, &key, Route::Any, "desktop")?;
+            let client = if seven {
+                client_dial::connect(&paired, &key, Route::Any, "desktop")?
+            } else {
+                raw_control::connect(&address, &key)?
+            };
             assert_eq!(client.application_client().is_some(), seven);
             Ok(client)
         });

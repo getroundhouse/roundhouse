@@ -16,13 +16,13 @@ pub struct Introduction {
     pub control: ControlConnection,
 }
 
-/// Goes at client protocol 7 when every caller can use the application connection alone.
+/// Whether this caller also needs the JSON companion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlConnection {
-    /// Keep a control connection for JSON operations even after negotiating 7.
+    /// Open the companion for the records feed or other JSON calls.
     Required,
-    /// Use control only when negotiation selects the earlier protocol.
-    OnlyOnSix,
+    /// Use the application connection alone.
+    Omit,
 }
 
 impl Introduction {
@@ -37,7 +37,7 @@ impl From<&str> for Introduction {
     }
 }
 
-// Goes at client protocol 7. Clients on 6 must start with Hello. Keep the device ID from the admitted key.
+// The JSON companion still uses Hello. Keep the device ID from the admitted key.
 impl Connection {
     /// Introduce this client before making requests on a control stream.
     pub fn hello(&self, introduction: Introduction) -> Result<()> {

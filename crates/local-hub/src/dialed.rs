@@ -50,7 +50,7 @@ pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
 
 /// Connect without starting a missing hub or opening a companion connection on Client 7.
 pub fn connect_running(paths: &Paths, client: &str) -> client_core::Result<Connection> {
-    connect_local(paths, Introduction { control: ControlConnection::OnlyOnSix, ..client.into() })
+    connect_local(paths, Introduction { control: ControlConnection::Omit, ..client.into() })
 }
 
 /// A starting or stopping hub can hold the lock without answering a dial.
@@ -107,17 +107,15 @@ fn reach(paths: &Paths, offer: Offer) -> client_core::Result<client_dial::Channe
             Ok(dialed) => dialed,
             Err(e) => {
                 let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
-                let kind = if matches!(e, DialError::NotListed) {
-                    io::ErrorKind::PermissionDenied
-                } else {
-                    io::ErrorKind::ConnectionRefused
-                };
-                return Err(io::Error::new(kind, e.to_string()));
+                return Err(match e {
+                    DialError::NotListed => io::Error::new(io::ErrorKind::PermissionDenied, e).into(),
+                    _ => client_dial::refused_or_unreached(e),
+                });
             }
         };
         let hub = Hub::of(&lock);
         close_when_the_hub_goes(hub.clone(), dialed.connection().clone());
-        Ok(client_dial::Channel::new(dialed, Some(Box::new(move || hub.is_there()))))
+        Ok::<_, ClientError>(client_dial::Channel::new(dialed, Some(Box::new(move || hub.is_there()))))
     })??;
     Ok(transport)
 }
@@ -198,7 +196,7 @@ mod tests {
         let (paths, other) = (crate::tests::paths_in(dir.path()), crate::tests::paths_in(elsewhere.path()));
         let (stand_in, other_stand_in) = (dir.path().join("stand-in.sock"), elsewhere.path().join("stand-in.sock"));
         stand_in_hub::listen(&stand_in, |_| Does::Nothing);
-        StandIn::of_build("another").to_every_connection().listen(&other_stand_in, |_| Does::Nothing);
+        StandIn::default().as_companion().to_every_connection().listen(&other_stand_in, |_| Does::Nothing);
         let _hub = crate::Door::holding_the_lock(&paths, &stand_in).unwrap();
         let _other = crate::Door::holding_the_lock(&other, &other_stand_in).unwrap();
         // The other admits this client, so only the key can tell them apart.

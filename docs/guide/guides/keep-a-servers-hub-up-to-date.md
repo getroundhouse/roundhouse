@@ -16,7 +16,7 @@ The app connects again by itself once the hub has restarted.
 
 ## Update it now, or turn it off
 
-While you're using the app, a hub that has found a release waits, and the card at the bottom of the sidebar says `Hub update ready`. `Update hub` updates it at once, as `roundhouse hub update` does on the hub's machine.
+While you're using the app, a hub that has found a release waits, and the card at the bottom of the sidebar says `Hub update ready`. `Update hub` updates it at once. On the hub's machine, run `roundhouse hub update` with the build that came with the running hub.
 
 To have the hub wait for you to update it, turn updating itself off, in either of two places:
 

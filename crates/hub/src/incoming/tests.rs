@@ -158,7 +158,7 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
     let wire = device.negotiate(&address, Offer::Application).await.unwrap();
     let connection = tokio::task::spawn_blocking(move || {
         let local = client_dial::Channel::new(wire, Some(Box::new(|| true)));
-        let cli = Introduction { control: ControlConnection::OnlyOnSix, .."cli".into() };
+        let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
         local.connect(cli, Instant::now() + WITHIN)
     })
     .await

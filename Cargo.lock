@@ -2131,7 +2131,6 @@ dependencies = [
  "rrpc-iroh",
  "rrpc-runtime",
  "serde",
- "serde_json",
  "tempfile",
  "tokio",
 ]
@@ -8049,6 +8048,9 @@ dependencies = [
  "private-files",
  "process",
  "protocol",
+ "rrpc",
+ "rrpc-iroh",
+ "rrpc-runtime",
  "session-starter",
  "tempfile",
  "thiserror 2.0.21",
@@ -14644,6 +14646,8 @@ dependencies = [
  "local-hub",
  "parking_lot 0.12.5",
  "protocol",
+ "rrpc",
+ "tokio",
 ]
 
 [[package]]
