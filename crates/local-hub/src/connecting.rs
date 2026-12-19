@@ -212,6 +212,8 @@ mod tests {
 
     #[test]
     fn a_client_joins_a_starting_hub_holding_the_lock_without_starting_another() {
+        use client_core::stand_in_hub::{Does, StandIn};
+
         crate::tests::use_test_keys();
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::tests::paths_in(dir.path());
@@ -222,8 +224,6 @@ mod tests {
             let (paths, stand_in) = (paths.clone(), dir.path().join("stand-in.sock"));
             move || {
                 waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-                use client_core::stand_in_hub::{Does, StandIn};
-
                 StandIn::default().as_companion().listen(&stand_in, |_| Does::Nothing);
                 (lock, crate::Door::open(&paths, &stand_in).unwrap())
             }

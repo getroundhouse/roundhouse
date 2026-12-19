@@ -1,5 +1,6 @@
 #![expect(clippy::unwrap_used, clippy::expect_used, reason = "a test program, so failing loudly is what it should do")]
 
+use std::future::ready;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, OnceLock};
@@ -286,23 +287,23 @@ impl Hub for Application {
         Ok(Feed::new(Status { through: Rev::default(), reading }, 0))
     }
 
-    async fn restart(&self, cx: Context) -> HandlerResult<()> {
+    fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
         if !self.args.keeps_workers {
-            return Err(Error::Unsupported);
+            return ready(Err(Error::Unsupported));
         }
         let (args, paths) = (self.args.clone(), self.paths.clone());
         std::thread::spawn(move || restart(&args, &paths));
-        cx.reply(())
+        ready(cx.reply(()))
     }
 
-    async fn shutdown(&self, cx: Context) -> HandlerResult<()> {
+    fn shutdown(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
         let paths = self.paths.clone();
         std::thread::spawn(move || go(&paths));
-        cx.reply(())
+        ready(cx.reply(()))
     }
 
-    async fn nearby(&self, _: Context, _: NearbyOffer) -> HandlerResult<Nearby> {
-        Err(Error::Unsupported)
+    fn nearby(&self, _: Context, _: NearbyOffer) -> impl Future<Output = HandlerResult<Nearby>> {
+        ready(Err(Error::Unsupported))
     }
 }
 
