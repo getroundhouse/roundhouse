@@ -54,6 +54,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Releases ship only the features their packages select, not workspace test features.
+  CARGO_RESOLVER_FEATURE_UNIFICATION: selected
 
 jobs:
   # Compiles every dependency, so it runs where no key is.

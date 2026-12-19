@@ -30,7 +30,7 @@ pub(super) fn is_proc_macro(package: &Value) -> bool {
 }
 
 fn cargo_metadata(and: &[&str]) -> Vec<u8> {
-    cargo(&["metadata", "--format-version", "1"], and)
+    cargo(&["metadata", "--format-version", "1"], and, &[])
 }
 
 /// The packages a build of `package` builds, given the features that build turns on, which [`metadata`] can't say,
@@ -39,24 +39,30 @@ pub(super) fn built_by(package: &str) -> Vec<String> {
     built_by_any(&[package])
 }
 
-/// The packages built by the normal-dependency union of `packages` in one `cargo tree` invocation.
+/// The packages built by the normal-dependency union of `packages` in one `cargo tree` invocation, resolving only the
+/// features those packages select rather than the workspace's unified set.
 pub(super) fn built_by_any(packages: &[&str]) -> Vec<String> {
     let mut args = vec!["tree", "--edges", "normal"];
     for package in packages {
         args.push("--package");
         args.push(package);
     }
-    let output = cargo(&args, &["--target", "all", "--prefix", "none", "--format", "{p}"]);
+    let output = cargo(
+        &args,
+        &["--target", "all", "--prefix", "none", "--format", "{p}"],
+        &[("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected")],
+    );
     let tree = String::from_utf8(output).unwrap();
     tree.lines().filter_map(|line| line.split_whitespace().next()).map(str::to_string).collect()
 }
 
-fn cargo(command: &[&str], and: &[&str]) -> Vec<u8> {
+fn cargo(command: &[&str], and: &[&str], env: &[(&str, &str)]) -> Vec<u8> {
     let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
     let output = Command::new(env!("CARGO"))
         .args(command)
         .args(["--locked", "--manifest-path", manifest])
         .args(and)
+        .envs(env.iter().copied())
         .output()
         .expect("running cargo");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));

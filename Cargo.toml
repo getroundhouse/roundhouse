@@ -60,6 +60,7 @@ members = [
     "crates/update-feed",
     "crates/windows-resources",
     "crates/waiting",
+    "crates/release-guard",
     "crates/written-counts",
     "crates/spec-screens",
     "crates/headless",
@@ -153,6 +154,7 @@ default-members = [
     "crates/update-feed",
     "crates/windows-resources",
     "crates/waiting",
+    "crates/release-guard",
     "crates/written-counts",
     "crates/video",
     "crates/computer",
@@ -255,6 +257,7 @@ now-playing = { path = "crates/now-playing" }
 update-feed = { path = "crates/update-feed" }
 windows-resources = { path = "crates/windows-resources" }
 waiting = { path = "crates/waiting" }
+release-guard = { path = "crates/release-guard" }
 written-counts = { path = "crates/written-counts" }
 spec-screens = { path = "crates/spec-screens" }
 scenes = { path = "tools/scenes" }

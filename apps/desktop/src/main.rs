@@ -3,6 +3,8 @@
 
 use desktop::checkout::{Checkout, built_from, take_note};
 
+release_guard::forbid_testing_in_release!(feature = "testing");
+
 const BUILD: protocol::Build = protocol::this_build!();
 const BUILT_FROM: Option<&str> = built_from(BUILD, env!("CARGO_MANIFEST_DIR"));
 

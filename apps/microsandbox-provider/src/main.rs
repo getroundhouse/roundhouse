@@ -10,6 +10,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use protocol::provider::PROVIDER_PROTOCOL_VERSION;
 
+release_guard::forbid_testing_in_release!();
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod base_image;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

@@ -112,6 +112,7 @@ crates/
   video/           Decoding the WebM videos agents make, with libvpx
   libvpx-build/    What video's build script compiles of libvpx, for a target
   waiting/         How tests wait
+  release-guard/   Refuses release builds of shipped binaries when `testing` is enabled
   test-hub/        In-memory hub for tests and Mac design tools, with a fixed clock, SQLite and `test-worker`
   test-worker/     In-memory worker for tests, with worktree files, optional Ghostty terminals and scripted agents
   written-counts/  A count as a person reads it, whole or shortened, for every client and for look

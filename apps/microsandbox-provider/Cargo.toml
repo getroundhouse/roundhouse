@@ -14,6 +14,7 @@ path = "src/main.rs"
 clap.workspace = true
 logging.workspace = true
 protocol.workspace = true
+release-guard.workspace = true
 
 # microsandbox runs VMs on a Mac with Apple silicon and on Linux with KVM, so the provider is only there, and elsewhere
 # the program only says so.

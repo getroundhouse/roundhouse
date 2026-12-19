@@ -1,6 +1,6 @@
-//! An install or a package stamps a build with `ROUNDHOUSE_BUILD` and `ROUNDHOUSE_BUILD_NUMBER`, and any other build
-//! says `-dev`. The stamp comes from whatever makes the install or the package, not a build script, which would rebuild
-//! the crates above it on every commit.
+//! A package stamps a build with `ROUNDHOUSE_BUILD` and `ROUNDHOUSE_BUILD_NUMBER`, and any other build says `-dev`.
+//! The stamp comes from whatever builds the package, not a build script, which would rebuild the crates above it on
+//! every commit.
 //!
 //! Each binary reads the stamp with [`this_build!`], and `main` passes the [`Build`] down. A library that read it would
 //! change with every stamp, and every crate above it with it, so no build could reuse what the one before it compiled.
@@ -70,7 +70,7 @@ impl Build {
         }
     }
 
-    /// Puts builds in order, which a commit hash can't. A build with no number is never replaced.
+    /// Puts builds in order, even across branches. A build with no number is never replaced.
     pub const fn number(self) -> Option<u64> {
         match self.stamped {
             Some(build) => Some(build.number),

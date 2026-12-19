@@ -1,3 +1,5 @@
+release_guard::forbid_testing_in_release!(feature = "testing");
+
 #[cfg(target_os = "ios")]
 fn main() {
     use std::path::PathBuf;

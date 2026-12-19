@@ -1,5 +1,5 @@
 //! This is the one module that knows about Velopack, so replacing it touches nothing else. A build Velopack didn't
-//! install, such as `cargo run` or `tools/install.sh`, doesn't update.
+//! install, such as `cargo run`, doesn't update.
 
 mod answer;
 mod location;

@@ -167,14 +167,12 @@ A build from a checkout keeps its own hub and data, in `.context/dev`, and can't
 - [`docs/README.md`](docs/README.md) lists the docs, and [`docs/standards/documentation.md`](docs/standards/documentation.md) says what goes in a doc and what goes on GitHub.
 - [`docs/guide/`](docs/guide/README.md) is the product doc, written for people using Roundhouse. Tests cover detailed behaviour. The [galleries](docs/spec/README.md) compare drawings of the app and its components with approved pictures.
 
-### Installing the current commit
-
-`tools/install.sh` installs the current commit outside `target/`, as a new version, and says how to start it. `tools/install.sh --list` shows the versions, and `--use VERSION` goes back to one.
+### Going back a version
 
 An older version can't open a database that a newer one has migrated, so before migrating, the hub saves a copy in `backups/` in its data directory, named for the schema version it holds. To go back past a migration:
 
 1. Quit the app to prevent it from starting a replacement hub. Then run `roundhouse hub stop` with the build that came with the running hub.
-2. Run `tools/install.sh --use VERSION` with the version from before the update, or the next hub migrates the copy again.
+2. Install the older version before starting the hub again, or the newer hub migrates the copy again.
 3. In the data directory, delete `hub.db-wal` and `hub.db-shm`, then copy the newest backup over `hub.db`, keeping the backup.
 
 Anything recorded since the copy is lost.
