@@ -110,18 +110,24 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     let before = wire.stats();
     let rename = Rename { project: project.id.clone(), name: name.clone() };
     let renamed = client.start(move |c| Ok(c.send_project_rename(rename)?)).recv().await.unwrap();
-    let RenameOutcome::Renamed(renamed) = renamed else { panic!() };
-    assert_eq!(renamed.value, name);
-    let changed = projects_through(watch.clone(), Rev::new(renamed.revision)).await;
+    assert_eq!(renamed, RenameOutcome::Renamed);
+    let saved = hub.store().get_project(&project.id).unwrap();
+    assert!(saved.rev > project.revision);
+    let changed = projects_through(watch.clone(), saved.rev).await;
     assert_eq!(changed.projects[0].name, name);
     let after = wire.stats();
     assert!((1..size).contains(&(after.udp_tx.bytes - before.udp_tx.bytes)));
     assert!((1..size).contains(&(after.udp_rx.bytes - before.udp_rx.bytes)));
 
-    assert_eq!(client.status().unwrap().snapshot().await.unwrap().requests, 0);
+    let mut status = client.status().unwrap().watch().await.unwrap();
+    assert_eq!(status.initial.reading.requests, 0);
     hub.device_revoke(key.public().as_str().into()).await.unwrap();
     let reason = timeout(WITHIN, wire.closed()).await.unwrap();
     assert!(client_endpoint::not_listed(&reason), "{reason}");
+    assert!(timeout(WITHIN, status.next()).await.unwrap().is_err());
+    waiting::task::until(WITHIN, "the client to learn it was revoked", || client.is_disconnected()).await;
+    let read = client.start(client_core::Connection::hub_status).recv().await;
+    assert!(read.unwrap_err().is_unauthorized());
     waiting::task::until(WITHIN, "revocation left a project visible", || {
         watch.current().err() == Some(rrpc::Error::Unauthorized)
     })
@@ -144,17 +150,19 @@ async fn status_can_be_first_and_neither_reading_nor_watching_it_counts_as_work(
     let wire = device.dial_protocol(&listener.address, ClientProtocol::V7).await.unwrap();
     let client = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
     let mut watch = client.status().unwrap().watch().await.unwrap();
-    assert_eq!(watch.initial.clients, 1);
-    assert_eq!(watch.initial.requests, 0);
-    assert_eq!(watch.initial.hub_version, hub.build().version());
-    assert_eq!(watch.initial.build_number, hub.build().number());
+    assert_eq!(watch.initial.reading, hub.status());
+    assert_eq!(watch.initial.reading.clients, 1);
+    assert_eq!(watch.initial.reading.requests, 0);
+    assert!(watch.initial.reading.is_idle());
     assert_eq!(watch.initial.through.get(), watch.through());
     assert_eq!(wire.open_bi().await.unwrap().0.id().index(), 1);
     assert_eq!(client.status().unwrap().snapshot().await.unwrap(), watch.initial);
 
     let request = Counted::request(&hub);
     let busy = client.status().unwrap().snapshot().await.unwrap();
-    assert_eq!(busy.requests, 1);
+    assert_eq!(busy.reading.requests, 1);
+    assert!(!busy.reading.is_idle());
+    assert_eq!(client.start(client_core::Connection::hub_status).recv().await.unwrap(), busy.reading);
     assert!(busy.through > watch.initial.through);
     let Update::Value(value) = timeout(WITHIN, watch.next()).await.unwrap().unwrap() else { panic!() };
     let mut shown = watch.initial.clone();
@@ -172,9 +180,9 @@ async fn status_can_be_first_and_neither_reading_nor_watching_it_counts_as_work(
     let client = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
     let watch = client.status().unwrap().watch().await.unwrap();
     let idle = &watch.initial;
-    assert_eq!(idle.requests, 0);
+    assert_eq!(idle.reading.requests, 0);
     assert!(idle.through > busy.through);
-    assert_eq!(idle.clients, 1);
+    assert_eq!(idle.reading.clients, 1);
     let list = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await.unwrap();
     assert_eq!(list.projects[0].id.as_str(), "r");
     wire.close(0u32.into(), b"done");
@@ -220,8 +228,8 @@ async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_s
         projects_through(projects.clone(), Rev::default())
     );
     let status = left.unwrap();
-    assert_eq!(status.initial.clients, 2);
-    assert_eq!(right.unwrap().clients, 2);
+    assert_eq!(status.initial.reading.clients, 2);
+    assert_eq!(right.unwrap().reading.clients, 2);
     assert_eq!(list.projects[0].id.as_str(), "r");
     assert!(!window.caught_up(), "these reads alone cannot establish application readiness");
     assert!(!hub.updates.clients.none(), "the second window starts in use");
@@ -245,7 +253,7 @@ async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_s
     .await;
 
     let (next, replacement) = standalone(&device, &listener.address).await;
-    assert_eq!(replacement.status().unwrap().snapshot().await.unwrap().clients, 2);
+    assert_eq!(replacement.status().unwrap().snapshot().await.unwrap().reading.clients, 2);
     assert!(!hub.updates.clients.none(), "a reconnect starts in use");
     view.carry_on_to(&replacement);
     settled(&view).await;

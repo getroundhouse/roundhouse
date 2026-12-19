@@ -147,11 +147,8 @@ fn a_copy_carried_on_on_a_new_connection_takes_in_what_its_replies_carry() {
 }
 
 #[test]
-fn a_late_notice_list_or_reply_cannot_complete_a_title_edit_on_another_connection() {
-    use std::time::Instant;
-
+fn a_late_notice_list_or_reply_cannot_change_the_copy_on_another_connection() {
     use protocol::client::HubNotice;
-    use protocol::model::RecordKey;
 
     use crate::{ClientError, SubscriptionItem};
 
@@ -159,55 +156,18 @@ fn a_late_notice_list_or_reply_cannot_complete_a_title_edit_on_another_connectio
     let answer = |_: &ClientRequest| Some(ReplyOutcome::Response(ClientResponse::Workspace(renamed())));
     let (old, feed) = following_on(&dir.path().join("old.sock"), no_agents(), answer);
     let next = stand_in(&dir.path().join("next.sock"), no_agents(), answer);
-    let key = RecordKey::Workspace { id: "w".into() };
-    assert_eq!(old.inner.folding.visibility(&old, &key, Rev::new(2), Instant::now()), Visibility::Unconfirmed);
-    let wait = |connection: &Connection| {
-        connection.inner.folding.visibility(connection, &key, Rev::new(2), Instant::now() + TIMEOUT)
-    };
-    let waiting = || {
-        waiting::thread::until(TIMEOUT, "no title waiter", || feed.follow.read(|held| held.applied.notify_one()));
-    };
-    std::thread::scope(|scope| {
-        let abandoned = scope.spawn(|| wait(&old));
-        waiting();
-        feed.reconnect(&next);
-        waiting::thread::until(TIMEOUT, "no replacement list", || feed.connected());
-        assert_eq!(abandoned.join().unwrap(), Visibility::Unconfirmed);
-        let current = scope.spawn(|| wait(&next));
-        waiting();
-        let records = Records { workspaces: vec![renamed()], rev: Rev::new(10), ..Records::default() };
-        for item in [
-            SubscriptionItem::Notice(Box::new(HubNotice::Workspace(renamed()))),
-            SubscriptionItem::Listed(Box::new(Listed::Hub(Box::new(records)))),
-        ] {
-            let result = feed.follow.quietly(|held| subscription::receive(&old, held, item));
-            assert!(matches!(result, Err(ClientError::Disconnected)));
-        }
-        let late = old.workspace_rename(&"w".into(), "Renamed").unwrap();
-        assert_eq!(late.visibility, Visibility::Unconfirmed);
-        assert_ne!(feed.snapshot().workspace(&"w".into()), Some(&renamed()));
-        waiting();
-        let applied = next.workspace_rename(&"w".into(), "Renamed").unwrap();
-        assert_eq!(applied.visibility, Visibility::Applied);
-        assert_eq!(current.join().unwrap(), Visibility::Applied);
-    });
-    assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&renamed()));
-    next.disconnect();
-    assert_eq!(wait(&next), Visibility::Applied);
-    assert_eq!(next.inner.folding.visibility(&next, &key, Rev::new(3), Instant::now()), Visibility::Unconfirmed);
-}
 
-#[test]
-fn a_list_revision_cannot_stand_in_for_the_title_on_a_row_it_contains() {
-    use protocol::model::RecordKey;
+    feed.reconnect(&next);
+    waiting::thread::until(TIMEOUT, "no replacement list", || feed.connected());
+    let records = Records { workspaces: vec![renamed()], rev: Rev::new(10), ..Records::default() };
+    for item in [
+        SubscriptionItem::Notice(Box::new(HubNotice::Workspace(renamed()))),
+        SubscriptionItem::Listed(Box::new(Listed::Hub(Box::new(records)))),
+    ] {
+        let result = feed.follow.quietly(|held| subscription::receive(&old, held, item));
+        assert!(matches!(result, Err(ClientError::Disconnected)));
+    }
+    old.workspace_rename(&"w".into(), "Renamed").unwrap();
 
-    let mut held = crate::records::HubRecords::default();
-    let key = RecordKey::Workspace { id: "w".into() };
-    let list = |workspaces| Records { workspaces, rev: Rev::new(9), ..Records::default() };
-    held.apply_list(list(vec![renamed()]));
-    assert!(!held.covers(&key, Rev::new(3)));
-    held.apply_list(list(Vec::new()));
-    assert!(held.covers(&key, Rev::new(3)));
-    held.connected_again();
-    assert!(!held.covers(&key, Rev::new(3)));
+    assert_eq!(feed.snapshot().workspace(&"w".into()), Some(&protocol::fixtures::workspace("w")));
 }

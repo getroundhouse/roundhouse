@@ -1,7 +1,7 @@
 use hub::GithubStandIn;
 use protocol::client::accounts::{AccountSetAutomatic, AccountSetDefault};
 use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
-use protocol::client::switches::{Switch, Switches};
+use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::model::{
     Account, AccountDefault, GithubAccount, GithubAccountId, GithubApp, GithubSettings, GithubSignIn, GithubToken,
     HubSettings,
@@ -51,7 +51,10 @@ impl TestHub {
             Switch::AutomaticUpdates,
         ] {
             if after.value(setting) != before.value(setting) {
-                client.set_switch(setting, after.value(setting).unwrap_or(false)).unwrap().unwrap();
+                assert_eq!(
+                    client.set_switch(setting, after.value(setting).unwrap_or(false)).unwrap(),
+                    SetOutcome::Applied
+                );
             }
         }
         if settings.github != now.github

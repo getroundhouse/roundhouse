@@ -168,7 +168,7 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
     assert!(connection.hub_on_this_machine());
     assert_eq!(connection.device(), Some(&id));
     assert_eq!(connection.hub_version(), hub.build().version());
-    assert_eq!(connection.status().unwrap().snapshot().await.unwrap().clients, 1);
+    assert_eq!(connection.status().unwrap().snapshot().await.unwrap().reading.clients, 1);
     assert_eq!(hub.remote.connection_count(&id), 1);
     assert!(!hub.updates.clients.none());
     assert!(connection.start(client_core::Connection::device_list).recv().await.unwrap_err().is_unsupported());

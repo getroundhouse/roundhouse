@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use protocol::client::switches::Switch;
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::model::Workspace;
 use protocol::paths::AGENTS_DIR;
 
@@ -29,7 +29,7 @@ fn helpers(daemon: &TestDaemon, workspace: &Workspace) -> Vec<PathBuf> {
 fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_it_on_the_next_call() {
     let daemon = with_a_stand_in();
     let client = daemon.client();
-    client.set_switch(Switch::Computer, true).unwrap().unwrap();
+    assert_eq!(client.set_switch(Switch::Computer, true).unwrap(), SetOutcome::Applied);
     let (workspace, chat) = daemon.workspace(&client);
 
     let opened = calls::run(&client, &chat.id, OPEN, 1);
@@ -44,7 +44,7 @@ fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_
     let current = helpers(&daemon, &workspace);
     assert_eq!(current.len(), 1);
     assert_ne!(current, helpers_while_on);
-    client.set_switch(Switch::Computer, false).unwrap().unwrap();
+    assert_eq!(client.set_switch(Switch::Computer, false).unwrap(), SetOutcome::Applied);
     let refused = calls::run(&client, &chat.id, OPEN, 3);
 
     assert_eq!(given_while_on, ["computer", "roundhouse"]);
@@ -62,7 +62,7 @@ fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_
 fn a_chat_in_a_test_that_names_no_stand_in_starts_no_helper() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    client.set_switch(Switch::Computer, true).unwrap().unwrap();
+    assert_eq!(client.set_switch(Switch::Computer, true).unwrap(), SetOutcome::Applied);
     let (_, chat) = daemon.workspace(&client);
 
     let called = calls::run(&client, &chat.id, OPEN, 1);

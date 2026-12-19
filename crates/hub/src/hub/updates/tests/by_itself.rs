@@ -153,14 +153,19 @@ async fn only_a_new_request_to_turn_on_automatic_updates_wakes_the_check_even_if
         next.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_ready()
     };
     let updates = Switch::AutomaticUpdates;
-    assert!(matches!(api.set(Switch::Computer, true).await, Ok(SetOutcome::Saved(_))));
+    assert_eq!(api.set(Switch::Computer, true).await, Ok(SetOutcome::Applied));
     assert!(!woke());
-    assert!(matches!(api.set(updates, true).await, Ok(SetOutcome::Unchanged(_))));
+    let before = hub.store().hub_settings().unwrap();
+    assert_eq!(before.auto_update, Some(true));
+
+    assert_eq!(api.set(updates, true).await, Ok(SetOutcome::Applied));
+
     assert!(woke());
-    assert!(matches!(api.set(updates, false).await, Ok(SetOutcome::Saved(_))));
+    assert_eq!(hub.store().hub_settings().unwrap(), before);
+    assert_eq!(api.set(updates, false).await, Ok(SetOutcome::Applied));
     assert!(!woke());
 
-    assert!(matches!(api.set(updates, true).await, Ok(SetOutcome::Saved(_))));
+    assert_eq!(api.set(updates, true).await, Ok(SetOutcome::Applied));
     assert!(woke());
     hub.hub_configure(updates.change(true)).await.unwrap();
     assert!(woke());

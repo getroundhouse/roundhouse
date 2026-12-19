@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use hub::{GithubAnswer, GithubGate, GithubRepositories, GithubScript, GithubStandIn, Watchers};
 use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect, HubMachineLogins};
 use protocol::client::github_apps::{GithubAppMake, GithubManifestCode};
-use protocol::client::switches::Switch;
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::model::{
     GhLogin, GhLoginWorks, GithubRepositoryName, GithubToken, MachineLogins, Observation, Observed, Reach, SetupStatus,
     SshLogin,
@@ -43,7 +43,7 @@ fn local_git_uses_the_project_login_and_loses_it_on_disconnect() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let github = runtime.block_on(GithubStandIn::start(vec![(TOKEN, GithubAnswer::user(7, "ada", None))]));
     let daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
-    daemon.client().set_switch(Switch::LocalProjectGithub, true).unwrap().unwrap();
+    assert_eq!(daemon.client().set_switch(Switch::LocalProjectGithub, true).unwrap(), SetOutcome::Applied);
     check_login_and_disconnect(&daemon);
 }
 

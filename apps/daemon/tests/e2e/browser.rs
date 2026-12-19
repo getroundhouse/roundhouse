@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use protocol::attachment::MediaType;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::McpContent;
-use protocol::client::switches::Switch;
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::{AttachmentId, Seq, SessionId};
 
@@ -74,13 +74,13 @@ fn an_agent_launched_while_the_browser_is_on_gets_a_screenshot_as_an_image_and_o
     let daemon = TestDaemon::start();
     let record = with_a_stand_in(&daemon);
     let client = daemon.client();
-    client.set_switch(Switch::Browser, true).unwrap().unwrap();
+    assert_eq!(client.set_switch(Switch::Browser, true).unwrap(), SetOutcome::Applied);
     let (_, chat) = daemon.workspace(&client);
 
     let shot = calls::run(&client, &chat.id, SCREENSHOT, 1);
     let given_while_on = daemon.last_given_servers();
     let started = browsers(&record);
-    client.set_switch(Switch::Browser, false).unwrap().unwrap();
+    assert_eq!(client.set_switch(Switch::Browser, false).unwrap(), SetOutcome::Applied);
     let refused = calls::run(&client, &chat.id, SCREENSHOT, 2);
 
     assert_eq!(given_while_on, ["browser", "roundhouse"]);

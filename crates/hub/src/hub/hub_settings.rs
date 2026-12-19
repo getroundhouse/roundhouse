@@ -88,17 +88,16 @@ impl Hub {
                 || access.authorize_registered(),
                 hub.offers(setting).then_some(&change),
             )?;
-            let saved = match edit {
+            let outcome = match edit {
                 SwitchEdit::TimedOut => return Ok(None),
                 SwitchEdit::Unavailable => SetOutcome::Unavailable,
-                SwitchEdit::Applied { changed, settings } => {
-                    let saved = rrpc::AtRevision { value: on, revision: settings.rev.get() };
+                SwitchEdit::Applied(settings) => {
                     hub.publish_settings(*settings, &change);
-                    if changed { SetOutcome::Saved(saved) } else { SetOutcome::Unchanged(saved) }
+                    SetOutcome::Applied
                 }
             };
             access.authorize()?;
-            Ok::<_, ApiError>(Some(saved))
+            Ok::<_, ApiError>(Some(outcome))
         })
         .await
     }
@@ -128,7 +127,7 @@ impl Hub {
             let Some(on) = value else { continue };
             let deadline = Instant::now() + protocol::client_to_hub::RPC_TIMEOUT;
             match self.set_switch(access.clone(), deadline, setting, on).await? {
-                Some(SetOutcome::Saved(_) | SetOutcome::Unchanged(_)) => {}
+                Some(SetOutcome::Applied) => {}
                 None | Some(SetOutcome::Unavailable) => {
                     return Err(ApiError::new(ErrorCode::Unavailable, "Switch unavailable"));
                 }
@@ -181,7 +180,7 @@ mod tests {
         drop(hub.store.holding_writes());
         release.send(()).unwrap();
         reader.await.unwrap();
-        assert!(matches!(saving.await.unwrap(), Ok(SetOutcome::Saved(_))));
+        assert_eq!(saving.await.unwrap(), Ok(SetOutcome::Applied));
         hub.hub_configure(Switch::Computer.change(false)).await.unwrap();
         assert!(!hub.computer_on());
     }

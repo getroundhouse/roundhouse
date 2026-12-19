@@ -12,13 +12,13 @@ impl HubSwitches for Service {
     }
 
     async fn set(&self, cx: Context, setting: Switch, on: bool) -> HandlerResult<SetOutcome> {
-        let saved = self
+        let outcome = self
             .hub
             .set_switch(self.access.clone(), cx.deadline(), setting, on)
             .await
             .map_err(|e| failure(e.code))?
             .ok_or(Error::Timeout)?;
-        cx.reply(saved)
+        cx.reply(outcome)
     }
 }
 
@@ -83,25 +83,26 @@ mod tests {
         let reply = api.set(Switch::Computer, true).await.unwrap();
         let notice = timeout(WAIT, notices.recv()).await.unwrap().unwrap();
         let HubNotice::HubSettings(seen) = notice.as_ref() else { panic!() };
-        assert_eq!(reply, SetOutcome::Saved(rrpc::AtRevision { value: true, revision: seen.rev.get() }));
+        assert_eq!(reply, SetOutcome::Applied);
         assert!(hub.computer_on());
         let Update::Value(value) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
         assert_eq!(value, Switches::from(seen));
         assert_eq!(value.computer_on, Some(true));
         assert_eq!(value.browser_on, None);
 
-        let SetOutcome::Saved(saved) = api.set(Switch::KeepAwake, false).await.unwrap() else { panic!() };
+        assert_eq!(api.set(Switch::KeepAwake, false).await, Ok(SetOutcome::Applied));
         let Update::Value(value) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
-        assert_eq!(value.through.get(), saved.revision);
+        assert!(value.through > seen.rev);
         assert!(!value.keep_awake);
         let same = api.set(Switch::KeepAwake, false).await.unwrap();
-        assert_eq!(same, SetOutcome::Unchanged(saved));
-        let repeated = api.current().at_least(saved.revision).snapshot().await.unwrap();
+        assert_eq!(same, SetOutcome::Applied);
+        assert_eq!(hub.store().hub_settings().unwrap().rev, value.through);
+        let repeated = api.current().at_least(value.through.get()).snapshot().await.unwrap();
         assert_eq!(value.changes(&repeated), None);
-        assert!(matches!(api.set(Switch::Computer, false).await, Ok(SetOutcome::Saved(_))));
+        assert_eq!(api.set(Switch::Computer, false).await, Ok(SetOutcome::Applied));
         let Update::Value(next) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
         assert_eq!(next.computer_on, Some(false));
-        assert!(next.through.get() > saved.revision);
+        assert!(next.through > value.through);
     }
 
     #[tokio::test]
@@ -124,7 +125,7 @@ mod tests {
         assert!(!changes.has_changed().unwrap());
         assert!(notices.try_recv().is_err());
         hub.store().holding_writes().execute_batch("DROP TRIGGER fail").unwrap();
-        assert!(matches!(api.set(Switch::Computer, true).await, Ok(SetOutcome::Saved(_))));
+        assert_eq!(api.set(Switch::Computer, true).await, Ok(SetOutcome::Applied));
         assert!(hub.computer_on());
     }
 
@@ -166,7 +167,7 @@ mod tests {
             assert!(!hub.computer_on());
         }
         let (caller, revoked) = service(&hub);
-        assert!(matches!(set(&active, edit.clone()).await, Ok(SetOutcome::Saved(_))));
+        assert_eq!(set(&active, edit.clone()).await, Ok(SetOutcome::Applied));
         revoked.send_replace(true);
         assert_eq!(set(&caller, edit).await, Err(Error::Unauthorized));
         let method = ClientToHub::spec().method("HubSwitches.current").unwrap();

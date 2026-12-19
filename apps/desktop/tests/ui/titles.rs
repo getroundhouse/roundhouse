@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
@@ -10,7 +11,6 @@ use protocol::worker::{TitleFor, TitleReply};
 use test_hub::TestHub;
 use test_hub::events::user_prompt;
 
-use crate::catching_up::throughout;
 use crate::support::{Ui, direct_source, one_chat, scripted_workspace};
 
 fn rename(ui: &mut Ui, id: &str) {
@@ -47,9 +47,8 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     assert!(later.rev > renamed.rev);
     ui.wait("the later chat update", |ui| ui.shows_label(&format!("chat-{chat}"), "Other change"));
     let finished = ui.view().hub().commands().finished();
-    throughout(&mut ui, "the edit still waits for its workspace", |ui| {
-        finished.is_empty() && ui.shows_label(&row, "say:fix the login")
-    });
+    finished.recv_timeout(Duration::from_secs(2)).expect("the save finishes while the workspace notice is held");
+    assert!(ui.shows_label(&row, "say:fix the login"));
     held.let_go();
     ui.wait("the new title", |ui| ui.shows_label(&row, "Login bug"));
     assert!(ui.shows_label("workspace-title", "Login bug"), "the header too");
@@ -59,7 +58,6 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     ui.press("escape");
     assert!(!ui.has_dialog());
     ui.wait_for_every_call();
-    assert!(!finished.is_empty());
     assert_eq!(hub.workspace_record(&workspace).label(), "Login bug");
     assert_eq!(asked.count("workspace_rename"), 0);
 }

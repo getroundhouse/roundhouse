@@ -23,7 +23,7 @@ pub(super) async fn admit(client: &rrpc::Client, deadline: Instant) -> rrpc::Res
         let start = Instant::now();
         match hub.status().snapshot().await {
             Err(Error::Timeout) if start.elapsed() >= open && Instant::now() < deadline => {}
-            answer => return answer.map(|status| status.hub_version),
+            answer => return answer.map(|status| status.reading.hub_version),
         }
     }
 }

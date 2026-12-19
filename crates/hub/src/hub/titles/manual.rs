@@ -4,7 +4,7 @@ use std::time::Instant;
 use protocol::client::sessions::SessionRename;
 use protocol::client::workspaces::WorkspaceRename;
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{Rev, Session, Title, Workspace};
+use protocol::model::{Session, Title, Workspace};
 
 use crate::hub::{Counted, Hub, off_thread};
 use crate::incoming::ClientAccess;
@@ -68,19 +68,18 @@ impl Hub {
         deadline: Instant,
         target: TitleTarget,
         title: Title,
-    ) -> Result<Option<Rev>, ApiError> {
+    ) -> Result<Option<()>, ApiError> {
         let count = Counted::request(self);
         let hub = self.clone();
         off_thread(move || {
             let _count = count;
             let edit = hub.store.rename_title(deadline, &target, &title, || access.authorize_registered())?;
             let Some(edit) = edit else { return Ok(None) };
-            let rev = edit.record.rev();
             if edit.changed {
                 hub.notify(edit.record.into());
             }
             access.authorize()?;
-            Ok::<_, ApiError>(Some(rev))
+            Ok::<_, ApiError>(Some(()))
         })
         .await
     }

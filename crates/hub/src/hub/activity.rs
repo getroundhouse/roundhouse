@@ -22,18 +22,9 @@ pub(super) struct Activity {
 
 impl Activity {
     fn read(&mut self, hub: &Hub) -> HubStatus {
-        let status = hub.status();
         let mut current = HubStatus {
             through: self.latest.as_ref().map_or(Rev::default(), |last| last.through),
-            workers: status.workers,
-            running_sessions: status.running_sessions,
-            running_setups: status.running_setups,
-            open_terminals: status.open_terminals,
-            clients: status.clients,
-            requests: status.requests,
-            keeping_awake: status.keeping_awake,
-            hub_version: status.hub_version,
-            build_number: status.build_number,
+            reading: hub.status(),
         };
         if self.latest.as_ref() != Some(&current) {
             current.through = Rev::new(current.through.get() + 1);
@@ -99,9 +90,10 @@ mod tests {
         let mut hub = hub_in(dir.path());
         Arc::get_mut(&mut hub).unwrap().build = protocol::Build::from_stamp(Some("test"), Some("42"));
         let before = hub.activity();
-        assert_eq!(before.hub_version, "test");
-        assert_eq!(before.build_number, Some(42));
-        assert_eq!(before.running_setups, 0);
+        assert_eq!(before.reading, hub.status());
+        assert_eq!(before.reading.hub_version, "test");
+        assert_eq!(before.reading.build_number, Some(42));
+        assert_eq!(before.reading.running_setups, 0);
         assert!(hub.activity.lock().watching.is_none());
 
         let mut phone = hub.watch_activity();
@@ -114,7 +106,7 @@ mod tests {
         hub.setup_gates.lock().insert(id.clone(), SetupGate::running());
         timeout(EVERY * 2, phone.changed()).await.unwrap().unwrap();
         let running = phone.borrow_and_update().clone();
-        assert_eq!(running.running_setups, 1);
+        assert_eq!(running.reading.running_setups, 1);
         assert!(running.through > before.through);
         assert_eq!(*desktop.borrow_and_update(), running);
         drop(phone);
@@ -126,10 +118,10 @@ mod tests {
         hub.setup_gates.lock().remove(&id);
         let mut again = hub.watch_activity();
         let fresh = again.borrow_and_update().clone();
-        assert_eq!(fresh.running_setups, 0);
+        assert_eq!(fresh.reading.running_setups, 0);
         assert!(fresh.through > running.through);
         hub.setup_gates.lock().insert(id, SetupGate::running());
         timeout(EVERY * 2, again.changed()).await.unwrap().unwrap();
-        assert_eq!(again.borrow().running_setups, 1);
+        assert_eq!(again.borrow().reading.running_setups, 1);
     }
 }

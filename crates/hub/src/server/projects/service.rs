@@ -11,9 +11,6 @@ impl Projects for Service {
     async fn rename(&self, cx: Context, request: Rename) -> HandlerResult<RenameOutcome> {
         let count = Counted::request(&self.hub);
         self.access.authorize().map_err(|e| failure(e.code))?;
-        let accepted =
-            RenameOutcome::Renamed(rrpc::AtRevision { value: request.name.trim().to_owned(), revision: u64::MAX });
-        self.limits.check_reply(cx.method(), &accepted)?;
         let (hub, access, deadline) = (self.hub.clone(), self.access.clone(), cx.deadline());
         let result = off_thread(move || {
             // Shutdown must still see an admitted write while its caller is gone.
@@ -24,9 +21,7 @@ impl Projects for Service {
         .map_err(|e| failure(e.code))?;
         match result {
             Renaming::TimedOut => Err(Error::Timeout),
-            Renaming::Applied(project) => {
-                cx.reply(RenameOutcome::Renamed(rrpc::AtRevision { value: project.name, revision: project.rev.get() }))
-            }
+            Renaming::Applied(_) => cx.reply(RenameOutcome::Renamed),
             Renaming::EmptyName => cx.reply(RenameOutcome::EmptyName),
             Renaming::ControlCharacter => cx.reply(RenameOutcome::ControlCharacter),
             Renaming::ProjectMissing => cx.reply(RenameOutcome::ProjectMissing),

@@ -2,7 +2,6 @@ use std::time::Instant;
 
 use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch, Switches};
 use protocol::client_to_hub::RPC_TIMEOUT;
-use protocol::model::Rev;
 
 use super::lists::List;
 use crate::{ClientError, Connection, Result};
@@ -16,29 +15,23 @@ impl List for Switches {
 }
 
 impl Connection {
-    /// The saved preference and its revision, or None if this hub does not offer the switch.
-    pub fn set_switch(&self, setting: Switch, on: bool) -> Result<Option<(bool, Rev)>> {
+    /// Read switch values and revisions from the switch subscription.
+    pub fn set_switch(&self, setting: Switch, on: bool) -> Result<SetOutcome> {
         self.set_switch_until(setting, on, Instant::now() + RPC_TIMEOUT)
     }
 
-    pub(crate) fn set_switch_until(&self, setting: Switch, on: bool, deadline: Instant) -> Result<Option<(bool, Rev)>> {
+    pub(crate) fn set_switch_until(&self, setting: Switch, on: bool, deadline: Instant) -> Result<SetOutcome> {
         if self.is_disconnected() {
             return Err(ClientError::Disconnected);
         }
         let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
         let mut attempt = self.inner.lasting.lock().recorder.begin::<Switch>(false);
         let call = HubSwitchesClient::new(client.clone()).set(setting, on).until(deadline);
-        let answer = call.enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from).inspect_err(|error| {
+        call.enqueue().and_then(rrpc::Pending::wait).map_err(ClientError::from).inspect_err(|error| {
             if let Some(attempt) = &mut attempt {
                 attempt.failed(error);
             }
-        })?;
-        match answer {
-            SetOutcome::Saved(saved) | SetOutcome::Unchanged(saved) => {
-                Ok(Some((saved.value, Rev::new(saved.revision))))
-            }
-            SetOutcome::Unavailable => Ok(None),
-        }
+        })
     }
 }
 

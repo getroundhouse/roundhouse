@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use client_core::RecordsFeed;
-use protocol::client::switches::Switch;
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::model::SessionStatus;
 
 use crate::support::{TestDaemon, wait_for_status, wait_until};
@@ -18,12 +18,12 @@ fn a_change_reaches_every_client_and_outlives_the_hub() {
     });
 
     assert!(client.application_client().is_some());
-    let (_, revision) = client.set_switch(Switch::KeepAwake, false).unwrap().unwrap();
+    assert_eq!(client.set_switch(Switch::KeepAwake, false).unwrap(), SetOutcome::Applied);
     wait_until("the other client to hear", || {
-        following.snapshot().hub_settings().is_some_and(|s| s.rev == revision && !s.keep_awake)
+        following.snapshot().hub_settings().is_some_and(|settings| !settings.keep_awake)
     });
     let off = following.snapshot().hub_settings().unwrap().clone();
-    assert_eq!(client.set_switch(Switch::KeepAwake, false).unwrap(), Some((false, revision)));
+    assert_eq!(client.set_switch(Switch::KeepAwake, false).unwrap(), SetOutcome::Applied);
     drop((client, other));
     daemon.kill_hub();
     daemon.start_hub();
@@ -33,7 +33,7 @@ fn a_change_reaches_every_client_and_outlives_the_hub() {
 #[test]
 fn a_hub_set_not_to_keep_its_machine_awake_doesnt_once_it_starts_again() {
     let mut daemon = TestDaemon::start();
-    daemon.client().set_switch(Switch::KeepAwake, false).unwrap().unwrap();
+    assert_eq!(daemon.client().set_switch(Switch::KeepAwake, false).unwrap(), SetOutcome::Applied);
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();

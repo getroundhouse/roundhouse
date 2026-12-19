@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use client_core::{Connection, Subscription};
 use protocol::capability::approvals::Decision;
 use protocol::client::HubNotice;
-use protocol::client::switches::Switch;
+use protocol::client::switches::{SetOutcome, Switch};
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::fixtures::{allow_once, deny};
 use protocol::model::{ApprovalId, Session, SessionId, SessionStatus, ToolUseId};
@@ -79,7 +79,7 @@ fn a_hub_set_to_allow_it_allows_what_an_agent_with_full_access_asks_and_nobody_i
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.unwrap());
-    client.set_switch(Switch::AllowAskedInFullAccess, true).unwrap().unwrap();
+    assert_eq!(client.set_switch(Switch::AllowAskedInFullAccess, true).unwrap(), SetOutcome::Applied);
     let removed = to_remove(&worktree, "first");
     let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
 

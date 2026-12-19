@@ -8,10 +8,6 @@ use super::rpc::Service;
 use crate::hub::Counted;
 
 impl Hub for Service {
-    fn inspect(&self, cx: Context) -> impl Future<Output = HandlerResult<protocol::client::HubStatus>> {
-        std::future::ready(self.process_request(&cx, |hub| hub.status()))
-    }
-
     fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
         std::future::ready(self.process_request(&cx, |hub| hub.request_restart(0)))
     }

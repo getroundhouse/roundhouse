@@ -132,6 +132,24 @@ pub(super) async fn ready(window: &OnHub, connections: &mut mpsc::UnboundedRecei
     connection
 }
 
+#[tokio::test]
+async fn slow_recovery_retries_the_opening_status_within_the_dial_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
+    let dialing = listener.dial();
+    let wire = listener.accept(V7).await;
+    let (send, _recv) = timeout(WITHIN, wire.accept_bi()).await.unwrap().unwrap();
+    assert_eq!(send.id().index(), 0);
+    // Hold serving until the first read has expired, as recovery can hold the application connection.
+    assert!(timeout(WITHIN, send.stopped()).await.unwrap().unwrap().is_some());
+    tokio::spawn(clients::serve(listener.hub.clone(), wire, Endpoint::Relayed, V7));
+    listener.serve(V6).await;
+    let connected = timeout(WITHIN, dialing).await.unwrap().unwrap().unwrap();
+    assert_eq!(connected.hub_version(), listener.hub.build().version());
+    drop(connected);
+    listener.empty().await;
+}
+
 async fn activity(window: &OnHub, active: bool) {
     window.hub().set_in_use(active);
     timeout(WITHIN, window.hub().commands().finished().recv_async()).await.unwrap().unwrap();
@@ -158,7 +176,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
     let mut client = ready(&window, &mut connections).await;
     assert_eq!(hub.device().unwrap().as_str(), listener.key.public());
     assert!(!listener.hub.updates.clients.none());
-    assert_eq!(hub.status().unwrap().snapshot().await.unwrap().clients, 2);
+    assert_eq!(hub.status().unwrap().snapshot().await.unwrap().reading.clients, 2);
     assert_eq!(listener.hub.remote.connection_count(&listener.key.public().into()), 4);
     activity(&window, false).await;
     assert!(listener.hub.updates.clients.none());
@@ -183,7 +201,7 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
                 && listener.hub.updates.clients.none()
         })
         .await;
-        assert_eq!(idle.status().unwrap().snapshot().await.unwrap().clients, 2);
+        assert_eq!(idle.status().unwrap().snapshot().await.unwrap().reading.clients, 2);
     }
     drop((client, window, idle, other));
     listener.empty().await;
@@ -292,7 +310,7 @@ async fn refusing_the_opening_read_ends_only_that_dial_without_trying_six() {
             }
             Some(_) => assert!(error.is_unsupported(), "{error}"),
         }
-        assert_eq!(client.status().unwrap().snapshot().await.unwrap().clients, 1);
+        assert_eq!(client.status().unwrap().snapshot().await.unwrap().reading.clients, 1);
     }
     drop((client, window));
     listener.empty().await;
@@ -316,8 +334,7 @@ async fn quitting_after_a_save_starts_keeps_both_wires_until_the_write_finishes(
     assert!(timeout(WITHIN, connections.recv()).await.unwrap().is_none());
     assert!(finished.is_empty());
     release.send(()).unwrap();
-    let RenameOutcome::Renamed(saved) = timeout(WITHIN, save.recv()).await.unwrap().unwrap() else { panic!() };
-    assert_eq!(saved.value, "Saved");
+    assert_eq!(timeout(WITHIN, save.recv()).await.unwrap().unwrap(), RenameOutcome::Renamed);
     timeout(WITHIN, finished.recv_async()).await.unwrap().unwrap();
     assert_eq!(listener.hub.project_list().await.unwrap().projects[0].name, "Saved");
     for wire in pair {

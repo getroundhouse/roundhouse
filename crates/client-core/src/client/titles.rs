@@ -5,60 +5,50 @@ use protocol::client::titles::{ChatsClient, RenameOutcome, WorkspacesClient};
 use protocol::client::workspaces::WorkspaceRename;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::client_to_hub::RPC_TIMEOUT;
-use protocol::model::{RecordKey, Rev, SessionId, Title, TitleError, WorkspaceId};
+use protocol::model::{SessionId, TitleError, WorkspaceId};
 use rrpc::{Call, Error};
 
-use super::{ClientError, Connection, Reply, Result, Visibility};
+use super::{ClientError, Connection, Reply, Result};
 use crate::Hub;
 
-pub struct Renamed {
-    pub title: Title,
-    pub revision: Rev,
-    pub visibility: Visibility,
-}
-
 impl Hub {
-    pub fn rename_workspace(&self, id: WorkspaceId, title: String) -> Reply<Renamed> {
+    pub fn rename_workspace(&self, id: WorkspaceId, title: String) -> Reply<()> {
         let until = Instant::now() + RPC_TIMEOUT;
         self.start(move |connection| connection.rename_workspace(WorkspaceRename { id, title }, until))
     }
 
-    pub fn rename_chat(&self, id: SessionId, title: String) -> Reply<Renamed> {
+    pub fn rename_chat(&self, id: SessionId, title: String) -> Reply<()> {
         let until = Instant::now() + RPC_TIMEOUT;
         self.start(move |connection| connection.rename_chat(SessionRename { id, title }, until))
     }
 }
 
 impl Connection {
-    pub fn workspace_rename(&self, id: &WorkspaceId, title: &str) -> Result<Renamed> {
+    pub fn workspace_rename(&self, id: &WorkspaceId, title: &str) -> Result<()> {
         self.rename_workspace(WorkspaceRename { id: id.clone(), title: title.to_owned() }, Instant::now() + RPC_TIMEOUT)
     }
 
-    pub fn session_rename(&self, id: &SessionId, title: &str) -> Result<Renamed> {
+    pub fn session_rename(&self, id: &SessionId, title: &str) -> Result<()> {
         self.rename_chat(SessionRename { id: id.clone(), title: title.to_owned() }, Instant::now() + RPC_TIMEOUT)
     }
 
-    fn rename_workspace(&self, request: WorkspaceRename, until: Instant) -> Result<Renamed> {
-        let key = RecordKey::Workspace { id: request.id.clone() };
-        // Goes at client protocol 7. Choose once before dispatch, even if the service refuses the call.
+    fn rename_workspace(&self, request: WorkspaceRename, until: Instant) -> Result<()> {
+        // Goes at client protocol 7. A JSON reply still supplies the whole workspace to the record cache.
         let Some(client) = self.application_client() else {
-            let row = self.call(request)?;
-            return Ok(self.renamed(&key, row.title.ok_or(Error::Malformed)?, row.rev, until));
+            return self.call(request)?.title.map(drop).ok_or_else(|| Error::Malformed.into());
         };
-        self.rename::<WorkspaceRename>(WorkspacesClient::new(client.clone()).rename(request), &key, until)
+        self.rename::<WorkspaceRename>(WorkspacesClient::new(client.clone()).rename(request), until)
     }
 
-    fn rename_chat(&self, request: SessionRename, until: Instant) -> Result<Renamed> {
-        let key = RecordKey::Session { id: request.id.clone() };
-        // Goes at client protocol 7. Older hubs return the whole session.
+    fn rename_chat(&self, request: SessionRename, until: Instant) -> Result<()> {
+        // Goes at client protocol 7. A JSON reply still supplies the whole chat to the record cache.
         let Some(client) = self.application_client() else {
-            let row = self.call(request)?;
-            return Ok(self.renamed(&key, row.title.ok_or(Error::Malformed)?, row.rev, until));
+            return self.call(request)?.title.map(drop).ok_or_else(|| Error::Malformed.into());
         };
-        self.rename::<SessionRename>(ChatsClient::new(client.clone()).rename(request), &key, until)
+        self.rename::<SessionRename>(ChatsClient::new(client.clone()).rename(request), until)
     }
 
-    fn rename<R>(&self, call: Call<RenameOutcome>, key: &RecordKey, until: Instant) -> Result<Renamed> {
+    fn rename<R>(&self, call: Call<RenameOutcome>, until: Instant) -> Result<()> {
         if self.is_disconnected() {
             return Err(ClientError::Disconnected);
         }
@@ -69,12 +59,7 @@ impl Connection {
         }
         drop(attempt);
         match result? {
-            RenameOutcome::Renamed(saved) => {
-                if saved.revision == 0 {
-                    return Err(Error::Malformed.into());
-                }
-                Ok(self.renamed(key, saved.value.0, Rev::new(saved.revision), until))
-            }
+            RenameOutcome::Renamed => Ok(()),
             RenameOutcome::Missing => Err(ApiError::new(ErrorCode::NotFound, "The record no longer exists.").into()),
             RenameOutcome::EmptyTitle => Err(ApiError::from(TitleError::Empty).into()),
             RenameOutcome::TitleTooLong { maximum } => {
@@ -82,10 +67,5 @@ impl Connection {
                 Err(ApiError::from(TitleError::TooLong { most }).into())
             }
         }
-    }
-
-    fn renamed(&self, key: &RecordKey, title: Title, revision: Rev, until: Instant) -> Renamed {
-        let visibility = self.inner.folding.visibility(self, key, revision, until);
-        Renamed { title, revision, visibility }
     }
 }

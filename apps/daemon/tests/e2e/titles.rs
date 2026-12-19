@@ -7,6 +7,7 @@ use std::path::Path;
 use client_core::Connection;
 use client_endpoint::{ClientEndpoint, Offer, Selected};
 use protocol::attachment::{Attachment, MediaType};
+use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::client::sessions::SessionRename;
 use protocol::client::titles::{ChatsClient, WorkspacesClient};
 use protocol::client::v7::ClientToHub;
@@ -105,7 +106,7 @@ fn archiving_stops_a_title_call_under_way_and_what_it_started() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn lost_title_replies_do_not_overwrite_later_edits_on_restart() {
+async fn lost_rename_replies_do_not_overwrite_later_edits_on_restart() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (made, session) = daemon.workspace(&client);
@@ -117,19 +118,36 @@ async fn lost_title_replies_do_not_overwrite_later_edits_on_restart() {
     else {
         panic!("expected Client 7")
     };
-    let (heard, mut lost) = tokio::sync::mpsc::channel(2);
+    let (heard, mut lost) = tokio::sync::mpsc::channel(3);
     let losing = ClientToHub::client(RpcSession::new(LoseReply(connection, heard), Limits::default()));
     let chats = ChatsClient::new(losing.clone());
-    let workspaces = WorkspacesClient::new(losing);
+    let workspaces = WorkspacesClient::new(losing.clone());
+    let projects = ProjectsClient::new(losing);
     let chat = SessionRename { id: session.id.clone(), title: " Alpha\n one ".into() };
     let title = WorkspaceRename { id: made.id.clone(), title: "  Alpha\t two".into() };
-    assert_eq!(chats.rename(chat).await, Err(Error::Disconnected));
-    assert_eq!(workspaces.rename(title).await, Err(Error::Disconnected));
-    assert!(lost.try_recv().is_ok() && lost.try_recv().is_ok());
+    let project = |name: &str| Rename { project: made.project_id.clone(), name: name.into() };
+
+    let first_project = project(" Alpha three ");
+    let pending = tokio::spawn(async move {
+        tokio::join!(chats.rename(chat), workspaces.rename(title), projects.rename(first_project))
+    });
+    let replies = tokio::time::timeout(TIMEOUT, async {
+        [lost.recv().await.unwrap(), lost.recv().await.unwrap(), lost.recv().await.unwrap()]
+    })
+    .await
+    .unwrap();
+
     assert_eq!(client.session_get(&session.id).unwrap().title.as_deref(), Some("Alpha one"));
     assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Alpha two"));
+    assert_eq!(client.project_list().unwrap()[0].name, "Alpha three");
     client.session_rename(&session.id, "Beta one").unwrap();
     client.workspace_rename(&made.id, "Beta two").unwrap();
+    assert_eq!(client.send_project_rename(project("Beta three")).unwrap(), RenameOutcome::Renamed);
+    for reply in replies {
+        reply.send(()).unwrap();
+    }
+    assert_eq!(pending.await.unwrap(), (Err(Error::Disconnected), Err(Error::Disconnected), Err(Error::Disconnected)));
+    assert!(lost.is_empty());
     daemon.restart_hub();
 
     let fresh = daemon.client();
@@ -137,4 +155,5 @@ async fn lost_title_replies_do_not_overwrite_later_edits_on_restart() {
     assert_eq!((current.name, current.branch), (made.name, made.branch));
     assert_eq!(current.title.as_deref(), Some("Beta two"));
     assert_eq!(fresh.session_get(&session.id).unwrap().title.as_deref(), Some("Beta one"));
+    assert_eq!(fresh.project_list().unwrap()[0].name, "Beta three");
 }

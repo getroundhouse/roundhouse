@@ -76,8 +76,11 @@ impl Hub {
     /// What the client sent before this either still counts as a request or has left its mark, such as an agent at
     /// work, since a prompt's agent is at work from when the prompt is recorded.
     pub(crate) fn shutdown_if_idle(&self) -> Result<(), ApiError> {
+        let mut status = self.status();
+        // Counted as it's read, so the stop request itself doesn't keep the hub from stopping.
+        status.requests = status.requests.saturating_sub(1);
         // A workspace whose worker can't be reached is at work, since the agents it runs may be, and stopping ends it.
-        if !self.status().is_idle() || self.disconnected.any() {
+        if !status.is_idle() || self.disconnected.any() {
             return Err(ApiError::new(ErrorCode::Conflict, "the hub is busy, so it wasn't stopped"));
         }
         self.request_stop();

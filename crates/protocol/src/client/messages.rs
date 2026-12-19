@@ -159,7 +159,7 @@ crate::rpc::shared_responses! {
     Subscribed(super::subscriptions::Subscribed),
 }
 
-/// Process details for hub management. Client 7 reports activity through `client::hub::HubStatus`.
+/// Process details and activity for hub management.
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubStatus {
@@ -194,10 +194,12 @@ pub struct HubStatus {
     #[serde(default)]
     #[n(11)]
     pub running_setups: u32,
-    /// Including the one asking. These carry on after their client has gone.
+    /// The JSON query counts itself. Client 7 status reads and watches add no requests. Requests can carry on after
+    /// their client has gone.
     #[serde(default)]
     #[n(12)]
     pub requests: u32,
+    /// Whether the hub is actually keeping its machine awake.
     #[serde(default)]
     #[n(13)]
     pub keeping_awake: bool,
@@ -242,7 +244,7 @@ impl HubStatus {
     /// Other clients don't count, since one only connected loses nothing, and counting it would keep an older hub, and
     /// the update waiting on it, for as long as an app on another device stays open.
     pub fn is_idle(&self) -> bool {
-        self.running_sessions == 0 && self.running_setups == 0 && self.open_terminals == 0 && self.requests <= 1
+        self.running_sessions == 0 && self.running_setups == 0 && self.open_terminals == 0 && self.requests == 0
     }
 }
 

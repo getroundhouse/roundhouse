@@ -1,12 +1,12 @@
 use std::time::Instant;
 
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{AcceptedTitle, Chats, ChatsClient, RenameOutcome, WorkspacesClient};
+use protocol::client::titles::{Chats, ChatsClient, RenameOutcome, WorkspacesClient};
 use protocol::client::v7::ClientToHub;
 use protocol::client::workspaces::WorkspaceRename;
 use protocol::client::{ClientRequest, ClientResponse, HubNotice, ReplyOutcome};
 use protocol::model::{Title, TitleSource};
-use rrpc::{AtRevision, Context, Error};
+use rrpc::{Context, Error};
 
 use super::{Connection, WAIT, hold_writer, pause_edit, revocable_service, unread_connection, unread_greeting};
 use crate::hub::tests::{hub_in, hub_in_again};
@@ -31,24 +31,20 @@ async fn a_manual_title_changes_once_and_a_later_edit_replaces_it() {
     let first = chats.rename(chat("  Alpha\n one ")).await.unwrap();
     let stored = hub.store().get_session(&"s".into()).unwrap().session;
     assert_eq!(stored.title_source, TitleSource::ByHand);
-    assert_eq!(
-        first,
-        RenameOutcome::Renamed(AtRevision {
-            value: AcceptedTitle(Title::typed("Alpha one").unwrap()),
-            revision: stored.rev.get()
-        })
-    );
+    assert_eq!(stored.title.as_deref(), Some("Alpha one"));
+    assert_eq!(first, RenameOutcome::Renamed);
     let mut feed = hub.subscribe_feed();
     assert_eq!(chats.rename(chat("Alpha one")).await.unwrap(), first);
     assert!(feed.try_recv().is_err());
-    let RenameOutcome::Renamed(second) = chats.rename(chat("Beta")).await.unwrap() else { panic!() };
-    assert!(second.revision > stored.rev.get());
+    assert_eq!(chats.rename(chat("Beta")).await.unwrap(), RenameOutcome::Renamed);
     let notice = feed.try_recv().unwrap();
-    assert!(matches!(notice.as_ref(), HubNotice::Session(row) if row.title.as_deref() == Some("Beta")));
+    let HubNotice::Session(row) = notice.as_ref() else { panic!() };
+    assert_eq!(row.title.as_deref(), Some("Beta"));
+    assert!(row.rev > stored.rev);
     assert!(feed.try_recv().is_err());
 
     let long = "界".repeat(Title::MOST_TYPED_CHARS);
-    assert!(matches!(workspaces.rename(workspace(&format!("  {long}\n"))).await.unwrap(), RenameOutcome::Renamed(_)));
+    assert_eq!(workspaces.rename(workspace(&format!("  {long}\n"))).await.unwrap(), RenameOutcome::Renamed);
     let before = hub.store().current_rev().unwrap();
     for (text, refusal) in [
         (" \n\u{200b} ".to_string(), RenameOutcome::EmptyTitle),

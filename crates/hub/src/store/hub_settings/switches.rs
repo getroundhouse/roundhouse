@@ -9,7 +9,7 @@ use crate::store::{Store, StoreError};
 
 pub(crate) enum SwitchEdit {
     TimedOut,
-    Applied { changed: bool, settings: Box<HubSettings> },
+    Applied(Box<HubSettings>),
     Unavailable,
 }
 
@@ -24,23 +24,23 @@ impl Store {
         let tx = writer.transaction().map_err(StoreError::from)?;
         authorize()?;
         let Some(change) = available else { return Ok(SwitchEdit::Unavailable) };
-        let (settings, changed) = update(&tx, change)?;
+        let settings = update(&tx, change)?;
         tx.commit().map_err(StoreError::from)?;
-        Ok(SwitchEdit::Applied { changed, settings: Box::new(settings) })
+        Ok(SwitchEdit::Applied(Box::new(settings)))
     }
 
     #[cfg(test)]
     pub(crate) fn change_hub_settings(&self, change: &HubSettingsChange) -> Result<HubSettings, ApiError> {
         let mut writer = crate::store::lock(&self.writer);
         let tx = writer.transaction().map_err(StoreError::from)?;
-        let (settings, _) = update(&tx, change)?;
+        let settings = update(&tx, change)?;
         tx.commit().map_err(StoreError::from)?;
         Ok(settings)
     }
 }
 
-fn update(tx: &Transaction<'_>, change: &HubSettingsChange) -> Result<(HubSettings, bool), StoreError> {
-    let changed = tx.execute(
+fn update(tx: &Transaction<'_>, change: &HubSettingsChange) -> Result<HubSettings, StoreError> {
+    tx.execute(
         "UPDATE hub_settings SET
             keep_awake = coalesce(?1, keep_awake),
             allow_asked_in_full_access = coalesce(?2, allow_asked_in_full_access),
@@ -61,5 +61,5 @@ fn update(tx: &Transaction<'_>, change: &HubSettingsChange) -> Result<(HubSettin
             change.local_project_github
         ],
     )?;
-    Ok((hub_settings(tx)?, changed != 0))
+    Ok(hub_settings(tx)?)
 }

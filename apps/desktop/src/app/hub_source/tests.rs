@@ -24,7 +24,7 @@ fn older_idle_hub() -> HubStatus {
         started_by: None,
         build_number: Some(1),
         running_setups: 0,
-        requests: 1,
+        requests: 0,
         keeping_awake: false,
         keeps_workers: false,
         oldest_protocol_version: None,
@@ -96,7 +96,7 @@ fn restarts() -> Vec<(&'static str, HubStatus, Option<u64>, [bool; 3])> {
         ("a setup running", HubStatus { running_setups: 1, ..idle() }, Some(2), ASKED),
         // Replacing it would end its shell.
         ("a terminal open", HubStatus { open_terminals: 1, ..idle() }, Some(2), ASKED),
-        ("a request under way", HubStatus { requests: 2, ..idle() }, Some(2), ASKED),
+        ("a request under way", HubStatus { requests: 1, ..idle() }, Some(2), ASKED),
         // One that stops its workers waits until it's idle.
         ("busy", busy.clone(), Some(2), ASKED),
         // Since a restart stops none of its agents, what's running on it doesn't matter.

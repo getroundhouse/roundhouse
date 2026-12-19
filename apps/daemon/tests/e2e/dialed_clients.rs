@@ -94,8 +94,8 @@ fn performance_stats_measure_both_connections_to_the_local_hub_in_one_round() {
     let until = Instant::now() + TIMEOUT;
     let status = rrpc::Pending::new(until, Box::pin(hub.status().unwrap().snapshot())).wait().unwrap();
     let watch = rrpc::Pending::new(until, Box::pin(hub.status().unwrap().watch())).wait().unwrap();
-    assert_eq!(status.hub_version, hub.hub_version());
-    assert_eq!(watch.initial.hub_version, status.hub_version);
+    assert_eq!(status.reading.hub_version, hub.hub_version());
+    assert_eq!(watch.initial.reading.hub_version, status.reading.hub_version);
     assert!(watch.ready());
     let app = hub.network().network.unwrap();
     assert!(app.received > before.received && app.sent > before.sent);

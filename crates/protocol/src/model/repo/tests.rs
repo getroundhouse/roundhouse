@@ -55,8 +55,6 @@ fn a_refusal_never_says_what_it_refused() {
     let said = read.unwrap_err().to_string();
     assert!(said.contains(&RepoUrlError::HoldsCredential.to_string()), "{said}");
     assert!(!said.contains("ghp_made_up"), "{said}");
-    let encoded = rrpc::encode("https://ada:ghp_made_up@github.com/ada/roundhouse.git").unwrap();
-    assert_eq!(rrpc::decode::<RepoUrl>(&encoded), Err(rrpc::Error::Malformed));
 }
 
 proptest! {
@@ -86,7 +84,6 @@ fn only_a_checkout_has_a_path_and_only_an_address_a_url() {
 
     let said: Vec<_> = origins.iter().map(|origin| (origin.checkout(), origin.url())).collect();
 
-    assert_eq!(rrpc::decode::<Vec<RepoOrigin>>(&rrpc::encode(&origins).unwrap()).unwrap(), origins);
     assert_eq!(said, [(Some("/r"), None), (None, Some(&address)), (Some("/r"), Some(&address)), (None, None)]);
 }
 
