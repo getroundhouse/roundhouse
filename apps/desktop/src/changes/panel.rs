@@ -5,15 +5,15 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, InteractiveElement as _, IntoElement, ParentElement, Render, Role,
-    SharedString, StatefulInteractiveElement as _, Styled, Subscription, TestSupportExt as _, Window, div,
-    uniform_list,
+    AnyElement, App, Context, ElementId, Entity, EventEmitter, InteractiveElement as _, IntoElement, ParentElement,
+    Render, Role, SharedString, StatefulInteractiveElement as _, Styled, Subscription, TestSupportExt as _, Window,
+    div, uniform_list,
 };
 use look::{IconSizing as _, LineText, Placed, Typeset as _};
 use rows::Layout;
 
 use super::{comments_mark, rows};
-use crate::file_tree::{Folder, List, Row, chain, folder_row, row_frame, split};
+use crate::file_tree::{Folder, List, Row, chain, changes_file_frame, folder_row, split};
 use crate::patch::FileStatus;
 use crate::review::{ChangedEntry, ChangedRow, Review};
 use crate::shared_choice::{choose, chosen};
@@ -282,7 +282,11 @@ fn file_row(
     let status = status_icon(file.status, window, cx);
     let comments = comments_mark::mark(&path, comments, line_text, window, cx);
     let entry = file.entry();
-    row_frame(id, List::Changes, depth, showing, window)
+    let frame = match layout {
+        Layout::List => look::list_row(ElementId::Name(id.into()), look::RowSize::Small).chosen(showing),
+        Layout::Tree => changes_file_frame(id, depth, showing, window),
+    };
+    frame
         .child(label)
         .child(
             h_flex()

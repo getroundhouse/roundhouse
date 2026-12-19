@@ -41,7 +41,7 @@ impl List {
     }
 }
 
-pub(crate) fn row_frame(id: String, list: List, depth: usize, showing: bool, window: &Window) -> look::ListRow {
+fn row_frame(id: String, list: List, depth: usize, extra: Pixels, showing: bool, window: &Window) -> look::ListRow {
     let guides = (0..depth).map(move |level| {
         div()
             .absolute()
@@ -51,7 +51,7 @@ pub(crate) fn row_frame(id: String, list: List, depth: usize, showing: bool, win
             .child(look::line().down())
     });
     look::list_row(ElementId::Name(id.into()), look::RowSize::Small)
-        .indent(list.inset(depth, window) - PADDING.size())
+        .indent(list.inset(depth, window) - PADDING.size() + extra)
         .chosen(showing)
         .children(guides)
 }
@@ -65,7 +65,13 @@ pub(crate) fn file_frame(
     window: &Window,
     cx: &App,
 ) -> look::ListRow {
-    row_frame(id, List::AllFiles, depth, showing, window).child(file_icon(path, window, cx))
+    row_frame(id, List::AllFiles, depth, px(0.0), showing, window).child(file_icon(path, window, cx))
+}
+
+/// Changes has no file icons, so each file reserves the chevron's slot to line up with a folder's icon at the same
+/// depth and stay clear of a sibling folder's guide.
+pub(crate) fn changes_file_frame(id: String, depth: usize, showing: bool, window: &Window) -> look::ListRow {
+    row_frame(id, List::Changes, depth, CHEVRON.size(window) + GAP.size(), showing, window)
 }
 
 /// The folder a row is for. Its names are each folder's on the way down, where a row stands for several.
@@ -88,7 +94,7 @@ pub(crate) fn folder_row(
     let colors = look::colors(cx);
     let muted = colors.text_muted;
     let chevron = if open { IconName::ChevronDown } else { IconName::ChevronRight };
-    row_frame(id, list, depth, chosen, window)
+    row_frame(id, list, depth, px(0.0), chosen, window)
         .when(list == List::Changes, |d| {
             d.child(Icon::new(chevron).sized(CHEVRON, window).text_color(colors.text_faint))
         })
