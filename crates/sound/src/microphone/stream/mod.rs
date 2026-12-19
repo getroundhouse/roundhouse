@@ -4,8 +4,10 @@ mod elsewhere;
 mod ios;
 #[cfg(any(target_os = "ios", test))]
 mod route;
+#[cfg(target_os = "ios")]
+mod unit;
 
 #[cfg(not(target_os = "ios"))]
-pub(super) use elsewhere::{Session, name};
+pub(super) use elsewhere::Stream;
 #[cfg(target_os = "ios")]
-pub(super) use ios::{Session, name};
+pub(super) use ios::Stream;

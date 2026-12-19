@@ -64,7 +64,7 @@ In a chat, the microphone is at the end of the row under the prompt. The phone h
 
 Until you choose, tapping the microphone offers to turn dictation on, with **Turn on** and **Hide the microphone**, as on a computer. You can choose in the phone's Settings too, from the gear in the workspaces list, where Dictation is Ask first, On or Off, with its language and **Delete the model**. On mobile data, turning it on asks whether to download the model now, or wait for Wi-Fi. The download stops while Roundhouse isn't open, and goes on from there when you're back, so keep it open until it's done. On an iPhone or iPad without enough memory for the model, there's no microphone.
 
-To choose a microphone, touch and hold the mic in the composer or open **Settings › Voice › Microphone**. **System default** lets iOS choose. If a microphone you picked disconnects, Roundhouse asks you to reconnect it or choose another before dictating.
+To choose a microphone, touch and hold the mic in the composer or open **Settings › Voice › Microphone**. **System default** lets iOS choose. If a microphone you picked disconnects, Roundhouse asks you to reconnect it or choose another before dictating. If it disconnects while you're dictating, dictation carries on with the microphone iOS moves to.
 
 Tap the microphone and talk. What's heard shows under what you've typed, and Cancel and Finish dictation take the place of the row under the prompt. The arrow sends once the last of what you said has gone in. The first time, iOS asks whether Roundhouse may use the microphone. If you didn't allow it, a message says so, with **Open Settings**, where you can.
 

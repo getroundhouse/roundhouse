@@ -1,38 +1,40 @@
-//! CPAL exposes one logical iOS input. The app's audio session chooses the physical port behind it.
+//! The app's audio session chooses the physical input, and one audio unit hears whichever it routes to.
 
 use std::ptr::NonNull;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use cpal::traits::HostTrait as _;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_avf_audio::{
     AVAudioSession, AVAudioSessionCategoryOptions as Options, AVAudioSessionCategoryPlayAndRecord,
     AVAudioSessionInterruptionNotification, AVAudioSessionInterruptionType, AVAudioSessionInterruptionTypeKey,
-    AVAudioSessionModeDefault, AVAudioSessionPortBuiltInMic, AVAudioSessionPortDescription as Port,
-    AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReason, AVAudioSessionRouteChangeReasonKey,
-    AVAudioSessionSetActiveOptions,
+    AVAudioSessionMediaServicesWereLostNotification, AVAudioSessionModeDefault, AVAudioSessionPortBuiltInMic,
+    AVAudioSessionPortDescription as Port, AVAudioSessionRouteChangeNotification, AVAudioSessionSetActiveOptions,
 };
 use objc2_foundation::{NSError, NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSString};
 use parking_lot::Mutex;
 
+use super::unit::Unit;
 use crate::microphone::capture::check_opening;
-use crate::microphone::{MicrophoneChoice, MicrophoneError, MicrophoneOptions, Microphones};
+use crate::microphone::{InputDevice, MicrophoneChoice, MicrophoneError, MicrophoneOptions, Microphones};
+use crate::resample::Resampler;
 
-pub(in crate::microphone) struct Session {
+pub(in crate::microphone) struct Stream {
+    // Dropped in this order: the unit stops before the session lets go of the microphone.
+    _unit: Unit,
+    _session: Session,
+}
+
+struct Session {
     _interrupted: Observer,
-    _changed: Option<Observer>,
+    _lost: Observer,
     // Stop observing before releasing the route, which can itself post a notification.
     _lease: Lease,
 }
 
 struct Lease;
-
-/// How long a start waits for activation's route change. Long enough for a phone under load, and short enough that a
-/// start iOS posts none for is held up only briefly.
-const ACTIVATION_CHANGE: Duration = Duration::from_secs(1);
 
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
@@ -93,8 +95,21 @@ fn current() -> Option<MicrophoneChoice> {
     inputs.firstObject().map(|port| describe(&port))
 }
 
-pub(in crate::microphone) fn name(_: &cpal::Device) -> Option<String> {
-    current().map(|mic| mic.name)
+/// What the session gives now. The unit keeps to this rate and these channels when the route changes.
+fn input(session: &AVAudioSession) -> Result<InputDevice, MicrophoneError> {
+    // SAFETY: getters of the app's session, which take calls from any thread.
+    let (rate, channels) = unsafe { (session.sampleRate(), session.inputNumberOfChannels()) };
+    let channels = u16::try_from(channels).ok().filter(|&channels| channels > 0).ok_or(MicrophoneError::Missing)?;
+    Ok(InputDevice { name: current().map(|mic| mic.name), sample_rate: hertz(rate), channels })
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a sample rate is a whole number, never below zero and far below 2^32"
+)]
+fn hertz(rate: f64) -> u32 {
+    rate as u32
 }
 
 fn shared() -> Retained<AVAudioSession> {
@@ -124,16 +139,41 @@ fn configure(session: &AVAudioSession, options: Options) -> Result<(), Microphon
     unsafe { session.setCategory_mode_options_error(category, mode, options) }.map_err(|e| refused(&e))
 }
 
+impl Stream {
+    #[expect(clippy::needless_pass_by_value, reason = "as the desktop's takes them, which keeps the chosen name")]
+    pub(in crate::microphone) fn open(
+        rate: u32,
+        options: MicrophoneOptions,
+        closed: &flume::Receiver<()>,
+        mut heard: impl FnMut(Vec<f32>) + Send + 'static,
+        failed: impl FnMut(MicrophoneError) + Send + 'static,
+    ) -> Result<(Self, InputDevice), MicrophoneError> {
+        let failed = Mutex::new(failed);
+        let session = Session::start(&options, closed, move |error| (failed.lock())(error))?;
+        check_opening(closed)?;
+        let input = input(&shared())?;
+        let mut resampler = Resampler::new(input.sample_rate, input.channels, rate);
+        let unit = Unit::start(input.sample_rate, input.channels, move |samples| heard(resampler.push(samples)))?;
+        Ok((Self { _unit: unit, _session: session }, input))
+    }
+}
+
 impl Session {
-    pub(in crate::microphone) fn start(
+    /// Calls `failed` for what ends a recording. A change of route doesn't, even one away from a chosen microphone:
+    /// the recording goes on with whichever input the system moves to, so what's been said isn't lost.
+    fn start(
         recording: &MicrophoneOptions,
         closed: &flume::Receiver<()>,
         failed: impl Fn(MicrophoneError) + Send + Sync + 'static,
-    ) -> Result<(Self, cpal::Device), MicrophoneError> {
+    ) -> Result<Self, MicrophoneError> {
         // SAFETY: AVFAudio initializes the notification names once when loaded.
-        let (Some(interrupt), Some(route)) =
-            (unsafe { (AVAudioSessionInterruptionNotification, AVAudioSessionRouteChangeNotification) })
-        else {
+        let (Some(interrupt), Some(lost), Some(route)) = (unsafe {
+            (
+                AVAudioSessionInterruptionNotification,
+                AVAudioSessionMediaServicesWereLostNotification,
+                AVAudioSessionRouteChangeNotification,
+            )
+        }) else {
             return Err(MicrophoneError::Failed("can't observe the microphone".to_string()));
         };
         let failed = Arc::new(failed);
@@ -143,24 +183,11 @@ impl Session {
                 taken(MicrophoneError::Interrupted);
             }
         });
+        let lost = Observer::new(lost, move |_| {
+            failed(MicrophoneError::Failed("the system's audio restarted".to_string()));
+        });
         let lease = Lease::take(recording, route, closed)?;
-        let changed = if let Some(mic) = &recording.choice {
-            let selected = mic.clone();
-            let observer = Observer::new(route, move |_| {
-                if !is_current(&selected) {
-                    failed(MicrophoneError::Disconnected(selected.name.clone()));
-                }
-            });
-            // Close the gap between selecting a port and subscribing to subsequent changes.
-            if !is_current(mic) {
-                return Err(MicrophoneError::Disconnected(mic.name.clone()));
-            }
-            Some(observer)
-        } else {
-            None
-        };
-        let device = cpal::default_host().default_input_device().ok_or(MicrophoneError::Missing)?;
-        Ok((Self { _interrupted: interrupted, _changed: changed, _lease: lease }, device))
+        Ok(Self { _interrupted: interrupted, _lost: lost, _lease: lease })
     }
 }
 
@@ -183,14 +210,6 @@ impl Lease {
         }
         let session = shared();
         let before = Settings::of(&session);
-        // CPAL ends a stream that hears a category change, and iOS can post activation's before or after `setActive`
-        // returns. So listen from before the category is set, and build no stream until the change has arrived.
-        let (notify, recategorized) = flume::bounded(1);
-        let _observer = Observer::new(route, move |notification| {
-            if category_changed(notification) {
-                let _ = notify.try_send(());
-            }
-        });
         configure(&session, options(pause_media))?;
         if let Some(mic) = choice {
             let port = find(&session, mic)?;
@@ -205,7 +224,6 @@ impl Lease {
         // SAFETY: changes to the app's session are serialized by HELD.
         unsafe { session.setActive_error(true) }.map_err(|e| refused(&e))?;
         let active = Held { count: 1, pause_media, input: choice.map(|mic| mic.id.clone()), _restore: before };
-        super::route::changed(&recategorized, closed, Instant::now() + ACTIVATION_CHANGE)?;
         if let Some(mic) = choice {
             select(&session, mic, route, closed)?;
         }
@@ -216,10 +234,6 @@ impl Lease {
 
 fn find(session: &AVAudioSession, mic: &MicrophoneChoice) -> Result<Retained<Port>, MicrophoneError> {
     mic.find(available(session).into_iter().map(|port| (describe(&port).id, port)), |_| true)
-}
-
-fn is_current(mic: &MicrophoneChoice) -> bool {
-    current().is_some_and(|port| port.id == mic.id)
 }
 
 fn select(
@@ -313,14 +327,6 @@ fn began(notification: &NSNotification) -> bool {
     // SAFETY: as in `Session::start`.
     let kind = number(notification, unsafe { AVAudioSessionInterruptionTypeKey });
     kind.is_some_and(|kind| AVAudioSessionInterruptionType(kind) == AVAudioSessionInterruptionType::Began)
-}
-
-fn category_changed(notification: &NSNotification) -> bool {
-    // SAFETY: as in `Session::start`.
-    let reason = number(notification, unsafe { AVAudioSessionRouteChangeReasonKey });
-    reason.is_some_and(|reason| {
-        AVAudioSessionRouteChangeReason(reason) == AVAudioSessionRouteChangeReason::CategoryChange
-    })
 }
 
 fn number(notification: &NSNotification, key: Option<&NSString>) -> Option<usize> {
