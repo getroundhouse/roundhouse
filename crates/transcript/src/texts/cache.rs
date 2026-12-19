@@ -8,11 +8,11 @@ use std::sync::Arc;
 use at::{Among, Of, Place, TextAt};
 use client_core::session_log::{Row, SessionLog};
 use element::ProseElement;
-use gpui_kit::{AnyElement, App, ElementId, IntoElement, SharedString, Task};
+use gpui_kit::{AnyElement, App, ElementId, IntoElement, Task};
 use moves::Places;
 use parse::{Leaf, Parsed};
 
-use super::{Draws, Written, at, dimming, element, moves, parse};
+use super::{Draws, PlainText, Written, at, dimming, element, moves, parse};
 use crate::images_apart::images_apart;
 use crate::selection::Selection;
 
@@ -56,7 +56,7 @@ pub(super) enum Text {
     /// before, and a copy has that, or else `read`.
     Parsing { source: String, was: Option<Rc<Parsed>>, read: Option<Arc<[Leaf]>>, _task: Task<()> },
     /// Not parsed.
-    Plain { said: SharedString },
+    Plain { said: PlainText },
 }
 
 impl Text {
@@ -94,9 +94,8 @@ impl Text {
 pub(crate) enum Leaves {
     /// Each image or reference is an [`ATOM`](super::ATOM), which a copy and find have as what it says.
     Markdown(Arc<[Leaf]>),
-    /// One leaf, what it says as find searches it, however it's laid out. It has no images, so an [`ATOM`](super::ATOM)
-    /// in it is a character it says.
-    Plain(SharedString),
+    /// One leaf with tabs as drawn. It has no images, so an [`ATOM`](super::ATOM) in it is a character it says.
+    Plain(PlainText),
 }
 
 impl Leaves {
@@ -104,7 +103,7 @@ impl Leaves {
         let leaf = usize::try_from(leaf).ok()?;
         match self {
             Leaves::Markdown(leaves) => leaves.get(leaf).map(Leaf::shows),
-            Leaves::Plain(said) => (leaf == 0).then_some(said.as_ref()),
+            Leaves::Plain(said) => (leaf == 0).then_some(said.shown.as_ref()),
         }
     }
 
@@ -119,7 +118,7 @@ impl Leaves {
     pub(crate) fn each(&self) -> impl Iterator<Item = &str> {
         let (markdown, plain) = match self {
             Leaves::Markdown(leaves) => (Some(leaves.iter().map(Leaf::shows)), None),
-            Leaves::Plain(said) => (None, Some(said.as_ref())),
+            Leaves::Plain(said) => (None, Some(said.shown.as_ref())),
         };
         markdown.into_iter().flatten().chain(plain)
     }

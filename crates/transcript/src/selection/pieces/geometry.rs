@@ -24,6 +24,17 @@ impl Piece {
 }
 
 impl Pieces {
+    /// The byte lengths are known before the layouts have been measured.
+    pub(crate) fn stacked(lines: Vec<(usize, TextLayout)>) -> Self {
+        let mut start = 0;
+        let pieces = lines.into_iter().map(|(len, layout)| {
+            let piece = Piece { start, layout };
+            start += len + 1;
+            piece
+        });
+        Self(pieces.collect())
+    }
+
     pub(crate) fn whole(layout: TextLayout) -> Self {
         Self(Rc::from([Piece { start: 0, layout }]))
     }

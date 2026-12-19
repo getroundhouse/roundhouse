@@ -84,9 +84,9 @@ Three or more calls to the same tool in a row can share one line with a count. O
 
 ![Browser calls, each saying what it did, and one that failed saying why](../../../spec/screens/tool-browser.png)
 
-- **Hovering an edit shows its diff,** without opening it.
+- **Hover over an edit or its filename** to [preview that step](../../guides/inspect-an-edit.md). Scroll in the preview to see the rest. Click the filename to see the workspace diff or click the row to keep the edit open and copy added lines.
 - **You can select text in an opened call,** such as a URL in a tool's JSON input, a command and what it printed, what went wrong, or a question and its answer. Dragging from one reply into the next includes the calls open between them. `Cmd-A` includes every open call.
-  Selection skips a file's numbered lines, a diff, a search's matching lines, a web search's pages, what a fetch asked, what you told the agent when you denied a call, and output over 16 KB.
+  Selection skips a search's matching lines, a web search's pages, what a fetch asked, what you told the agent when you denied a call, and output over 16 KB.
 - **A command has a button that copies all of it,** to run elsewhere.
 - **An image a call sent back, such as one it read, opens with a click,** as big as it is, up to what fits in the window, and [zooms and moves](#an-opened-image) there. Escape or a click closes it.
 

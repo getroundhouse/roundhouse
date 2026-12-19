@@ -153,15 +153,20 @@ fn the_view_chosen_shows_in_every_workspace(cx: &mut TestAppContext) {
     ui.click(DiffView::Split.id());
     assert_eq!(shown_as(&ui, &diff), DiffView::Split);
     assert!(ui.has(up_at_the_top()), "side by side folds as one column does");
-    ui.click(DiffView::WholeFile.id());
-    assert_eq!(shown_as(&ui, &diff), DiffView::WholeFile);
+    ui.click("diff-whole-file");
+    assert_eq!(shown_as(&ui, &diff), DiffView::Split);
     assert!(!ui.has(up_at_the_top()), "nothing folds in the whole file");
 
+    ui.click("diff-unified");
+    assert!(!ui.has(up_at_the_top()), "changing columns keeps unchanged lines visible");
+    ui.click("diff-whole-file");
+    assert!(ui.has(up_at_the_top()), "the second click folds them again");
+    ui.click("diff-split");
     ui.click(SharedString::from(format!("workspace-{second}")));
     ui.wait("the other workspace", |ui| ui.view().selected() == Some(&second) && ui.pane().is_some());
     let other = ui.open_changes();
     ui.open_diff_of(&other, "a.txt");
-    assert_eq!(shown_as(&ui, &other), DiffView::WholeFile, "a workspace opened since shows it too");
+    assert_eq!(shown_as(&ui, &other), DiffView::Split, "a workspace opened since shows it too");
 }
 
 #[gpui_kit::test]
@@ -280,4 +285,22 @@ fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut Tes
     ui.wait("a file that isn't Markdown", |ui| ui.cx.read_entity(&diff.file, |file, _| file.shows_line(2).is_some()));
     assert!(!ui.has(DiffView::Rendered.id()), "with no view rendered to choose");
     assert_eq!(rendered(&ui), None);
+}
+
+#[gpui_kit::test]
+fn switching_views_keeps_a_fold_and_a_comment_draft(cx: &mut TestAppContext) {
+    let (hub, mut ui, diff, _) = a_long_file_on_a_hub(cx);
+    let current = Vec::from_fn(40, |n| format!("line {}\n", n + 1)).concat().replace("line 30", "line thirty");
+    hub.set_worktree_file("long.txt", FileContents::Text { text: current, version: None });
+    ui.click(down_at_the_end());
+    ui.start_comment(&diff, "long.txt", 30);
+    ui.paste_text("Keep the number.");
+    ui.click("show-current-file");
+    ui.wait("the current file", |ui| ui.has("file-lines"));
+    ui.click("show-workspace-diff");
+    ui.wait("the diff again", |ui| ui.has("diff-lines"));
+    assert!(!ui.has(down_at_the_end()));
+    let draft = ui.cx.read_entity(&diff.file, FileDiff::writing).unwrap();
+    assert_eq!(draft.line, 30);
+    assert_eq!(draft.text, "Keep the number.");
 }

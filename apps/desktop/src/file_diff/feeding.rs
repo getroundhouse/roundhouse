@@ -12,12 +12,15 @@ use gpui_kit::{
 use super::draw::gutter;
 use super::feed::Format;
 use super::layout::{Band, Note, Row};
+use super::view::WholeFile;
 use super::{DiffView, FileDiff};
+use crate::shared_choice::chosen;
 
 /// The file and the view lines were made for.
 struct FedFor {
     path: SharedString,
     view: DiffView,
+    whole: WholeFile,
 }
 
 impl FileDiff {
@@ -27,14 +30,25 @@ impl FileDiff {
             return self.rows.clone();
         }
         let (Some(shown), Some(path)) = (&self.comparison.shown, self.path.clone()) else { return Arc::from([]) };
+        if let Some(line) = self.near
+            && let Some(old) = shown.file.unchanged(u32::MAX).iter().find_map(|gap| gap.to_old(line.get()))
+        {
+            let commit = self.review.read(cx).base_commit();
+            self.opened
+                .entry(path.clone())
+                .or_default()
+                .open(commit, old.saturating_sub(3).max(1)..old.saturating_add(4));
+        }
         let none = Opened::default();
         let opened = self.opened.get(&path).unwrap_or(&none);
-        let fed_for = FedFor { path, view: self.view(cx) };
+        let fed_for = FedFor { path, view: self.view(cx), whole: chosen(cx) };
         let format = if fed_for.view.split() { Format::Split } else { Format::Unified };
         let written = self.draft.as_ref().filter(|draft| self.path.as_ref() == Some(&draft.position.path));
         let marked = written.map(|draft| (draft.position.side, draft.position.line));
-        let (rows, building) =
-            shown.layout(opened, format, fed_for.view.everything(), &self.notes(cx), marked, gutter(window));
+        // The base can finish loading while these lines are being built. Only a layout made with it can tell
+        // whether a link to a line outside the patch needs to settle for a nearby line.
+        let settled = self.comparison.is_ready();
+        let (rows, building) = shown.layout(opened, format, fed_for.whole.0, &self.notes(cx), marked, gutter(window));
         self.rows = rows.clone();
         let fed = cx.background_spawn(building);
         self.feeding = Some(cx.spawn_in(window, async move |this, cx| {
@@ -42,7 +56,7 @@ impl FileDiff {
             let _ = this.update_in(cx, |t, window, cx| {
                 t.feeding = None;
                 if t.shows(&fed_for, cx) {
-                    t.put_lines(fed, window, cx);
+                    t.put_lines(fed, settled, window, cx);
                 }
             });
         }));
@@ -65,7 +79,9 @@ impl FileDiff {
 
     /// Whether `fed_for` is what shows, so lines made for it can go in.
     fn shows(&self, fed_for: &FedFor, cx: &App) -> bool {
-        self.path.as_ref() == Some(&fed_for.path) && self.view(cx) == fed_for.view
+        self.path.as_ref() == Some(&fed_for.path)
+            && self.view(cx) == fed_for.view
+            && chosen::<WholeFile>(cx) == fed_for.whole
     }
 
     pub(super) fn lines(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

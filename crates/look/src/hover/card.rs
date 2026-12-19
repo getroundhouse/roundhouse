@@ -5,11 +5,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::motion::{Presence, PresenceSample, Transition};
-use gpui_kit::base::{Popup, StyledExt as _, v_flex};
+use gpui_kit::base::{POPUP_PRIORITY, Popup, Positioner, StyledExt as _, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, ClickEvent, Div, ElementId, Entity, FocusHandle, InteractiveElement as _, IntoElement,
     MouseButton, MouseDownEvent, ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled as _, TestSupportExt as _, Window, div,
+    StyleRefinement, Styled as _, TestSupportExt as _, Window, deferred, div,
 };
 
 use super::keys::{KEY_CONTEXT, TabBack, TabOn};
@@ -36,6 +36,7 @@ pub(super) type OpenChange = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 pub struct HoverCard {
     id: ElementId,
     anchor: Anchor,
+    positioner: Option<Positioner>,
     trigger: Option<AnyElement>,
     trigger_style: StyleRefinement,
     content: Option<Content>,
@@ -59,6 +60,7 @@ impl HoverCard {
         Self {
             id: id.into(),
             anchor: Anchor::TopCenter,
+            positioner: None,
             trigger: None,
             trigger_style: StyleRefinement::default(),
             content: None,
@@ -74,6 +76,14 @@ impl HoverCard {
     #[must_use]
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
+        self
+    }
+
+    /// Positions a hover preview independently of its trigger. Touch and dismissible cards use the trigger
+    /// to tell which presses are outside it and keep the usual popup placement.
+    #[must_use]
+    pub fn positioned_by(mut self, positioner: Positioner) -> Self {
+        self.positioner = Some(positioner);
         self
     }
 
@@ -140,19 +150,8 @@ impl RenderOnce for HoverCard {
         });
         let in_card = focus.as_ref().map(|focus| focus.card.clone());
         let touch = Input::of(window) == Input::Touch;
-        // As big as the box `trigger_style` lays out, so what it's for can fill that, as a tab fills its bar's height.
-        let trigger = div().id("trigger").size_full().children(self.trigger);
-        let trigger = if touch {
-            trigger.on_click(window.listener_for(&shown, |shown, _: &ClickEvent, window, cx| shown.tapped(window, cx)))
-        } else {
-            trigger
-                .on_hover(window.listener_for(&shown, |shown, on: &bool, window, cx| shown.on_trigger(*on, window, cx)))
-        };
-        let trigger = if self.dismissible && open {
-            trigger.capture_key_down(window.listener_for(&shown, Shown::escape))
-        } else {
-            trigger
-        };
+        let dismissible = self.dismissible && open;
+        let trigger = trigger(&shown, self.trigger, dismissible, window);
         let trigger = match (focus, self.on_focus) {
             (Some(focus), Some(said)) => trigger
                 .role(said.role)
@@ -169,21 +168,51 @@ impl RenderOnce for HoverCard {
             let duration = if open { motion::OPENS } else { motion::CLOSES };
             Presence::new(self.id.clone(), open).transition(Transition::new(duration)).sample(window, cx)
         });
+        let showing = presence.map_or(open, PresenceSample::should_render);
+        let card = self.content.filter(|_| showing).map(|content| {
+            let hold = HoldOpen { shown: shown.downgrade(), opening };
+            around_content(&shown, in_card, dismissible, window)
+                .opacity(presence.map_or(1.0, |frame| frame.progress))
+                .child(content(&hold, window, cx))
+        });
+        if let Some(positioner) = self.positioner.filter(|_| !touch && !self.dismissible) {
+            let placed = card.map(|card| deferred(positioner.occlude().child(card)).with_priority(POPUP_PRIORITY));
+            return div()
+                .id(self.id)
+                .refine_style(&self.trigger_style)
+                .child(trigger)
+                .children(placed)
+                .into_any_element();
+        }
         let popup = Popup::new(self.id, trigger)
             .refine_style(&self.trigger_style)
             .anchor(self.anchor)
             .offset(Space::XSmall.size())
             .flip();
-        let showing = presence.map_or(open, PresenceSample::should_render);
-        let Some(content) = self.content.filter(|_| showing) else { return popup };
-        let hold = HoldOpen { shown: shown.downgrade(), opening };
-        let dismissible = self.dismissible && open;
         let popup =
             if dismissible || touch { popup.on_position(move |_, bounds| trigger_at.set(Some(bounds))) } else { popup };
-        let around =
-            around_content(&shown, in_card, dismissible, window).opacity(presence.map_or(1.0, |frame| frame.progress));
-        popup.content(around.child(content(&hold, window, cx)))
+        match card {
+            Some(card) => popup.content(card),
+            None => popup,
+        }
+        .into_any_element()
     }
+}
+
+fn trigger(
+    shown: &Entity<Shown>,
+    content: Option<AnyElement>,
+    dismissible: bool,
+    window: &Window,
+) -> gpui_kit::Stateful<Div> {
+    // As big as the box `trigger_style` lays out, so what it's for can fill that, as a tab fills its bar's height.
+    let trigger = div().id("trigger").size_full().children(content);
+    let trigger = if Input::of(window) == Input::Touch {
+        trigger.on_click(window.listener_for(shown, |shown, _: &ClickEvent, window, cx| shown.tapped(window, cx)))
+    } else {
+        trigger.on_hover(window.listener_for(shown, |shown, on: &bool, window, cx| shown.on_trigger(*on, window, cx)))
+    };
+    if dismissible { trigger.capture_key_down(window.listener_for(shown, Shown::escape)) } else { trigger }
 }
 
 /// What holds a card's content, in front of what's under it, so the pointer on the card isn't on that too.

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use client_core::unsaved_edit::State;
 use client_core::{Hub, Round};
 use code_view::CodeView;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, FocusHandle, Focusable,
@@ -19,7 +19,6 @@ use super::contents::Contents;
 use super::following::Following;
 use super::preview::{FilePreview, is_markdown};
 use crate::SaveFile;
-use crate::file_header::file_header;
 use crate::file_image::FileImage;
 use crate::shared_choice::Chosen;
 
@@ -28,6 +27,8 @@ pub struct FileView {
     pub(super) round: Round,
     pub(super) workspace_id: WorkspaceId,
     pub path: Option<SharedString>,
+    /// Explain the missing diff only when the person asked to see it.
+    pub(crate) reverted: bool,
     pub(super) contents: Contents,
     /// Where an image zooms and moves. It keeps the zoom as a file is read again, as where its lines are scrolled to
     /// is kept.
@@ -87,6 +88,7 @@ impl FileView {
             hub,
             workspace_id,
             path: None,
+            reverted: false,
             contents: Contents::Loading,
             _zooming: cx.observe(&zoomed, |_, _, cx| cx.notify()),
             zoomed,
@@ -263,40 +265,6 @@ impl FileView {
         {
             image.release(cx);
         }
-    }
-
-    pub(super) fn header(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let path = self.path.as_ref()?;
-        let about = |said: String| div().flex_none().text_color(look::colors(cx).text_muted).child(said);
-        let typed = self.says_of_typing().map(|says| about(says.to_string()).id("file-saving").test_support());
-        let end = match &self.contents {
-            Contents::Image(image) => Some(
-                h_flex()
-                    .gap(look::Space::Large)
-                    .child(about(image.describe()))
-                    .children(self.zoom_said(cx).map(about))
-                    .child(ImageView::zoom_switch(&self.zoomed, cx))
-                    .into_any_element(),
-            ),
-            Contents::Drawing(image, _) => Some(
-                h_flex()
-                    .gap(look::Space::Large)
-                    .child(about(image.describe()))
-                    .child(self.preview_switch(cx))
-                    .into_any_element(),
-            ),
-            Contents::Video(video) => Some(about(video.describe()).into_any_element()),
-            Contents::Lines(_) if is_markdown(path) => Some(self.preview_switch(cx)),
-            _ => None,
-        };
-        let end = match (typed, end) {
-            (Some(typed), Some(end)) => {
-                Some(h_flex().gap(look::Space::Large).child(typed).child(end).into_any_element())
-            }
-            (typed, end) => typed.map(IntoElement::into_any_element).or(end),
-        };
-        let options = self.lines_shown(cx).map(|_| crate::long_lines::menu());
-        Some(file_header(path, None, end.into_iter().chain(options), window, cx))
     }
 }
 

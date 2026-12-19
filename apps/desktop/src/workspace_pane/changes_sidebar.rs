@@ -145,10 +145,11 @@ impl WorkspacePane {
                 this.tell_tab(TabShown::read_failed, cx);
             }
             ReviewEvent::Counted(files) => this.tell_tab(|tab| tab.read(*files), cx),
-            ReviewEvent::Loaded => {}
+            ReviewEvent::Loaded => this.inspected(cx),
             ReviewEvent::NotSaved(saving) => this.give_back_writing(saving.clone(), cx),
         });
         let file_events = cx.subscribe(&file, |this, _, event: &FileDiffEvent, cx| match event {
+            FileDiffEvent::File => this.switch_to_file(cx),
             FileDiffEvent::AddToChat(text) => this.add_to_composer(text.clone(), cx),
             FileDiffEvent::Writing { at_once } => this.keep_writing(*at_once, cx),
             FileDiffEvent::Save(saving) => this.save_writing(saving.clone(), cx),
@@ -162,6 +163,7 @@ impl WorkspacePane {
             AllFilesEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
         });
         let viewer_events = cx.subscribe(&viewer, |this, _, event: &FileViewEvent, cx| match event {
+            FileViewEvent::Diff => this.switch_to_diff(cx),
             FileViewEvent::Saved => this.may_leave(cx),
             FileViewEvent::Blocked | FileViewEvent::Typed => this.stays(),
         });

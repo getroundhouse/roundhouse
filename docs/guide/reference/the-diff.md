@@ -39,6 +39,7 @@ Two tabs switch what it lists:
 Clicking a file shows it in the workspace's file tab: its diff from Changes, or the file as it is from All files.
 
 - **A workspace has one file tab, always the leftmost.** Clicking another file shows that one in the same tab.
+- **File and Diff** switch between the current file and its workspace diff when both exist. Clicking the filename on a [successful edit](../guides/inspect-an-edit.md) opens the workspace diff. Switching to Diff saves any edits you made in File.
 - **It covers the chat until a chat's tab is clicked,** and stays open behind the chats until it's closed.
 - **`Cmd-W` closes it while it shows,** and `Ctrl-Tab` comes to it after the last chat.
 - **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar.
@@ -76,10 +77,11 @@ A file opened from All files can be typed in, as in an editor, with a caret. A d
 - **Changes show with three lines either side,** and the lines between fold into a row that says how many there are.
 - **Arrows on that row show 20 more lines at a time,** or all of them when there are no more than 20.
 - **Lines added and removed are tinted green and red,** and the words that changed more strongly.
-- **A switch at the right end of the bar** shows the diff in one column, side by side, or as the whole file. Switching between one column and side by side keeps your place, and the find bar open.
+- **The icons in the middle of the bar** show the diff in one column or side by side. Switching layouts keeps your place and leaves the find bar open.
+- **The arrows beside the layout icons** show all unchanged lines or collapse them again. They work in either layout.
 - **A diff's lines select and copy as a file's do,** tabs and all. Side by side, what you select keeps to its side, and the two sides scroll as one.
 - **`Cmd-F` finds in the lines shown,** in both sides at once side by side. Folded lines aren't found until you open them.
-- **A Markdown file's diff can show rendered,** the fourth choice on the switch: what the change removed is struck through on red, and what it added is on green, each where it was. A paragraph that changed shows as it was, then as it is. A table shows once, with only the rows and columns that changed marked, and a row that changed shows once too, with the words it lost struck through before the words that took their place.
+- **Click the eye to see a Markdown diff rendered.** The text the change removed is struck through on red, and what it added is on green, each where it was. A paragraph that changed shows as it was, then as it is. A table shows once, with only the rows and columns that changed marked, and a row that changed shows once too, with the words it lost struck through before the words that took their place.
 - **The file shown is read again when it changes,** whoever changes it.
 - **What you've opened stays open** when the diff is read again.
 - **A file whose name isn't valid UTF-8, which Linux allows, shows no diff,** and says why in its place. Its row in Changes still shows its lines added and removed.
@@ -110,14 +112,14 @@ A changed image shows what it was and what it is. One bar above it chooses Side 
 
 ![A changed image, side by side](../../spec/screens/image-side-by-side.png)
 
-A changed SVG is compared the same way, as pictures. Source, at the end of its bar, shows its lines, where it takes comments, and Preview, at the end of the diff's views, shows its pictures again. It's the same switch an SVG or a Markdown file has in All files, so a choice in one place holds in the other.
+A changed SVG is compared the same way, as pictures. Choose Source to see the lines and comment on them. Click the eye to see the pictures again. It's the same switch an SVG or a Markdown file has in All files, so a choice in one place holds in the other.
 
 Any other file that isn't text says so, and takes no comments.
 
 ## A file opened from All files
 
 - **Its lines are numbered and highlighted for its language.** A file over 1 MB stays plain.
-- **A Markdown file shows rendered,** as the chat shows Markdown, and its text is selected as the chat's is, with `Shift` and an arrow too. The switch at the right end of the bar shows its source instead, and the choice holds for every Markdown file until the app quits.
+- **A Markdown file shows rendered,** as the chat shows Markdown, and its text is selected as the chat's is, with `Shift` and an arrow too. The code icon shows its source instead, and the choice holds for every Markdown file until the app quits.
 - **Click a file link in rendered Markdown to open it in the same tab.** A relative path starts in the Markdown file's folder, and a leading `/` starts at the top of the worktree. A web link opens in the browser.
 - **A rendered Markdown file shows the images and videos it points to in the worktree,** as they are now, and draws its Mermaid diagrams as a reply does. An address is from the file's folder, or from the top of the worktree when it starts with `/`. One on the web, or outside the worktree, doesn't show. A picture is read again as each turn ends, so one the agent changed shows as it is.
 - **An SVG shows as its picture,** with the same switch to its source. Markdown files and changed SVGs in the diff share the choice.

@@ -9,7 +9,7 @@ use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ElementId, HighlightStyle, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    SharedString, Styled, TestSupportExt as _, Window, div, px,
+    SharedString, Styled, TestSupportExt as _, TextLayout, Window, div, px,
 };
 use look::{Strength, Typeset as _};
 
@@ -20,6 +20,8 @@ use crate::calls::lines::{Mark, NumberedLine, Section};
 use crate::find::{self, Marks, Part, behind};
 use crate::log_block::{TAB, tabbed};
 use crate::scroll_area::ScrollArea;
+use crate::selection::Pieces;
+use crate::texts::PlainText;
 
 /// More than a block is for. Past this, the rest of a file is left to the diff and the editor.
 const SHOWN_LINES: usize = 300;
@@ -50,32 +52,39 @@ pub(super) fn lines(
 ) -> AnyElement {
     let id = part.element(toggle.key);
     let area = block::scroll_id(&id);
-    let marks = toggle.find.marks_of(&(toggle.key.clone(), part), || shown_text(sections).into());
+    let text = shown_text(sections);
+    let marks = toggle.marks(part, &text);
     let (shown, more) = fitted(sections, SHOWN_LINES);
     let (mut drawn, mut at) = (Vec::new(), 0);
+    let mut layouts = Vec::new();
     for (i, (section, shown)) in sections.iter().zip(shown).filter(|(_, shown)| *shown > 0).enumerate() {
         if i > 0 {
             drawn.push(gap(window, cx));
         }
         let lines = &section[..shown];
         let len = joined_len(lines);
-        drawn.extend(rows(language, lines, &marks.within(at, at + len), Some(&area), window, cx));
+        for (row, layout) in laid_out(language, lines, &marks.within(at, at + len), Some(&area), window, cx) {
+            drawn.push(row);
+            layouts.push(layout);
+        }
         at += len + 1;
     }
     let more = (more > 0).then(|| format!("and {}", count(more, "more line", "more lines")));
-    let part = div()
+    let body = div()
         .id(id.clone())
         .py(AROUND_LINES)
         .typeset_code(window, cx)
         .children(drawn)
         .when_some(more, |d, more| d.child(block::label(more, window, cx).pb(look::Space::Small)))
         .test_support();
-    scrolling(toggle, &id, part, window).into_any_element()
+    let pieces = Pieces::stacked(layouts);
+    let said = PlainText::expanding_tabs(text);
+    let body = block::selectable(toggle, part, &id, body.into_any_element(), said, pieces);
+    scrolling(toggle, &id, body, window).into_any_element()
 }
 
 pub(super) fn shown_text(sections: &[Section]) -> String {
-    let (shown, _) = fitted(sections, SHOWN_LINES);
-    let lines = sections.iter().zip(shown).flat_map(|(section, shown)| &section[..shown]);
+    let lines = sections.iter().flatten().take(SHOWN_LINES);
     lines.map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
 }
 
@@ -115,6 +124,17 @@ pub(super) fn rows(
     window: &Window,
     cx: &App,
 ) -> Vec<AnyElement> {
+    laid_out(language, lines, marks, area, window, cx).into_iter().map(|(row, _)| row).collect()
+}
+
+fn laid_out(
+    language: &str,
+    lines: &[NumberedLine],
+    marks: &Marks,
+    area: Option<&ElementId>,
+    window: &Window,
+    cx: &App,
+) -> Vec<(AnyElement, (usize, TextLayout))> {
     let text: SharedString = rows_text(lines).into();
     let spans = spans(language, &text);
     let mut start = 0;
@@ -136,7 +156,7 @@ fn row(
     area: Option<ElementId>,
     window: &Window,
     cx: &App,
-) -> AnyElement {
+) -> (AnyElement, (usize, TextLayout)) {
     let colors = look::colors(cx);
     let (tint, numbers) = match line.mark {
         Mark::Same => (None, colors.text_faint),
@@ -148,8 +168,9 @@ fn row(
     let here =
         marks.here().zip(marks.reveal()).map(|(range, reveal)| (tabbed(&line.text, range.start), reveal.clone()));
     let (text, styles) = expand_tabs(&line.text, &styles);
-    let text: SharedString = text.into();
-    h_flex()
+    let len = text.len();
+    let (code, layout) = find::styled(text.into(), styles, here, area);
+    let row = h_flex()
         .h(line_height(window))
         .flex_none()
         .border_l(BAR)
@@ -164,15 +185,9 @@ fn row(
                 .text_color(numbers)
                 .children(line.number.map(|n| n.to_string())),
         )
-        .child(
-            div()
-                .flex_none()
-                .pr(look::Space::Medium)
-                .whitespace_nowrap()
-                .text_color(colors.text)
-                .child(find::styled(text, styles, here, area)),
-        )
-        .into_any_element()
+        .child(div().flex_none().pr(look::Space::Medium).whitespace_nowrap().text_color(colors.text).child(code))
+        .into_any_element();
+    (row, (len, layout))
 }
 
 /// Colours are worked out on the line as it is, so without moving they'd fall short of where they belong, and could cut
@@ -186,7 +201,7 @@ fn expand_tabs(text: &str, styles: &[(Range<usize>, HighlightStyle)]) -> (String
     (text.replace('\t', TAB), styles)
 }
 
-fn gap(window: &Window, cx: &App) -> AnyElement {
+pub(super) fn gap(window: &Window, cx: &App) -> AnyElement {
     h_flex()
         .h(line_height(window))
         .border_l(BAR)

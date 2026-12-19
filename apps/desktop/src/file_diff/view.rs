@@ -10,30 +10,27 @@ pub enum DiffView {
     #[default]
     Unified,
     Split,
-    WholeFile,
     /// Each block removed is struck through on red, and each added is on green. Another file shows in one column while
     /// it's chosen.
     Rendered,
 }
 
 impl OnASwitch for DiffView {
-    const ALL: &'static [Self] = &[Self::Unified, Self::Split, Self::WholeFile, Self::Rendered];
+    const ALL: &'static [Self] = &[Self::Unified, Self::Split, Self::Rendered];
 
     fn id(self) -> &'static str {
         match self {
             Self::Unified => "diff-unified",
             Self::Split => "diff-split",
-            Self::WholeFile => "diff-whole-file",
             Self::Rendered => "diff-rendered",
         }
     }
 
     fn name(self) -> &'static str {
         match self {
-            Self::Unified => "Unified",
-            Self::Split => "Split",
-            Self::WholeFile => "Whole file",
-            Self::Rendered => "Rendered",
+            Self::Unified => "Show changes in one column",
+            Self::Split => "Show changes side by side",
+            Self::Rendered => "Show rendered Markdown",
         }
     }
 
@@ -41,14 +38,13 @@ impl OnASwitch for DiffView {
         match self {
             Self::Unified => Lucide::TextAlignStart,
             Self::Split => Lucide::Columns2,
-            Self::WholeFile => Lucide::FileText,
             Self::Rendered => Lucide::Eye,
         }
     }
 }
 
 impl DiffView {
-    const OF_LINES: &'static [Self] = &[Self::Unified, Self::Split, Self::WholeFile];
+    const OF_LINES: &'static [Self] = &[Self::Unified, Self::Split];
 
     /// Rendered only if it's Markdown, and otherwise in one column.
     pub(super) fn of(self, path: &str) -> Self {
@@ -62,8 +58,7 @@ impl DiffView {
     pub(super) fn split(self) -> bool {
         self == Self::Split
     }
-
-    pub(super) fn everything(self) -> bool {
-        self == Self::WholeFile
-    }
 }
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct WholeFile(pub(super) bool);

@@ -2,16 +2,14 @@
 //! grew looks bigger.
 
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
+    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render,
     SharedString, Styled as _, TestSupportExt as _, WeakEntity, Window, div, px,
 };
 use image_view::{PixelSize, Placed, fitted};
 use look::{Lined as _, Shaped as _, Typeset as _};
 
 use super::{Comparison, ImageDiff, Outcome, Shown, Side, comparison, has_lines_too, stacked};
-use crate::file_header::{bar, copy_path};
 use crate::file_image::FileImage;
 use crate::file_view::FilePreview;
 use crate::shared_choice::{OnASwitch as _, choose};
@@ -30,9 +28,7 @@ impl Render for ImageDiff {
             Drawn::Why(why) => look::nothing_to_show(why.clone()).into_any_element(),
         };
         let strip = self.told(&drawn).map(|told| strip(told, window, cx));
-        let lines_too = self.review.read(cx).file().is_some_and(has_lines_too);
-        let choices = choices(self.images().is_some(), lines_too, self.shown, &cx.weak_entity(), cx);
-        v_flex().size_full().child(header(self.path.clone(), choices, window, cx)).children(strip).child(body)
+        v_flex().size_full().children(strip).child(body)
     }
 }
 
@@ -149,42 +145,20 @@ fn strip(told: Told, window: &Window, cx: &App) -> Div {
         .children(changed)
 }
 
-/// How much faster the folders in its path give up their room than its name, so the name is cut short only once the
-/// folders are gone, and the choices stay whole.
-const FOLDERS_SHRINK: f32 = 1000.0;
-/// Room for `…/`, the least of the folders that's shown.
-const FOLDERS_LEAST: Pixels = px(16.0);
-
-fn header(path: Option<SharedString>, choices: Option<look::Switch>, window: &Window, cx: &App) -> impl IntoElement {
-    let muted = look::colors(cx).text_muted;
-    let path = path.unwrap_or_default();
-    let (within, name) = path.rsplit_once('/').map_or(("", path.as_ref()), |(within, name)| (within, name));
-    // Cut from the start, so the folder it's in shows longest, and never to less than `…/`, which a sliver of `…` would
-    // read as a dot.
-    // Against the name, which room left over once it's cut short would otherwise come between.
-    let mut folders = div().overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_right().text_color(muted);
-    if !within.is_empty() {
-        folders = folders.min_w(FOLDERS_LEAST).child(format!("{within}/"));
-    }
-    folders.style().flex_shrink = Some(FOLDERS_SHRINK);
-    let copy = (!path.is_empty()).then(|| copy_path(&path, window, cx));
-    let path = h_flex()
-        .min_w_0()
-        .child(folders)
-        .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(name.to_string()));
-    bar().child(path).children(copy).when_some(choices, look::Bar::end)
-}
-
-/// The ways to compare a pair of images, and the file tab's Source for a file with lines too. `None` when there's
-/// neither.
-fn choices(pair: bool, lines_too: bool, shown: Shown, view: &WeakEntity<ImageDiff>, cx: &App) -> Option<look::Switch> {
-    let switch = look::switch(look::SwitchKind::Trackless);
-    let switch = if pair { comparisons(switch, shown, view, cx) } else { switch };
-    let source = FilePreview::Source;
-    match (pair, lines_too) {
-        (_, true) => Some(switch.words(source.id(), source.name(), false, move |_, cx| choose(source, cx))),
-        (true, false) => Some(switch),
-        (false, false) => None,
+impl ImageDiff {
+    /// A pair has comparison controls. A drawing also has Source, even when only one side exists.
+    pub(crate) fn choices(view: &Entity<Self>, cx: &App) -> Option<look::Switch> {
+        let image = view.read(cx);
+        let pair = image.images().is_some();
+        let lines_too = image.review.read(cx).file().is_some_and(has_lines_too);
+        let switch = look::switch(look::SwitchKind::Trackless);
+        let switch = if pair { comparisons(switch, image.shown, &view.downgrade(), cx) } else { switch };
+        let source = FilePreview::Source;
+        match (pair, lines_too) {
+            (_, true) => Some(switch.words(source.id(), source.name(), false, move |_, cx| choose(source, cx))),
+            (true, false) => Some(switch),
+            (false, false) => None,
+        }
     }
 }
 

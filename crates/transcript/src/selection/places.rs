@@ -28,7 +28,7 @@ fn copied_of(leaves: &Leaves, leaf: u64, range: Range<usize>) -> Option<Cow<'_, 
             let says = leaves.get(usize::try_from(leaf).ok()?)?.says(range)?;
             Some(if says.contains(ATOM) { Cow::Owned(says.replace(ATOM, "")) } else { says })
         }
-        Leaves::Plain(_) => leaves.leaf(leaf)?.get(range).map(Cow::Borrowed),
+        Leaves::Plain(text) => text.copied(range),
     }
 }
 

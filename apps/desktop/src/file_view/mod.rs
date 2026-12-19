@@ -9,6 +9,7 @@ mod blocked;
 mod contents;
 mod editing;
 mod following;
+mod header;
 mod preview;
 mod reading;
 mod video;

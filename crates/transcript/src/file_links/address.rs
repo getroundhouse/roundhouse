@@ -8,7 +8,15 @@ use protocol::markdown_path;
 pub struct FileLink {
     pub path: String,
     pub line: Option<NonZeroU32>,
+    pub target: FileTarget,
     base: Base,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileTarget {
+    File,
+    Change,
+    Deletion,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +52,7 @@ impl<'a> Address<'a> {
         if path.is_empty() {
             return Self::Fragment;
         }
-        Self::File(FileLink { path: markdown_path::decoded(path), line, base })
+        Self::File(FileLink { path: markdown_path::decoded(path), line, target: FileTarget::File, base })
     }
 }
 
@@ -87,7 +95,12 @@ fn drive_path(path: &str) -> bool {
 impl FileLink {
     /// A tool or a saved attachment names a literal path. A colon, hash or percent sign belongs to the filename.
     pub fn from_worker(path: &str, first: Option<u32>) -> Self {
-        Self { path: path.to_owned(), line: first.and_then(NonZeroU32::new), base: Base::Markdown }
+        Self {
+            path: path.to_owned(),
+            line: first.and_then(NonZeroU32::new),
+            target: FileTarget::File,
+            base: Base::Markdown,
+        }
     }
 
     /// A reply's absolute path must belong to the worker's worktree. In a document, a leading slash names the

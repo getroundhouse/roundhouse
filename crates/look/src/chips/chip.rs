@@ -27,6 +27,7 @@ pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> C
         kind,
         size,
         label: None,
+        marked_label: None,
         names: names.into(),
         lines: None,
         changed: None,
@@ -49,6 +50,7 @@ pub struct Chip {
     size: ChipSize,
     names: SharedString,
     label: Option<SharedString>,
+    marked_label: Option<AnyElement>,
     lines: Option<(u32, Option<u32>)>,
     changed: Option<(usize, usize)>,
     gone: bool,
@@ -65,7 +67,7 @@ pub struct Chip {
 }
 
 enum Action {
-    Open(Box<dyn Fn(&mut App)>),
+    Open { open: Box<dyn Fn(&mut App)>, shares_hover: bool },
     Explain(SharedString),
 }
 
@@ -77,7 +79,15 @@ pub(crate) type Ink = fn(&Colors) -> Hsla;
 impl Chip {
     /// A link within a row. Opening the link leaves the row itself alone.
     pub fn on_click(mut self, id: ElementId, open: impl Fn(&mut App) + 'static) -> Self {
-        self.action = Some((id, Action::Open(Box::new(open))));
+        self.action = Some((id, Action::Open { open: Box::new(open), shares_hover: false }));
+        self
+    }
+
+    /// Keep a preview on the whole row open while the pointer crosses onto this link.
+    pub fn shares_hover(mut self) -> Self {
+        if let Some((_, Action::Open { shares_hover, .. })) = &mut self.action {
+            *shares_hover = true;
+        }
         self
     }
 
@@ -120,6 +130,12 @@ impl Chip {
     /// The words of a link to the file. Its path still decides the icon.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// The same label with the matches from Find marked on it.
+    pub fn marked_label(mut self, drawn: impl IntoElement) -> Self {
+        self.marked_label = Some(drawn.into_any_element());
         self
     }
 
@@ -262,7 +278,7 @@ impl RenderOnce for Chip {
             .truncate()
             .when(self.gone, |name| name.line_through().text_color(colors.text_muted))
             .when(self.leads_nowhere, |name| name.text_color(colors.text_muted))
-            .child(name);
+            .child(self.marked_label.unwrap_or_else(|| name.into_any_element()));
         let name = match &text {
             Some(text) => text.body.set(name.relative()),
             None => name.typeset(self.size.text(), window),
@@ -310,13 +326,14 @@ impl RenderOnce for Chip {
 impl Action {
     fn attach(self, chip: Div, id: ElementId, window: &Window, hover: Hsla) -> AnyElement {
         // The row behind a link has its own hover and click, even when the link can only explain why it's broken.
+        let shares_hover = matches!(self, Action::Open { shares_hover: true, .. });
         let chip = chip
             .id(id)
-            .block_mouse_except_scroll()
+            .when(!shares_hover, gpui_kit::InteractiveElement::block_mouse_except_scroll)
             .when(Input::of(window) == Input::Pointer, |chip| chip.hover(move |style| style.bg(hover)))
             .test_support();
         match self {
-            Action::Open(open) => chip.hand().role(Role::Link).on_click(move |_, _, cx| {
+            Action::Open { open, .. } => chip.hand().role(Role::Link).on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 open(cx);
             }),

@@ -34,6 +34,10 @@ enum SinceSummary {
 }
 
 impl Following {
+    pub(in crate::file_view) fn changed(&self) -> bool {
+        matches!(self.held, Some(Held::Changed(_)))
+    }
+
     /// Another file shows, which is read now, so nothing is known of it but what the summary says.
     pub(in crate::file_view) fn showing(&mut self, held: Option<Held>) {
         *self = Self { followed: held.clone(), held, in_front: self.in_front, ..Self::default() };

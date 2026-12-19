@@ -161,7 +161,9 @@ fn a_file_clicked_in_all_files_shows_as_it_is_in_the_file_tab(cx: &mut TestAppCo
 
     let diffed = (Showing::File, Some("src/lib.rs".to_string()), Some(Opened::Diff { untracked: false }));
     assert_eq!(tab(&ui), diffed, "the same tab");
-    assert_eq!(views(&ui), (Some("src/lib.rs".to_string()), None), "the diff in place of the file");
+    ui.wait("the diff in place of the file", |ui| ui.has("diff-lines"));
+    assert!(!ui.has("file-lines"), "the retained editor is hidden");
+    assert_eq!(views(&ui), (Some("src/lib.rs".into()), Some("src/lib.rs".into())), "both views of one file");
 }
 
 #[gpui_kit::test]

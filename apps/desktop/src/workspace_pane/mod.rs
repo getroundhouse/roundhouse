@@ -27,6 +27,7 @@ mod context;
 mod conversing;
 mod dictating;
 mod event;
+mod file_links;
 mod file_tab;
 mod finding;
 mod focus;

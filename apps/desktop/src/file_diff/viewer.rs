@@ -3,10 +3,12 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use code_view::{CodeView, DrawRows, LineControl, Lines};
 use gpui_kit::{App, ClipboardItem, Context, Entity, Focusable as _, SharedString, Window};
+use protocol::model::DiffSide;
 
 use super::FileDiff;
 use super::draw::{add_button, between};
@@ -49,6 +51,23 @@ fn new_viewer(drawn: &Shared, window: &mut Window, cx: &mut Context<FileDiff>) -
 }
 
 impl FileDiff {
+    /// A removed line has no position in the current file. Prefer the next survivor at a tie.
+    pub(crate) fn current_line(&self, cx: &App) -> Option<NonZeroU32> {
+        if !self.shows_lines(cx) {
+            return None;
+        }
+        let row = self.viewer.as_ref()?.read(cx).place(cx);
+        let drawn = self.between.borrow();
+        new_lines(drawn.at.last()?)
+            .min_by_key(|(i, _)| (i.abs_diff(row), *i < row))
+            .and_then(|(_, n)| NonZeroU32::new(n))
+    }
+
+    pub(crate) fn near(&mut self, line: NonZeroU32, cx: &mut Context<Self>) {
+        self.near = Some(line);
+        self.lay_out_again(cx);
+    }
+
     /// Measures `band` again, as what's in it changed, such as a comment's box as it's typed in.
     pub(super) fn measure_again(&self, band: &Band, cx: &mut App) {
         if let Some(viewer) = &self.viewer {
@@ -118,9 +137,17 @@ impl FileDiff {
 
     /// The fed lines show, one column or side by side, with what's drawn between them, in the same step. A file
     /// shown afresh starts over at its top.
-    pub(super) fn put_lines(&mut self, fed: Fed, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn put_lines(&mut self, fed: Fed, settled: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Fed { columns, bands } = fed;
         let (lines, at): (Vec<Lines>, Vec<Vec<CommentAt>>) = columns.into_iter().unzip();
+        let target = self.near.and_then(|line| {
+            let wanted = line.get();
+            let (row, n) = new_lines(at.last()?).min_by_key(|(_, n)| n.abs_diff(wanted))?;
+            if n == wanted || settled {
+                self.near = None;
+            }
+            NonZeroU32::new(u32::try_from(row + 1).ok()?)
+        });
         *self.between.borrow_mut() = Drawn { bands, at };
         let fresh = std::mem::take(&mut self.fresh);
         let viewer = if let Some(viewer) = &self.viewer {
@@ -140,6 +167,9 @@ impl FileDiff {
                 (Some(one), None) => viewer.show(one, window, cx),
                 (None, _) => {}
             }
+            if let Some(row) = target {
+                viewer.show_line(row, cx);
+            }
         });
         // The keyboard goes from the tab to the lines as they show.
         if self.focus.is_focused(window) && self.shows_lines(cx) {
@@ -149,4 +179,11 @@ impl FileDiff {
             cx.notify();
         }
     }
+}
+
+fn new_lines(at: &[CommentAt]) -> impl Iterator<Item = (usize, u32)> + '_ {
+    at.iter().enumerate().filter_map(|(row, line)| match line {
+        Some((DiffSide::New, n)) => Some((row, *n)),
+        _ => None,
+    })
 }

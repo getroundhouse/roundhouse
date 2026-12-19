@@ -198,7 +198,7 @@ fn may_pass_change() -> FileChange {
     FileChange::Changed { hunks: vec![hunk(17, 17, &lines)] }
 }
 
-fn hunk(old_start: u32, new_start: u32, lines: &[&str]) -> Hunk {
+pub(super) fn hunk(old_start: u32, new_start: u32, lines: &[&str]) -> Hunk {
     let line = |line: &&str| {
         let (mark, text) = line.split_at(1);
         let mark = match mark {

@@ -95,8 +95,13 @@ impl FileView {
     /// Reads the file again where the summary says the worktree holds something else at its path than what shows, as
     /// [`super::following`] says.
     pub fn take_summary(&mut self, changes: Option<&Observed<ChangeSummary>>, cx: &mut Context<Self>) {
+        let had_diff = self.following.changed();
         if self.following.summary(self.held_in(changes), self.contents.merging_read()) {
             self.read(cx);
+        }
+        if self.following.changed() != had_diff {
+            self.reverted = false;
+            cx.notify();
         }
     }
 

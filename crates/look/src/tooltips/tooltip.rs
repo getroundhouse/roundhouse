@@ -27,15 +27,6 @@ pub trait Tooltipped: StatefulInteractiveElement + Sized {
             Input::Touch => self,
         }
     }
-
-    /// Shows `preview` in a tooltip the pointer can move onto. Under touch it shows none, as with [`Tooltipped::says`].
-    #[must_use]
-    fn previews(self, preview: impl Fn(&mut Window, &mut App) -> AnyView + 'static, window: &Window) -> Self {
-        match Input::of(window) {
-            Input::Pointer => self.hoverable_tooltip(preview),
-            Input::Touch => self,
-        }
-    }
 }
 
 impl<T: StatefulInteractiveElement> Tooltipped for T {}

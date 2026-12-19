@@ -42,7 +42,7 @@ mod videos;
 
 pub use client_core::calls::agent::shown_kind;
 pub use document::{ChangedBlock, Document, added_block, removed_block};
-pub use file_links::{FileLink, FileLinks};
+pub use file_links::{FileLink, FileLinks, FileTarget};
 pub use list::{Place, TranscriptList};
 pub use proposal::{ICON as PROPOSAL_ICON, ProposalEvent, ProposalView};
 pub use questions::{QuestionCard, QuestionEdit, QuestionPages, QuestionPanel};

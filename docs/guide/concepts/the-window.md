@@ -51,7 +51,7 @@ On the right. It starts open when there's room.
 
 ## The file tab
 
-Clicking a file, in either tab of the sidebar of changes, shows it in the workspace's file tab: its diff from Changes, or the file itself from All files. A workspace has one file tab, always the leftmost, so reviewing doesn't leave a tab for every file.
+Clicking a file, in either tab of the sidebar of changes, shows it in the workspace's file tab: its diff from Changes, or the file itself from All files. A workspace has one file tab, always the leftmost. When both views are available, [switch between File and Diff](../guides/inspect-an-edit.md) in that tab.
 
 ## In place of the workspace
 

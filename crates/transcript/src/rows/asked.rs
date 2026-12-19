@@ -174,7 +174,7 @@ fn text(toggle: &Toggle, part: Text, id: ElementId, text: &str, area: &ElementId
     let said: SharedString = text.to_string().into();
     let (drawn, layout) = find::marked_with_layout(said.clone(), &toggle.marks(part, &said), &[], Some(area.clone()));
     let (at, area) = (place(toggle, part), area.clone());
-    let plain = Plain { at, element: id, area, drawn, said, pieces: Pieces::whole(layout) };
+    let plain = Plain { at, element: id, area, drawn, said: said.into(), pieces: Pieces::whole(layout) };
     div()
         .min_w_0()
         .typeset(look::Type::Body, window)
