@@ -1,30 +1,20 @@
-use std::collections::VecDeque;
-use std::path::Path;
-
-use parking_lot::Mutex;
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log};
+use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log};
 use protocol::event::CompactedBy;
 use protocol::model::{CompactionLine, Place, Seq};
 
 use super::super::{FollowError, OpenSession, View};
-use super::{
-    answered_simply, follows_session, refused, requests_until_unsubscribed, session, start_hub_answering, until,
-};
-use crate::{ClientError, Hub, stand_in_hub};
+use super::{answered_simply, answers, follows_session, refused, requests_until_unsubscribed, session, until};
+use crate::{ClientError, Connection, Hub, stand_in_hub};
 
-/// Lists the session's prompts, and answers each ask for the list of compactions with the next of `lists`.
-fn start_hub(socket: &Path, lists: Vec<ReplyOutcome>) -> flume::Receiver<ClientRequest> {
-    let lists = Mutex::new(VecDeque::from(lists));
-    start_hub_answering(socket, move |request| {
-        if matches!(request, ClientRequest::SessionCompactionList(_)) {
-            Some(lists.lock().pop_front().unwrap_or_else(|| {
-                ReplyOutcome::Error(ApiError::new(ErrorCode::Internal, "asked for more lists than the test expects"))
-            }))
+fn connect(list: ReplyOutcome) -> (Connection, flume::Receiver<ClientRequest>) {
+    stand_in_hub::pipe(move |request| {
+        answers(if matches!(request, ClientRequest::SessionCompactionList(_)) {
+            Some(list.clone())
         } else if matches!(request, ClientRequest::SessionPromptList(_)) {
             Some(ReplyOutcome::Response(ClientResponse::Prompts(log::Prompts { prompts: Vec::new() })))
         } else {
-            answered_simply(request)
-        }
+            answered_simply(&request)
+        })
     })
 }
 
@@ -52,10 +42,7 @@ fn lists_asked(requests: &[ClientRequest]) -> usize {
 
 #[test]
 fn the_hubs_compactions_are_listed_once_its_subscription_has_started() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub.sock");
-    let heard = start_hub(&socket, vec![listed(vec![far_back(Seq::new(3))])]);
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (client, heard) = connect(listed(vec![far_back(Seq::new(3))]));
 
     let hub = Hub::caught_up_on(&client);
     let open = hub.open_session(&session(), View::Own);
@@ -64,7 +51,7 @@ fn the_hubs_compactions_are_listed_once_its_subscription_has_started() {
     drop(open);
 
     assert!(errors.is_empty(), "{errors:?}");
-    let requests = requests_until_unsubscribed(&heard, 1);
+    let requests = requests_until_unsubscribed(&heard, Vec::new());
     assert_eq!(lists_asked(&requests), 1, "{requests:?}");
     let subscribed = requests.iter().position(|r| follows_session(r).is_some());
     let listed = requests.iter().position(|r| matches!(r, ClientRequest::SessionCompactionList(_)));
@@ -73,11 +60,7 @@ fn the_hubs_compactions_are_listed_once_its_subscription_has_started() {
 
 #[test]
 fn a_hub_that_fails_to_list_compactions_goes_on_being_followed_and_is_asked_again_on_a_new_connection() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub.sock");
-    let lists = vec![refused(ErrorCode::Internal, "the disk is full"), listed(vec![far_back(Seq::new(3))])];
-    let heard = start_hub(&socket, lists);
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (client, heard) = connect(refused(ErrorCode::Internal, "the disk is full"));
     let hub = Hub::caught_up_on(&client);
     let open = hub.open_session(&session(), View::Own);
     let mut errors = Vec::new();
@@ -95,12 +78,14 @@ fn a_hub_that_fails_to_list_compactions_goes_on_being_followed_and_is_asked_agai
     assert!(seqs(&open).is_empty());
 
     // Kept here too, so the connection is still open for the follower to let go of its subscription on.
-    let again = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (again, heard_again) = connect(listed(vec![far_back(Seq::new(3))]));
     hub.carry_on_to(&again);
     until("listed on the new connection", || seqs(&open) == [Seq::new(3)]);
 
     assert!(open.take_errors().is_empty());
     drop(open);
-    let requests = requests_until_unsubscribed(&heard, 2);
-    assert_eq!(lists_asked(&requests), 2, "once on each connection: {requests:?}");
+    for connection in [heard, heard_again] {
+        let requests = requests_until_unsubscribed(&connection, Vec::new());
+        assert_eq!(lists_asked(&requests), 1, "once on each connection: {requests:?}");
+    }
 }

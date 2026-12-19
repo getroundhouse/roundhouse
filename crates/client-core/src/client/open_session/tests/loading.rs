@@ -4,7 +4,7 @@ use std::time::Duration;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log, subscriptions};
 use protocol::model::{Place, Seq, Session};
 
-use crate::stand_in_hub::{Does, StandIn, stops};
+use crate::stand_in_hub::{Does, StandIn};
 
 /// Far enough along that the subscription starts after the first page, so a prompt there comes only from the list.
 pub(in super::super) const LAST_SEQ: Seq = Seq::new(1800);
@@ -61,17 +61,26 @@ pub(in super::super) fn until(what: &str, done: impl FnMut() -> bool) {
     waiting::thread::until(Duration::from_secs(10), format!("never {what}"), done);
 }
 
-/// Letting go of the last subscription is the last thing the follower sends once every handle on it has gone.
+/// The hub's records have their own subscription. Only the session's stop ends its requests on this connection.
 pub(in super::super) fn requests_until_unsubscribed(
     heard: &flume::Receiver<ClientRequest>,
-    subscriptions: usize,
+    earlier: Vec<ClientRequest>,
 ) -> Vec<ClientRequest> {
     let mut requests = Vec::new();
-    while requests.iter().filter(|r| stops(r)).count() < subscriptions {
-        let Ok(request) = heard.recv_timeout(Duration::from_secs(10)) else {
-            panic!("the follower never let go: {requests:?}");
-        };
+    let mut session = None;
+    let next = || heard.recv_timeout(Duration::from_secs(10)).ok();
+    for request in earlier.into_iter().chain(std::iter::from_fn(next)) {
+        if let ClientRequest::Subscribe(change) = &request {
+            for start in &change.start {
+                if matches!(start.subject, subscriptions::Subject::Session { .. }) {
+                    session = Some(start.subscription_id);
+                }
+            }
+            if session.is_some_and(|id| change.stop.contains(&id)) {
+                return requests;
+            }
+        }
         requests.push(request);
     }
-    requests
+    panic!("the follower never let go: {requests:?}");
 }
