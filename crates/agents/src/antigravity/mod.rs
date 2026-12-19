@@ -11,6 +11,7 @@ mod files;
 mod given;
 mod launch;
 mod notifications;
+mod offloaded;
 mod one_off;
 mod primary;
 mod prompting;

@@ -310,29 +310,25 @@ async fn on_tool(shared: &Shared, wire: ToolCallWire, raw: String) {
         if wire.status == Some(ToolStatusWire::Completed) {
             state.record_plan_artifact(&wire);
         }
-        state.calls.remove(&id).map(|open| (open.call, state.cancelling, was_denied))
+        state.calls.remove(&id).map(|open| (open.call, state.cancelling, was_denied, state.brain_dir.clone()))
     };
-    let Some((call, cancelling, was_denied)) = settled else { return };
-    let output = calls::translate_output(&call, &wire, cancelling, was_denied);
+    let Some((call, cancelling, was_denied, brain)) = settled else { return };
+    let mut output = calls::translate_output(&call, &wire, cancelling, was_denied);
+    let images = super::offloaded::kept(&mut output, brain.as_deref()).await;
     let is_error = wire.status == Some(ToolStatusWire::Failed);
     let task_outcome = task_outcome_of(&output, is_error);
     let denied = (is_error && was_denied).then_some(Denied { said: None });
-    shared
-        .run
-        .event(
-            EventBody::AgentUser {
-                subagent: None,
-                blocks: vec![ContentBlock::CallResult {
-                    tool_use_id: id.clone(),
-                    output,
-                    is_error,
-                    denied,
-                    images: Vec::new(),
-                }],
-            },
-            Some(raw),
-        )
-        .await;
+    let body = EventBody::AgentUser {
+        subagent: None,
+        blocks: vec![ContentBlock::CallResult {
+            tool_use_id: id.clone(),
+            output,
+            is_error,
+            denied,
+            images: Vec::new(),
+        }],
+    };
+    shared.run.emit(AgentOutput::Event { body, raw: Some(raw), attachments: images }).await;
     let updated_tasks = shared.state.lock().finish_listed_task(&id, task_outcome);
     if let Some((tasks, stopped)) = updated_tasks {
         shared.run.event(EventBody::AgentTasks { tasks, stopped }, None).await;

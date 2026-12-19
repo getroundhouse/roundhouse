@@ -6,6 +6,7 @@ mod calls;
 mod compaction;
 mod decisions;
 mod harness;
+mod images;
 mod lifecycle;
 mod models;
 mod plans;

@@ -15,7 +15,16 @@ const NAME: &str = "image";
 
 /// `None` for bytes that aren't an image a model can see, whatever the CLI said they were.
 pub(crate) fn taken(base64: &str) -> Option<Taken> {
-    let data = AttachmentBytes::from_base64(base64)?;
+    let kept = attachment(AttachmentBytes::from_base64(base64)?)?;
+    Some(Taken { kept, base64: base64.to_string() })
+}
+
+/// An image a CLI saved to a file rather than send, by the file's bytes. `None` as [`taken`] is.
+pub(crate) fn kept(bytes: Vec<u8>) -> Option<NewAttachment> {
+    attachment(AttachmentBytes::new(bytes))
+}
+
+fn attachment(data: AttachmentBytes) -> Option<NewAttachment> {
     // Known by its bytes, as a prompt's file is, rather than by the type the CLI gives it.
     let media_type = MediaType::sniff(data.as_slice());
     if !media_type.is_bitmap() || media_type.check(data.as_slice()).is_err() {
@@ -24,7 +33,7 @@ pub(crate) fn taken(base64: &str) -> Option<Taken> {
     let id = AttachmentId::from(uuid::Uuid::new_v4().to_string());
     let size_bytes = u64::try_from(data.len()).unwrap_or(u64::MAX);
     let attachment = Attachment { id, name: NAME.to_string(), media_type, size_bytes };
-    Some(Taken { kept: NewAttachment { attachment, data }, base64: base64.to_string() })
+    Some(NewAttachment { attachment, data })
 }
 
 /// The line as it's kept, with each image's base64 replaced by its [`marker`], which names the attachment it's kept as.
