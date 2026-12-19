@@ -3,7 +3,6 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink as link};
 #[cfg(windows)]
 use std::os::windows::fs::symlink_dir as link;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::{fs, io};
 
 use process::Environment;
@@ -16,8 +15,6 @@ use super::{Config, State};
 use crate::context_dir::Folder;
 use crate::{git, replacing};
 
-// Checking whether the optional link would show as a change mustn't hold up a launch or shutdown.
-const CHECK_IGNORE_WITHIN: Duration = Duration::from_secs(2);
 const PREFIX: &str = "rh-";
 const RANDOM_BYTES: usize = 16;
 const LINK: &str = ".context/tmp";
@@ -223,11 +220,8 @@ impl Temporary {
         if tokio::fs::symlink_metadata(&path).await.is_ok() {
             return Ok(());
         }
-        let paths = [LINK.as_bytes().to_vec()];
-        let check = git::ignored::which_ignored(given, &self.worktree, &paths);
-        if let Ok(Ok(ignored)) = tokio::time::timeout(CHECK_IGNORE_WITHIN, check).await
-            && !ignored.is_empty()
-        {
+        // Where git doesn't say in time, none is made, so the link never holds up a launch or a shutdown.
+        if git::ignored::is_ignored(given, &self.worktree, LINK).await.unwrap_or(false) {
             let target = self.directory.clone();
             tokio::task::spawn_blocking(move || link(target, path)).await.map_err(io::Error::other)??;
         }

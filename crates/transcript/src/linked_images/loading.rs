@@ -199,7 +199,7 @@ impl<W: Waiter> LinkedImages<W> {
                 Source::Kept { session, id } => hub.read_attachment(&session, &id).ok(),
                 Source::Video { session, id } => return video(VideoSource::Kept { hub, session, id }),
                 Source::Worktree { workspace, path } => {
-                    match hub.call(WorkspaceFileRead { id: workspace.clone(), path: path.clone() }).ok()? {
+                    match hub.call(WorkspaceFileRead { id: workspace.clone(), path: path.clone() }).ok()?.contents {
                         FileContents::Image { data, .. } => Some(data.into_vec()),
                         // Such as an SVG, which is sent as its text.
                         FileContents::Text { text, .. } => Some(text.into_bytes()),

@@ -9,7 +9,7 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::{
     AgentKind, ChangedFileAt, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched, FileVersion,
-    PageLine, SessionStatus, TextHash, WorkspaceStatus,
+    PageLine, SessionStatus, TextHash, WorkspaceStatus, WorktreeFile,
 };
 
 use crate::support::{
@@ -190,6 +190,7 @@ fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
     let files = client.workspace_files(&workspace.id).unwrap();
     let folder = client.workspace_folder_read(&workspace.id, "build/out").unwrap();
     let read = client.workspace_file_read(&workspace.id, "src/main.rs").unwrap();
+    let built = client.workspace_file_read(&workspace.id, "build/out/app.txt").unwrap();
     let before = client.workspace_file_read_at(&workspace.id, &base, "a.txt").unwrap();
     let FileOpened::Text(opened) = client.workspace_file_open_at(&workspace.id, &base, "a.txt").unwrap() else {
         panic!("a.txt isn't text");
@@ -207,17 +208,20 @@ fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
     assert_eq!(files.folders, [".context", "build"], "ignored ones, by their folders, the worktree's .context too");
     assert_eq!(folder.paths, ["build/out/app.txt"]);
     let version = |text: &str| Some(FileVersion::of(text.as_bytes()));
-    assert_eq!(read, FileContents::Text { text: "fn main() {}\n".to_string(), version: version("fn main() {}\n") });
+    let main = FileContents::Text { text: "fn main() {}\n".to_string(), version: version("fn main() {}\n") };
+    assert_eq!(read, main.into());
+    let ignored = FileContents::Text { text: "built\n".to_string(), version: version("built\n") };
+    assert_eq!(built, WorktreeFile { contents: ignored, ignored: true }, "in a folder git ignores");
     let before_read = FileContents::Text { text: "one\n".to_string(), version: None };
     assert_eq!(before, before_read, "as the diff's base has it");
     let one = vec![FilePage { index: 0, lines: vec![PageLine { text: "one".to_string(), cut: None }] }];
     assert_eq!((opened.lines, &opened.pages), (1, &one), "opened to be read in pages, and small enough to come whole");
     assert_eq!(pages.pages, one, "and read a page at a time");
-    assert_eq!(video, FileContents::Video { media_type: MediaType::Webm, bytes: 2000 });
+    assert_eq!(video, FileContents::Video { media_type: MediaType::Webm, bytes: 2000 }.into());
     assert_eq!(part.data.as_slice(), &webm[4..12], "and read a part at a time");
     assert_eq!(patched, FilePatched::Applied { version: version("fn main() { run(); }\n") }, "as it now reads");
     let ran = "fn main() { run(); }\n";
-    assert_eq!(saved, FileContents::Text { text: ran.to_string(), version: version(ran) }, "and patched");
+    assert_eq!(saved, FileContents::Text { text: ran.to_string(), version: version(ran) }.into(), "and patched");
 }
 
 #[test]

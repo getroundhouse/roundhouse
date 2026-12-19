@@ -6,14 +6,17 @@ use code_view::CodeView;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileVersion, LineCounts, Observation, Observed, Rev,
+};
 use scenes::support::chip;
 use test_hub::TestHub;
 use test_hub::events::text;
 
-use super::inspecting::{PATH, chat, edit_at, replace_in};
+use super::inspecting::{CHANGE, PATH, chat, edit_at, replace_in};
 use crate::all_files::{rendered, shown_text, viewer};
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
-use crate::support::Ui;
+use crate::support::{BASE_COMMIT, Ui};
 
 #[gpui_kit::test]
 fn a_reverted_edit_opens_the_file_at_its_line_with_no_switch(cx: &mut TestAppContext) {
@@ -22,8 +25,79 @@ fn a_reverted_edit_opens_the_file_at_its_line_with_no_switch(cx: &mut TestAppCon
     ui.click(chip);
     ui.wait("the original file", |ui| shown_text(ui).as_deref() == Some("connection\n10\ndone\n"));
     assert!(!ui.has("show-workspace-diff"));
+    assert!(!ui.has("file-ignored"));
     wait_for_the_keyboard_in_the_lines(&mut ui);
     assert_eq!(ui.cx.read_entity(&lines(&ui), CodeView::place), 1);
+}
+
+/// Git has no diff of a file it ignores, however much else the workspace changed, so the file opens, and only its mark
+/// says why. Each read says it again, so the mark outlasts a save and follows what git says at a turn's end.
+#[gpui_kit::test]
+fn an_edit_to_a_file_git_ignores_opens_the_file_marked_as_ignored(cx: &mut TestAppContext) {
+    const NOTES: &str = ".context/notes.txt";
+    let (hub, mut ui) = chat(cx, replace_in(NOTES, 2, "10", "20"), CHANGE);
+    let texts = hub.worker(&hub.workspaces()[0].id).worktree_texts();
+    hub.update_all_files(|files| {
+        files.worktree_texts.write(NOTES, "timeout\n20\n");
+        files.ignored_files.insert(NOTES.into());
+    });
+    let chip = ui.shown("call-file/").remove(0);
+    ui.click(chip);
+    ui.wait("the file, marked", |ui| shown_text(ui).as_deref() == Some("timeout\n20\n") && ui.has("file-ignored"));
+    assert!(!ui.has("show-workspace-diff"));
+    ui.hover("file-ignored");
+    ui.wait_out_a_tooltip();
+    assert_eq!(ui.label("tooltip-words").as_deref(), Some("Ignored by Git"));
+
+    wait_for_the_keyboard_in_the_lines(&mut ui);
+    ui.paste_text("x");
+    ui.press("secondary-s");
+    ui.wait("the save", |_| texts.text(NOTES).as_deref() == Some("timeout\nx20\n"));
+    ui.wait_for_commands();
+    assert!(ui.has("file-ignored"), "after a save");
+
+    hub.update_all_files(|files| files.worktree_texts.write(NOTES, "timeout\nx20\nmore\n"));
+    read_again(&mut ui);
+    ui.wait("what the agent wrote", |ui| shown_text(ui).as_deref() == Some("timeout\nx20\nmore\n"));
+    assert!(ui.has("file-ignored"), "after a turn");
+
+    hub.update_all_files(|files| {
+        files.worktree_texts.write(NOTES, "timeout\n");
+        files.ignored_files.clear();
+    });
+    read_again(&mut ui);
+    ui.wait("the file git no longer ignores", |ui| shown_text(ui).as_deref() == Some("timeout\n"));
+    assert!(!ui.has("file-ignored"));
+}
+
+/// Added to git by force, the file is the same bytes, so nothing reads it again to hear that git ignores it no more.
+#[gpui_kit::test]
+fn a_file_the_changes_come_to_list_is_no_longer_marked_as_ignored(cx: &mut TestAppContext) {
+    const NOTES: &str = ".context/notes.txt";
+    let (hub, mut ui) = chat(cx, replace_in(NOTES, 2, "10", "20"), "");
+    hub.update_all_files(|files| {
+        files.worktree_texts.write(NOTES, "timeout\n20\n");
+        files.ignored_files.insert(NOTES.into());
+    });
+    let chip = ui.shown("call-file/").remove(0);
+    ui.click(chip);
+    ui.wait("the file, marked", |ui| shown_text(ui).is_some() && ui.has("file-ignored"));
+
+    let added = ChangedFile {
+        path: NOTES.into(),
+        from: None,
+        status: ChangeStatus::Added,
+        lines: Some(LineCounts { added: 2, removed: 0 }),
+        version: Some(FileVersion::of(b"timeout\n20\n")),
+        name_not_utf8: false,
+    };
+    hub.observe(Observation::WorkspaceChanges {
+        workspace_id: hub.workspaces()[0].id.clone(),
+        changes: Observed::Current { value: ChangeSummary::new(CommitId::from(BASE_COMMIT), vec![added]) },
+        rev: Rev::default(),
+    });
+    ui.wait("the switch to its diff", |ui| ui.has("show-workspace-diff"));
+    assert!(!ui.has("file-ignored"));
 }
 
 /// As at a turn's end.

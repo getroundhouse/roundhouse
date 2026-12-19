@@ -42,7 +42,7 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 - **File and Diff** switch between the current file and its workspace diff when both exist. Clicking the filename on a [successful edit](../guides/inspect-an-edit.md) opens the workspace diff. Switching to Diff saves any edits you made in File.
 - **It covers the chat until a chat's tab is clicked,** and stays open behind the chats until it's closed.
 - **`Cmd-W` closes it while it shows,** and `Ctrl-Tab` comes to it after the last chat.
-- **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar.
+- **The bar at its top has the file's path,** and a button after it that copies the path while the pointer is on the bar. A file git ignores has a mark after its name, which says **Ignored by Git** while the pointer rests on it, however the file was opened.
 - **A file's lines select and copy as an editor's do,** and the arrow keys move through them. [Keys](keys.md) lists the keys.
 - **A [link to a line](chats/what-a-chat-shows.md#links-to-files) opens the source with that line highlighted.** Press Escape to clear the highlight and keep your place.
 - **A line too long for the tab wraps onto the rows under it,** in a file and in every view of a diff that shows lines. Its number stays on its first row.

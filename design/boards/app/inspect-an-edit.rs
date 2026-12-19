@@ -113,10 +113,11 @@ fn limits() -> Part {
 
 fn unavailable() -> Part {
     section("When only one view is available").id("unavailable").of([
-        says("Show the switch only when both views exist. When an edit has no diff left to show, open the file at the edited line."),
+        says("Show the switch only when both views exist. When an edit has no diff left to show, open the file at the edited line. Mark a file Git ignores after its name, since Git keeps no diff of it."),
         pair().id("no-diff").of([
             part("Unchanged · opened from All files").of([pane("unchanged", "edit-unchanged", 320)]),
             part("Reverted to the base").of([pane("reverted", "edit-reverted", 320)]),
+            part("Ignored by Git").of([pane("ignored", "edit-ignored", 320)]),
         ]),
         pair().of([
             part("Deleted · unified").of([pane("deleted", "edit-deleted", 456)]),

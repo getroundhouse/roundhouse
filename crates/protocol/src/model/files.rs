@@ -3,8 +3,9 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::attachment::{AttachmentBytes, MediaType};
-use crate::client::{ApiError, ErrorCode};
+use crate::client::{ApiError, ClientResponse, ErrorCode};
 use crate::model::FileVersion;
+use crate::worker::WorkerResponse;
 
 /// Files tracked, new or ignored, and the folders whose files are only listed once someone asks, since one such as
 /// `target` or `node_modules` can hold hundreds of thousands.
@@ -57,6 +58,48 @@ impl FileContents {
                 None
             }
         }
+    }
+}
+
+/// A worktree's file as a read of it gives it. On the wire it's the keys of `contents`, with `ignored` beside `kind`
+/// only when it's true, so a peer from before the key reads the contents it always has.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct WorktreeFile {
+    #[serde(flatten)]
+    pub contents: FileContents,
+    /// Git ignores it, as a list of the worktree's files has it: a file git tracks isn't, whatever pattern its name
+    /// matches. `false` from a worker from before the key, and from one that couldn't ask git.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ignored: bool,
+}
+
+impl From<FileContents> for WorktreeFile {
+    fn from(contents: FileContents) -> Self {
+        Self { contents, ignored: false }
+    }
+}
+
+/// Contents that say nothing of the worktree, such as a commit's file, are named on a shared stream as a worktree's
+/// file is, since both replies had that name before they differed.
+impl crate::client::Reply for FileContents {
+    fn tagged(self) -> ClientResponse {
+        ClientResponse::FileContents(self.into())
+    }
+
+    fn read(response: ClientResponse) -> Result<Self, ClientResponse> {
+        let ClientResponse::FileContents(file) = response else { return Err(response) };
+        Ok(file.contents)
+    }
+}
+
+impl crate::worker::Reply for FileContents {
+    fn tagged(self) -> WorkerResponse {
+        WorkerResponse::FileContents(self.into())
+    }
+
+    fn read(response: WorkerResponse) -> Result<Self, WorkerResponse> {
+        let WorkerResponse::FileContents(file) = response else { return Err(response) };
+        Ok(file.contents)
     }
 }
 
@@ -153,9 +196,14 @@ pub struct PageLine {
 
 #[cfg(test)]
 mod tests {
-    use super::{ByteRange, FileContents, MAX_RANGE_BYTES};
+    use proptest::prelude::*;
+    use proptest::test_runner::{Config, RngSeed};
+
+    use super::{ByteRange, FileContents, MAX_RANGE_BYTES, WorktreeFile};
     use crate::attachment::{AttachmentBytes, MediaType};
-    use crate::client::ErrorCode;
+    use crate::client::{ClientResponse, ErrorCode};
+    use crate::model::FileVersion;
+    use crate::worker::WorkerResponse;
 
     #[test]
     fn a_read_of_part_of_a_file_gets_what_the_file_has_of_it() {
@@ -187,5 +235,75 @@ mod tests {
 
         assert_eq!(sent, serde_json::json!({"kind": "image", "media_type": "image/png", "data": "iVBORw=="}));
         assert_eq!(serde_json::from_value::<FileContents>(sent).unwrap(), image);
+    }
+
+    #[test]
+    fn a_worktree_s_file_with_no_word_of_ignoring_isn_t_ignored_whatever_its_kind() {
+        let read = |sent: &str| serde_json::from_str::<WorktreeFile>(sent).unwrap();
+
+        assert_eq!(
+            read(r#"{"kind":"text","text":"one"}"#),
+            FileContents::Text { text: "one".into(), version: None }.into()
+        );
+        assert_eq!(read(r#"{"kind":"binary"}"#), WorktreeFile { contents: FileContents::Binary, ignored: false });
+        let newer = read(r#"{"kind":"audio","media_type":"audio/ogg","ignored":true}"#);
+        assert_eq!(newer, WorktreeFile { contents: FileContents::Unknown, ignored: true });
+    }
+
+    #[test]
+    fn contents_alone_are_a_reply_of_the_name_a_worktree_s_file_has() {
+        let contents = FileContents::TooBig { bytes: 9 };
+        let ignored = WorktreeFile { contents: contents.clone(), ignored: true };
+
+        let client = crate::client::Reply::tagged(contents.clone());
+        let worker = crate::worker::Reply::tagged(contents.clone());
+
+        assert_eq!(serde_json::to_string(&client).unwrap(), r#"{"result":"file_contents","kind":"too_big","bytes":9}"#);
+        assert_eq!(serde_json::to_string(&worker).unwrap(), r#"{"result":"file_contents","kind":"too_big","bytes":9}"#);
+        assert_eq!(crate::client::Reply::read(ClientResponse::FileContents(ignored.clone())), Ok(contents.clone()));
+        assert_eq!(crate::worker::Reply::read(WorkerResponse::FileContents(ignored)), Ok(contents));
+        assert!(<FileContents as crate::client::Reply>::read(ClientResponse::Ok).is_err());
+        assert!(<FileContents as crate::worker::Reply>::read(WorkerResponse::Ok).is_err());
+    }
+
+    fn any_contents() -> impl Strategy<Value = FileContents> {
+        let version = || proptest::option::of(any::<Vec<u8>>().prop_map(|bytes| FileVersion::of(&bytes)));
+        let image = prop_oneof![Just(MediaType::Png), Just(MediaType::Jpeg), Just(MediaType::Svg)];
+        prop_oneof![
+            (".*", version()).prop_map(|(text, version)| FileContents::Text { text, version }),
+            (image, any::<Vec<u8>>(), version()).prop_map(|(media_type, data, version)| {
+                FileContents::Image { media_type, data: AttachmentBytes::new(data), version }
+            }),
+            any::<u64>().prop_map(|bytes| FileContents::Video { media_type: MediaType::Webm, bytes }),
+            Just(FileContents::Binary),
+            any::<u64>().prop_map(|bytes| FileContents::TooBig { bytes }),
+            Just(FileContents::Unknown),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
+
+        #[test]
+        fn a_worktree_s_file_reads_back_as_itself_and_as_its_contents_to_a_peer_from_before(
+            contents in any_contents(),
+            ignored: bool,
+        ) {
+            let file = WorktreeFile { contents: contents.clone(), ignored };
+
+            let sent = serde_json::to_string(&file).unwrap();
+            let client = serde_json::to_string(&ClientResponse::FileContents(file.clone())).unwrap();
+            let worker = serde_json::to_string(&WorkerResponse::FileContents(file.clone())).unwrap();
+
+            if !ignored {
+                prop_assert_eq!(&sent, &serde_json::to_string(&contents).unwrap());
+            }
+            prop_assert_eq!(&serde_json::from_str::<WorktreeFile>(&sent).unwrap(), &file);
+            prop_assert_eq!(serde_json::from_str::<FileContents>(&sent).unwrap(), contents);
+            let read: ClientResponse = serde_json::from_str(&client).unwrap();
+            prop_assert_eq!(read, ClientResponse::FileContents(file.clone()));
+            let read: WorkerResponse = serde_json::from_str(&worker).unwrap();
+            prop_assert_eq!(read, WorkerResponse::FileContents(file));
+        }
     }
 }

@@ -181,7 +181,7 @@ fn sync_dispatch(
         R::FileReadRange(read) => {
             Ok(W::FileRange(worker.files.file_read_range(&read.file, read.start, read.length)?))
         }
-        R::FileReadAt(read) => Ok(W::FileContents(worker.files.file_read_at(&read.file)?)),
+        R::FileReadAt(read) => Ok(W::FileContents(worker.files.file_read_at(&read.file)?.into())),
         R::FileOpenAt(open) => Ok(W::FileOpened(worker.files.file_open_at(&open.file)?)),
         R::FilePages(pages) => {
             Ok(W::FilePages(worker.files.file_pages(&pages.file, pages.page_lines, &pages.pages)?))

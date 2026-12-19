@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::Duration;
 
 use process::Environment;
 use protocol::client::ApiError;
@@ -15,6 +16,21 @@ pub(crate) async fn ignored(given: &Environment, worktree: &Path) -> Result<Vec<
     Ok(nul_separated(&listed).map(<[u8]>::to_vec).collect())
 }
 
+/// Far longer than git takes to say, and short enough that one that hangs holds up nothing that waits on it for long.
+pub(crate) const SAID_WITHIN: Duration = Duration::from_secs(2);
+
+/// Whether git ignores the one `path`, from the top of the worktree, waited on no longer than [`SAID_WITHIN`].
+pub(crate) async fn is_ignored(given: &Environment, worktree: &Path, path: &str) -> Result<bool, ApiError> {
+    let paths = [path.as_bytes().to_vec()];
+    match tokio::time::timeout(SAID_WITHIN, which_ignored(given, worktree, &paths)).await {
+        Ok(ignored) => Ok(!ignored?.is_empty()),
+        Err(_) => Err(git_error("git check-ignore took too long")),
+    }
+}
+
+const HERE: &[u8] = b"./";
+
+/// Which of `paths`, each from the top of the worktree, git ignores.
 pub(crate) async fn which_ignored(
     given: &Environment,
     worktree: &Path,
@@ -27,7 +43,8 @@ pub(crate) async fn which_ignored(
     asking.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = asking.spawn().map_err(|e| git_error(format!("could not run git check-ignore: {e}")))?;
     let mut stdin = child.stdin.take();
-    let asked: Vec<u8> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
+    // Each as a path under the worktree, since git reads one that starts with a colon as something else.
+    let asked: Vec<u8> = paths.iter().flat_map(|path| HERE.iter().chain(path).copied().chain([0])).collect();
     // While git answers, since its output can fill before it has read everything asked.
     let writing = async move {
         if let Some(stdin) = &mut stdin {
@@ -39,7 +56,10 @@ pub(crate) async fn which_ignored(
     let output = output.map_err(|e| git_error(format!("git check-ignore didn't finish: {e}")))?;
     // 1 says none of them is ignored.
     match output.status.code() {
-        Some(0 | 1) => Ok(nul_separated(&output.stdout).map(<[u8]>::to_vec).collect()),
+        Some(0 | 1) => {
+            let said = nul_separated(&output.stdout);
+            Ok(said.map(|path| path.strip_prefix(HERE).unwrap_or(path).to_vec()).collect())
+        }
         _ => Err(git_failed("git check-ignore", output.status, &String::from_utf8_lossy(&output.stderr))),
     }
 }

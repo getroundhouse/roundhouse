@@ -1,10 +1,13 @@
 //! One file tab, with the choice of file or workspace diff always at the same end.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::h_flex;
+use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Styled, Window, div};
-use look::{BarKind, BarSize, ButtonKind, ControlSize, Region, Space, SwitchKind};
+use gpui_kit::{
+    App, Div, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled,
+    TestSupportExt as _, Window, div,
+};
+use look::{BarKind, BarSize, ButtonKind, ControlSize, IconSizing as _, Region, Space, SwitchKind, Tooltipped as _};
 
 pub(crate) fn mode(file: bool, switch: impl Fn(&mut App) + Clone + 'static) -> look::Switch {
     let to_file = switch.clone();
@@ -62,16 +65,24 @@ pub(crate) fn tools() -> Div {
     h_flex().flex_none().gap(Space::Small).whitespace_nowrap()
 }
 
+/// The file the bar names at its start.
+pub(crate) struct Named<'a> {
+    pub(crate) path: &'a str,
+    /// Git ignores it, which a mark after its name says.
+    pub(crate) ignored: bool,
+    pub(crate) note: Option<String>,
+}
+
 /// Folders give way first, then the name. Reserve the copy button's space even while the pointer is elsewhere.
 pub(crate) fn header(
-    path: &str,
-    note: Option<String>,
+    named: Named<'_>,
     layout: Option<Div>,
     controls: Div,
     window: &Window,
     cx: &App,
 ) -> impl IntoElement {
     let colors = look::colors(cx);
+    let Named { path, ignored, note } = named;
     let (folders, name) = crate::file_tree::split(path);
     let location = h_flex()
         .min_w_0()
@@ -95,6 +106,7 @@ pub(crate) fn header(
         .min_w_0()
         .gap(Space::Small)
         .child(location)
+        .children(ignored.then(|| ignored_mark(window, cx)))
         .child(copy.flex_none())
         .children(note.map(|note| div().min_w_0().truncate().text_color(colors.text_muted).child(note)));
     let bar = look::bar(BarKind::Words, BarSize::Regular).group("file-bar").region(Region::FileBar);
@@ -103,4 +115,11 @@ pub(crate) fn header(
     } else {
         bar.child(start).end(controls)
     }
+}
+
+fn ignored_mark(window: &Window, cx: &App) -> impl IntoElement {
+    const SAID: &str = "Ignored by Git";
+    let icon = Icon::new(IconName::EyeOff).sized(look::IconSize::Small, window);
+    let mark = div().id("file-ignored").flex_none().aria_label(SAID).says(SAID, window).test_support();
+    mark.child(icon.text_color(look::colors(cx).text_muted))
 }

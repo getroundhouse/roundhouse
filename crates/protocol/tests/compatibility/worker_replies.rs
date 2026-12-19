@@ -5,7 +5,7 @@ use protocol::attachment::AttachmentBytes;
 use protocol::capability::{Capabilities, Claimed};
 use protocol::model::{
     AgentAccount, Branches, FileContents, FileOpened, FilePage, FilePages, FileRange, GitDiff, GitStatus, Head,
-    PageLine, RunId, WorktreeFiles,
+    PageLine, RunId, WorktreeFile, WorktreeFiles,
 };
 use protocol::worker::{self, RunningAgent, WorkerResponse};
 
@@ -117,7 +117,15 @@ fn every_reply_about_the_worktree_keeps_its_form() {
         r#"{"result":"files","paths":["a.rs"],"folders":["target"],"truncated":false}"#,
     );
     let text = FileContents::Text { text: "one".into(), version: None };
-    answered(WorkerResponse::FileContents(text), r#"{"result":"file_contents","kind":"text","text":"one"}"#);
+    answered(
+        WorkerResponse::FileContents(text.clone().into()),
+        r#"{"result":"file_contents","kind":"text","text":"one"}"#,
+    );
+    let ignored = WorktreeFile { contents: text, ignored: true };
+    answered(
+        WorkerResponse::FileContents(ignored),
+        r#"{"result":"file_contents","kind":"text","text":"one","ignored":true}"#,
+    );
     answered(WorkerResponse::FileOpened(FileOpened::NotText), r#"{"result":"file_opened","kind":"not_text"}"#);
     let line = PageLine { text: "fn main() {}".into(), cut: None };
     let pages = FilePages { pages: vec![FilePage { index: 0, lines: vec![line] }] };

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use protocol::client::{ApiError, files, workspaces};
 use protocol::model::{
     ByteRange, CommitId, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, WorkspaceId,
-    WorktreeFiles,
+    WorktreeFile, WorktreeFiles,
 };
 use protocol::worker;
 
@@ -46,7 +46,7 @@ impl Hub {
         self: &Arc<Self>,
         id: WorkspaceId,
         file: String,
-    ) -> Result<FileContents, ApiError> {
+    ) -> Result<WorktreeFile, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
         worktree.link().call_within(READ_ANSWERED_WITHIN, worker::FileRead { path, file }).await?
@@ -118,7 +118,7 @@ mod tests {
     use std::sync::Arc;
 
     use protocol::client::{ApiError, ErrorCode, files, workspaces};
-    use protocol::model::{FilePatched, TextHash};
+    use protocol::model::{FileContents, FilePatched, TextHash, WorktreeFile};
     use protocol::worker::{FilePatch, WorkerRequest, WorkerResponse};
 
     use super::super::tests::{hub_with_worktree, serving};
@@ -148,6 +148,17 @@ mod tests {
         assert_eq!(patched.unwrap(), FilePatched::AppliedOverChanges);
         let files::WorkspaceFilePatch { path: file, patch, made_from, .. } = asked();
         assert_eq!(*sent.lock(), [WorkerRequest::FilePatch(FilePatch { path: "/w".into(), file, patch, made_from })]);
+    }
+
+    #[tokio::test]
+    async fn a_file_s_read_says_whether_git_ignores_it_as_the_worker_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_with_worktree(dir.path());
+        let read = WorktreeFile { contents: FileContents::Text { text: "one\n".into(), version: None }, ignored: true };
+        let said = read.clone();
+        serving(&hub, &WorkerLink::answering(move |_| Some(Ok(WorkerResponse::FileContents(said.clone())))));
+
+        assert_eq!(hub.workspace_file_read("w".into(), "notes.md".into()).await.unwrap(), read);
     }
 
     #[tokio::test(start_paused = true)]

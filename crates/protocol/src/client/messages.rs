@@ -11,9 +11,9 @@ use crate::attachment::Attachment;
 use crate::event::SessionEvent;
 use crate::find::Found;
 use crate::model::{
-    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin,
-    GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion, Project,
-    Proposal, Record, Session, Terminal, Workspace, WorktreeFiles,
+    Account, DiffComment, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GithubAccount, GithubApp,
+    GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Record, Session,
+    Terminal, Workspace, WorktreeFile, WorktreeFiles,
 };
 use crate::tail::{StreamDelta, Tail};
 use crate::terminal::{
@@ -139,7 +139,7 @@ crate::rpc::shared_responses! {
     },
     ToolSignInBegun(tool_sign_ins::ToolSignInBegun),
     WorktreeFiles(WorktreeFiles),
-    FileContents(FileContents),
+    FileContents(WorktreeFile),
     FileOpened(FileOpened),
     FilePages(FilePages),
     FileRange(FileRange),

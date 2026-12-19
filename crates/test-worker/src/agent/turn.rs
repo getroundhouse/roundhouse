@@ -75,7 +75,7 @@ impl AgentTurn {
     pub fn read_worktree_text(&self, path: &str) -> Option<String> {
         let state = self.ctx.worker_state.lock();
         state.files.worktree_texts.text(path).or_else(|| {
-            let FileContents::Text { text, .. } = state.files.file_read(path).ok()? else { return None };
+            let FileContents::Text { text, .. } = state.files.file_read(path).ok()?.contents else { return None };
             Some(text)
         })
     }

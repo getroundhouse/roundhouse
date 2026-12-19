@@ -272,3 +272,29 @@ async fn a_base_image_script_runs_beside_both_worktrees_and_a_workspace_takes_ov
     assert_eq!(run(&root.join("example-repo"), &["branch", "--show-current"]), "birch/start");
     assert_eq!(run(&root.join("acme-repo"), &["branch", "--show-current"]), "");
 }
+
+#[tokio::test]
+async fn a_file_s_read_says_whether_git_ignores_it_and_still_reads_where_git_can_t_say() {
+    use protocol::model::{FileContents, FileVersion, WorktreeFile};
+    use protocol::worker::FileRead;
+
+    let served = served().await;
+    let own = Path::new(&served.own);
+    std::fs::create_dir_all(own.join("ignored")).unwrap();
+    std::fs::write(own.join("ignored/notes.md"), "one\n").unwrap();
+    let plain = served.dir.path().join("plain");
+    std::fs::create_dir(&plain).unwrap();
+    std::fs::write(plain.join("notes.md"), "one\n").unwrap();
+    let read = async |folder: &Path, file: &str| {
+        let request = FileRead { path: folder.to_str().unwrap().into(), file: file.into() };
+        let answer =
+            handle::<WorkerResponse>(&served.worker.state, &served.worker.forwarders, Ok(request.into_request()));
+        let WorkerResponse::FileContents(read) = answer.await.unwrap() else { panic!("not a file's contents") };
+        read
+    };
+    let one = FileContents::Text { text: "one\n".into(), version: Some(FileVersion::of(b"one\n")) };
+
+    assert_eq!(read(own, "ignored/notes.md").await, WorktreeFile { contents: one.clone(), ignored: true });
+    assert_eq!(read(own, "a.txt").await, one.clone().into());
+    assert_eq!(read(&plain, "notes.md").await, one.into(), "not a repository, so git doesn't say");
+}

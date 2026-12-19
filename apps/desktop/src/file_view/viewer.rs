@@ -27,6 +27,8 @@ pub struct FileView {
     pub(super) round: Round,
     pub(super) workspace_id: WorkspaceId,
     pub path: Option<SharedString>,
+    /// Git ignores the file, as the last read of it that was answered said.
+    pub(super) ignored: bool,
     pub(super) contents: Contents,
     /// Where an image zooms and moves. It keeps the zoom as a file is read again, as where its lines are scrolled to
     /// is kept.
@@ -86,6 +88,7 @@ impl FileView {
             hub,
             workspace_id,
             path: None,
+            ignored: false,
             contents: Contents::Loading,
             _zooming: cx.observe(&zoomed, |_, _, cx| cx.notify()),
             zoomed,
@@ -197,6 +200,7 @@ impl FileView {
     ) {
         if self.path != path {
             self.path = path;
+            self.ignored = false;
             self.linked_line = None;
             self.following.showing(self.held_in(changes));
             // Another file's pictures are read as it's drawn.

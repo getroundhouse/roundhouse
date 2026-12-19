@@ -298,7 +298,13 @@ impl Render for FileDiff {
                 };
                 v_flex()
                     .size_full()
-                    .child(file_header::header(file.path(), renamed, layout, tools, window, cx))
+                    .child(file_header::header(
+                        file_header::Named { path: file.path(), ignored: false, note: renamed },
+                        layout,
+                        tools,
+                        window,
+                        cx,
+                    ))
                     .child(div().flex_1().min_h_0().child(body))
                     .into_any_element()
             }

@@ -12,7 +12,7 @@ use protocol::find::Found;
 use protocol::model::{
     Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion,
     GhLogin, GhLoginWorks, GithubAccount, GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, MachineLogins,
-    NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq, SshLogin, WorktreeFiles,
+    NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq, SshLogin, WorktreeFile, WorktreeFiles,
 };
 use protocol::{fixtures, frame};
 
@@ -206,16 +206,20 @@ fn every_reply_about_a_workspace_keeps_its_form() {
         r#"{"result":"worktree_files","paths":["a.rs"],"folders":["target"],"truncated":false}"#,
     );
     let text = FileContents::Text { text: "one".into(), version: None };
-    answered(ClientResponse::FileContents(text), r#"{"result":"file_contents","kind":"text","text":"one"}"#);
+    answered(ClientResponse::FileContents(text.into()), r#"{"result":"file_contents","kind":"text","text":"one"}"#);
     let read = FileContents::Text { text: "one".into(), version: Some(FileVersion::of(b"one")) };
     answered(
-        ClientResponse::FileContents(read),
+        ClientResponse::FileContents(read.clone().into()),
         r#"{"result":"file_contents","kind":"text","text":"one","version":"43dd47ea691c90a5fa7827892c70241913351963"}"#,
+    );
+    answered(
+        ClientResponse::FileContents(WorktreeFile { contents: read, ignored: true }),
+        r#"{"result":"file_contents","kind":"text","text":"one","version":"43dd47ea691c90a5fa7827892c70241913351963","ignored":true}"#,
     );
     answered(ClientResponse::FileOpened(FileOpened::NotText), r#"{"result":"file_opened","kind":"not_text"}"#);
     let video = FileContents::Video { media_type: MediaType::Webm, bytes: 2048 };
     answered(
-        ClientResponse::FileContents(video),
+        ClientResponse::FileContents(video.into()),
         r#"{"result":"file_contents","kind":"video","media_type":"video/webm","bytes":2048}"#,
     );
     let range = FileRange { start: 4096, data: AttachmentBytes::new(b"webm".to_vec()), file_bytes: 8192 };
