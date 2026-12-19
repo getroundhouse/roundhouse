@@ -127,7 +127,7 @@ impl Endpoints {
                 );
                 if let Some(file) = &one.address_file {
                     // A worker that can't read it still dials where its ticket says, as it did before.
-                    if let Err(e) = hub_endpoint::address_file::write(file, &bound.address().await) {
+                    if let Err(e) = bound.write_address_to(file.clone()).await {
                         warn!(name: "endpoint.address_unwritten", error = %e, "Couldn't write where the hub's loopback endpoint is");
                     }
                 }

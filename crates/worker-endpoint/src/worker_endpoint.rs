@@ -1,14 +1,16 @@
 use std::collections::BTreeSet;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::time::Duration;
 
-use connection_iroh::{TransportError, direct_address, loopback_only, no_relay_transport, relay_url};
-use iroh::endpoint::{Connection, PortmapperConfig, RecvStream, SendStream, presets};
-use iroh::{Endpoint, EndpointAddr, RelayMode};
+use connection_iroh::{
+    BindSockets, Connection, DialError as IrohDialError, DialOptions, Dialer, EndpointAddr, EndpointSpec, RecvStream,
+    RelayMode, SecretKey, SendStream, TransportError, direct_address, loopback_only, relay_url,
+};
 use parking_lot::Mutex;
 use protocol::dialing::{HubAddress, TicketSecret, WORKER_ALPN};
 use protocol::model::InstanceId;
 use protocol::worker::v7::WorkerV7;
+use tracing::warn;
 
 use crate::DialError;
 
@@ -26,7 +28,7 @@ pub struct Admitted {
 }
 
 pub struct WorkerEndpoint {
-    pub(crate) endpoint: Endpoint,
+    dialer: Dialer,
     hub: Mutex<EndpointAddr>,
 }
 
@@ -43,28 +45,28 @@ impl WorkerEndpoint {
     ) -> Result<Self, DialError> {
         let mut addr = direct_address(hub)?;
         let relay = hub.relay.as_deref().map(relay_url).transpose()?;
-        let on_loopback = port.is_none() && external.is_none() && loopback_only(hub);
-        let builder = Endpoint::builder(presets::Minimal);
-        let builder = if let Some(relay) = relay {
-            addr = addr.with_relay_url(relay.clone());
-            builder.relay_mode(RelayMode::Custom(relay.into()))
-        } else {
-            builder
-                .relay_mode(RelayMode::Disabled)
-                .portmapper_config(PortmapperConfig::Disabled)
-                .transport_config(no_relay_transport(silent_within)?)
+        let (relay_mode, idle) = match &relay {
+            Some(relay) => {
+                addr = addr.with_relay_url(relay.clone());
+                (RelayMode::Custom(relay.clone().into()), None)
+            }
+            None => (RelayMode::Disabled, Some(silent_within)),
         };
-        let builder = if on_loopback {
-            builder.clear_ip_transports().bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        let sockets = if port.is_none() && external.is_none() && loopback_only(hub) {
+            BindSockets::Loopback(0)
         } else {
-            builder.bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port.unwrap_or(0))))
+            BindSockets::Network { port: port.unwrap_or(0), external }
         };
-        let mut builder = builder.map_err(|e| TransportError::Bind(e.to_string()))?;
-        if let Some(external) = external {
-            builder = builder.external_addr(external);
-        }
-        let endpoint = builder.bind().await.map_err(|e| TransportError::Bind(e.to_string()))?;
-        Ok(Self { endpoint, hub: Mutex::new(addr) })
+        let spec = EndpointSpec {
+            key: SecretKey::generate(),
+            sockets,
+            relay: relay_mode,
+            alpns: Vec::new(),
+            silent_within: idle,
+            portmapper: relay.is_some(),
+        };
+        let dialer = Dialer::bind(spec).await?;
+        Ok(Self { dialer, hub: Mutex::new(addr) })
     }
 
     pub async fn dial(&self) -> Result<Connection, DialError> {
@@ -77,16 +79,27 @@ impl WorkerEndpoint {
 
     async fn connect(&self, alpn: &'static [u8]) -> Result<Connection, DialError> {
         let hub = self.hub.lock().clone();
-        let direct = hub.relay_urls().next().is_none();
-        let connecting = self.endpoint.connect(hub, alpn);
-        let connected = if direct {
-            tokio::time::timeout(NO_RELAY_HANDSHAKE_WITHIN, connecting)
-                .await
-                .map_err(|_| TransportError::Dial(format!("no handshake within {NO_RELAY_HANDSHAKE_WITHIN:?}")))?
-        } else {
-            connecting.await
+        let options = DialOptions {
+            silent_within: None,
+            within: hub.relay_urls().next().is_none().then_some(NO_RELAY_HANDSHAKE_WITHIN),
         };
-        connected.map_err(|e| TransportError::Dial(e.to_string()).into())
+        let dialed = self.dialer.dial(hub, &[alpn], options).await.map_err(|error| match error {
+            IrohDialError::Bind(bind) => DialError::from(bind),
+            IrohDialError::Closed
+            | IrohDialError::Stopped(_)
+            | IrohDialError::Connect(_)
+            | IrohDialError::Connecting(_)
+            | IrohDialError::TimedOut(_)
+            | IrohDialError::Transport(_) => TransportError::Dial(error.to_string()).into(),
+        })?;
+        if dialed.rebound {
+            warn!(
+                name: "worker_endpoint.rebound",
+                key = %self.key(),
+                "The worker's endpoint stopped, so it bound another with the same key"
+            );
+        }
+        Ok(dialed.connection)
     }
 
     /// Dials `address`'s direct addresses from now on, and returns whether they're new. An address with another key
@@ -130,10 +143,25 @@ impl WorkerEndpoint {
     }
 
     pub fn key(&self) -> String {
-        self.endpoint.id().to_string()
+        self.dialer.id().to_string()
     }
 
     pub async fn close(&self) {
-        self.endpoint.close().await;
+        self.dialer.close().await;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn bound_sockets(&self) -> Vec<SocketAddr> {
+        self.dialer.current_endpoint_for_test().map_or_else(Vec::new, |endpoint| endpoint.bound_sockets())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_inner_closed(&self) -> bool {
+        self.dialer.is_closed_for_test()
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn simulate_driver_stop(&self) {
+        self.dialer.simulate_driver_stop().await;
     }
 }

@@ -2141,7 +2141,6 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "connection-iroh",
- "iroh",
  "n0-future",
  "parking_lot 0.12.5",
  "protocol",
@@ -2390,6 +2389,7 @@ dependencies = [
  "cc",
  "iroh",
  "mdns-sd",
+ "parking_lot 0.12.5",
  "protocol",
  "ring",
  "serde",
@@ -6559,7 +6559,7 @@ dependencies = [
  "base64 0.23.1",
  "client-endpoint",
  "connection-iroh",
- "iroh",
+ "parking_lot 0.12.5",
  "private-files",
  "protocol",
  "serde",
@@ -18452,13 +18452,13 @@ version = "0.1.0"
 dependencies = [
  "connection-iroh",
  "hub-endpoint",
- "iroh",
  "iroh-relay",
  "parking_lot 0.12.5",
  "protocol",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

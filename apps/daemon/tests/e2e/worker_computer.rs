@@ -209,7 +209,7 @@ fn losing_a_permission_reply_leaves_the_helper_and_only_a_new_call_can_use_the_n
             ok = allowed => assert!(ok.unwrap()),
         }
         let moved = rebind(e.dir.path()).await;
-        assert!(worker.endpoint.moved_to(&moved.address().await).unwrap());
+        assert!(worker.endpoint.moved_to(&moved.address().await.unwrap()).unwrap());
         drop(link);
         let again = accept(e.hub(), &moved).await.unwrap();
         next(&mut worker.connected).await;

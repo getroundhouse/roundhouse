@@ -1,5 +1,4 @@
-use connection_iroh::TransportError;
-use iroh::endpoint::{ConnectionError, TransportErrorCode};
+use connection_iroh::{ConnectionError, DialError as IrohDialError, TransportError, TransportErrorCode};
 use protocol::dialing::{NOT_LISTED, REVOKED};
 
 #[derive(thiserror::Error, Debug)]
@@ -42,4 +41,15 @@ pub(super) fn dial_error(error: &(dyn std::error::Error + 'static)) -> DialError
         cause = error.source();
     }
     TransportError::Dial(error.to_string()).into()
+}
+
+pub(super) fn iroh_dial_error(error: IrohDialError) -> DialError {
+    match error {
+        IrohDialError::Bind(bind) => bind.into(),
+        IrohDialError::Closed
+        | IrohDialError::Stopped(_)
+        | IrohDialError::TimedOut(_)
+        | IrohDialError::Transport(_) => TransportError::Dial(error.to_string()).into(),
+        IrohDialError::Connect(_) | IrohDialError::Connecting(_) => dial_error(&error),
+    }
 }

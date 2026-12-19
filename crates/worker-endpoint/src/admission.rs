@@ -1,8 +1,7 @@
 //! What a worker says first on its connection, and what the hub answers. Each frame is read a byte at a time, so
 //! nothing after it is read too: the stream goes on with the worker protocol.
 
-use connection_iroh::{read_frame, write_frame};
-use iroh::endpoint::{RecvStream, SendStream};
+use connection_iroh::{RecvStream, SendStream, read_frame, write_frame};
 use protocol::client::Outcome;
 use protocol::dialing::{Admission, Admitted, TicketSecret};
 

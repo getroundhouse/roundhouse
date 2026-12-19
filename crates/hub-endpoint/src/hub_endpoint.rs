@@ -1,20 +1,27 @@
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::net::SocketAddr;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use connection_iroh::TransportError;
-use iroh::endpoint::{Builder, PortmapperConfig, presets};
-use iroh::{Endpoint, RelayMode};
+use connection_iroh::{
+    BindEndpoint, BindSockets, Endpoint, EndpointBinder, EndpointSpec, Incoming, LiveEndpoint, OnListenerRebound,
+    RecoveringListener, RelayMode, SecretKey, TransportError,
+};
+use parking_lot::Mutex;
 use protocol::dialing::{ClientProtocol, HubAddress, PAIR_ALPN, WORKER_ALPN};
 use protocol::worker::v7::WorkerV7;
 use tracing::{info, warn};
 
-use crate::{EndpointError, Relays, client_list, key_file};
+use crate::announcements::Announcement;
+use crate::{EndpointError, Relays, address_file, announcements, client_list, key_file};
 
 const ONLINE_WITHIN: Duration = Duration::from_secs(5);
 
 const BOUND_AGAIN_WITHIN: Duration = Duration::from_secs(2);
+
+/// Bounds how long a ticket or pairing link waits while the hub's listener is rebinding, so requests fail promptly
+/// with [`EndpointError::Unavailable`] while background recovery keeps retrying.
+const ADDRESS_WAIT_WITHIN: Duration = Duration::from_secs(2);
 
 /// Below every system's ephemeral ports, which start at 32768 on Linux and 49152 on macOS and Windows, so no port the
 /// system picks for a socket takes the hub's while it restarts. Another hub on the machine can, which is what the
@@ -51,9 +58,85 @@ pub struct Clients {
     pub pairing: bool,
 }
 
-pub struct HubEndpoint {
-    pub(crate) endpoint: Endpoint,
+pub(super) struct HubBinder {
+    key_file: PathBuf,
+    key: SecretKey,
     relays: Relays,
+    ports: Ports,
+    worker_alpn: &'static [u8],
+    clients: Option<Clients>,
+    pub(super) last_port: Mutex<Option<u16>>,
+}
+
+impl BindEndpoint for HubBinder {
+    type Error = EndpointError;
+
+    async fn bind(&self, binder: &EndpointBinder) -> Result<Endpoint, Self::Error> {
+        let offers = Offers { worker: self.worker_alpn, clients: self.clients.as_ref() };
+        let kept = *self.last_port.lock();
+        let endpoint = match kept {
+            Some(port) => match bind_with_retry(binder, &self.key, &self.relays, port, offers).await {
+                Ok(endpoint) => endpoint,
+                Err(e) => {
+                    warn!(name: "endpoint.port_taken", port, error = %e, "Couldn't bind the port the hub's endpoint had, so it takes another");
+                    bind_another(binder, &self.key, &self.relays, self.ports.clone(), offers).await?
+                }
+            },
+            None => bind_another(binder, &self.key, &self.relays, self.ports.clone(), offers).await?,
+        };
+        let bound = endpoint.bound_sockets().iter().find(|socket| socket.is_ipv4()).map(SocketAddr::port);
+        if bound != kept {
+            // Persist before updating in-memory `last_port` so a failed write doesn't diverge from disk.
+            key_file::write(&self.key_file, &self.key, bound)?;
+            *self.last_port.lock() = bound;
+        }
+        info!(name: "endpoint.bound", key = %endpoint.id(), port = ?bound, "Bound the endpoint workers dial");
+        Ok(endpoint)
+    }
+}
+
+pub(super) struct HubHooks {
+    relays: Relays,
+    address_file: Mutex<Option<PathBuf>>,
+    announcement: Mutex<Option<Announcement>>,
+}
+
+impl HubHooks {
+    fn new(relays: Relays) -> Self {
+        Self { relays, address_file: Mutex::new(None), announcement: Mutex::new(None) }
+    }
+
+    pub(super) fn set_announcement(&self, announcement: Announcement) {
+        *self.announcement.lock() = Some(announcement);
+    }
+
+    fn set_address_file(&self, file: PathBuf) {
+        *self.address_file.lock() = Some(file);
+    }
+}
+
+impl OnListenerRebound for HubHooks {
+    async fn on_rebound(&self, endpoint: &Endpoint) {
+        // Restore local address publication and LAN discovery immediately without stalling accept on relay online().
+        let addr = read_hub_address(endpoint);
+        if let Some(file) = self.address_file.lock().clone()
+            && let Err(e) = address_file::write(&file, &addr)
+        {
+            warn!(name: "endpoint.address_unwritten", error = %e, "Couldn't write where the hub's loopback endpoint is");
+        }
+        if let Some(announcement) = self.announcement.lock().clone() {
+            announcements::spawn(endpoint, announcement);
+        }
+        warn!(
+            name: "hub_endpoint.rebound",
+            key = %endpoint.id(),
+            "The hub's endpoint stopped, so it bound another with the same key"
+        );
+    }
+}
+
+pub struct HubEndpoint {
+    pub(super) listener: RecoveringListener<HubBinder, HubHooks>,
 }
 
 #[derive(Clone, Copy)]
@@ -72,60 +155,104 @@ impl HubEndpoint {
         ports: Ports,
         clients: Option<&Clients>,
     ) -> Result<Self, EndpointError> {
-        Self::bind_offering(key_file, relays, ports, Offers { worker: WORKER_ALPN, clients }).await
+        Self::bind_offering(key_file, relays, ports, WORKER_ALPN, clients.cloned()).await
     }
 
     /// A separate loopback listener keeps the incomplete profile off the endpoints that serve clients and workers.
     pub async fn bind_worker_v7(key_file: &Path) -> Result<Self, EndpointError> {
-        Self::bind_offering(key_file, Relays::None, LOOPBACK_PORTS, Offers { worker: WorkerV7::ALPN, clients: None })
-            .await
+        Self::bind_offering(key_file, Relays::None, LOOPBACK_PORTS, WorkerV7::ALPN, None).await
     }
 
     async fn bind_offering(
         key_file: &Path,
         relays: Relays,
         ports: Ports,
-        offers: Offers<'_>,
+        worker_alpn: &'static [u8],
+        clients: Option<Clients>,
     ) -> Result<Self, EndpointError> {
         let (key, port) = key_file::read_or_make(key_file)?;
-        let endpoint = match port {
-            Some(kept) => match bind_with_retry(&key, &relays, kept, offers).await {
-                Ok(endpoint) => endpoint,
-                Err(e) => {
-                    warn!(name: "endpoint.port_taken", port = kept, error = %e, "Couldn't bind the port the hub's endpoint had, so it takes another");
-                    bind_another(&key, &relays, ports, offers).await?
-                }
-            },
-            None => bind_another(&key, &relays, ports, offers).await?,
+        let hooks = HubHooks::new(relays.clone());
+        let binder = HubBinder {
+            key_file: key_file.to_path_buf(),
+            key,
+            relays,
+            ports,
+            worker_alpn,
+            clients,
+            last_port: Mutex::new(port),
         };
-        let bound = endpoint.bound_sockets().iter().find(|socket| socket.is_ipv4()).map(SocketAddr::port);
-        if bound != port {
-            key_file::write(key_file, &key, bound)?;
-        }
-        info!(name: "endpoint.bound", key = %endpoint.id(), port = ?bound, "Bound the endpoint workers dial");
-        Ok(Self { endpoint, relays })
+        let listener = RecoveringListener::bind(binder, hooks).await?;
+        Ok(Self { listener })
     }
 
-    /// Waits up to `ONLINE_WITHIN` for the endpoint to reach its relay, so a ticket names it.
-    pub async fn address(&self) -> HubAddress {
-        if self.relays.any() && tokio::time::timeout(ONLINE_WITHIN, self.endpoint.online()).await.is_err() {
-            warn!(name: "endpoint.offline", "The hub's endpoint hasn't reached its relay, so a ticket names only its direct addresses");
-        }
-        let addr = self.endpoint.addr();
-        HubAddress {
-            key: addr.id.to_string(),
-            relay: addr.relay_urls().next().map(ToString::to_string),
-            direct: addr.ip_addrs().copied().collect(),
+    /// Writes the current address to `file` and keeps updating `file` whenever the listener rebinds.
+    pub async fn write_address_to(&self, file: PathBuf) -> Result<(), EndpointError> {
+        self.listener.hooks().set_address_file(file.clone());
+        address_file::write(&file, &self.address().await?)
+    }
+
+    /// Waits up to `ADDRESS_WAIT_WITHIN` for a live endpoint (and `ONLINE_WITHIN` for its relay when relayed). Returns
+    /// [`EndpointError::Unavailable`] rather than hanging through failed rebinds or issuing stale/empty addresses.
+    pub async fn address(&self) -> Result<HubAddress, EndpointError> {
+        self.address_within(ADDRESS_WAIT_WITHIN).await
+    }
+
+    pub(crate) async fn address_within(&self, within: Duration) -> Result<HubAddress, EndpointError> {
+        let deadline = Instant::now() + within;
+        let relays_any = self.listener.hooks().relays.any();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let endpoint = match self.listener.live_endpoint_within(remaining).await {
+                LiveEndpoint::Ready(endpoint) => endpoint,
+                LiveEndpoint::Unavailable => {
+                    return Err(EndpointError::Unavailable("the endpoint is rebinding".into()));
+                }
+                LiveEndpoint::Closed => return Err(EndpointError::Unavailable("the endpoint is closed".into())),
+            };
+            if relays_any {
+                tokio::select! {
+                    () = endpoint.closed() => {}
+                    result = tokio::time::timeout(ONLINE_WITHIN, endpoint.online()) => {
+                        if result.is_err() {
+                            warn!(name: "endpoint.offline", "The hub's endpoint hasn't reached its relay, so a ticket names only its direct addresses");
+                        }
+                    }
+                }
+            }
+            if endpoint.is_usable() {
+                return Ok(read_hub_address(&endpoint));
+            }
+            if self.listener.is_closed() {
+                return Err(EndpointError::Unavailable("the endpoint is closed".into()));
+            }
+            if Instant::now() >= deadline {
+                return Err(EndpointError::Unavailable("the endpoint is rebinding".into()));
+            }
         }
     }
 
-    /// `None` once the endpoint is closed.
-    pub async fn accept(&self) -> Option<iroh::endpoint::Incoming> {
-        self.endpoint.accept().await
+    /// Accepts the next incoming connection, rebinding proactively if the local iroh driver stops. Returns `None` only
+    /// once [`Self::close`] has been called.
+    pub async fn accept(&self) -> Option<Incoming> {
+        self.listener.accept().await
     }
 
     pub async fn close(&self) {
-        self.endpoint.close().await;
+        self.listener.close().await;
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub async fn simulate_driver_stop(&self) {
+        self.listener.simulate_driver_stop().await;
+    }
+}
+
+fn read_hub_address(endpoint: &Endpoint) -> HubAddress {
+    let addr = endpoint.addr();
+    HubAddress {
+        key: addr.id.to_string(),
+        relay: addr.relay_urls().next().map(ToString::to_string),
+        direct: addr.ip_addrs().copied().collect(),
     }
 }
 
@@ -133,14 +260,15 @@ impl HubEndpoint {
 /// in case another process took it between selection and binding both sockets.
 #[expect(clippy::disallowed_methods, reason = "the pace between tries to bind a port that's still being let go of")]
 async fn bind_with_retry(
-    key: &iroh::SecretKey,
+    binder: &EndpointBinder,
+    key: &SecretKey,
     relays: &Relays,
     port: u16,
     offers: Offers<'_>,
 ) -> Result<Endpoint, EndpointError> {
     let deadline = tokio::time::Instant::now() + BOUND_AGAIN_WITHIN;
     loop {
-        match bind(key, relays, port, offers).await {
+        match bind(binder, key, relays, port, offers).await {
             Ok(endpoint) => return Ok(endpoint),
             Err(e) if tokio::time::Instant::now() >= deadline => return Err(e),
             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
@@ -150,13 +278,14 @@ async fn bind_with_retry(
 
 /// On loopback, starts from a port the key picks, so hubs with different keys mostly try different ones.
 async fn bind_another(
-    key: &iroh::SecretKey,
+    binder: &EndpointBinder,
+    key: &SecretKey,
     relays: &Relays,
     Ports(range): Ports,
     offers: Offers<'_>,
 ) -> Result<Endpoint, EndpointError> {
     if relays.any() {
-        return bind_with_retry(key, relays, 0, offers).await;
+        return bind_with_retry(binder, key, relays, 0, offers).await;
     }
     // At least one, as `Ports` holds.
     let ports = range.end - range.start;
@@ -168,7 +297,7 @@ async fn bind_another(
     let mut last = None;
     for tried in 0..LOOPBACK_TRIES.min(ports) {
         let port = range.start + picked.wrapping_add(tried) % ports;
-        match bind(key, relays, port, offers).await {
+        match bind(binder, key, relays, port, offers).await {
             Ok(endpoint) => return Ok(endpoint),
             Err(e) => last = Some(e),
         }
@@ -177,40 +306,27 @@ async fn bind_another(
 }
 
 async fn bind(
-    key: &iroh::SecretKey,
+    binder: &EndpointBinder,
+    key: &SecretKey,
     relays: &Relays,
     port: u16,
     offers: Offers<'_>,
 ) -> Result<Endpoint, EndpointError> {
     let mut alpns = vec![offers.worker.to_vec()];
-    let mut builder = Endpoint::builder(presets::Minimal).secret_key(key.clone());
     if let Some(clients) = offers.clients {
         alpns.extend(clients.protocols.iter().map(|protocol| protocol.alpn().to_vec()));
         if clients.pairing {
             alpns.push(PAIR_ALPN.to_vec());
         }
-        builder = builder.hooks(client_list::OnTheList::new(&clients.list));
     }
-    let builder = builder.alpns(alpns);
-    let builder = match relays.urls().map_err(|e| TransportError::Bind(e.to_string()))? {
-        Some(urls) => network_sockets(builder.relay_mode(urls.mode()), port),
-        None => builder
-            .relay_mode(RelayMode::Disabled)
-            .portmapper_config(PortmapperConfig::Disabled)
-            .clear_ip_transports()
-            .bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, port))),
+    let (relay, sockets, portmapper) = match relays.urls().map_err(|e| TransportError::Bind(e.to_string()))? {
+        Some(urls) => (urls.mode(), BindSockets::DualStack(port), true),
+        None => (RelayMode::Disabled, BindSockets::Loopback(port), false),
     };
-    let builder = builder.map_err(|e| TransportError::Bind(e.to_string()))?;
-    Ok(builder.bind().await.map_err(|e| TransportError::Bind(e.to_string()))?)
-}
-
-/// DNS-SD gives both address families one port. Asking iroh for port zero twice would pick
-/// two independent ports. Let the OS choose one, then require both binds wherever IPv6 works.
-fn network_sockets(builder: Builder, port: u16) -> Result<Builder, iroh::endpoint::InvalidSocketAddr> {
-    let builder = builder.clear_ip_transports();
-    let Ok(free) = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).and_then(|probe| probe.local_addr()) else {
-        return builder.bind_addr((Ipv4Addr::UNSPECIFIED, port));
+    let spec = EndpointSpec { key: key.clone(), sockets, relay, alpns, silent_within: None, portmapper };
+    let bound = match offers.clients {
+        Some(clients) => binder.bind_with_hooks(spec, client_list::OnTheList::new(&clients.list)).await?,
+        None => binder.bind(spec).await?,
     };
-    let port = if port == 0 { free.port() } else { port };
-    builder.bind_addr((Ipv4Addr::UNSPECIFIED, port))?.bind_addr((Ipv6Addr::UNSPECIFIED, port))
+    Ok(bound)
 }

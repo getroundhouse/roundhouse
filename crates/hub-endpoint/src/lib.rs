@@ -13,6 +13,8 @@ mod private_file;
 mod relays;
 
 #[cfg(test)]
+mod recovery_tests;
+#[cfg(test)]
 mod tests;
 
 pub use error::EndpointError;

@@ -57,8 +57,11 @@ impl Local {
         let clients = Clients { protocols, list: self.paths.authorized_clients.clone(), pairing: false };
         let key = self.paths.data_dir.join("hub.key");
         let endpoint = HubEndpoint::bind(&key, Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
-        address_file::write(&self.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE), &endpoint.address().await)
-            .unwrap();
+        address_file::write(
+            &self.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE),
+            &endpoint.address().await.unwrap(),
+        )
+        .unwrap();
         endpoint
     }
 

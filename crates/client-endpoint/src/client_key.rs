@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use iroh::SecretKey;
+use connection_iroh::SecretKey;
 use protocol::model::HubKey;
 
 use crate::{DialError, DiscoveryKey, Pairing, Pairings};

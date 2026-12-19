@@ -30,7 +30,7 @@ impl Channel {
     }
 
     fn open(self, introduction: Introduction, deadline: Instant) -> Result<Connection> {
-        let Selected::Application { connection: wire, address } = self.negotiated else {
+        let Selected::Application { connection: wire, companion } = self.negotiated else {
             return Err(rrpc::Error::Incompatible.into());
         };
         let send = if self.hub_runs.is_some() { Compression::Plain } else { Compression::Zstd };
@@ -53,7 +53,7 @@ impl Channel {
             tokio::select! {
                 biased;
                 reason = wire.closed() => Err(if not_listed(&reason) { not_paired() } else { ClientError::Disconnected }),
-                result = tokio::time::timeout_at(deadline.into(), self.endpoint.companion(&address)) => {
+                result = tokio::time::timeout_at(deadline.into(), companion.dial()) => {
                     result.map_err(|_| rrpc::Error::Timeout)?.map_err(refused_or_unreached)
                 }
             }

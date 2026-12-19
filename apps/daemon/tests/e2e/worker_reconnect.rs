@@ -64,7 +64,7 @@ async fn exited(mut worker: Child) {
 }
 
 async fn worker_process(dir: &Path, hub: &Hub, listener: &HubEndpoint, instance: &InstanceId, timers: Timers) -> Child {
-    let ticket = hub.worker_ticket_v7(instance, listener.address().await).await.unwrap();
+    let ticket = hub.worker_ticket_v7(instance, listener.address().await.unwrap()).await.unwrap();
     launch(dir, &ticket, timers)
 }
 
@@ -87,7 +87,7 @@ async fn a_worker_refuses_machine_credentials_on_redial_and_keeps_its_supplied_s
     let dir = temp.path();
     let listener = listen(dir).await;
     let (hub, instance) = hub_with_instance(dir, "remote").await;
-    let ticket = hub.worker_ticket_v7(&instance, listener.address().await).await.unwrap();
+    let ticket = hub.worker_ticket_v7(&instance, listener.address().await.unwrap()).await.unwrap();
 
     // Two stores disagree about the provider for the same ticket. Each redeems it once.
     // Both stores then readmit the worker by its registered key.
@@ -133,8 +133,8 @@ async fn a_worker_keeps_its_claim_and_key_when_its_hub_reopens_on_another_port()
 
     // Bind while the saved port is taken. Give the worker the new location with the wrong key first.
     let next = rebind(dir).await;
-    let address = next.address().await;
-    assert_ne!(first.address().await.direct, address.direct);
+    let address = next.address().await.unwrap();
+    assert_ne!(first.address().await.unwrap().direct, address.direct);
     let file = dir.join("address");
     address_file::write(&file, &HubAddress { key: key.clone(), ..address.clone() }).unwrap();
     first.close().await;

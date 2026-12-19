@@ -6,7 +6,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use iroh::endpoint::{AfterHandshakeOutcome, Connection, EndpointHooks, VarInt};
+use connection_iroh::{AfterHandshakeOutcome, Connection, EndpointHooks, VarInt};
 use protocol::dialing::{HubProtocol, NOT_LISTED};
 use tracing::{info, warn};
 

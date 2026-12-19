@@ -41,7 +41,7 @@ impl Listener {
         hub_endpoint::client_list::add(&clients.list, &key.public(), "phone").unwrap();
         let endpoint =
             HubEndpoint::bind(&dir.join("hub.key"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
-        let addr = endpoint.address().await;
+        let addr = endpoint.address().await.unwrap();
         let address =
             PairedHub { hub_key: addr.key.into(), direct: addr.direct, relay: None, hub_name: "studio".into() };
         Self { hub, endpoint, address, key }
@@ -95,7 +95,7 @@ impl Listener {
 async fn revocation_between_handshake_and_first_request_blocks_every_listed_protocol() {
     let dir = tempfile::tempdir().unwrap();
     let listener = Listener::new(dir.path(), ClientProtocol::SUPPORTED).await;
-    let address = listener.endpoint.address().await;
+    let address = listener.endpoint.address().await.unwrap();
     let device = PairedEndpoint::of(&listener.key, Route::Any, &address).await.unwrap();
     let id = listener.key.public().into();
     let mut connections = Vec::new();

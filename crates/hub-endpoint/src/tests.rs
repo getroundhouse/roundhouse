@@ -13,7 +13,7 @@ async fn every_network_socket_listens_on_the_announced_port_even_after_a_restart
     let first = bind().await.unwrap();
     let check = |hub: &HubEndpoint| {
         let port = hub.announcement_port().unwrap().get();
-        let sockets = hub.endpoint.bound_sockets();
+        let sockets = hub.listener.current_endpoint().unwrap().bound_sockets();
         assert!(sockets.iter().any(std::net::SocketAddr::is_ipv4));
         if std::net::UdpSocket::bind("[::]:0").is_ok() {
             assert!(sockets.iter().any(std::net::SocketAddr::is_ipv6), "{sockets:?}");
@@ -35,12 +35,12 @@ async fn an_ipv6_port_conflict_moves_both_listeners_to_another_port() {
     let port = taken.local_addr().unwrap().port();
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("endpoint.json");
-    key_file::write(&file, &iroh::SecretKey::generate(), Some(port)).unwrap();
+    key_file::write(&file, &connection_iroh::SecretKey::generate(), Some(port)).unwrap();
     let relays = Relays::Named(RelayUrls::parse("http://127.0.0.1:1").unwrap());
     let hub = HubEndpoint::bind(&file, relays, LOOPBACK_PORTS, Some(&clients_on(dir.path()))).await.unwrap();
     let next = hub.announcement_port().unwrap().get();
     assert_ne!(next, port);
-    let sockets = hub.endpoint.bound_sockets();
+    let sockets = hub.listener.current_endpoint().unwrap().bound_sockets();
     assert!(sockets.iter().any(std::net::SocketAddr::is_ipv6));
     assert!(sockets.iter().all(|socket| socket.port() == next), "{sockets:?}");
     assert_eq!(key_file::read_or_make(&file).unwrap().1, Some(next));
@@ -53,10 +53,10 @@ async fn a_hub_endpoint_keeps_its_key_and_its_port() {
     let file = dir.path().join("endpoint.json");
 
     let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
-    let address = first.address().await;
+    let address = first.address().await.unwrap();
     first.close().await;
     drop(first);
-    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap().address().await;
+    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap().address().await.unwrap();
 
     assert_eq!(again, address);
     assert!(address.relay.is_none(), "{address:?}");
@@ -71,7 +71,8 @@ async fn a_loopback_endpoint_binds_a_port_the_system_gives_no_ephemeral_socket()
         .await
         .unwrap()
         .address()
-        .await;
+        .await
+        .unwrap();
 
     let ports: Vec<u16> = address.direct.iter().map(std::net::SocketAddr::port).collect();
     assert!(!ports.is_empty() && ports.iter().all(|port| LOOPBACK_PORTS.contains(*port)), "{ports:?}");
@@ -83,9 +84,9 @@ async fn a_loopback_endpoint_whose_port_was_taken_binds_another_of_its_range() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("endpoint.json");
     let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
-    let kept = first.address().await.direct[0];
+    let kept = first.address().await.unwrap().direct[0];
 
-    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap().address().await;
+    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap().address().await.unwrap();
 
     let port = again.direct[0].port();
     assert_ne!(port, kept.port());
@@ -134,7 +135,7 @@ async fn hub_admitting_clients(dir: &std::path::Path) -> HubEndpoint {
     let hub = HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&clients_on(dir)))
         .await
         .unwrap();
-    address_file::write(&dir.join("address.json"), &hub.address().await).unwrap();
+    address_file::write(&dir.join("address.json"), &hub.address().await.unwrap()).unwrap();
     hub
 }
 
@@ -210,14 +211,14 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
 async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
     let dir = tempfile::tempdir().unwrap();
     let first = hub_admitting_clients(dir.path()).await;
-    let moved_from = first.address().await.direct[0];
+    let moved_from = first.address().await.unwrap().direct[0];
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
     client_list::add(&dir.path().join("list"), &client.key(), "test").unwrap();
     // The next hub, with the same key, while the port it kept is held.
     let next = hub_admitting_clients(dir.path()).await;
     first.close().await;
     drop(first);
-    let moved_to = next.address().await.direct[0];
+    let moved_to = next.address().await.unwrap().direct[0];
     let address = dir.path().join("address.json");
 
     let (dialed, accepted) =
@@ -253,7 +254,7 @@ fn a_client_is_listed_once_by_its_key_and_name() {
 async fn a_hub_that_speaks_no_client_protocol_is_found_out_in_the_handshake() {
     let dir = tempfile::tempdir().unwrap();
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
-    address_file::write(&dir.path().join("address.json"), &hub.address().await).unwrap();
+    address_file::write(&dir.path().join("address.json"), &hub.address().await.unwrap()).unwrap();
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
     let accepting = tokio::spawn(async move {
         while let Some(incoming) = hub.accept().await {
@@ -300,7 +301,7 @@ async fn application_selects_seven_and_raw_control_keeps_its_negotiation() {
         let clients = Clients { protocols, ..clients_on(dir.path()) };
         let hub =
             HubEndpoint::bind(&dir.path().join("key"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
-        address_file::write(&address, &hub.address().await).unwrap();
+        address_file::write(&address, &hub.address().await.unwrap()).unwrap();
         let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
         client_list::add(&clients.list, &client.key(), "test").unwrap();
         let (result, peer) =

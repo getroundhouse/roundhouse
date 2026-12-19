@@ -5,9 +5,9 @@ use std::fmt;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use connection_iroh::address_lookup::{Error, Item};
 use connection_iroh::nearby::browse;
-use iroh::EndpointId;
-use iroh::address_lookup::{AddressLookup, Error, Item};
+use connection_iroh::{AddressLookup, EndpointId};
 use n0_future::boxed::BoxStream;
 use parking_lot::Mutex;
 use tokio::sync::watch;
@@ -65,8 +65,8 @@ mod tests {
     #[tokio::test]
     async fn each_hub_stops_browsing_when_its_last_dial_ends() {
         let searches = Searches::default();
-        let first = iroh::SecretKey::generate().public();
-        let second = iroh::SecretKey::generate().public();
+        let first = connection_iroh::SecretKey::generate().public();
+        let second = connection_iroh::SecretKey::generate().public();
         let key = DiscoveryKey::from_bytes([1; 32]);
         let a = searches.begin(first, key.clone());
         let b = searches.begin(first, key);

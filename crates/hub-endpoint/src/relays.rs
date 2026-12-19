@@ -1,4 +1,4 @@
-use iroh::{RelayConfig, RelayMap, RelayMode, RelayUrl};
+use connection_iroh::{RelayConfig, RelayMap, RelayMode, RelayUrl, RelayUrlParseError};
 use protocol::paths::ENV_RELAYS;
 
 /// One for each region, as `infra/relay.tf` defines them.
@@ -48,7 +48,7 @@ impl RelayUrls {
             .filter(|url| !url.is_empty())
             .map(|url| {
                 let not_a_relay = |why: String| RelaysError::NotARelay { url: url.to_owned(), why };
-                let parsed: RelayUrl = url.parse().map_err(|e: iroh::RelayUrlParseError| not_a_relay(e.to_string()))?;
+                let parsed: RelayUrl = url.parse().map_err(|e: RelayUrlParseError| not_a_relay(e.to_string()))?;
                 if !matches!(parsed.scheme(), "http" | "https") {
                     return Err(not_a_relay("a relay's URL starts with https:// or http://".to_owned()));
                 }
