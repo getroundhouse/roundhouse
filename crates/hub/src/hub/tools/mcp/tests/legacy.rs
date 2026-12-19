@@ -13,7 +13,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
     let listed = answered(&server, &said(), &body("tools/list", &json!({}))).await.to_json();
 
     assert_eq!(initialized["result"]["protocolVersion"], LEGACY);
-    assert_eq!(initialized["result"]["capabilities"], json!({"tools":{}}));
+    assert_eq!(initialized["result"]["capabilities"], json!({"tools":{}, "resources":{}}));
     assert_eq!(initialized["result"]["serverInfo"]["name"], "roundhouse");
     assert!(initialized["result"].get("resultType").is_none());
     let named =

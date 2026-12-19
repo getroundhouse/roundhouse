@@ -104,6 +104,10 @@ async fn a_retry_in_this_workspace_finds_the_chat_before_reading_its_files_again
     let follows = server.hub.store.get_session(&"s".into()).unwrap().session.follows;
     assert_eq!(follows.len(), 1);
     assert_eq!(started["follow_id"], follows[0].id.as_str());
+    let protocol::model::FollowOf::Chat { session } = &follows[0].of else { panic!("expected a chat follow") };
+    let reviewer = server.hub.store.get_session(session).unwrap().session;
+    assert_eq!(reviewer.workspace_id.as_str(), "w");
+    assert!(reviewer.mode.is_full_access());
     server.hub.store.call_off_session_follow(&"s".into(), &follows[0].id, 5).unwrap().unwrap();
     drop(server.hub);
     server.hub = hub_in_again(server.dir.path());

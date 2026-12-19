@@ -177,6 +177,8 @@ fn check(headers: &Headers, name: &str, params: &Map<String, Value>, legacy: boo
     let names_a_task = matches!(name, "tasks/get" | "tasks/update" | "tasks/cancel");
     if name == "tools/call" {
         agrees("Mcp-Name", &headers.name, params.get("name").and_then(Value::as_str))?;
+    } else if name == "resources/read" {
+        agrees("Mcp-Name", &headers.name, params.get("uri").and_then(Value::as_str))?;
     } else if names_a_task && headers.name != Said::Nothing {
         // Only when it's sent: the Claude CLI cancels the task of a call interrupted as it was answered without one,
         // which refusing would leave the wait running.

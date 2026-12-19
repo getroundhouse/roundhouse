@@ -54,7 +54,10 @@ When pushing this workspace's branch, use `git push -u origin HEAD`, replacing `
 
 Use the `roundhouse` tools when available. They can read and manage workspaces and chats across projects on this hub.
 
-- **When delegating**, start a workspace for a separate checkout or pull request. Start a chat in this workspace to share its files and branch. For a quick lookup or second opinion, use a subagent if available.
+- **When delegating**, start a workspace for a separate checkout or pull request. Start a chat in this workspace to share its files and branch. For a quick lookup, use a subagent if available.
+- **For reviews and second opinions**, use the `roundhouse-review` skill if available. Read and follow any project review guide. If your assignment doesn't name one, check the project's instructions.
+  - **When arranging a review**, start a fresh chat in the workspace with the change. Keep full access unless the task restricts it. Ask each reviewer to report findings without changing anything. If there's a guide, give them its path and ask them to read and follow it.
+  - **If you're reviewing**, do the review yourself.
 - **Answer another chat's questions and proposals** within the task the person gave you. Bring decisions outside the task to the person.
 - **Archive with `force`** only if the person explicitly agreed to lose that work. You can't force an archive of this workspace.
 - **Check pull request status** with Roundhouse first. The tools say which pull requests they cover. Use `gh pr view` or `gh pr checks` if the tools can't answer.
