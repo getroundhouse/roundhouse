@@ -6,7 +6,7 @@ use protocol::worker::{ForwardMcp, TOOLS_SERVER};
 use serde_json::{Map, Value, json};
 
 use super::roundhouse::Tool;
-use super::{Caller, Code, RpcError, instructions, pull_request, pull_requests, roundhouse, wait};
+use super::{Caller, Code, RpcError, instructions, pull_request, pull_requests, review, roundhouse, wait};
 use crate::hub::Hub;
 use crate::worker_link::WorkerLink;
 
@@ -63,9 +63,21 @@ async fn request(
         name: TOOLS_SERVER,
         build: caller.hub.build(),
         instructions: if legacy { instructions::LEGACY } else { instructions::CURRENT },
-        tasks: !legacy,
+        tasks: true,
+        skills: true,
     };
     match method {
+        "skills/list" if !legacy => Ok(Server::cacheable(legacy, "skills", json!([review::entry()]))),
+        "skills/get" if !legacy => {
+            review::check_uri(params)?;
+            Ok(Server::cacheable(legacy, "skill", review::entry()))
+        }
+        "resources/list" => Ok(Server::cacheable(legacy, "resources", json!([review::resource()]))),
+        "resources/templates/list" => Ok(Server::cacheable(legacy, "resourceTemplates", json!([]))),
+        "resources/read" => {
+            review::check_uri(params)?;
+            Ok(Server::cacheable(legacy, "contents", json!([review::contents()])))
+        }
         "tools/call" => {
             let tool = named(params.get("name").and_then(Value::as_str), legacy)?;
             Ok(tool.call(caller, params).await.result(legacy))

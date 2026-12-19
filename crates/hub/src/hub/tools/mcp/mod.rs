@@ -14,6 +14,7 @@ mod pull_request;
 mod pull_requests;
 mod questions;
 mod reads;
+mod review;
 mod roundhouse;
 mod schema;
 #[cfg(test)]

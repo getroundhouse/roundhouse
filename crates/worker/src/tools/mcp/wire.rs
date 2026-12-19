@@ -62,7 +62,7 @@ pub(in super::super) async fn local<H>(
         Served::Browser => (browser::INSTRUCTIONS, browser::definitions),
         Served::Computer => (computer::INSTRUCTIONS, computer::definitions),
     };
-    let description = Server { name: served.name(), build: tools.build, instructions, tasks: false };
+    let description = Server { name: served.name(), build: tools.build, instructions, tasks: false, skills: false };
     let outcome = match method.as_str() {
         "tools/call" => {
             let answer = match (served, link) {

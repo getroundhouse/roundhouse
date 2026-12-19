@@ -13,7 +13,11 @@ async fn discovering_says_which_version_it_speaks_and_that_it_has_tools() {
     assert_eq!(json["id"], 7);
     assert_eq!(json["result"]["supportedVersions"], json!([VERSION]));
     assert_eq!(json["result"]["capabilities"]["tools"], json!({}));
-    assert_eq!(json["result"]["capabilities"]["extensions"], json!({ TASKS: {} }), "it says it can answer with a task");
+    assert_eq!(json["result"]["capabilities"]["resources"], json!({}));
+    assert_eq!(
+        json["result"]["capabilities"]["extensions"],
+        json!({ TASKS: {}, "io.modelcontextprotocol/skills": {} })
+    );
     assert_eq!(json["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "roundhouse");
 }
 

@@ -17,7 +17,7 @@ An agent can hand out work in three ways, and which it picks decides what the wo
 
 - **A new workspace** has a separate worktree and branch. Use one when the change needs a separate pull request or when agents would otherwise edit the same files.
 - **A chat in the same workspace** shares its files and branch. It's for work on the same change: a review, a second opinion from another model, something to look into, or the next step once this one is done.
-- **A subagent** works inside the turn of the Claude or Codex agent that started it. It’s useful for a quick search or a second opinion.
+- **A subagent** works inside the turn of the Claude or Codex agent that started it. It’s useful for a quick search.
 
 > [!TIP]
 > Unlike a subagent, a chat an agent starts can be with [any agent supported by Roundhouse](../reference/chats/models-and-plan-mode.md#choose-the-agent), such as Codex reviewing what Claude wrote. It can also run on [another of your accounts](../reference/settings.md#put-chats-on-accounts-automatically), so a big job spreads across your subscriptions.
@@ -63,7 +63,9 @@ Agents that work for hours can drift: each answer is reasonable on its own, but 
 
 ### An author and a reviewer
 
-One chat writes, and another, on a different model, reviews. The reviewer sends what it finds to the author's chat, and they go back and forth until the review is clean. Neither leads.
+Ask the author for an independent review. Roundhouse guides it to start a fresh chat in the same workspace, so the reviewer can see uncommitted changes and new files. You can name a different agent or model.
+
+If your project has a review guide, link to it in the project’s instructions. Roundhouse tells the author to read it and give each reviewer its path. Reviewers check the project’s instructions themselves if their assignment leaves out the guide.
 
 ```prompt
 Start a chat with Codex in this workspace to review what you changed. Fix what it finds that's real, tell it why for what isn't, and go on until it has nothing left.

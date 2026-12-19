@@ -231,6 +231,8 @@ A title uses its own ephemeral thread, an empty working directory, a title-only 
 
 ## Worker tools over MCP
 
+On 0.178.0, a thread connected to an HTTP server advertising [skills](https://modelcontextprotocol.io/extensions/skills/overview) and resources. Codex negotiated `2025-06-18` and listed tools. The app-server's `skills/list` omitted the server's skill. Asking `mcpServer/resource/read` for its `skill://` URI sent `resources/read` and returned the Markdown.
+
 On 0.177.4, the first `tools/list` request carried no thread ID. In two scripted starts it arrived before the `thread/start` reply once and after it once. Adding `ask_question` to `mcp_servers.roundhouse.disabled_tools` at `thread/start` removed the tool from the main thread. In plan mode and full access, the other tools remained visible and a scripted call to the removed tool never reached the server.
 
 Codex 0.177.4 [puts the calling thread’s ID](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/mcp_tool_call.rs#L665-L670) in [`params._meta.threadId`](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/core/src/mcp_tool_call.rs#L1653-L1671) on `tools/call`. In scripted calls from the main thread, it matched the ID returned by `thread/start`. This held in full access and plan mode, both directly and through Code Mode. Subagents have their own thread IDs.
