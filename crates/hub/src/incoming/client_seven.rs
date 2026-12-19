@@ -218,9 +218,10 @@ async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_s
     let (first, client) = standalone(&device, &listener.address).await;
     let view = client_core::Hub::caught_up_on(&client);
     assert_eq!(view.device().unwrap().as_str(), key.public());
-    view.set_in_use(false);
-    activity_is(&hub, false).await;
+    let idle = view.report_in_use(false).unwrap();
+    timeout(WITHIN, idle.recv()).await.unwrap().unwrap();
     assert_eq!(first.open_bi().await.unwrap().0.id().index(), 1, "activity can be first");
+    assert!(hub.updates.clients.none());
 
     let (second, other) = standalone(&device, &listener.address).await;
     let mut dialed = Some(other.clone());
