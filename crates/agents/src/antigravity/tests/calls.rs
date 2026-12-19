@@ -10,7 +10,7 @@ use crate::acp::{ToolCallWire, ToolKindWire, ToolStatusWire};
 use crate::antigravity::calls::{translate_call, translate_output};
 
 #[test]
-fn command_read_and_mcp_calls_translate_cleanly_and_strip_agy_wrappers() {
+fn command_and_read_calls_translate_cleanly_and_strip_agy_wrappers() {
     let cmd_wire = ToolCallWire {
         tool_call_id: "c1".into(),
         status: Some(ToolStatusWire::Completed),
@@ -52,21 +52,34 @@ fn command_read_and_mcp_calls_translate_cleanly_and_strip_agy_wrappers() {
         panic!("expected clean lines")
     };
     assert_eq!(clean_lines, Lines { first: 1, lines: vec!["one".into(), "two".into()], total: Some(2) });
+}
 
-    let mcp_wire = ToolCallWire {
-        tool_call_id: "m1".into(),
-        name: Some("mcp_roundhouse_get_pull_requests".into()),
-        args: Some(json!({ "pull_requests": [42], "toolSummary": "Read PR #42" })),
+#[test]
+fn a_call_through_call_mcp_tool_is_the_servers_tool_with_its_arguments() {
+    let wire = |args: serde_json::Value| ToolCallWire {
+        tool_call_id: "m4".into(),
+        status: Some(ToolStatusWire::Completed),
+        kind: Some(ToolKindWire::Execute),
+        title: Some("MCP Tool get_transcript".into()),
+        name: Some("call_mcp_tool".into()),
+        args: Some(args),
+        raw_output: Some(json!(r#"{"turns":[]}"#)),
         ..ToolCallWire::default()
     };
+    let input = json!({ "chat": "roundhouse://chat/one", "turns": 4 });
+    let named = wire(json!({ "ServerName": "roundhouse", "ToolName": "get_transcript", "Arguments": input }));
+
+    let call = translate_call(&named);
+
+    assert_eq!(call, Call::Mcp { server: ServerName::from("roundhouse"), tool: "get_transcript".into(), input });
+    let content = vec![McpContent::Text { text: r#"{"turns":[]}"#.into() }];
     assert_eq!(
-        translate_call(&mcp_wire),
-        Call::Mcp {
-            server: ServerName::from("roundhouse"),
-            tool: "get_pull_requests".into(),
-            input: json!({ "pull_requests": [42] }),
-        }
+        translate_output(&call, &named, false, false),
+        CallOutput::Mcp { content, summary: None, structured: None }
     );
+
+    let unnamed = json!({ "Arguments": { "turns": 4 } });
+    assert_eq!(translate_call(&wire(unnamed.clone())), Call::Other { tool: "call_mcp_tool".into(), input: unnamed });
 }
 
 /// The CLI joins a result's texts into one, so the browser's summary isn't told apart from the rest.
@@ -76,9 +89,9 @@ fn a_browser_calls_joined_result_has_no_summary() {
     let wire = ToolCallWire {
         tool_call_id: "m3".into(),
         status: Some(ToolStatusWire::Completed),
-        title: Some("browser: click".into()),
-        name: Some("mcp_browser_click".into()),
-        args: Some(json!({ "element": 3 })),
+        title: Some("MCP Tool click".into()),
+        name: Some("call_mcp_tool".into()),
+        args: Some(json!({ "ServerName": "browser", "ToolName": "click", "Arguments": { "element": 3 } })),
         raw_output: Some(json!(joined)),
         ..ToolCallWire::default()
     };
@@ -90,7 +103,7 @@ fn a_browser_calls_joined_result_has_no_summary() {
 }
 
 #[test]
-fn string_command_output_and_underscore_mcp_servers_preserve_their_fields() {
+fn a_failed_commands_string_output_keeps_its_exit_code() {
     let cmd_wire = ToolCallWire {
         tool_call_id: "c2".into(),
         status: Some(ToolStatusWire::Failed),
@@ -105,18 +118,6 @@ fn string_command_output_and_underscore_mcp_servers_preserve_their_fields() {
     };
     assert_eq!(out.output, "boom\n");
     assert_eq!(out.exit_code, Some(7));
-
-    let mcp_wire = ToolCallWire {
-        tool_call_id: "m2".into(),
-        title: Some("my_server: fetch_item".into()),
-        name: Some("mcp_my_server_fetch_item".into()),
-        args: Some(json!({ "id": 9, "toolSummary": "Fetch item" })),
-        ..ToolCallWire::default()
-    };
-    assert_eq!(
-        translate_call(&mcp_wire),
-        Call::Mcp { server: ServerName::from("my_server"), tool: "fetch_item".into(), input: json!({ "id": 9 }) }
-    );
 }
 
 /// Listing subagents, or stopping several, isn't about one.

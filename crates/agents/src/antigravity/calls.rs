@@ -12,20 +12,16 @@ use serde_json::Value;
 use crate::acp::{ToolCallWire, ToolKindWire, ToolStatusWire};
 use crate::browser_summary;
 
-const MCP_PREFIX: &str = "mcp_";
 const COMMAND_MARKER: &str = "\nCommand output:\n";
 const NO_OUTPUT_MARKER: &str = "\nNo output from the command.";
 const EXIT_CODE_PREFIX: &str = "Command exited with code ";
 
 pub(super) fn translate_call(wire: &ToolCallWire) -> Call {
     let args = wire.args.as_ref().or(wire.raw_input.as_ref()).unwrap_or(&Value::Null);
-    if let Some(name) = wire.name.as_deref() {
-        if let Some(mcp) = translate_mcp(name, wire.title.as_deref(), args) {
-            return mcp;
-        }
-        return by_name(name, args, wire);
+    match wire.name.as_deref() {
+        Some(name) => by_name(name, args, wire),
+        None => by_kind(wire, args),
     }
-    by_kind(wire, args)
 }
 
 fn by_name(name: &str, args: &Value, wire: &ToolCallWire) -> Call {
@@ -57,6 +53,19 @@ fn by_name(name: &str, args: &Value, wire: &ToolCallWire) -> Call {
         "update_steps" => steps_call(name, args),
         "send_message" => message_call(name, args),
         "manage_subagents" => stop_call(name, args),
+        "call_mcp_tool" => named_mcp_call(name, args),
+        _ => other(name, args),
+    }
+}
+
+/// `agy` calls every server's tools through `call_mcp_tool`.
+fn named_mcp_call(name: &str, args: &Value) -> Call {
+    match (str_field(args, &["ServerName"]), str_field(args, &["ToolName"])) {
+        (Some(server), Some(tool)) => Call::Mcp {
+            server: ServerName::from(server.as_str()),
+            tool,
+            input: args.get("Arguments").cloned().unwrap_or_default(),
+        },
         _ => other(name, args),
     }
 }
@@ -187,22 +196,6 @@ fn by_kind(wire: &ToolCallWire, args: &Value) -> Call {
         },
         _ => other(title, args),
     }
-}
-
-fn translate_mcp(name: &str, title: Option<&str>, args: &Value) -> Option<Call> {
-    let rest = name.strip_prefix(MCP_PREFIX)?;
-    let (server, tool) = title
-        .and_then(|t| t.split_once(": "))
-        .filter(|(srv, tl)| format!("{}_{}", srv.replace('-', "_"), tl.replace('-', "_")) == rest)
-        .unwrap_or_else(|| rest.split_once('_').unwrap_or_default());
-    if server.is_empty() || tool.is_empty() {
-        return None;
-    }
-    let mut cleaned = args.clone();
-    if let Some(obj) = cleaned.as_object_mut() {
-        obj.remove("toolSummary");
-    }
-    Some(Call::Mcp { server: ServerName::from(server), tool: tool.to_owned(), input: cleaned })
 }
 
 fn other(tool: &str, args: &Value) -> Call {
