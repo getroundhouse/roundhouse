@@ -14,9 +14,14 @@ pub(super) fn events_after(log: &SessionLog, seq: Seq, reach: usize) -> impl Ite
     (after..after.saturating_add(reach).min(log.row_count())).filter_map(|ix| event_in(log, ix))
 }
 
-pub(super) fn prompted_after(log: &SessionLog, seq: Seq) -> bool {
-    log.row_of(seq).is_some()
-        && events_after(log, seq, usize::MAX).any(|event| matches!(event.body, EventBody::UserPrompt { .. }))
+/// The hub checks the same events in `can_retry_fresh` even if this client hasn't seen them yet.
+pub(super) fn moved_on_after(log: &SessionLog, seq: Seq) -> bool {
+    events_after(log, seq, usize::MAX).any(|event| {
+        matches!(
+            event.body,
+            EventBody::UserPrompt { .. } | EventBody::AgentChanged { .. } | EventBody::CompactionAsked { .. }
+        )
+    })
 }
 
 pub(super) fn events_before(log: &SessionLog, seq: Seq, reach: usize) -> impl Iterator<Item = &SessionEvent> {

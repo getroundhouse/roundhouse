@@ -50,9 +50,9 @@ pub use read_aloud::{ReadAloud, TurnToRead};
 pub use restore::restore_panel;
 pub use rows::compaction::ICON as COMPACTION_ICON;
 pub use rows::{
-    ABOVE_THE_COMPOSER, CallLine, EditPreview, FollowLine, Incoming, ProposalResponseLine, agent_change, around_column,
-    call_line, edit_preview, follow_line, follow_news_icon, in_column, incoming, open_button, proposal_response_line,
-    subagent_standing,
+    ABOVE_THE_COMPOSER, CallLine, EditPreview, FollowLine, Incoming, ProposalResponseLine, RetryContext, RetryControls,
+    agent_change, around_column, call_line, edit_preview, follow_line, follow_news_icon, fresh_context, in_column,
+    incoming, open_button, proposal_response_line, retry_controls, subagent_standing,
 };
 pub use selection::{KEY_CONTEXT, Way};
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};

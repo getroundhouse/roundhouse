@@ -84,6 +84,13 @@ async fn ingest_event(
 /// Only the hub can change agents or record a chat question, answer or withdrawal. A notice keeps the worker's
 /// event number in the log.
 pub(super) fn from_worker(body: EventBody) -> EventBody {
+    if matches!(body, EventBody::UserPrompt { from: protocol::prompt::PromptFrom::FreshContext, .. }) {
+        return EventBody::Notice {
+            level: protocol::event::NoticeLevel::Warning,
+            message: "Roundhouse ignored a worker request to restart the conversation.".into(),
+            subagent: None,
+        };
+    }
     if matches!(body, EventBody::AgentChanged { .. }) {
         return EventBody::Notice {
             level: protocol::event::NoticeLevel::Warning,

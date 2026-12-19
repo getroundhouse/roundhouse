@@ -20,6 +20,10 @@ For a machine login, run `codex login` for Codex or `agy` for Antigravity on the
 
 The chat ends on a card saying `Usage limit reached`, and when the limit resets. Choose another model in the composer, then click `Retry`, or wait until it resets. The words under it, which are the CLI's, say where to manage your usage. If the agent had work going in the background, it goes on picking up by itself as each task ends, and each try fails the same way. The card says how many times, and what started each, rather than the chat showing a card for each.
 
+## The model refuses every prompt in one chat
+
+An earlier message or tool result may be causing the refusal. Choose the arrow beside `Retry` and select [Retry with fresh context](../guides/restart-with-fresh-context.md). The agent gets a fresh conversation with recent history from the chat. If the service reports an unsupported input item, the card also offers this option directly.
+
 ## The pull request's bar only offers Create PR
 
 Roundhouse reads pull requests using [the project’s GitHub account](../concepts/who-agents-are-on-github.md). Check the following.

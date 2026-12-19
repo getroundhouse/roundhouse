@@ -34,6 +34,10 @@ pub(crate) struct Model {
     pub at_work: AtWork,
     /// As [`crate::rows::retry_at`] says, as of the last look.
     pub retry_at: Option<Seq>,
+    /// A fresh retry has no local outgoing prompt. Hide the pressed card's controls until the hub records it.
+    pub retrying_fresh: Option<Seq>,
+    /// This connection refused the fresh retry method as unsupported.
+    pub fresh_unavailable: bool,
     pub approvals: RecordedApprovals,
     /// None until the hub has sent them.
     pub subagents: SubagentRecords,
@@ -89,6 +93,8 @@ impl Model {
             pictures: HashMap::new(),
             at_work,
             retry_at: None,
+            retrying_fresh: None,
+            fresh_unavailable: false,
             approvals: RecordedApprovals::default(),
             subagents: SubagentRecords::default(),
             subagent_rows: RefCell::default(),

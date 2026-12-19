@@ -19,7 +19,9 @@ pub(super) fn sender(from: &PromptFrom) -> String {
         PromptFrom::Session { session } | PromptFrom::ProposalResponse { by: Some(session), .. } => {
             Link::Session(session.clone()).to_string()
         }
-        PromptFrom::Follow { .. } | PromptFrom::ProposalResponse { .. } => "roundhouse".into(),
+        PromptFrom::Follow { .. } | PromptFrom::ProposalResponse { .. } | PromptFrom::FreshContext => {
+            "roundhouse".into()
+        }
         PromptFrom::QuestionReply { reply, .. } => {
             reply.by.as_ref().map_or_else(|| "person".to_owned(), |id| Link::Session(id.clone()).to_string())
         }

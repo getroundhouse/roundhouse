@@ -30,7 +30,7 @@ impl QueuedPrompt {
     /// Before edits could change the writer, the writer also told us how a prompt was queued.
     pub fn intent(&self) -> QueueIntent {
         self.intent.unwrap_or(match self.from {
-            PromptFrom::Person => QueueIntent::PERSON,
+            PromptFrom::Person | PromptFrom::FreshContext => QueueIntent::PERSON,
             PromptFrom::Session { .. } if self.prompt.separate_turn => QueueIntent::chat(QueueDelivery::Queue),
             PromptFrom::Session { .. } => QueueIntent::chat(QueueDelivery::Steer),
             PromptFrom::QuestionReply { .. } | PromptFrom::ProposalResponse { .. } | PromptFrom::Follow { .. } => {

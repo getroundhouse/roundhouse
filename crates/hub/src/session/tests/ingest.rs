@@ -276,7 +276,7 @@ fn only_the_hub_can_issue_or_resolve_a_project_approval() {
 }
 
 #[test]
-fn a_worker_event_cannot_open_answer_or_withdraw_a_chat_question_or_switch_agents() {
+fn a_worker_cannot_record_chat_questions_or_start_a_new_conversation() {
     use protocol::event::EventBody;
     use protocol::model::QuestionReply;
     use protocol::prompt::{Prompt, PromptFrom};
@@ -305,7 +305,9 @@ fn a_worker_event_cannot_open_answer_or_withdraw_a_chat_question_or_switch_agent
         asked: protocol::model::Seq::FIRST,
         why: "Done".into(),
     };
-    for event in [ask, answer, withdraw, switch] {
+    let retry =
+        EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Continue"), from: PromptFrom::FreshContext };
+    for event in [ask, answer, withdraw, switch, retry] {
         assert!(matches!(from_worker(event), EventBody::Notice { .. }));
     }
 }

@@ -3,22 +3,31 @@ use protocol::capability::settings::Settings;
 use protocol::client::sessions::SessionSwitchAgent;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, AgentSessionId, Session, SwitchBlock};
+use protocol::model::{AgentKind, Seq, Session, SwitchBlock};
+use protocol::prompt::{Prompt, PromptFrom};
 
 use super::record::Admitted;
 use super::{LiveSession, LiveState, Origin};
 use crate::hub::{Hub, SessionContext, SessionGoal, SessionTodos};
-use crate::store::SessionLogin;
+use crate::store::{FreshConversation, SessionLogin};
 
 fn busy() -> ApiError {
-    ApiError::new(ErrorCode::Conflict, "wait for the chat and its queue to finish before switching agents")
+    ApiError::new(ErrorCode::Conflict, "wait for the chat and its queue to finish")
+}
+
+#[derive(Clone, Copy)]
+struct Handoff {
+    from: AgentKind,
+    new_agent: Option<AgentKind>,
+    reply_seq: Seq,
 }
 
 impl LiveSession {
     pub(crate) async fn switch_agent(&self, asked: SessionSwitchAgent) -> Result<Session, ApiError> {
         let hub = self.hub()?;
-        let SessionSwitchAgent { from, to, .. } = asked;
-        let plan = self.check_switch(&hub, &asked).await?;
+        let SessionSwitchAgent { from, to, reply_seq, .. } = asked;
+        let handoff = Handoff { from, new_agent: Some(to), reply_seq };
+        let plan = self.check_handoff(&hub, handoff).await?;
         let target = hub.agent(to)?;
         let Some(history @ (HistoryFormat::Messages | HistoryFormat::Text)) = target.capabilities.conversation.handoff
         else {
@@ -37,40 +46,79 @@ impl LiveSession {
             to_name: target.name.clone(),
             history,
         };
-        let admitted = Admitted {
-            switched: Some((to, hub.fresh_conversation_id(to)?)),
-            settings: Some(settings.settings()),
-            ..Admitted::default()
-        };
+        self.handoff(&hub, handoff, plan, event, Some(settings.settings())).await?;
+        hub.session_get(self.id.clone()).await
+    }
 
+    /// The first prompt marks the new conversation. Committing both together leaves no gap for another
+    /// prompt to go first or for a second client to retry the same failed request.
+    pub(crate) async fn retry_fresh(&self, reply_seq: Seq) -> Result<(), ApiError> {
+        let hub = self.hub()?;
+        let from = self.agent();
+        let handoff = Handoff { from, new_agent: None, reply_seq };
+        let plan = self.check_handoff(&hub, handoff).await?;
+        if !matches!(
+            hub.agent(from)?.capabilities.conversation.handoff,
+            Some(HistoryFormat::Messages | HistoryFormat::Text)
+        ) {
+            return Err(ApiError::new(ErrorCode::Unsupported, "this agent can't start with recent chat history"));
+        }
+        hub.ready_workspace(&self.workspace_id).await?;
+        let _guard = hub.prompt_guard().await?;
+        let event = EventBody::UserPrompt {
+            client_msg_id: None,
+            prompt: Prompt::new("Continue"),
+            from: PromptFrom::FreshContext,
+        };
+        let seq = self.handoff(&hub, handoff, plan, event, None).await?;
+        self.hand_over_line(seq).await;
+        Ok(())
+    }
+
+    async fn handoff(
+        &self,
+        hub: &Hub,
+        asked: Handoff,
+        plan: bool,
+        event: EventBody,
+        settings: Option<Settings>,
+    ) -> Result<Seq, ApiError> {
+        let fresh = FreshConversation {
+            new_agent: asked.new_agent,
+            id: hub.fresh_conversation_id(asked.new_agent.unwrap_or(asked.from))?,
+        };
         // An idle turn wakes a reader even on an empty queue. Let it finish, then recheck under the recording lock.
         let _queue = self.queue_lock.lock().await;
         // Never wait for a restart while holding delivery. A prompt admitted during the stop keeps its original agent.
         let _delivery = self.handing.try_lock().map_err(|_| busy())?;
         let _starts = self.configuring.try_lock().map_err(|_| busy())?;
-        self.release_agent(&hub, &asked, plan).await?;
+        self.release_agent(hub, asked, plan).await?;
         let _order = self.recording.lock().await;
-        self.check_switch(&hub, &asked).await?;
-        self.record_in_order(
-            Origin::Hub,
-            event,
-            None,
-            |state| {
-                if state.agent.is_some() { Err(busy()) } else { Ok(admitted) }
-            },
-        )
-        .await?;
+        self.check_handoff(hub, asked).await?;
+        let (recorded, _) = self
+            .record_in_order(Origin::Hub, event, None, |state| {
+                if state.agent.is_some() {
+                    return Err(busy());
+                }
+                let interaction = if asked.new_agent.is_none() && !state.interaction.is_typing() {
+                    Some(protocol::model::Interaction::Typing)
+                } else {
+                    None
+                };
+                Ok(Admitted { fresh: Some(fresh), settings, interaction, ..Admitted::default() })
+            })
+            .await?;
         self.cache_forgotten().await;
         hub.observation_gone::<SessionContext>(self.observed_as()).await;
         hub.observation_gone::<SessionGoal>(self.observed_as()).await;
         hub.observation_gone::<SessionTodos>(self.observed_as()).await;
-        hub.session_get(self.id.clone()).await
+        Ok(recorded.seq)
     }
 
-    async fn release_agent(&self, hub: &Hub, asked: &SessionSwitchAgent, plan: bool) -> Result<(), ApiError> {
+    async fn release_agent(&self, hub: &Hub, asked: Handoff, plan: bool) -> Result<(), ApiError> {
         {
             let _order = self.recording.lock().await;
-            if self.check_switch(hub, asked).await? != plan {
+            if self.check_handoff(hub, asked).await? != plan {
                 return Err(ApiError::new(ErrorCode::Conflict, "the chat's approval mode changed"));
             }
             let run = self.state.lock().agent;
@@ -80,15 +128,26 @@ impl LiveSession {
         self.handle_stop_now().await
     }
 
-    async fn check_switch(&self, hub: &Hub, asked: &SessionSwitchAgent) -> Result<bool, ApiError> {
+    async fn check_handoff(&self, hub: &Hub, asked: Handoff) -> Result<bool, ApiError> {
         if let Some(worker) = hub.running_worker(&self.workspace_id) {
-            worker.check_handoff(asked.to)?;
+            worker.check_handoff(asked.new_agent.unwrap_or(asked.from))?;
         }
         let chat = hub.session_get(self.id.clone()).await?;
-        let state = self.state.lock();
-        if asked.from == asked.to || asked.from != state.kind || chat.reply_seq != asked.reply_seq {
-            return Err(ApiError::new(ErrorCode::Conflict, "the chat has changed since you chose the agent"));
+        let changed = asked.from != self.agent() || chat.reply_seq != asked.reply_seq;
+        if let Some(to) = asked.new_agent {
+            if changed || asked.from == to {
+                return Err(ApiError::new(ErrorCode::Conflict, "the chat has changed since you chose the agent"));
+            }
+        } else {
+            let id = self.id.clone();
+            if changed
+                || !chat.turn_failed()
+                || !hub.blocking(move |store| store.can_retry_fresh(&id, asked.reply_seq)).await?
+            {
+                return Err(ApiError::new(ErrorCode::Conflict, "this failed request can no longer be retried"));
+            }
         }
+        let state = self.state.lock();
         if let Some(block) = chat.switch_block() {
             let reason = match block {
                 SwitchBlock::Turn => "try again when this turn ends",
@@ -114,11 +173,13 @@ impl LiveSession {
 }
 
 impl LiveState {
-    pub(super) fn switched(&mut self, kind: AgentKind, conversation: Option<AgentSessionId>) {
-        self.kind = kind;
+    pub(super) fn start_fresh(&mut self, fresh: FreshConversation) {
+        if let Some(agent) = fresh.new_agent {
+            self.kind = agent;
+            self.login = SessionLogin::NoneYet;
+        }
         self.agent_opened = false;
-        self.agent_session_id = conversation;
-        self.login = SessionLogin::NoneYet;
+        self.agent_session_id = fresh.id;
         self.capabilities = None;
         self.recorded = None;
         self.hearing = None;

@@ -14,7 +14,7 @@ use super::queue::take_out_on;
 fn sent_by_the_person(body: &EventBody) -> bool {
     matches!(
         body,
-        EventBody::UserPrompt { from: PromptFrom::Person, .. }
+        EventBody::UserPrompt { from: PromptFrom::Person | PromptFrom::FreshContext, .. }
             | EventBody::ApprovalResolved { decision: Some(_), by_setting: false, .. }
     )
 }
@@ -23,7 +23,7 @@ fn sent_by_the_person(body: &EventBody) -> bool {
 /// the hub's, and a brief is another chat's agent's, neither of which moves anything of when they were last active.
 pub(super) fn queued_by_the_person(from: &PromptFrom) -> bool {
     match from {
-        PromptFrom::Person => true,
+        PromptFrom::Person | PromptFrom::FreshContext => true,
         PromptFrom::QuestionReply { reply, .. } => reply.by.is_none(),
         PromptFrom::ProposalResponse { by, .. } => by.is_none(),
         PromptFrom::Follow { .. } | PromptFrom::Session { .. } | PromptFrom::Unknown => false,

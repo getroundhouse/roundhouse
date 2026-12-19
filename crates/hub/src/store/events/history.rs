@@ -1,178 +1,119 @@
-//! A new conversation starts with recent main-chat exchanges. Read only normalized events, never the raw
-//! agent lines, approval answers, credentials from the launch or private reasoning.
+//! Agent switches, fresh retries and missing conversations use the same snapshot. Recent tools and the
+//! last words of an unfinished turn can use space left after the conversation.
 
 use std::collections::HashMap;
 
-use protocol::capability::approvals::Asks;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::conversation::HistoryItem;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{AgentKind, SessionId, ToolUseId};
-use rusqlite::params;
+use protocol::model::{AgentKind, Seq, SessionId, ToolUseId};
+use rusqlite::{Connection, OptionalExtension as _, params};
 
-use crate::store::{ByColumn as _, OneValue, Store, StoreError, lock, text_of};
+use super::conversation::{Conversation, EVENT_BYTES, limited};
+use crate::store::{
+    ByColumn as _, Columns, OneValue, Store, StoreError, columns, json_from, lock, seq_column, seq_of, text_of,
+};
 
-const HISTORY_BYTES: usize = 64 * 1024;
-const HISTORY_ITEMS: usize = 128;
-const MESSAGE_BYTES: usize = 12 * 1024;
 const OUTPUT_BYTES: usize = 4 * 1024;
 
 impl Store {
+    /// Checked under the chat's recording lock. Even a dropped retry consumes the action on the old card.
+    /// The transcript mirrors these events in `moved_on_after` so it can hide Retry before the record arrives.
+    pub(crate) fn can_retry_fresh(&self, id: &SessionId, reply: Seq) -> Result<bool, StoreError> {
+        let allowed = lock(&self.reader).query_row(
+            "SELECT EXISTS(SELECT 1 FROM events WHERE session_id = ?1 AND seq = ?2 AND kind = 'turn_ended'
+             AND json_extract(body, '$.request_failed') = 1)
+             AND NOT EXISTS(SELECT 1 FROM events WHERE session_id = ?1 AND seq > ?2
+             AND kind IN ('user_prompt', 'agent_changed', 'compaction_asked'))",
+            params![id.as_str(), seq_column(reply)],
+            |row| row.at(OneValue),
+        )?;
+        Ok(allowed)
+    }
+
     /// The first prompt taken after a switch or a recovery ends the need to seed a new conversation.
     /// An opening alone can leave an empty conversation on disk.
     pub(crate) fn pending_history(&self, id: &SessionId) -> Result<Vec<HistoryItem>, StoreError> {
-        let before: Option<i64> = lock(&self.reader).query_row(
-            "SELECT max(seq) FROM events WHERE session_id = ?1 AND kind IN ('agent_changed','agent_init')
-             AND seq > coalesce((SELECT max(seq) FROM events WHERE session_id = ?1 AND kind = 'prompt_taken'), 0)
-             AND (kind = 'agent_changed' OR json_extract(body, '$.recovered') = 1)",
-            [id.as_str()],
-            OneValue::read,
-        )?;
-        match before {
-            Some(seq) => self.history_before(id, seq),
+        let through = lock(&self.reader)
+            .query_row(
+                "SELECT seq FROM events WHERE session_id = ?1 AND kind IN ('agent_changed','agent_init','user_prompt')
+                 AND seq > coalesce((SELECT max(seq) FROM events WHERE session_id = ?1 AND kind = 'prompt_taken'), 0)
+                 AND (kind = 'agent_changed' OR (kind = 'agent_init' AND json_extract(body, '$.recovered') = 1)
+                      OR (kind = 'user_prompt' AND run IS NULL AND json_extract(body, '$.from.from') = 'fresh_context'))
+                 ORDER BY seq DESC LIMIT 1",
+                [id.as_str()],
+                |row| seq_of(row, OneValue),
+            )
+            .optional()?;
+        match through {
+            Some(seq) => self.history_through(id, Some(seq)),
             None => Ok(Vec::new()),
         }
     }
 
-    pub(crate) fn recent_history(&self, id: &SessionId) -> Result<Vec<HistoryItem>, StoreError> {
-        self.history_before(id, i64::MAX)
+    /// Include the selected turn's end, or everything delivered so far if no end is given.
+    pub(crate) fn history_through(&self, id: &SessionId, through: Option<Seq>) -> Result<Vec<HistoryItem>, StoreError> {
+        let through = through.unwrap_or(Seq::new(u64::MAX));
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let mut history = Conversation::read(&tx, id, through)?;
+        history.add_recent_work(&tx, id, through)?;
+        tx.commit()?;
+        Ok(history.into_items())
     }
+}
 
-    /// The prompt starting a launch may already be in the log. It and any others still waiting go
-    /// through normal delivery, even if a recovery needs to be tried again.
-    fn history_before(&self, id: &SessionId, before: i64) -> Result<Vec<HistoryItem>, StoreError> {
-        let conn = lock(&self.reader);
-        let mut query = conn.prepare_cached(
-            "WITH eligible AS NOT MATERIALIZED (
-             SELECT seq, kind FROM events WHERE session_id = ?1 AND subagent IS NULL
-             AND seq < ?3
-             AND kind IN ('user_prompt','assistant','agent_user','turn_ended','approval_requested')
-             AND (kind != 'user_prompt' OR seq NOT IN (
-                SELECT json_extract(body,'$.prompt') FROM events WHERE session_id = ?1
-                AND kind = 'prompt_dropped' AND json_extract(body,'$.prompt') IS NOT NULL
-                UNION ALL SELECT value FROM sessions, json_each(sessions.untaken) WHERE sessions.id = ?1))
-             AND length(CAST(body AS BLOB)) <= ?2),
-             recent AS (SELECT seq FROM eligible ORDER BY seq DESC LIMIT 256)
-             SELECT body FROM events WHERE session_id = ?1 AND seq IN (
-               SELECT seq FROM recent UNION ALL SELECT max(seq) FROM eligible WHERE kind = 'user_prompt'
-             ) ORDER BY seq DESC",
-        )?;
-        let mut rows = query.query(params![id.as_str(), 512 * 1024, before])?;
-        let mut recent = Recent::default();
+// The boundary keeps calls paired within their turn. Its reply can be large and was already read.
+columns! { struct Work { seq, body = "CASE WHEN kind != 'turn_ended' THEN body END" } }
+
+impl Conversation {
+    fn add_recent_work(&mut self, conn: &Connection, id: &SessionId, through: Seq) -> Result<(), StoreError> {
+        let Some(first) = self.first_prompt() else { return Ok(()) };
+        let mut query = conn.prepare_cached(&format!(
+            "SELECT {} FROM events WHERE session_id = ?1 AND subagent IS NULL
+             AND seq BETWEEN ?2 AND ?3 AND kind IN ('assistant','agent_user','turn_ended')
+             AND (kind = 'turn_ended' OR length(CAST(body AS BLOB)) <= ?4)
+             ORDER BY seq DESC LIMIT 256",
+            Work::LIST
+        ))?;
+        let mut rows = query.query(params![id.as_str(), seq_column(first), seq_column(through), EVENT_BYTES])?;
+        let c = Work::at(0);
+        let mut tools = Tools::default();
+        let mut unfinished = true;
         while let Some(row) = rows.next()? {
-            let body: String = row.at(OneValue)?;
-            recent.take(serde_json::from_str(&body)?)?;
-            if recent.full {
-                break;
+            let seq = seq_of(row, c.seq)?;
+            let Some(body) = row.at::<Option<String>>(c.body)? else {
+                unfinished = false;
+                tools.results.clear();
+                continue;
+            };
+            let event = json_from(c.body, &body)?;
+            let assistant = matches!(event, EventBody::Assistant { subagent: None, .. });
+            let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = event else { continue };
+            for block in blocks.into_iter().rev() {
+                if let ContentBlock::Text { text, .. } = block {
+                    if assistant && unfinished && !text.is_empty() {
+                        unfinished = false;
+                        self.push(seq, HistoryItem::Assistant { text })?;
+                    }
+                } else if let Some(pair) = tools.pair(block)?
+                    && !self.push(seq, pair)?
+                {
+                    return Ok(());
+                }
             }
         }
-        recent.items.reverse();
-        Ok(recent.items)
+        Ok(())
     }
 }
 
 #[derive(Default)]
-struct Recent {
-    items: Vec<HistoryItem>,
-    exchange: Vec<(HistoryItem, usize)>,
-    bytes: usize,
-    full: bool,
+struct Tools {
     results: HashMap<ToolUseId, (String, bool)>,
-    reply: Option<String>,
 }
 
-impl Recent {
-    fn push(&mut self, item: HistoryItem) -> Result<(), StoreError> {
-        // A comma per item, leaving one byte for the opening bracket.
-        let bytes = serde_json::to_vec(&item)?.len() + 1;
-        if matches!(item, HistoryItem::User { .. }) {
-            self.finish_exchange(item, bytes);
-        } else if self.exchange.len() < HISTORY_ITEMS {
-            self.exchange.push((item, bytes));
-        }
-        Ok(())
-    }
-
-    /// Until the request is found, none of its replies or tool calls can travel. Keep the request and the
-    /// newest words of the answer first, then fit complete calls into the space left in their original order.
-    fn finish_exchange(&mut self, request: HistoryItem, bytes: usize) {
-        if !self.fits(bytes) {
-            self.full = true;
-            return;
-        }
-        self.bytes += bytes;
-        let mut remaining = HISTORY_ITEMS - self.items.len() - 1;
-        let mut exchange = std::mem::take(&mut self.exchange);
-        for tools in [false, true] {
-            exchange.retain(|(item, size)| {
-                if matches!(item, HistoryItem::Tool { .. }) != tools {
-                    return true;
-                }
-                if remaining == 0 || !self.fits(*size) {
-                    self.full = true;
-                    return false;
-                }
-                remaining -= 1;
-                self.bytes += size;
-                true
-            });
-        }
-        self.items.extend(exchange.into_iter().map(|(item, _)| item));
-        self.items.push(request);
-    }
-
-    fn fits(&self, bytes: usize) -> bool {
-        self.items.len() < HISTORY_ITEMS && self.bytes + bytes < HISTORY_BYTES
-    }
-
-    /// Read backwards so a call without its result can be skipped. A turn's result often repeats the final text.
-    #[expect(clippy::wildcard_enum_match_arm, reason = "the query selects only main-chat exchanges")]
-    fn take(&mut self, event: EventBody) -> Result<(), StoreError> {
-        match event {
-            EventBody::UserPrompt { prompt, .. } => {
-                if !prompt.text.is_empty() {
-                    self.push(HistoryItem::User { text: limited(prompt.text, MESSAGE_BYTES) })?;
-                }
-            }
-            // Some agents show their plan only when asking to leave Plan mode.
-            EventBody::ApprovalRequested { request, asked_by: None, .. } => {
-                if let Asks::Plan { plan, .. } = request.asks
-                    && !plan.is_empty()
-                {
-                    let text = limited(format!("Proposed plan\n\n{plan}"), MESSAGE_BYTES);
-                    self.push(HistoryItem::Assistant { text })?;
-                }
-            }
-            EventBody::TurnEnded { result, .. } => {
-                self.results.clear();
-                self.reply = result.filter(|text| !text.is_empty()).map(|text| limited(text, MESSAGE_BYTES));
-                if let Some(text) = self.reply.clone() {
-                    self.push(HistoryItem::Assistant { text })?;
-                }
-            }
-            EventBody::Assistant { blocks, .. } => {
-                for block in blocks.into_iter().rev() {
-                    if let ContentBlock::Text { text, .. } = block {
-                        let text = limited(text, MESSAGE_BYTES);
-                        if !text.is_empty() && self.reply.take().as_ref() != Some(&text) {
-                            self.push(HistoryItem::Assistant { text })?;
-                        }
-                    } else {
-                        self.tool(block)?;
-                    }
-                }
-            }
-            EventBody::AgentUser { blocks, .. } => {
-                for block in blocks.into_iter().rev() {
-                    self.tool(block)?;
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-
-    fn tool(&mut self, block: ContentBlock) -> Result<(), StoreError> {
+impl Tools {
+    fn pair(&mut self, block: ContentBlock) -> Result<Option<HistoryItem>, StoreError> {
         if let ContentBlock::CallResult { ref tool_use_id, ref output, is_error, .. } = block
             && !matches!(output, CallOutput::Encrypted | CallOutput::Unknown | CallOutput::Mcp { .. })
         {
@@ -187,18 +128,10 @@ impl Recent {
             if input.len() > OUTPUT_BYTES {
                 input = serde_json::json!({"excerpt":limited(input, OUTPUT_BYTES)}).to_string();
             }
-            self.push(HistoryItem::Tool { name, input, output, failed })?;
+            return Ok(Some(HistoryItem::Tool { name, input, output, failed }));
         }
-        Ok(())
+        Ok(None)
     }
-}
-
-fn limited(mut text: String, bytes: usize) -> String {
-    if text.len() > bytes {
-        text.truncate(text.floor_char_boundary(bytes));
-        text.push('…');
-    }
-    text
 }
 
 /// A turn keeps its agent even on a read bounded before a later switch. The first switch past the page
@@ -208,8 +141,6 @@ pub(super) fn show_agents(
     id: &SessionId,
     events: &mut [protocol::event::SessionEvent],
 ) -> Result<(), StoreError> {
-    use crate::store::seq_column;
-
     let answer = |body: &EventBody| matches!(body, EventBody::TurnEnded { .. } | EventBody::ModelRerouted(_));
     let Some(last) = events.iter().rposition(|event| answer(&event.body)) else { return Ok(()) };
     let mut query = conn.prepare_cached(

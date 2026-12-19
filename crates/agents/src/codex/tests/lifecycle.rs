@@ -193,41 +193,51 @@ async fn a_successful_resume_never_requests_or_injects_history() {
 }
 
 #[tokio::test]
-async fn codex_apps_are_disabled_by_default_and_under_a_plan_login_but_left_enabled_when_opted_in() {
+async fn only_machine_logins_can_use_subagents_and_they_need_to_opt_in_to_codex_apps() {
+    use protocol::capability::conversation::Start;
     use protocol::model::{AgentLogin, LoginToken};
 
-    let provider = "roundhouse_chatgpt";
     let cases = [
         ("off by default", false, false, true),
         ("opted in on ambient login", true, false, false),
         ("opted in under a plan login", true, true, true),
+        ("plan login with apps off", false, true, true),
     ];
 
-    for (label, codex_apps, with_login, expect_disabled) in cases {
-        let rules = if with_login {
-            json!([{"on":"thread/start","actions":[{"result":{"thread":{"id":"thread"},"modelProvider":provider}}]}])
-        } else {
-            json!([])
-        };
-        let options = if with_login {
-            AgentOptions {
-                login: Some(AgentLogin { token: LoginToken::new("synthetic-access") }),
+    for (label, codex_apps, with_login, apps_off) in cases {
+        let provider = if with_login { "roundhouse_chatgpt" } else { "openai" };
+        for (method, start) in [
+            ("thread/start", Start::New { conversation: None }),
+            ("thread/resume", Start::Resume { conversation: "thread".into() }),
+        ] {
+            let rules = json!([
+                {"on":"thread/goal/get","actions":[{"result":{"goal":null}}]},
+                {"on":method,"actions":[{"result":{"thread":{"id":"thread"},"modelProvider":provider}}]}
+            ]);
+            let options = AgentOptions {
+                login: with_login.then(|| AgentLogin { token: LoginToken::new("synthetic-access") }),
+                instructions: Some(crate::Instructions { text: "Workspace rules".into(), file: "rules.txt".into() }),
                 ..Default::default()
-            }
-        } else {
-            AgentOptions::default()
-        };
-        let mut h = Harness::with_spec(&rules, options, |spec| spec.codex_apps = codex_apps);
-        let agent = h.started().await;
-        let started = h.request("thread/start").await;
-        let calls = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
+            };
+            let mut h = Harness::with_spec(&rules, options, |spec| {
+                spec.codex_apps = codex_apps;
+                spec.start = start;
+            });
+            let agent = h.started().await;
+            let request = h.request(method).await;
+            let calls = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
 
-        assert_eq!(calls.contains("features.apps=false"), expect_disabled, "{label}: launch args");
-        assert_eq!(
-            started["params"]["config"].get("features.apps"),
-            expect_disabled.then_some(&json!(false)),
-            "{label}: thread/start config"
-        );
-        agent.stop().await;
+            assert_eq!(calls.contains("features.apps=false"), apps_off, "{label}: launch args");
+            let config = &request["params"]["config"];
+            assert_eq!(config.get("features.apps"), apps_off.then_some(&json!(false)), "{label}: {method}");
+            for key in ["agents.enabled", "features.multi_agent_v2"] {
+                assert_eq!(config.get(key), with_login.then_some(&json!(false)), "{label}: {method} {key}");
+            }
+            assert_eq!(agent.capabilities().background.subagents.is_none(), with_login);
+            let instructions = request["params"]["developerInstructions"].as_str().unwrap();
+            assert!(instructions.starts_with("Workspace rules"));
+            assert_eq!(instructions.contains("another Codex chat"), with_login);
+            agent.stop().await;
+        }
     }
 }

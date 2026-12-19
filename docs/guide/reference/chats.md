@@ -21,7 +21,9 @@ A turn runs from a prompt until the agent finishes responding. While it lasts, t
 
 A finished turn ends with how long it took and when it ended, such as `1m, 48s · 2:15 PM`, and a button that copies the agent's final message. On a Mac, the speaker before it reads that message aloud, as [What a chat shows](chats/what-a-chat-shows.md#a-finished-turn) says. A stopped turn says `Stopped`, and one that failed says why, in red.
 
-When Claude or Codex ends a turn because a request to the model failed, a red card explains why in the CLI's words. If the CLI reports when a limit resets, the card shows that too. `Retry` asks the agent to carry on, with whatever model the chat runs now, so choosing another model, then `Retry`, gets past one model's limit. It goes once you send anything.
+When Claude or Codex ends a turn because a request to the model failed, a red card explains why in the CLI's words. If the CLI reports when a limit resets, the card shows that too. `Retry` asks the agent to carry on in its saved conversation using the model now selected. If you hit one model's limit, choose another model, then click `Retry`.
+
+The arrow beside `Retry` offers [Retry with fresh context](../guides/restart-with-fresh-context.md). It asks the same agent to continue immediately in a new conversation, with recent history from the chat. The controls disappear once you send anything.
 
 ![A turn that failed on a usage limit, with Retry](../../spec/screens/request-failed.png)
 

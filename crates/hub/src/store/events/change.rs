@@ -1,6 +1,6 @@
 use protocol::capability::settings::Settings;
 use protocol::event::{AgentTask, TurnOutcome};
-use protocol::model::{Interaction, RunId, Seq, SessionId, SessionStatus};
+use protocol::model::{AgentKind, AgentSessionId, Interaction, RunId, Seq, SessionId, SessionStatus};
 use rusqlite::{Connection, params};
 
 use super::super::{StoreError, seq_column, text_of};
@@ -40,7 +40,7 @@ pub struct SessionChange {
     /// The number is the last recorded from that worker.
     pub recorded: Option<(RunId, u64)>,
     pub initialized: Option<Initialized>,
-    pub switched: Option<(protocol::model::AgentKind, Option<protocol::model::AgentSessionId>)>,
+    pub fresh: Option<FreshConversation>,
     /// What the current run claims, which the record holds until it exits.
     pub claims: Option<protocol::model::RunCapabilities>,
     /// Conversation mode turned on, with the conversation on its device, or typing again, as a prompt they type says.
@@ -50,6 +50,13 @@ pub struct SessionChange {
     pub settings: Option<Settings>,
     /// A rename submitted with the settings. Both take effect together.
     pub title: Option<protocol::model::Title>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FreshConversation {
+    /// Only changing agents replaces the login and settings.
+    pub new_agent: Option<AgentKind>,
+    pub id: Option<AgentSessionId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,7 +70,7 @@ impl SessionChange {
         self.status.is_none()
             && self.queue_held.is_none()
             && self.initialized.is_none()
-            && self.switched.is_none()
+            && self.fresh.is_none()
             && self.claims.is_none()
             && self.interaction.is_none()
             && self.settings.is_none()
@@ -96,7 +103,7 @@ pub(super) fn change_session(
         "UPDATE sessions SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
         params![seq_column(seq), ts_ms, id],
     )?;
-    change_conversation(tx, id, change.switched, change.initialized)?;
+    change_conversation(tx, id, change.fresh, change.initialized)?;
     if let Some(claims) = change.claims {
         super::super::claims::set_claims(tx, session_id, &claims)?;
     }
@@ -150,16 +157,21 @@ pub(super) fn change_session(
 fn change_conversation(
     tx: &Connection,
     id: &str,
-    switched: Option<(protocol::model::AgentKind, Option<protocol::model::AgentSessionId>)>,
+    fresh: Option<FreshConversation>,
     initialized: Option<Initialized>,
 ) -> Result<(), StoreError> {
-    if let Some((agent, conversation)) = switched {
+    if let Some(fresh) = fresh {
+        if let Some(agent) = fresh.new_agent {
+            tx.execute(
+                "UPDATE sessions SET agent = ?, account_id = NULL, account_source = NULL,
+                 placed_automatically = 0, needs_an_account = 0 WHERE id = ?",
+                params![text_of(&agent), id],
+            )?;
+        }
         tx.execute(
-            "UPDATE sessions SET agent = ?, agent_session_id = ?, agent_opened = 0,
-             agent_capabilities = NULL, account_id = NULL, account_source = NULL,
-             placed_automatically = 0, needs_an_account = 0, recorded_run = NULL, recorded_through = NULL
-             WHERE id = ?",
-            params![text_of(&agent), conversation.as_ref().map(protocol::model::AgentSessionId::as_str), id],
+            "UPDATE sessions SET agent_session_id = ?, agent_opened = 0, agent_capabilities = NULL,
+             recorded_run = NULL, recorded_through = NULL WHERE id = ?",
+            params![fresh.id.as_ref().map(AgentSessionId::as_str), id],
         )?;
     }
     if let Some(init) = initialized {

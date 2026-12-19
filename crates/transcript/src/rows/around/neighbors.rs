@@ -24,6 +24,7 @@ use crate::attachments::Carried;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::answered::{ChatAnswers, Outcome};
+use crate::rows::{RetryControls, retry_controls};
 use crate::transcript::{AtWork, Directed, DirectedKind, IdleCache, Model, ProposalCall};
 
 /// A result follows its call within a few events. One further away is drawn where it is.
@@ -49,8 +50,8 @@ pub(in super::super) struct Around {
     pub(in super::super) cache: Option<IdleCache>,
     pub(in super::super) mode_before: Option<ApprovalMode>,
     pub(in super::super) open: bool,
-    /// Whether Retry shows here, as [`retry_at`] says.
-    pub(in super::super) retry: bool,
+    /// The controls on the one failed request that's still actionable.
+    pub(in super::super) retry: Option<RetryControls>,
     pub(in super::super) failures: Failures,
     /// For a turn's end, the reply it ended on, which its line says. `None` for one drawn as written.
     pub(in super::super) heard: Option<Heard>,
@@ -144,7 +145,7 @@ pub(in super::super) enum Opening {
 /// been sent, which Retry would only repeat. The record comes apart from the chat's events, so a prompt recorded past
 /// the turn's end takes Retry away too, and a second press can't send it again.
 pub(crate) fn retry_at(log: &SessionLog, at_work: &AtWork) -> Option<Seq> {
-    if !at_work.failed || log.has_prompts_waiting() || nearby::prompted_after(log, at_work.reply_seq) {
+    if !at_work.failed || log.has_prompts_waiting() || nearby::moved_on_after(log, at_work.reply_seq) {
         return None;
     }
     nearby::failed_request_ending(log, at_work.reply_seq)
@@ -183,7 +184,7 @@ impl Around {
             cache: (seq == m.at_work.reply_seq).then(|| m.at_work.cache.clone()).flatten(),
             mode_before: None,
             open: false,
-            retry: m.retry_at == Some(seq),
+            retry: (m.retry_at == Some(seq)).then(|| retry_controls(seq.get()).allow_fresh(!m.fresh_unavailable)),
             failures: Failures::read(log, &m.folds, seq, body),
             heard,
             tool_servers: m.tool_servers.clone(),
@@ -273,7 +274,7 @@ impl Around {
                     (words, label)
                 });
             }
-            PromptFrom::QuestionReply { .. } | PromptFrom::Person | PromptFrom::Unknown => {}
+            PromptFrom::QuestionReply { .. } | PromptFrom::Person | PromptFrom::FreshContext | PromptFrom::Unknown => {}
         }
     }
 

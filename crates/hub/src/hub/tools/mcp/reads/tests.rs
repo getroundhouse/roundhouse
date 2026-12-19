@@ -61,6 +61,13 @@ fn a_part_from_a_newer_hub_cannot_be_mistaken_for_a_turn_the_agent_started() {
 }
 
 #[test]
+fn a_fresh_retry_comes_from_roundhouse() {
+    let body =
+        one(PartContent::Prompt { from: PromptFrom::FreshContext, text: "Continue".into(), files: vec![] }).unwrap();
+    assert_eq!(body["turns"][0]["parts"][0]["from"], "roundhouse");
+}
+
+#[test]
 fn follow_news_has_links_and_fields_instead_of_repeated_prose() {
     let news = FollowNews::PromptTaken {
         chat_follow_id: None,

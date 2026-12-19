@@ -2,10 +2,8 @@
 
 use client_core::tool_servers::ToolServerNames;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div,
-};
+use gpui_kit::component::{Icon, v_flex};
+use gpui_kit::{AnyElement, App, Div, ElementId, IntoElement, ParentElement, Styled, TestSupportExt as _, Window, div};
 use look::{IconSizing as _, Lined as _, Typeset as _};
 use protocol::event::{FailureKind, RequestFailure};
 use protocol::model::Seq;
@@ -17,7 +15,6 @@ use crate::find::{FindLook, Part};
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::texts::{TextAt, Written};
-use crate::transcript::Transcript;
 
 /// Red, since it's where the agent stopped short, as an approval's card is amber since it waits on the person.
 pub(super) fn card(
@@ -48,46 +45,39 @@ pub(super) fn card(
         shared,
     );
     let words = div().typeset(look::Type::Body, window).text_color(colors.text_muted).child(words);
-    let retry = around.retry.then(|| div().flex_none().child(retry_button(seq, shared)));
-    // Retry sits at the bottom right, beside the CLI's words or, when there are any, the lines under them, whose rule
-    // runs the card's width over it.
+    let with_retry = |body: Div| {
+        let Some(retry) = &around.retry else { return body };
+        let this = shared.this.clone();
+        let retry = retry.clone().on_retry(move |which, cx| {
+            let _ = this.update(cx, |t, cx| t.retry(seq, which, cx));
+        });
+        retry.with_message(body, failure.kind == FailureKind::UnsupportedInput, window, cx)
+    };
+    // On a repeated failure the controls go with the tries, under the rule.
     let body = match tries.filter(|tries| tries.says_each()) {
-        Some(tries) => v_flex().gap(look::Space::Small).child(words).child(
-            h_flex()
-                .items_end()
-                .gap(look::Space::Large)
-                .pt(look::Space::Small)
-                .line_over_on(look::CardKind::Stopped, cx)
-                .child(v_flex().flex_1().min_w_0().children(lines(
-                    seq,
-                    tries,
-                    &around.tool_servers,
-                    shared,
-                    window,
-                    cx,
-                )))
-                .children(retry),
-        ),
-        None => {
-            h_flex().items_end().gap(look::Space::Large).child(div().flex_1().min_w_0().child(words)).children(retry)
+        Some(tries) => {
+            let each = v_flex().children(lines(seq, tries, &around.tool_servers, shared, window, cx));
+            let attempts = with_retry(each).pt(look::Space::Small).line_over_on(look::CardKind::Stopped, cx);
+            v_flex().gap(look::Space::Small).child(words).child(attempts)
         }
+        None => with_retry(words),
     };
     let card = look::card(look::CardKind::Stopped, look::CardWidth::Fills)
         .id(ItemKey::Event(seq, 0).element("failed-request"))
         .heading(head)
-        .child(body);
+        .child(body.typeset(look::Type::Body, window));
     row().child(card).into_any_element()
 }
 
 /// By what would get past the failure, in words that fit any agent.
-fn title(kind: FailureKind) -> &'static str {
+pub(crate) fn title(kind: FailureKind) -> &'static str {
     match kind {
         FailureKind::Limit => "Usage limit reached",
         FailureKind::SignIn => "Couldn't sign in",
         FailureKind::Account => "There's a problem with the account",
         FailureKind::Overloaded => "The model's API is overloaded",
         FailureKind::ServerError => "The model's API failed",
-        FailureKind::Refused => "The model's API refused the request",
+        FailureKind::Refused | FailureKind::UnsupportedInput => "The model's API refused the request",
         FailureKind::Unknown => "The request to the model failed",
     }
 }
@@ -160,20 +150,6 @@ fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, window: &Windo
         .child(div().typeset(look::Type::Body, window).child(text))
         .test_support()
         .into_any_element()
-}
-
-/// The Retry button, which retries with whatever model the chat runs now.
-fn retry_button(seq: Seq, shared: &Shared) -> look::Button {
-    let this = shared.this.clone();
-    look::button(
-        ElementId::NamedInteger("retry".into(), seq.get()),
-        look::ButtonKind::Edged,
-        look::ControlSize::Large,
-        "Retry",
-    )
-    .on_click(move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-        let _ = this.update(cx, Transcript::retry);
-    })
 }
 
 #[cfg(test)]

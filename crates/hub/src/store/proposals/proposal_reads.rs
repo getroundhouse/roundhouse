@@ -115,6 +115,24 @@ fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<RevisionSummary> {
     })
 }
 
+/// A delivered answer names the revision the person read, even after another round.
+pub(in crate::store) fn answered_revision(
+    conn: &Connection,
+    session: &protocol::model::SessionId,
+    id: &ProposalId,
+    revision: RevisionNumber,
+) -> rusqlite::Result<Option<ProposalRevision>> {
+    conn.prepare_cached(&format!(
+        "SELECT {} FROM proposal_revisions r JOIN proposals p ON p.id = r.proposal_id
+         WHERE p.session_id = ? AND r.proposal_id = ? AND r.number = ? AND r.response IS NOT NULL",
+        RevisionColumns::LIST
+    ))?
+    .query_row(rusqlite::params![session.as_str(), id.as_str(), revision.0], |row| {
+        revision_from_row(row, RevisionColumns::at(0))
+    })
+    .optional()
+}
+
 pub(super) fn newest(conn: &Connection, id: &ProposalId) -> rusqlite::Result<Option<Proposal>> {
     conn.query_row(
         &format!("SELECT {} FROM {PROPOSAL_WITH_NEWEST} WHERE p.id = ?", proposal_columns()),

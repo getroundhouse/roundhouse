@@ -360,6 +360,11 @@ fn prompted(
         return tools::proposal::answered(seq, answers, around.prompt, shared, window, cx);
     }
     let key = ItemKey::prompt(seq, client_msg_id);
+    if let PromptFrom::FreshContext = from {
+        let missed = (key.element("fresh-retry-missed"), "The agent stopped before it could continue.");
+        let line = super::fresh_context(key.element("restarted-fresh"), window, cx);
+        return super::line::hubs_prompt(line, around.prompt, missed, window, cx).into_any_element();
+    }
     if let PromptFrom::Follow { news, .. } = from {
         return follow_news::line(seq, &key, (news, &prompt.text), around, shared, window, cx);
     }

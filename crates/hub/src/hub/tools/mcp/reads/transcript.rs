@@ -83,7 +83,7 @@ fn part(p: &PartRead) -> Value {
                         item["kind"] = json!("prompt");
                     }
                 }
-                PromptFrom::Session { .. } | PromptFrom::Person | PromptFrom::Unknown => {}
+                PromptFrom::Session { .. } | PromptFrom::Person | PromptFrom::FreshContext | PromptFrom::Unknown => {}
             }
             item
         }

@@ -47,13 +47,13 @@ Everything the app does today, on one page, with where to read more. What's desi
 
 ## Keep long chats in hand
 
-Context, limits, compacting and cache estimates depend on what the agent reports. Claude provides all of these; Antigravity reports context usage alongside replies, thinking, tool calls, questions and plans; Codex chats show replies, available thinking summaries, tool calls, subagent tabs, questions and plans, and report context usage and plan limits.
+Context, limits, compacting and cache estimates depend on what the agent reports. Claude provides all of these. Antigravity reports context usage alongside replies, thinking, tool calls, questions and plans. Codex chats show replies, available thinking summaries, tool calls, questions and plans, and report context usage and plan limits.
 
 - **A ring shows how full the context is,** and bars beside it show what's left of your plan's limits. See [Watch context and limits](../guides/watch-context-and-limits.md).
 - **Compact when you choose,** and say what to keep.
 - **A chat says when its prompt cache is about to expire,** since the next prompt after that costs the most.
 - **An outline lists a chat's prompts,** and `Cmd-F` finds text in all of it, however long. See [Finding, tabs and closing](../reference/chats/finding-tabs-and-closing.md).
-- **A subagent's work opens in a separate tab,** so it doesn't bury the chat it's part of. See [What a chat shows](../reference/chats/what-a-chat-shows.md).
+- **A subagent's work opens in a separate tab,** so it doesn't bury the chat it's part of. Subagents are available in Claude Code and in Codex chats using the machine’s login. See [What a chat shows](../reference/chats/what-a-chat-shows.md#subagents).
 
 ## Around the edges
 

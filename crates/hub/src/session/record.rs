@@ -12,7 +12,7 @@ use super::conversation::{left_conversation, set_interaction};
 use super::progress::{Next, Step};
 use super::{LiveItem, LiveSession, LiveState, Origin, publish};
 use crate::hub::{Hub, Keeper};
-use crate::store::{Appended, SessionChange, TurnEdge};
+use crate::store::{Appended, FreshConversation, SessionChange, TurnEdge};
 
 fn sent_as(body: &EventBody) -> Option<&ClientMessageId> {
     let (EventBody::UserPrompt { client_msg_id, .. } | EventBody::CompactionAsked { client_msg_id, .. }) = body else {
@@ -158,8 +158,8 @@ impl LiveSession {
             let asked = !state.progress.approvals.is_empty();
             let (had, was) = (state.interaction.device().map(|had| had.id.clone()), state.interaction.mode());
             take_all(&mut state, recorded);
-            if let Some((kind, conversation)) = made.switched {
-                state.switched(kind, conversation);
+            if let Some(fresh) = made.fresh {
+                state.start_fresh(fresh);
             }
             for item in &appended {
                 if let EventBody::ApprovalResolved { approval_id, decision: None, .. } = &item.event.body {
@@ -242,7 +242,7 @@ impl LiveSession {
 }
 
 struct Made {
-    switched: Option<Switch>,
+    fresh: Option<FreshConversation>,
     changed: bool,
     /// The settings the next launch starts with.
     settings: Option<Settings>,
@@ -254,7 +254,7 @@ impl Made {
     fn of(change: &SessionChange, waits: bool) -> Self {
         let turn_ended = change.status.as_ref().is_some_and(|status| matches!(status.turn, TurnEdge::Ends(_)));
         Self {
-            switched: change.switched.clone(),
+            fresh: change.fresh.clone(),
             changed: !change.is_none(),
             settings: change.settings.clone(),
             waits,
@@ -268,12 +268,10 @@ fn claims_of(run: Option<RunId>, body: &EventBody) -> Option<RunCapabilities> {
     run.zip(body.claims()).map(|(run, claims)| RunCapabilities::new(run, claims.clone()))
 }
 
-type Switch = (protocol::model::AgentKind, Option<protocol::model::AgentSessionId>);
-
 /// Commits with the event.
 #[derive(Default)]
 pub(super) struct Admitted {
-    pub(super) switched: Option<Switch>,
+    pub(super) fresh: Option<FreshConversation>,
     /// When the event changes it, as a prompt they type does.
     pub(super) interaction: Option<Interaction>,
     pub(super) settings: Option<Settings>,
@@ -290,7 +288,7 @@ impl Admitted {
         mode_held: ApprovalMode,
     ) {
         let run = origin.run();
-        change.switched = self.switched;
+        change.fresh = self.fresh;
         if self.interaction.is_some() {
             change.interaction = self.interaction;
         }
