@@ -5,8 +5,8 @@
 use desktop::app::Quitting;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{App, SharedString, TestAppContext, VisualTestContext};
-use protocol::client::ClientRequest;
 use protocol::client::transcripts::Search;
+use protocol::client::{ClientRequest, log};
 use protocol::model::WorkspaceId;
 use test_hub::HeldList;
 
@@ -320,7 +320,7 @@ fn typing_while_a_save_is_out_drops_the_file_asked_for(cx: &mut TestAppContext) 
 
 fn hold_search(e: &mut Editing<'_>) -> HeldList {
     let search = e.hub.wire().hold(|request| matches!(request, ClientRequest::TranscriptSearch(_)));
-    let _reply = e.ui.view().hub().search_transcripts(Search { query: "plan".into(), scope: Default::default() });
+    drop(e.ui.view().hub().search_transcripts(Search { query: "plan".into(), scope: log::TranscriptScope::default() }));
     e.ui.wait("the search to reach the hub", |_| search.held() == 1);
     search
 }
