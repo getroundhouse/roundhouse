@@ -1,18 +1,78 @@
 //! On desktop systems each stream can open a different device.
 
-use cpal::traits::{DeviceTrait as _, HostTrait as _};
+use cpal::traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _};
+use cpal::{ErrorKind, SampleFormat};
 
-use crate::microphone::{MicrophoneChoice, MicrophoneError, MicrophoneOptions, Microphones};
+use crate::microphone::capture::check_opening;
+use crate::microphone::{InputDevice, MicrophoneChoice, MicrophoneError, MicrophoneOptions, Microphones};
+use crate::resample::Resampler;
 
-pub(in crate::microphone) struct Session;
+pub(in crate::microphone) struct Stream {
+    _stream: cpal::Stream,
+}
 
-impl Session {
-    pub(in crate::microphone) fn start(
-        options: &MicrophoneOptions,
-        _closed: &flume::Receiver<()>,
-        _taken: impl Fn(MicrophoneError) + Send + Sync + 'static,
-    ) -> Result<(Self, cpal::Device), MicrophoneError> {
-        Ok((Self, device(options.choice.as_ref())?))
+impl Stream {
+    pub(in crate::microphone) fn open(
+        rate: u32,
+        options: MicrophoneOptions,
+        closed: &flume::Receiver<()>,
+        mut heard: impl FnMut(Vec<f32>) + Send + 'static,
+        mut failed: impl FnMut(MicrophoneError) + Send + 'static,
+    ) -> Result<(Self, InputDevice), MicrophoneError> {
+        let device = device(options.choice.as_ref())?;
+        let chosen = options.choice.map(|input| input.name);
+        let failure = move |error: &cpal::Error| match (failure(error), &chosen) {
+            (MicrophoneError::Missing, Some(name)) => MicrophoneError::Disconnected(name.clone()),
+            (error, _) => error,
+        };
+        check_opening(closed)?;
+        let config = device.default_input_config().map_err(|e| failure(&e))?;
+        let mut resampler = Resampler::new(config.sample_rate(), config.channels(), rate);
+        let input = InputDevice { name: name(&device), sample_rate: config.sample_rate(), channels: config.channels() };
+        let stream_failure = failure.clone();
+        let on_error = move |e: cpal::Error| {
+            // A few samples lost, and the stream carries on. Anything else ends it, a change of device included, since
+            // the resampler is for this device's rate and channels.
+            if e.kind() != ErrorKind::Xrun {
+                failed(stream_failure(&e));
+            }
+        };
+        let format = config.sample_format();
+        let stream = if format == SampleFormat::F32 {
+            device.build_input_stream::<f32, _, _>(
+                config.config(),
+                move |data, _| heard(resampler.push(data)),
+                on_error,
+                None,
+            )
+        } else if format == SampleFormat::I16 {
+            device.build_input_stream::<i16, _, _>(
+                config.config(),
+                move |data, _| {
+                    let data: Vec<f32> = data.iter().map(|&s| f32::from(s) / 32_768.0).collect();
+                    heard(resampler.push(&data));
+                },
+                on_error,
+                None,
+            )
+        } else {
+            return Err(MicrophoneError::Failed(format!("it gives its samples as {format}")));
+        }
+        .map_err(|e| failure(&e))?;
+        check_opening(closed)?;
+        stream.play().map_err(|e| failure(&e))?;
+        Ok((Self { _stream: stream }, input))
+    }
+}
+
+fn failure(e: &cpal::Error) -> MicrophoneError {
+    // Compared rather than matched, since `cpal` can add kinds, and every other is the device failing.
+    if e.kind() == ErrorKind::PermissionDenied {
+        MicrophoneError::Denied
+    } else if e.kind() == ErrorKind::DeviceNotAvailable {
+        MicrophoneError::Missing
+    } else {
+        MicrophoneError::Failed(e.to_string())
     }
 }
 
@@ -43,7 +103,7 @@ impl Microphones {
     }
 }
 
-pub(in crate::microphone) fn name(device: &cpal::Device) -> Option<String> {
+fn name(device: &cpal::Device) -> Option<String> {
     Some(device.description().ok()?.name().to_string())
 }
 

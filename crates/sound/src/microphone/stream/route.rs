@@ -1,4 +1,4 @@
-//! iOS can change the session's route after a request returns, and tell observers later still.
+//! A successful preference request doesn't guarantee that iOS switched to that input.
 
 use std::time::Instant;
 
@@ -10,7 +10,6 @@ enum Wake {
     ObserverGone,
 }
 
-/// Waits for iOS to route to `mic`, since a successful preference request doesn't guarantee that it switched.
 pub(super) fn wait(
     mic: &MicrophoneChoice,
     mut current: impl FnMut() -> Option<MicrophoneChoice>,
@@ -23,37 +22,25 @@ pub(super) fn wait(
         if selected() {
             return Ok(());
         }
-        if !changed(changes, closed, until)? {
-            break;
+        let wake = flume::Selector::new()
+            .recv(closed, |_| Wake::Ended)
+            .recv(changes, |event| if event.is_ok() { Wake::Changed } else { Wake::ObserverGone })
+            .wait_deadline(until);
+        match wake {
+            Ok(Wake::Ended) => return Err(MicrophoneError::Interrupted),
+            Ok(Wake::Changed) => {}
+            Ok(Wake::ObserverGone) | Err(_) => break,
         }
     }
     // A final read covers a switch whose notification hasn't arrived yet.
     if selected() { Ok(()) } else { Err(MicrophoneError::Disconnected(mic.name.clone())) }
 }
 
-/// Waits for the next change on `changes`, which may have come before the wait began. Gives `false` once `until`
-/// passes or the observer has gone.
-pub(super) fn changed(
-    changes: &flume::Receiver<()>,
-    closed: &flume::Receiver<()>,
-    until: Instant,
-) -> Result<bool, MicrophoneError> {
-    let wake = flume::Selector::new()
-        .recv(closed, |_| Wake::Ended)
-        .recv(changes, |event| if event.is_ok() { Wake::Changed } else { Wake::ObserverGone })
-        .wait_deadline(until);
-    match wake {
-        Ok(Wake::Ended) => Err(MicrophoneError::Interrupted),
-        Ok(Wake::Changed) => Ok(true),
-        Ok(Wake::ObserverGone) | Err(_) => Ok(false),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{Instant, MicrophoneChoice, MicrophoneError, changed, wait};
+    use super::{Instant, MicrophoneChoice, MicrophoneError, wait};
 
     #[test]
     fn a_route_change_can_arrive_after_the_request_returns() {
@@ -65,30 +52,6 @@ mod tests {
         notify.send(()).unwrap();
         wait(&saved, || inputs.next().unwrap(), &changes, &closed, Instant::now() + Duration::from_secs(1)).unwrap();
         assert!(changes.is_empty());
-    }
-
-    #[test]
-    fn a_route_change_ends_the_wait_even_if_it_came_before_the_wait_began() {
-        let (_stop, closed) = flume::bounded(1);
-        let (notify, changes) = flume::bounded(1);
-        notify.send(()).unwrap();
-
-        let result = changed(&changes, &closed, Instant::now() + Duration::from_secs(5));
-
-        assert_eq!(result, Ok(true));
-        assert!(changes.is_empty());
-    }
-
-    #[test]
-    fn without_a_route_change_the_wait_lasts_until_its_bound_and_goes_on() {
-        let (_stop, closed) = flume::bounded(1);
-        let (_notify, changes) = flume::bounded(1);
-        let until = Instant::now() + Duration::from_millis(50);
-
-        let result = changed(&changes, &closed, until);
-
-        assert_eq!(result, Ok(false));
-        assert!(Instant::now() >= until);
     }
 
     #[test]

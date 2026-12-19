@@ -54,7 +54,34 @@ The app neither activated the session nor requested microphone permission. At ea
 
 Apple requires the app to configure and activate the session before [requesting an input](https://developer.apple.com/documentation/avfaudio/avaudiosession/setpreferredinput%28_%3A%29). Find the port again in `availableInputs` at that point. Passing `nil` clears the preference. Check `currentRoute.inputs` to see which microphone iOS actually chose.
 
-On iOS, `cpal` 0.18.2 exposes one logical input. Read the active session's `currentRoute.inputs` to identify the hardware. An input disappearing during capture can produce `DeviceChanged` from `cpal`. That notification can't tell an app which input was selected before a new recording.
+On iOS, an app's audio unit hears one logical input, whichever the session routes to. Read the active session's `currentRoute.inputs` to identify the hardware. A route change notification says that the input changed. It can't tell an app which input was selected before a new recording.
+
+### AirPods that switch over as a recording starts
+
+AirPods connected to another device, such as a Mac, come over to the phone when the app starts its audio unit, not when it activates the session. On iOS 27.3, a `playAndRecord` session activated on the phone's speaker and microphone and stayed there through a four-second pause. The AirPods arrived 0.3 to 1.7 s after `AudioOutputUnitStart` was called, as a route change with the reason `NewDeviceAvailable`.
+
+The I/O buffer changes with the route. It was 23 ms on the phone's microphone and 10 ms once the AirPods arrived, both at 48 kHz, so the first callback can bring a different frame count from the one the session reported when the stream was built.
+
+`AudioOutputUnitStart` holds the audio unit's lock while it waits for the audio thread. Calling `AudioUnitGetProperty` from the input callback during a start deadlocks the two. Activating or deactivating the session from another thread succeeds and doesn't free them. `coreaudio-rs` 0.14.2, which `cpal` 0.18.2 records through on iOS, makes that call whenever the frame count changes.
+
+With the built-in microphone preferred, the AirPods arrive as the output over A2DP and the phone's microphone stays the input. With no preference and `allowBluetoothHFP`, they become both.
+
+### A route that changes during a recording
+
+An audio unit that's running keeps delivering in the format the app set when the route changes. On iOS 27.3, a recording started on the phone's microphone carried on through AirPods arriving and leaving, with no error from `AudioUnitRender`. Each callback's frame count followed the session's I/O buffer.
+
+Without `bluetoothHighQualityRecording`, the AirPods recorded over HFP at 24 kHz, and the session's sample rate changed with the route. The unit still delivered at the 48 kHz it was started with. Each switch cost a silence while the Bluetooth mode changed: 0.3 to 0.6 s in most runs, and over 2 s once.
+
+How AirPods leave depends on whether they're the preferred input:
+
+- **With no preferred input,** taking them out of the ears moved the route to the phone's microphone, with the reason `OldDeviceUnavailable`. Putting them back in moved it to the AirPods, with `NewDeviceAvailable`.
+- **As the preferred input,** they stayed the input out of the ears, and for more than 30 s in their case with the lid shut. Turning Bluetooth off moved the route to the phone's microphone at once, and turning it on brought the AirPods back.
+
+AirPods out of their case but not worn appear in `availableInputs`, and iOS doesn't route to them unless they're preferred. A Mac can't take AirPods from a phone that's recording through them.
+
+### The reason iOS gives activation's route change
+
+On iOS 27.3, activating the session posted one route change, 1 to 20 ms either side of `setActive` returning. Its reason was `CategoryChange` when the route started on the phone's speaker or moved to the AirPods' microphone. It was `RouteConfigurationChange` when the AirPods were already the output over A2DP and the phone's microphone joined them. `cpal` 0.18.2 ends a stream that hears either, or `Override`, with `StreamInvalidated`.
 
 ### High-quality recording
 

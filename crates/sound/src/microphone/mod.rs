@@ -6,7 +6,7 @@ mod failure;
 mod input;
 #[cfg(target_os = "linux")]
 mod linux;
-mod session;
+mod stream;
 #[cfg(windows)]
 mod windows;
 
