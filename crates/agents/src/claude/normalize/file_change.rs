@@ -2,10 +2,7 @@ use protocol::event::{FileChange, Hunk, HunkLine, LineMark};
 use serde_json::Value;
 
 use super::str_of;
-
-/// Each event is stored in the log and sent to every client, and a bigger change is too long to read in a transcript
-/// anyway. The raw line still has it.
-const MAX_LINES: usize = 4000;
+use crate::file_change::changed;
 
 pub(in crate::claude) fn read(line: &Value) -> Option<FileChange> {
     let result = line.get("tool_use_result")?;
@@ -14,9 +11,7 @@ pub(in crate::claude) fn read(line: &Value) -> Option<FileChange> {
     if str_of(result, "type") == Some("create") {
         return Some(FileChange::Created);
     }
-    let hunks: Vec<Hunk> = patch.iter().map(hunk).collect::<Option<_>>()?;
-    let lines: usize = hunks.iter().map(|hunk| hunk.lines.len()).sum();
-    (lines <= MAX_LINES).then_some(FileChange::Changed { hunks })
+    changed(patch.iter().map(hunk).collect::<Option<_>>()?)
 }
 
 fn hunk(value: &Value) -> Option<Hunk> {

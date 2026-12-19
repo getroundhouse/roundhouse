@@ -92,7 +92,7 @@ Two environment variables move them, for a hub started with them set:
 - **The hub’s request for models and efforts** goes directly to OpenAI when a Codex chat uses a [connected ChatGPT plan](../guides/connect-codex.md). It includes the plan’s access token and sends no prompt or project files.
 - **Agent downloads** from Anthropic for Claude Code, GitHub for Codex and Google for Antigravity. The worker fetches a missing package directly from its publisher.
 - **What your agent sends,** to its model provider, through the Claude, Codex or Antigravity CLI under its login. Codex and Antigravity keep their native sign-ins and conversation files in their own data directories.
-- **Your prompts' words and their first images, to write a title,** in a separate call through that chat’s CLI and login: Haiku for Claude, Luna at Low effort for Codex, and Gemini 3.8 Flash at Low effort for Antigravity.
+- **Your prompts' words and their first images, to write a title,** in a separate call through that chat’s CLI and login: Haiku for Claude, Luna at Low effort for Codex, and Gemini 4 Hydrogen at Low effort for Antigravity.
 - **What `git` and `gh` send** to your remotes and to GitHub with [the workspace’s GitHub login](../concepts/who-agents-are-on-github.md). That can be a hub account or the machine’s own login.
 - **What agents ask of the MCP servers you've added to projects in [Settings](settings.md#mcp-servers),** with each server's key, or its sign-in's token, from the machine the agent is on, to that server.
 - **Requests for a server's icon,** from the machine the agent runs on to the server's own HTTPS address, without the server's credentials.

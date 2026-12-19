@@ -6,6 +6,7 @@ mod claims;
 mod compact;
 mod control;
 mod description;
+mod envelope;
 mod files;
 mod given;
 mod launch;

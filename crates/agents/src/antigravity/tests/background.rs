@@ -97,7 +97,7 @@ fn survival_script() -> Value {
         {
             "on": "session/prompt", "at": 4,
             "actions": [
-                tool_event("tool_call_update", "bg-cmd", "run_command", "failed", &cmd_args, Some(json!({"output": ""}))),
+                tool_event("tool_call_update", "bg-cmd", "run_command", "failed", &cmd_args, Some(json!({"exit_code": -1, "output": "Command was terminated by signal or canceled.\n\nCommand output:\nstart\r\n"}))),
                 tool_event("tool_call_update", "bg-sched", "schedule", "completed", &json!({"DurationSeconds": 5, "Prompt": "check"}), Some(json!("Timer fired"))),
                 {"result": {"stopReason": "end_turn"}}
             ]
@@ -137,7 +137,7 @@ async fn background_calls_survive_turn_end_and_async_error_until_settled_or_proc
             Seen::Result(
                 "bg-cmd".into(),
                 CallOutput::Command(CommandOutput {
-                    output: String::new(),
+                    output: "start\r\n".into(),
                     exit_code: None,
                     ended: Ended::Stopped,
                     took_ms: None,

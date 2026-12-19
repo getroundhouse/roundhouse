@@ -239,6 +239,22 @@ mod tests {
         }
     }
 
+    /// As `session/new` listed them on `agy` 1.6.1, which refuses a model it doesn't list.
+    #[test]
+    fn a_title_is_made_with_a_model_a_google_account_and_an_api_key_are_both_offered() {
+        let google_account = json!(["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"]);
+        let api_key =
+            json!(["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-3.8-flash"]);
+        let Some(model) = title_spec(Path::new("/room")).settings.model else { panic!("a title names its model") };
+
+        for offered in [google_account, api_key] {
+            let models: Vec<_> = offered.as_array().unwrap().iter().map(|model| json!({ "value": model })).collect();
+            let options: Vec<acp::ConfigOption> =
+                serde_json::from_value(json!([{ "id": "model", "options": models }])).unwrap();
+            assert!(running::ensure_sign_in_offers_model(&options, &model).is_ok(), "{offered}");
+        }
+    }
+
     #[test]
     fn account_parser_distinguishes_oauth_api_key_and_signed_out() {
         let oauth = parse_models_account(true, "gemini-4-carbon\nclaude-sonnet-4-6\n", "").unwrap();

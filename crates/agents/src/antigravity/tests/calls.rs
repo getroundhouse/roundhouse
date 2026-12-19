@@ -1,5 +1,7 @@
 #![cfg(test)]
-use protocol::capability::calls::call::{Command, CommandPart, MessageSubagent, Replaces, StartSubagent, StopSubagent};
+use protocol::capability::calls::call::{
+    Command, CommandPart, Edit, MessageSubagent, Replace, Replaces, StartSubagent, StopSubagent,
+};
 use protocol::capability::calls::output::{Ended, Lines, McpContent};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::setup::ServerName;
@@ -102,24 +104,6 @@ fn a_browser_calls_joined_result_has_no_summary() {
     assert_eq!(output, CallOutput::Mcp { content, summary: None, structured: None });
 }
 
-#[test]
-fn a_failed_commands_string_output_keeps_its_exit_code() {
-    let cmd_wire = ToolCallWire {
-        tool_call_id: "c2".into(),
-        status: Some(ToolStatusWire::Failed),
-        name: Some("run_command".into()),
-        args: Some(json!({ "CommandLine": "exit 7" })),
-        raw_output: Some(json!("Command exited with code 7.\n\nCommand output:\nboom\n")),
-        ..ToolCallWire::default()
-    };
-    let call = translate_call(&cmd_wire);
-    let CallOutput::Command(out) = translate_output(&call, &cmd_wire, false, false) else {
-        panic!("expected command out")
-    };
-    assert_eq!(out.output, "boom\n");
-    assert_eq!(out.exit_code, Some(7));
-}
-
 /// Listing subagents, or stopping several, isn't about one.
 #[test]
 fn a_message_to_a_subagent_or_a_stop_of_one_names_it_by_its_conversation() {
@@ -156,6 +140,10 @@ fn what_agy_does_its_own_way_is_told_as_it_is_rather_than_as_another_kind_does_i
     let append = translate_call(&wire("write_file", json!({ "Path": "/w/log", "Content": "more", "Append": true })));
     let command = translate_call(&wire("run_command", json!({ "CommandLine": "make", "WaitMsBeforeAsync": 500 })));
     let edit = translate_call(&wire("edit_file", json!({ "Path": "/w/a", "Target": "x", "Replacement": "y" })));
+    let two = json!([{ "Target": "x", "Replacement": "y" }, { "Target": "p", "Replacement": "" }]);
+    let edits = translate_call(&wire("edit_file", json!({ "Path": "/w/a", "Edits": two })));
+    let half = json!({ "Path": "/w/a", "Edits": [{ "Target": "x", "Replacement": "y" }, { "Target": "p" }] });
+    let unread = translate_call(&wire("edit_file", half.clone()));
 
     assert!(matches!(message, Call::Other { tool, .. } if tool == "send_message"), "to every subagent at once");
     assert!(matches!(kill, Call::Other { tool, .. } if tool == "manage_subagents"), "every subagent at once");
@@ -164,6 +152,9 @@ fn what_agy_does_its_own_way_is_told_as_it_is_rather_than_as_another_kind_does_i
     assert_eq!(timeout_ms, None, "how long it waits before backgrounding a command isn't a time limit");
     let Call::Edit(edit) = edit else { panic!("{edit:?}") };
     assert_eq!(edit.edits[0].replaces, Replaces::Every, "agy replaces every place its target is");
+    let every = |old: &str, new: &str| Replace { old: old.into(), new: new.into(), replaces: Replaces::Every };
+    assert_eq!(edits, Call::Edit(Edit { path: "/w/a".into(), edits: vec![every("x", "y"), every("p", "")] }));
+    assert_eq!(unread, Call::Other { tool: "edit_file".into(), input: half }, "an edit it can't read isn't left out");
 }
 
 #[test]
@@ -186,62 +177,6 @@ fn a_command_says_what_it_does_from_its_own_words() {
     assert_eq!(parts(reads), [CommandPart::Read { path: "a.rs".into() }]);
     assert_eq!(parts(deletes), [CommandPart::Other]);
     assert_eq!(parts(titled), [], "a title alone says nothing of what it does");
-}
-
-#[test]
-fn stopped_commands_distinguish_kills_and_cancels_from_exits_denials_and_spawn_errors() {
-    let cmd_wire = |raw_output: Option<serde_json::Value>| ToolCallWire {
-        tool_call_id: "c".into(),
-        status: Some(ToolStatusWire::Failed),
-        name: Some("run_command".into()),
-        args: Some(json!({ "CommandLine": "sleep 30" })),
-        raw_output,
-        ..ToolCallWire::default()
-    };
-    let call = translate_call(&cmd_wire(None));
-    let out = |wire: &ToolCallWire, cancelling: bool, denied: bool| {
-        let out = translate_output(&call, wire, cancelling, denied);
-        let CallOutput::Command(out) = out else { panic!("expected command output, got {out:?}") };
-        out
-    };
-
-    let killed = out(&cmd_wire(Some(json!({ "output": "" }))), false, false);
-    assert_eq!((killed.ended, killed.exit_code), (Ended::Stopped, None), "manage_task kill sends empty output");
-
-    let cancelled = out(&cmd_wire(Some(json!({ "output": "partial\n" }))), true, false);
-    assert_eq!((cancelled.ended, cancelled.exit_code), (Ended::Stopped, None));
-
-    let silent_exit = out(
-        &cmd_wire(Some(json!({
-            "exit_code": 1,
-            "output": "Created At: 2026-11-14T19:00:00Z\nCompleted At: 2026-11-14T19:00:01Z\nCommand exited with code 1.\nNo output from the command."
-        }))),
-        false,
-        false,
-    );
-    assert_eq!((silent_exit.ended, silent_exit.exit_code, silent_exit.output.as_str()), (Ended::Exited, Some(1), ""));
-
-    let exited_during_cancel =
-        out(&cmd_wire(Some(json!("Command exited with code 7.\n\nCommand output:\nboom\n"))), true, false);
-    assert_eq!((exited_during_cancel.ended, exited_during_cancel.exit_code), (Ended::Exited, Some(7)));
-
-    let denied_during_cancel = out(&cmd_wire(Some(json!({ "output": "" }))), true, true);
-    assert_eq!(denied_during_cancel.ended, Ended::Exited);
-
-    let spawn_err = out(&cmd_wire(Some(json!("fork/exec /bin/zsh: resource temporarily unavailable"))), false, false);
-    assert_eq!((spawn_err.ended, spawn_err.exit_code), (Ended::Exited, None));
-
-    let no_payload = out(&cmd_wire(None), false, false);
-    assert_eq!((no_payload.ended, no_payload.exit_code), (Ended::Exited, None));
-
-    let null_payload = out(&cmd_wire(Some(serde_json::Value::Null)), false, false);
-    assert_eq!((null_payload.ended, null_payload.exit_code, null_payload.output.as_str()), (Ended::Exited, None, ""));
-
-    let json_err = out(&cmd_wire(Some(json!({ "error": "invalid arguments" }))), false, false);
-    assert_eq!(
-        (json_err.ended, json_err.exit_code, json_err.output.as_str()),
-        (Ended::Exited, None, "{\"error\":\"invalid arguments\"}")
-    );
 }
 
 #[test]

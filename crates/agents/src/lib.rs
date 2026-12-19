@@ -16,6 +16,7 @@ mod command_parts;
 pub mod conformance;
 mod context_dir;
 mod error;
+mod file_change;
 mod interface;
 mod jsonrpc;
 mod model_offers;
