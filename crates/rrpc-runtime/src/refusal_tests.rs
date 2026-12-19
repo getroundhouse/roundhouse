@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rrpc::{Context, Domain, Error, HandlerResult, Reply, Result, encode};
+use rrpc::{Context, Domain, Error, HandlerResult, Result, encode};
 use tokio::io::{AsyncReadExt, duplex};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
@@ -24,7 +24,7 @@ impl Domain for Page {
 
 #[rrpc::service]
 trait Press {
-    #[rpc(timeout = WAIT, retry = never, ordering = Page(id))]
+    #[rpc(timeout = WAIT, ordering = Page(id))]
     fn print(id: u64, text: String) -> Command<String>;
 }
 
@@ -200,7 +200,7 @@ async fn bare_overload_after_a_numbered_reply_or_an_unknown_ticket_stops_the_key
         let _: (u64, Start) = pipe.read(128).await.unwrap();
         let failure = Frame::Failed(Error::Overloaded);
         if late {
-            pipe.write((0_u64, Frame::Reply(encode(Reply::new("one")).unwrap())), 128).await.unwrap();
+            pipe.write((0_u64, Frame::Reply(encode("one").unwrap())), 128).await.unwrap();
             assert_eq!(first.await, Ok("one".into()));
             pipe.write(failure, 128).await.unwrap();
         } else {

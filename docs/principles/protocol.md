@@ -2,7 +2,17 @@
 
 The client, worker and provider protocols follow the same [version rules](versions.md).
 
-## Changes that need no new version
+## Mutations
+
+**Send a mutation once by default.** A lost reply doesn't tell the caller whether the change took effect. After a rename, let the subscription show the current name. Sending the old name again could overwrite a later edit. Never replay terminal input.
+
+**Retry only when another attempt helps and the application can make it safe.** Check whether an existing ID or revision suffices. For example, the hub uses `client_msg_id` to recognize a prompt it already queued or recorded in that session.
+
+**Each peer confirms only what it knows.** The hub can confirm it queued a prompt before the agent takes it. Later outcomes arrive through records and events.
+
+See the [rRPC examples](../../crates/rrpc/examples/print-shop/README.md#commands) for renames, conditional writes and caller-chosen IDs.
+
+## JSON changes that need no new version
 
 **A message has one serde form in `protocol`.** Changes affect both the wire and SQLite. Check compatibility with stored rows as well as older peers.
 
@@ -19,10 +29,6 @@ The client, worker and provider protocols follow the same [version rules](versio
 **New requests need no version bump.** A hub, worker or provider returns `ErrorCode::Unsupported` for an unrecognized or undecodable request and keeps the connection open. Clients use `is_unsupported()` to hide or disable the feature. The hub can omit the operation or pass the error back. Avoid capability lists until needed.
 
 Fail an unreadable reply's request immediately. Otherwise the caller can wait until disconnection. *Unconfirmed.*
-
-**Make mutations safe to retry.** They must be idempotent or carry a sender-chosen ID that the receiver records once, such as `client_msg_id`. Workers resend unanswered requests to a replacement hub. Never replay terminal input. *Not built:* cancellation and rerunning setup lack IDs.
-
-Replies report only what the hub has recorded. Later outcomes arrive through records and events.
 
 A deletion replies with the last record for compatibility. The feed reports its removal. Clients keep the newer revision regardless of arrival order. On retry or follow, `NotFound` means the record is gone and needs no error message. *Unconfirmed.*
 

@@ -66,11 +66,7 @@ impl AppView {
     pub(crate) fn start_this_hub(&mut self, cx: &mut Context<Self>) {
         match self.linking {
             Linking::Stopped(StoppedHub::Service(manager)) => self.start_service(manager, cx),
-            Linking::Stopped(StoppedHub::Own)
-            | Linking::Connecting
-            | Linking::Ready
-            | Linking::Failed(_)
-            | Linking::AcrossABreak(_) => {
+            Linking::Stopped(StoppedHub::Own) | Linking::Connecting | Linking::Ready | Linking::Failed(_) => {
                 self.hub.stopped.release();
                 self.connect(cx);
             }

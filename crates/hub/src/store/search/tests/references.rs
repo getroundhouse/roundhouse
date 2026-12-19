@@ -134,7 +134,7 @@ fn each_page_proves_the_whole_order_even_when_a_previous_group_changes() {
     let SearchOutcome::Found { ref groups, next: Some(next), .. } = first else { panic!() };
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].summary.workspace.as_str(), "a");
-    assert!(rrpc::encode(rrpc::Reply::new(first)).unwrap().len() < frame);
+    assert!(rrpc::encode(first).unwrap().len() < frame);
     let SearchOutcome::Found { groups, next: None, .. } = read(Some(next)) else { panic!() };
     assert_eq!(groups[0].summary.workspace.as_str(), "w");
     store.seed_events(&chat.session.id, &[(8, user_prompt("hub"))]).unwrap();

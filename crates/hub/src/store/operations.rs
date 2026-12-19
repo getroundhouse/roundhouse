@@ -1,11 +1,10 @@
-//! One receipt per committed operation. The primary key also rules out a second commit if the first task
+//! Receipts for JSON calls with durable retries. The primary key rules out a second commit if the first task
 //! was cancelled while its blocking write was still running. Keep only record IDs where a retry reads
 //! current state, so deleting a comment or a draft leaves no copy of its text here.
 
 use std::time::Instant;
 
 use parking_lot::MutexGuard;
-use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{CommentId, FollowId, ProjectId, ProposalId, SessionId, WorkspaceId};
 use rusqlite::{OptionalExtension as _, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -21,7 +20,6 @@ pub(crate) struct Operation {
     id: [u8; 32],
     input: [u8; 32],
     confirming: Option<Pending>,
-    issued_ms: Option<i64>,
 }
 
 /// What a retry can safely say while part of an operation is outside the database.
@@ -40,15 +38,11 @@ pub(crate) enum Saved {
     Unconfirmed(Pending),
     NeedsForce(String),
     ArchiveAfterTurn(WorkspaceId),
-    Project(ProjectId),
-    Rename(super::SavedRename),
-    Switch(super::SavedSwitch),
     Added(ProjectId),
     /// External creations that survived a failed add have no project record to read back.
     Prepared(protocol::client::records::ProjectAddition),
     Workspace(WorkspaceId),
     Session(SessionId),
-    Title(super::SavedTitle),
     Draft,
     Sent(protocol::model::Seq),
     Queued(SessionId),
@@ -73,17 +67,7 @@ tokio::task_local! {
 
 impl Operation {
     pub(crate) fn new(id: [u8; 32], input: [u8; 32]) -> Self {
-        Self { id, input, confirming: None, issued_ms: None }
-    }
-
-    /// A sender clock slightly ahead of the hub can keep retrying until seven days after issue.
-    pub(crate) fn issued(mut self, issued_ms: u64) -> Self {
-        self.issued_ms = Some(i64::try_from(issued_ms).unwrap_or(i64::MAX));
-        self
-    }
-
-    pub(super) fn issued_ms(self) -> Option<i64> {
-        self.issued_ms
+        Self { id, input, confirming: None }
     }
 
     /// The next commit can only finish the receipt saved before asking the worker.
@@ -117,57 +101,13 @@ pub(crate) fn on_writer<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
     }
 }
 
-/// One Client 7 edit, admitted on the writer while its original device is still registered.
-pub(crate) struct Edit<'a> {
-    pub operation: Operation,
-    pub deadline: Instant,
-    pub authorize: &'a dyn Fn() -> Result<(), ApiError>,
-}
-
 impl Store {
-    /// Check access before both replay and mutation. Only a new commit can publish, outside the writer lock.
-    pub(super) fn edit<R: Copy, P>(
-        &self,
-        edit: &Edit<'_>,
-        save: fn(R) -> Saved,
-        replay: impl FnOnce(&Transaction<'_>, Saved) -> Result<R, ApiError>,
-        apply: impl FnOnce(&Transaction<'_>) -> Result<(R, Option<P>), ApiError>,
-        publish: impl FnOnce(P),
-    ) -> Result<Option<R>, ApiError> {
-        let &Edit { operation, deadline, authorize } = edit;
-        let Some(mut writer) = self.writer_until(Some(deadline)) else { return Ok(None) };
-        let tx = writer.transaction().map_err(StoreError::from)?;
-        authorize()?;
-        match self.previous_on(&tx, operation)? {
-            Previous::Same(saved) => return replay(&tx, saved).map(Some),
-            Previous::Conflict => {
-                return Err(ApiError::new(ErrorCode::Conflict, "That operation ID is already in use."));
-            }
-            Previous::New => self.check_expiry(operation)?,
-        }
-        let (result, change) = apply(&tx)?;
-        self.commit_operation(tx, Some(operation), || save(result))?;
-        drop(writer);
-        if let Some(change) = change {
-            publish(change);
-        }
-        Ok(Some(result))
-    }
-
     /// A free writer can still be acquired after the blocking pool used up the budget.
     pub(super) fn writer_until(&self, deadline: Option<Instant>) -> Option<MutexGuard<'_, rusqlite::Connection>> {
         match deadline {
             None => Some(lock(&self.writer)),
             Some(until) => self.writer.try_lock_until(until).filter(|_| Instant::now() < until),
         }
-    }
-
-    /// The receipt could have expired in the queue. Never treat that as permission to edit again.
-    pub(super) fn check_expiry(&self, operation: Operation) -> Result<(), ApiError> {
-        if operation.issued_ms().is_some_and(|issued| issued <= self.cutoff()) {
-            return Err(ApiError::new(ErrorCode::Unavailable, "The retry window expired."));
-        }
-        Ok(())
     }
 
     pub(super) fn cutoff(&self) -> i64 {
@@ -214,7 +154,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         if let Some(op) = operation {
             let result = serde_json::to_string(&saved())?;
-            let now = self.clock.now_ms().max(op.issued_ms.unwrap_or(i64::MIN));
+            let now = self.clock.now_ms();
             if let Some(pending) = op.confirming {
                 let previous = serde_json::to_string(&Saved::Unconfirmed(pending))?;
                 let changed = tx.execute(
@@ -250,10 +190,12 @@ mod tests {
         let clock = Clock::fixed(1);
         store.clock = clock.clone();
         let op = Operation::new([1; 32], [2; 32]);
-        let project = "r".into();
+        let project: ProjectId = "r".into();
         let change = |name| {
             let mut writer = lock(&store.writer);
-            store.write_rename(writer.transaction().unwrap(), &project, name, Some(op))
+            let tx = writer.transaction()?;
+            tx.execute("UPDATE projects SET name = ?2 WHERE id = ?1", params![project.as_str(), name])?;
+            store.commit_operation(tx, Some(op), || Saved::Deleted)
         };
         change("first").unwrap();
         let waiting = store.project_changes();
@@ -261,27 +203,11 @@ mod tests {
         assert!(!waiting.has_changed().unwrap());
         assert_eq!(store.get_project(&project).unwrap().name, "first");
         clock.advance(7 * 24 * 60 * 60 * 1000 - 1);
-        assert!(matches!(store.previous(op).unwrap(), Previous::Same(Saved::Project(_))));
+        assert!(matches!(store.previous(op).unwrap(), Previous::Same(Saved::Deleted)));
         clock.advance(1);
         assert!(matches!(store.previous(op).unwrap(), Previous::New));
         change("second").unwrap();
         assert_eq!(store.get_project(&project).unwrap().name, "second");
-    }
-
-    #[test]
-    fn a_sender_clock_ahead_of_the_hub_keeps_the_typed_receipt_through_its_retry_window() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut store = store_with_session(dir.path());
-        let clock = Clock::fixed(1);
-        store.clock = clock.clone();
-        let op = Operation::new([1; 32], [2; 32]).issued(60_001);
-        let mut writer = lock(&store.writer);
-        let project = store.write_rename(writer.transaction().unwrap(), &"r".into(), "Alpha", Some(op)).unwrap();
-        clock.advance(7 * 24 * 60 * 60 * 1000 + 59_999);
-        let Previous::Same(Saved::Rename(saved)) = store.previous(op).unwrap() else { panic!() };
-        assert_eq!(saved, crate::store::SavedRename::Renamed { name: "Alpha".into(), revision: project.rev });
-        clock.advance(1);
-        assert!(matches!(store.previous(op).unwrap(), Previous::New));
     }
 
     #[test]

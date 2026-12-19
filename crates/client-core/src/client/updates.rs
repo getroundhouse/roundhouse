@@ -67,10 +67,6 @@ mod tests {
     struct Refused;
 
     impl rrpc::Link for Refused {
-        fn identity(&self, _: Option<Vec<u8>>) -> rrpc::Result<rrpc::OperationId> {
-            panic!("a snapshot has no operation ID")
-        }
-
         fn enqueue(&self, _: rrpc::Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
             panic!("expected a snapshot")
         }

@@ -136,7 +136,7 @@ pub trait Providers {
 
     /// Use the configured connection's stable key, even after its display name changes.
     /// A timeout leaves reachability unknown.
-    #[rpc(timeout = EXTERNAL_TIMEOUT, retry = safe)]
+    #[rpc(timeout = EXTERNAL_TIMEOUT)]
     fn test(provider: ProviderName) -> Query<TestOutcome>;
 }
 

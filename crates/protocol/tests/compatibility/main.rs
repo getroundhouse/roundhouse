@@ -77,10 +77,8 @@ fn keeps_its_form<T: Serialize + DeserializeOwned + PartialEq + Debug>(message: 
     assert_eq!(&frame::decode::<T>(line.as_bytes()).unwrap(), message, "{line}");
 }
 
-/// These stay readable by a client of any version, even across a break, or a client can no longer see or stop a hub it
-/// can't otherwise talk to.
 #[test]
-fn what_works_across_a_protocol_break_keeps_its_form() {
+fn process_control_requests_and_replies_keep_their_json_form() {
     let status = ClientFrame { id: 1, request: ClientRequest::HubStatus };
     assert_eq!(frame::encode(&status).unwrap(), b"{\"id\":1,\"request\":{\"method\":\"hub_status\"}}\n");
     let stop = ClientFrame { id: 2, request: ClientRequest::HubShutdown };

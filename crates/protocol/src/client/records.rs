@@ -179,12 +179,6 @@ pub enum RepositoryStep {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct ProjectRename {
-    pub id: ProjectId,
-    pub name: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChangeProject {
     pub id: ProjectId,
     pub expected: crate::model::Rev,

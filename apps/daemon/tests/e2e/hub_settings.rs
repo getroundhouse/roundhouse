@@ -1,9 +1,8 @@
 #![cfg(test)]
 
 use client_core::RecordsFeed;
-use protocol::client::admin::HubConfigure;
 use protocol::client::switches::Switch;
-use protocol::model::{HubSettingsChange, SessionStatus};
+use protocol::model::SessionStatus;
 
 use crate::support::{TestDaemon, wait_for_status, wait_until};
 
@@ -19,16 +18,12 @@ fn a_change_reaches_every_client_and_outlives_the_hub() {
     });
 
     assert!(client.application_client().is_some());
-    let patch = HubConfigure { settings: Switch::KeepAwake.change(false) };
-    assert!(client.call(patch).unwrap_err().is_unsupported());
     let (_, revision) = client.set_switch(Switch::KeepAwake, false).unwrap().unwrap();
     wait_until("the other client to hear", || {
         following.snapshot().hub_settings().is_some_and(|s| s.rev == revision && !s.keep_awake)
     });
-    let off = other.call(HubConfigure { settings: HubSettingsChange::default() }).unwrap();
-
-    assert_eq!(following.snapshot().hub_settings(), Some(&off));
-    assert_eq!(off.rev, revision, "changing nothing changes nothing");
+    let off = following.snapshot().hub_settings().unwrap().clone();
+    assert_eq!(client.set_switch(Switch::KeepAwake, false).unwrap(), Some((false, revision)));
     drop((client, other));
     daemon.kill_hub();
     daemon.start_hub();

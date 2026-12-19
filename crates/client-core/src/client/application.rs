@@ -131,7 +131,7 @@ impl Connection {
         self.inner.application.as_ref().map(|app| &app.closed)
     }
 
-    /// Display counters and build on this connection. Stopping the hub uses the separate admin checks.
+    /// Display counters and build on this connection.
     pub fn status(&self) -> Result<Read<HubStatus, HubStatus>> {
         let client = self.application_client().ok_or(Error::Unsupported)?;
         Ok(HubClient::new(client.clone()).status())

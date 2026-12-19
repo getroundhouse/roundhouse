@@ -1,9 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{AgentDescription, HubSettingsChange};
+use crate::model::AgentDescription;
 
-/// Works without a hello, as [`HubShutdown`] does, so a client of any version can see a hub and stop it. Neither can
-/// change form, even in a real break.
 #[derive(Clone, Copy, Debug)]
 pub struct HubStatus;
 
@@ -12,15 +10,14 @@ pub struct HubStatus;
 pub struct HubShutdown;
 
 /// Stops the hub only if that cuts nothing off, as [`HubStatus::is_idle`] says. The hub decides as it stops, so
-/// nothing can start between a client seeing it idle and stopping it. A busy hub refuses with `Conflict`. Needs a
-/// hello, unlike `HubShutdown`.
+/// nothing can start between a client seeing it idle and stopping it. A busy hub refuses with `Conflict`.
 ///
 /// [`HubStatus::is_idle`]: super::HubStatus::is_idle
 #[derive(Clone, Copy, Debug)]
 pub struct HubShutdownIfIdle;
 
 /// Leaves the workers running, for the next hub to connect to again, after waiting for running setup scripts and
-/// requests under way. Works without a hello, as [`HubShutdown`] does. Only a hub whose status says
+/// requests under way. Only a hub whose status says
 /// [`keeps_workers`](super::HubStatus::keeps_workers) knows it.
 #[derive(Clone, Copy, Debug)]
 pub struct HubRestart;
@@ -45,13 +42,6 @@ pub struct HubUpdateTo {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClientInUse {
     pub in_use: bool,
-}
-
-/// A setting left out is left as it is.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct HubConfigure {
-    #[serde(flatten)]
-    pub settings: HubSettingsChange,
 }
 
 /// It doesn't change while the hub runs, so a client asks once a connection.

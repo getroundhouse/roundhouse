@@ -201,7 +201,7 @@ async fn subscribe(
     use tokio::io::{AsyncBufReadExt as _, BufReader};
 
     let hello = ClientRequest::Hello(Hello {
-        rrpc: protocol::client::Rrpc::default(),
+        client_7_companion: false,
         durable_retries_v1: false,
         streams: true,
         protocol_version: CLIENT_PROTOCOL_VERSION,

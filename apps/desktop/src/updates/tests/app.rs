@@ -182,13 +182,59 @@ fn restarting_to_update_has_velopack_install_it_and_open_the_app_again(cx: &mut 
     let noted = updater_that_notes(&installed);
     let _app = with_an_update_ready(&installed, cx);
 
-    cx.update(restart_to_update);
+    cx.update(|cx| install(Relaunch::Desktop, cx));
 
     waiting::thread::until(LOOK_TIMEOUT, "the updater wasn't started", || noted.exists());
     let asked = std::fs::read_to_string(&noted).unwrap();
     assert!(asked.starts_with("apply "), "{asked}");
     assert!(asked.contains(&format!("--waitPid {}", std::process::id())), "{asked}");
     assert!(!asked.contains("--norestart"), "{asked}");
+    assert!(!asked.contains(HUB_ONLY), "{asked}");
+}
+
+#[gpui_kit::test]
+fn quitting_relaunches_only_the_hub(cx: &mut TestAppContext) {
+    use client_core::stand_in_hub::{Does, pipe};
+    use protocol::client::{ClientRequest, ClientResponse, HubStart, ReplyOutcome};
+
+    let (_home, _, host) = crate::app::hubs::tests::host(cx);
+    let view = cx.read(|cx| host.read(cx).active());
+    let hub = test_hub::TestHub::new();
+    let mut status = hub.connector()(&"desktop".into()).unwrap().hub_status().unwrap();
+    status.started_by = Some(HubStart::OnDemand);
+    status.on_demand = true;
+    status.running_sessions = 1;
+    let (client, asked) = pipe(move |request| match request {
+        ClientRequest::HubStatus => {
+            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::HubStatus(status.clone()))))
+        }
+        _ => Does::HangsUp,
+    });
+    view.update(cx, |view, _| view.hub = view.hub.clone().with_direct(move |_| Ok(client.clone())));
+    let (_dir, installed) = installed();
+    let noted = updater_that_notes(&installed);
+    let _app = with_an_update_ready(&installed, cx);
+
+    view.update(cx, crate::app::AppView::quit);
+    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the updater wasn't started", |_| noted.exists());
+    assert!(matches!(asked.try_iter().last(), Some(ClientRequest::HubRestart)));
+    let asked = std::fs::read_to_string(&noted).unwrap();
+    assert!(asked.contains(&format!("--waitPid {}", std::process::id())), "{asked}");
+    assert!(asked.contains(&format!("-- {HUB_ONLY}")), "{asked}");
+    assert!(!asked.contains("--norestart"), "{asked}");
+}
+
+#[gpui_kit::test]
+fn stop_hub_and_quit_installs_without_relaunching(cx: &mut TestAppContext) {
+    let (_dir, installed) = installed();
+    let noted = updater_that_notes(&installed);
+    let _app = with_an_update_ready(&installed, cx);
+
+    assert!(cx.update(|cx| install(Relaunch::None, cx)));
+    waiting::thread::until(LOOK_TIMEOUT, "the updater wasn't started", || noted.exists());
+    let asked = std::fs::read_to_string(&noted).unwrap();
+    assert!(asked.contains("--norestart"), "{asked}");
+    assert!(!asked.contains(HUB_ONLY), "{asked}");
 }
 
 #[gpui_kit::test]
@@ -197,9 +243,9 @@ fn after_restarting_to_update_quitting_has_nothing_to_install(cx: &mut TestAppCo
     let _noted = updater_that_notes(&installed);
     let _app = with_an_update_ready(&installed, cx);
 
-    cx.update(restart_to_update);
+    cx.update(|cx| install(Relaunch::Desktop, cx));
 
-    assert!(cx.read(|cx| apply(false, cx)).is_none(), "quitting would hand it to a second updater");
+    assert!(cx.read(|cx| apply(Relaunch::None, cx)).is_none(), "quitting would hand it to a second updater");
     assert!(cx.read(|cx| ready(cx).is_none()), "the card goes as the app does");
 }
 
@@ -209,7 +255,7 @@ fn an_update_that_cant_install_says_so_and_stays_ready(cx: &mut TestAppContext) 
     let (_dir, installed) = installed();
     let _app = with_an_update_ready(&installed, cx);
 
-    cx.update(restart_to_update);
+    cx.update(|cx| install(Relaunch::Desktop, cx));
 
     assert_eq!(cx.read(|cx| problem_shown(cx).map(|p| p.kind)), Some(Kind::Failed(Step::Install)));
     assert_eq!(cx.read(|cx| ready(cx).map(str::to_string)).as_deref(), Some("0.1.6"));

@@ -15,7 +15,14 @@ impl Drop for TestDaemon {
         if std::thread::panicking() {
             return;
         }
-        assert!(stopped.is_ok(), "the hub didn't stop: {stopped:?}");
+        // A replacement can hold the lock before it publishes its address. In that case only
+        // the signal above can stop it, so check the lock after reaping it.
+        if let Err(error) = stopped {
+            assert!(
+                client_core::hub_is_missing(&error) && !local_hub::is_running(&self.hub.paths),
+                "the hub didn't stop: {error:?}"
+            );
+        }
         assert!(
             outlived.is_empty(),
             "hubs the test started were still running after it, and were killed: {outlived:?}"

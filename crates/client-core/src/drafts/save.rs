@@ -98,7 +98,7 @@ impl<R: Request + Clone> Edit<R> {
         }
         let answer = match &self.prepared {
             Some(call) => connection.try_call_prepared(call)?,
-            // Goes at client protocol 7 if operation IDs are required. Older hubs retry only on reconnect.
+            // Goes at client protocol 7. Without JSON retry support, the client waits for a new connection.
             None => match connection.call(self.request.clone()) {
                 Err(ClientError::Io(_)) => return None,
                 answer => answer,

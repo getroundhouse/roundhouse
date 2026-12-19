@@ -131,15 +131,11 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use protocol::client::v7::ClientToHub;
-    use rrpc::{Error, Link, Opening, OperationId, Pending, Request, Result, Task};
+    use rrpc::{Error, Link, Opening, Pending, Request, Result, Task};
 
     struct OpeningRead(Instant);
 
     impl Link for OpeningRead {
-        fn identity(&self, _: Option<Vec<u8>>) -> Result<OperationId> {
-            panic!("a status read has no operation ID")
-        }
-
         fn enqueue(&self, _: Request) -> Result<Pending<Vec<u8>>> {
             panic!("admission must be a read")
         }

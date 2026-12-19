@@ -1,352 +1,385 @@
+use std::sync::Arc;
 use std::time::Duration;
 
-use rrpc::{Context, Cursor, Domain, Error, EventFeed, HandlerResult, Handling, Inbox, Result, RetentionClient};
+use parking_lot::Mutex;
+use rrpc::{Context, Cursor, Error, EventFeed, ProcessingError, Result};
+use tokio::sync::Notify;
 
-use crate::tests::channel;
-use crate::{Limits, Outbox, Server, Session, Timeline};
-
-struct Edition;
-impl Domain for Edition {
-    type Key = u64;
-
-    const NAME: &'static str = "edition";
-}
+use crate::tests::{Peer, channel};
+use crate::{Limits, Publishers, Server, Session};
 
 #[rrpc::service]
-trait Reports {
-    #[subscription(processing=exactly_once, ordering=Edition(item.0))]
-    fn printed() -> Events<(u64, String), u64>;
-
-    #[subscription(processing=exactly_once, ordering=Edition(item.0))]
-    fn bound() -> Events<(u64, String), u64>;
+pub(super) trait Runs {
+    #[subscription(processing = exactly_once)]
+    fn events(chat: u64) -> Events<String, u64>;
+    #[subscription(processing = at_least_once)]
+    fn audit() -> Events<String, u64>;
+    #[subscription(processing = at_most_once)]
+    fn activity() -> Events<String, u64>;
+    #[subscription(processing = best_effort)]
+    fn preview() -> Events<String, u64>;
 }
 
-#[rrpc::protocol(subscription_open_timeout=Duration::from_secs(3),subscription_read_timeout=Duration::from_secs(5))]
-trait Press: Reports + rrpc::Retention {}
+#[rrpc::protocol(subscription_open_timeout = Duration::from_secs(3), subscription_read_timeout = Duration::from_secs(5))]
+pub(super) trait Worker: Runs {}
 
-#[derive(Clone)]
-struct Owner {
-    limits: Limits,
-    printed: Outbox<(u64, String)>,
-    bound: Outbox<(u64, String)>,
-}
-
-impl Owner {
-    fn new() -> Self {
-        Self::with_limits(Limits::default())
-    }
-
-    fn with_limits(limits: Limits) -> Self {
-        let timeline = Timeline::default();
-        Self {
-            limits,
-            printed: Outbox::new([1; 16], ReportsService::printed(), timeline.clone(), 2048, limits).unwrap(),
-            bound: Outbox::new([2; 16], ReportsService::bound(), timeline, 2048, limits).unwrap(),
+impl Runs for Publishers {
+    fn events(&self, cx: Context, chat: u64) -> impl Future<Output = Result<EventFeed<String, u64>>> {
+        if chat == 0 {
+            return std::future::ready(Err(Error::Unauthorized));
         }
+        std::future::ready(self.open(RunsService::events(chat), &cx))
     }
 
-    fn connect(&self) -> super::tests::Peer {
-        let (transport, mut peer) = channel();
-        let server = Server::new(Press::server(self.clone()), self.limits);
-        tokio::spawn(async move {
-            while let Some(pipe) = peer.recv().await {
-                let server = server.clone();
-                tokio::spawn(async move {
-                    let _ = server.serve(pipe).await;
-                });
+    fn audit(&self, cx: Context) -> impl Future<Output = Result<EventFeed<String, u64>>> {
+        std::future::ready(self.open(RunsService::audit(), &cx))
+    }
+
+    fn activity(&self, cx: Context) -> impl Future<Output = Result<EventFeed<String, u64>>> {
+        std::future::ready(self.open(RunsService::activity(), &cx))
+    }
+
+    fn preview(&self, cx: Context) -> impl Future<Output = Result<EventFeed<String, u64>>> {
+        std::future::ready(self.open(RunsService::preview(), &cx))
+    }
+}
+
+pub(super) fn connect(rpc: &Publishers) -> Peer {
+    let (transport, peer) = channel();
+    tokio::spawn(Server::new(Worker::server(rpc.clone()), Limits::default()).serve_pipes(peer));
+    transport
+}
+
+pub(super) fn client(rpc: &Publishers) -> (Session, RunsClient) {
+    let session = Session::new(connect(rpc), Limits::default());
+    (session.clone(), RunsClient::new(Worker::client(session)))
+}
+
+pub(super) fn publish(rpc: &Publishers, chat: u64) -> Cursor {
+    rpc.publish(RunsService::events(chat), "block".into()).unwrap()
+}
+
+pub(super) async fn pending(rpc: &Publishers) {
+    assert!(tokio::time::timeout(Duration::from_secs(1), rpc.flush()).await.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_blocked_chat_does_not_hold_another_chats_history() {
+    let rpc = Publishers::new(4096, Limits::default());
+    let a = publish(&rpc, 1);
+    let b = publish(&rpc, 2);
+    assert_ne!(a.source, b.source);
+    let (_, api) = client(&rpc);
+    let wait = Arc::new(Notify::new());
+    let gate = wait.clone();
+    let mut blocked = api
+        .events(1)
+        .process_with(move |_| {
+            let gate = gate.clone();
+            async move {
+                gate.notified().await;
+                Ok(())
             }
-        });
-        transport
-    }
-}
-
-impl Reports for Owner {
-    fn printed(&self, cx: Context) -> impl Future<Output = Result<EventFeed<(u64, String), u64>>> + Send {
-        std::future::ready(self.printed.open(&cx))
-    }
-
-    fn bound(&self, cx: Context) -> impl Future<Output = Result<EventFeed<(u64, String), u64>>> + Send {
-        std::future::ready(self.bound.open(&cx))
-    }
-}
-
-impl rrpc::Retention for Owner {
-    fn release(&self, cx: Context, cursor: Cursor) -> impl Future<Output = HandlerResult<Cursor>> + Send {
-        std::future::ready(self.printed.release(cursor).and_then(|released| cx.reply(released)))
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn independent_releases_wait_for_local_gaps_and_replay_respects_shared_steps() {
-    let owner = Owner::new();
-    let first = owner.printed.publish((1, "page".into())).unwrap();
-    owner.bound.publish((1, "binding".into())).unwrap();
-    let second = owner.printed.publish((2, "another edition".into())).unwrap();
-    let session = Session::new(owner.connect(), Limits::default());
-    let api = Press::client(session.clone());
-    let reports = ReportsClient::new(api.clone());
-    let release = RetentionClient::new(api);
-    let snapshot = reports.printed().snapshot().await.unwrap();
-    let bound = reports.bound().snapshot().await.unwrap();
-    let mut watch = reports.printed().after(first).watch().await.unwrap();
-    assert_eq!(watch.next().await.unwrap().position, 2);
-    assert_eq!(owner.printed.released().through, 0);
-
-    let mut inbox = Inbox::default();
-    let policy = &ReportsService::printed();
-    assert!(matches!(inbox.handle(&bound.events[0], &ReportsService::bound()).unwrap(), Handling::WaitingFor(1)));
-    assert!(matches!(inbox.handle(&snapshot.events[1],policy).unwrap(),Handling::Apply(c) if c.through==0));
-    let mut restored: Inbox = rrpc::decode(&rrpc::encode(inbox).unwrap()).unwrap();
-    assert!(matches!(restored.handle(&snapshot.events[1], policy).unwrap(), Handling::Duplicate(_)));
-    assert!(matches!(restored.handle(&snapshot.events[0],policy).unwrap(),Handling::Apply(c) if c==second));
-    assert!(matches!(restored.handle(&bound.events[0], &ReportsService::bound()).unwrap(), Handling::Apply(_)));
-    for _ in 0..2 {
-        assert_eq!(release.release(second).await.unwrap(), second);
-    }
-    assert_eq!(owner.bound.released().through, 0);
-    assert_eq!(snapshot.end().unwrap(), second);
-    session.replace(owner.connect()).unwrap();
-    let third = owner.printed.publish((1, "next edition".into())).unwrap();
-    assert_eq!(watch.next().await.unwrap().position, 3);
-    assert_eq!(watch.cursor(), third);
-    session.replace(Owner::new().connect()).unwrap();
-    assert!(matches!(watch.next().await, Err(Error::GenerationLost)));
-}
-
-#[tokio::test(start_paused = true)]
-async fn retention_refuses_before_allocating_a_timeline_step() {
-    let owner = Owner::new();
-    owner.printed.publish((1, "x".repeat(1100))).unwrap();
-    assert_eq!(owner.printed.publish((1, "x".repeat(1100))), Err(Error::Overloaded));
-    assert_eq!(owner.printed.publish((1, "x".repeat(3000))), Err(Error::TooLarge));
-    let reports = ReportsClient::new(Press::client(Session::new(owner.connect(), owner.limits)));
-    owner.bound.publish((1, "after rejected publishes".into())).unwrap();
-    let bound = reports.bound().snapshot().await.unwrap();
-    assert_eq!(bound.events[0].step.as_ref().unwrap().number, 2);
-    let replacement = Owner::new();
-    assert_eq!(replacement.printed.release(owner.printed.released()), Err(Error::GenerationLost));
-}
-
-#[tokio::test(start_paused = true)]
-async fn processing_validates_the_declared_method_and_step_key_before_applying() {
-    let owner = Owner::new();
-    owner.printed.publish((4, "ink".into())).unwrap();
-    let reports = ReportsClient::new(Press::client(Session::new(owner.connect(), Limits::default())));
-    let mut snapshot = reports.printed().snapshot().await.unwrap();
-    let event = &mut snapshot.events[0];
-    let mut inbox = Inbox::default();
-    let policy = &ReportsService::printed();
-    assert!(matches!(inbox.handle(event, &ReportsService::bound()), Err(Error::Malformed)));
-    event.value.0 = 8;
-    assert!(matches!(inbox.handle(event, policy), Err(Error::Malformed)));
-    event.step = None;
-    assert!(matches!(inbox.handle(event, policy), Err(Error::Malformed)));
-    assert_eq!(inbox.cursor(event.source).through, 0);
-}
-
-#[tokio::test(start_paused = true)]
-async fn incremental_opening_keeps_committed_progress_across_timeout_without_advancing_the_fixed_target() {
-    use std::sync::Arc;
-
-    use parking_lot::Mutex;
-    let owner = Owner::new();
-    let cursor = owner.printed.released();
+        })
+        .watch()
+        .await
+        .unwrap();
+    assert_eq!(blocked.cursor().through, 0);
+    let mut watch = api.events(2).process_with(|_| async { Ok(()) }).watch().await.unwrap();
     for _ in 0..5 {
-        owner.printed.publish((1, "x".repeat(64))).unwrap();
+        publish(&rpc, 2);
     }
-    let limits = Limits { snapshot_bytes: 128, frame_bytes: 512, ..Limits::default() };
-    let session = Session::new(owner.connect(), limits);
-    let reports = ReportsClient::new(Press::client(session.clone()));
-    assert!(matches!(reports.printed().snapshot().await, Err(Error::TooLarge)));
-    let durable = Arc::new(Mutex::new(cursor));
-    let store = durable.clone();
-    let first = reports
-        .printed()
-        .after(cursor)
+    while watch.cursor().through < 6 {
+        watch.next().await.unwrap();
+    }
+    pending(&rpc).await;
+    assert!(api.events(2).snapshot().await.unwrap().events.is_empty());
+    assert_eq!(api.events(1).snapshot().await.unwrap().end().unwrap(), a);
+    wait.notify_one();
+    assert_eq!(blocked.next().await.unwrap(), a);
+    rpc.flush().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn handler_errors_end_the_watch_during_backlog_and_live_processing() {
+    for cause in [Error::Disconnected, Error::Lagged] {
+        let rpc = Publishers::new(4096, Limits::default());
+        let (_, api) = client(&rpc);
+        let mut live = api.events(1).process_with(move |_| async move { Err(cause) }).watch().await.unwrap();
+        let cursor = publish(&rpc, 1);
+        let expected = ProcessingError::Handler { cursor, cause };
+        assert_eq!(live.next().await, Err(expected));
+        let mut backlog = api.events(1).process_with(move |_| async move { Err(cause) }).watch().await.unwrap();
+        assert_eq!(backlog.next().await, Err(expected));
+        pending(&rpc).await;
+        let _retry = api.events(1).process_with(|_| async { Ok(()) }).watch().await.unwrap();
+        rpc.flush().await.unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_an_authorized_processing_open_can_release_a_saved_cursor_without_more_events() {
+    let rpc = Publishers::new(4096, Limits::default());
+    let saved = publish(&rpc, 1);
+    let (_, api) = client(&rpc);
+    assert!(api.events(1).after(saved).snapshot().await.unwrap().events.is_empty());
+    let _raw = api.events(1).after(saved).watch().await.unwrap();
+    for (chat, cursor, error) in [
+        (0, saved, Error::Unauthorized),
+        (1, Cursor { through: 2, ..saved }, Error::GenerationLost),
+        (
+            1,
+            Cursor { source: publish(&Publishers::new(4096, Limits::default()), 1).source, ..saved },
+            Error::GenerationLost,
+        ),
+    ] {
+        let result = api.events(chat).after(cursor).process_with(|_| async { panic!() }).watch().await;
+        assert_eq!(result.err(), Some(ProcessingError::Exchange(error)));
+    }
+    pending(&rpc).await;
+    let _watch = api.events(1).after(saved).process_with(|_| async { panic!() }).watch().await.unwrap();
+    rpc.flush().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn replacing_a_transport_preserves_the_handler_in_the_backlog_and_live() {
+    for backlog in [false, true] {
+        let rpc = Publishers::new(4096, Limits::default());
+        if backlog {
+            publish(&rpc, 1);
+        }
+        let (session, api) = client(&rpc);
+        let entered = Arc::new(Notify::new());
+        let gate = Arc::new(Notify::new());
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let (started, wait, log) = (entered.clone(), gate.clone(), calls.clone());
+        let _watch = api
+            .events(1)
+            .process_with(move |event| {
+                let wait = wait.clone();
+                log.lock().push(event.position);
+                started.notify_one();
+                async move {
+                    wait.notified().await;
+                    Ok(())
+                }
+            })
+            .watch()
+            .await
+            .unwrap();
+        if !backlog {
+            publish(&rpc, 1);
+        }
+        entered.notified().await;
+        session.replace(connect(&rpc)).unwrap();
+        tokio::time::advance(crate::tests::READ * 2).await;
+        gate.notify_one();
+        tokio::time::timeout(Duration::from_secs(2), rpc.flush()).await.unwrap().unwrap();
+        assert_eq!(*calls.lock(), [1]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn flush_excludes_later_publications_and_rolling_streams() {
+    let rpc = Publishers::new(4096, Limits::default());
+    rpc.publish(RunsService::audit(), "first".into()).unwrap();
+    let (_, api) = client(&rpc);
+    let mut flush = std::pin::pin!(rpc.flush());
+    tokio::select! {
+        biased;
+        _ = &mut flush => panic!(),
+        () = tokio::task::yield_now() => {}
+    }
+    publish(&rpc, 1);
+    let _watch = api.audit().process_with(|_| async { Ok(()) }).watch().await.unwrap();
+    flush.await.unwrap();
+    pending(&rpc).await;
+    let _more = api.events(1).process_with(|_| async { Ok(()) }).watch().await.unwrap();
+    let saved = rpc.publish(RunsService::activity(), "start".into()).unwrap();
+    for _ in 0..10 {
+        rpc.publish(RunsService::activity(), "a".repeat(1000)).unwrap();
+        rpc.publish(RunsService::preview(), "b".repeat(1000)).unwrap();
+    }
+    rpc.flush().await.unwrap();
+    for (read, last) in [(api.activity().after(saved), 11), (api.preview(), 10)] {
+        let mut watch = read
+            .process_with(|event| async move {
+                assert!(event.position > 1);
+                Ok(())
+            })
+            .watch()
+            .await
+            .unwrap();
+        while watch.cursor().through < last {
+            watch.next().await.unwrap();
+        }
+        assert_eq!(watch.cursor().through, last);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn more_than_sixty_four_chats_reopen_with_independent_cursors() {
+    let rpc = Publishers::new(4096, Limits::default());
+    let (session, api) = client(&rpc);
+    let mut watches = Vec::new();
+    for chat in 1..=100 {
+        watches.push(api.events(chat).process_with(|_| async { Ok(()) }).watch().await.unwrap());
+    }
+    let (offline, _) = channel();
+    session.replace(offline).unwrap();
+    assert!(watches.iter().all(|watch| !watch.ready()));
+    for chat in 1..=100 {
+        publish(&rpc, chat);
+    }
+    session.replace(connect(&rpc)).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), rpc.flush()).await.unwrap().unwrap();
+    for watch in &mut watches {
+        assert_eq!(watch.next().await.unwrap().through, 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn rejected_publications_consume_neither_capacity_nor_positions() {
+    let rpc = Publishers::new(600, Limits { frame_bytes: 512, ..Limits::default() });
+    let send = |len| rpc.publish(RunsService::events(1), "a".repeat(len));
+    assert_eq!(send(512), Err(Error::TooLarge));
+    assert_eq!(send(300).unwrap().through, 1);
+    assert_eq!(send(300), Err(Error::Overloaded));
+    let (_, api) = client(&rpc);
+    let _watch = api.events(1).process_with(|_| async { Ok(()) }).watch().await.unwrap();
+    rpc.flush().await.unwrap();
+    assert_eq!(send(300).unwrap().through, 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lost_acknowledgement_is_repeated_after_replacement_without_repeating_the_effect() {
+    let rpc = Publishers::new(4096, Limits::default());
+    let (transport, mut receiver) = channel();
+    let session = Session::new(transport, Limits::default());
+    let api = RunsClient::new(Worker::client(session.clone()));
+    let server = Server::new(Worker::server(rpc.clone()), Limits::default());
+    let task = tokio::spawn(async move { server.serve(receiver.recv().await.unwrap()).await });
+    let (entered, mut recorded) = tokio::sync::mpsc::channel(1);
+    let gate = Arc::new(Notify::new());
+    let wait = gate.clone();
+    let mut watch = api
+        .events(1)
+        .process_with(move |event| {
+            let wait = wait.clone();
+            entered.try_send(event.cursor()).unwrap();
+            async move {
+                wait.notified().await;
+                Ok(())
+            }
+        })
+        .watch()
+        .await
+        .unwrap();
+    let first = publish(&rpc, 1);
+    assert_eq!(recorded.recv().await, Some(first));
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    gate.notify_one();
+    pending(&rpc).await;
+    session.replace(connect(&rpc)).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), rpc.flush()).await.unwrap().unwrap();
+    assert_eq!(watch.next().await.unwrap(), first);
+    assert!(recorded.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_duplicate_delivery_only_repeats_the_handler_in_the_two_modes_that_allow_it() {
+    use rrpc::{Event, History, SourceId, encode};
+
+    use crate::frame::Frame;
+    let (transport, mut peer) = channel();
+    let api = RunsClient::new(Worker::client(Session::new(transport, Limits::default())));
+    let source = SourceId { source: [1; 16], generation: [2; 16] };
+    let history: History<String, u64> = History { after: Cursor { source, through: 0 }, events: Vec::new() };
+    for (read, repeats) in [(api.events(1), false), (api.activity(), false), (api.preview(), true), (api.audit(), true)]
+    {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let log = calls.clone();
+        let open = read
+            .process_with(move |event| {
+                log.lock().push(event.position);
+                std::future::ready(Ok(()))
+            })
+            .watch();
+        let send = async {
+            let bytes = encode(&history).unwrap();
+            let (request, mut pipe) = crate::tests::begin(&mut peer, 1, bytes.len() as u64).await;
+            pipe.write(Frame::Page(bytes), 4096).await.unwrap();
+            for position in [1u64, 1, 2] {
+                let event = Event { method: request.name.clone(), source, position, value: "event".to_owned() };
+                pipe.write(Frame::Value(encode(&event).unwrap(), position), 4096).await.unwrap();
+            }
+            pipe
+        };
+        let (watch, _pipe) = tokio::join!(open, send);
+        let mut watch = watch.unwrap();
+        while watch.cursor().through < 2 {
+            watch.next().await.unwrap();
+        }
+        assert_eq!(calls.lock().as_slice(), if repeats { &[1, 1, 2][..] } else { &[1, 2][..] });
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fresh_consumer_resumes_a_large_backlog_after_the_last_atomic_write() {
+    let rpc = Publishers::new(4096, Limits::default());
+    let first = publish(&rpc, 1);
+    let second = publish(&rpc, 1);
+    let limits = Limits { snapshot_bytes: 128, ..Limits::default() };
+    let api = RunsClient::new(Worker::client(Session::new(connect(&rpc), limits)));
+    assert!(matches!(api.events(1).snapshot().await, Err(Error::TooLarge)));
+    let rows = Arc::new(Mutex::new(Vec::new()));
+    let store = rows.clone();
+    let mut interrupted = api
+        .events(1)
         .process_with(move |event| {
             let store = store.clone();
             async move {
-                if event.position == 3 {
+                if event.position == 2 {
                     std::future::pending::<()>().await;
                 }
-                let mut saved = store.lock();
-                *saved = saved.advance(event.source, event.position)?;
-                Ok(*saved)
+                store.lock().push((event.cursor(), event.value));
+                Ok(())
             }
         })
         .watch()
-        .await;
-    assert!(matches!(first, Err(Error::Timeout)));
-    let resume = *durable.lock();
-    assert_eq!(resume.through, 2);
-    let source = owner.printed.clone();
-    let mut watch = reports
-        .printed()
-        .after(resume)
+        .await
+        .unwrap();
+    assert_eq!(interrupted.next().await.unwrap(), first);
+    drop(interrupted);
+    drop(api);
+    let saved = rows.lock().last().unwrap().0;
+    assert_eq!(saved, first);
+    let (session, replacement) = client(&rpc);
+    let store = rows.clone();
+    let mut watch = replacement
+        .events(1)
+        .after(saved)
         .process_with(move |event| {
-            let source = source.clone();
-            let store = durable.clone();
+            let store = store.clone();
             async move {
-                if event.position == 3 {
-                    source.publish((1, "later".into()))?;
-                }
-                let mut saved = store.lock();
-                *saved = saved.advance(event.source, event.position)?;
-                Ok(*saved)
+                // Local writes can outlive the read budget on both open and reconnect.
+                tokio::time::advance(crate::tests::READ * 2).await;
+                store.lock().push((event.cursor(), event.value));
+                Ok(())
             }
         })
         .watch()
         .await
         .unwrap();
-    assert_eq!(watch.cursor().through, 5);
-    assert_eq!(watch.next().await.unwrap().through, 6);
-    assert_eq!(owner.printed.released(), cursor);
-
-    reconnect_with_backlog(session, owner, limits).await;
-    assert_eq!(watch.next().await.unwrap().through, 9);
-}
-
-async fn reconnect_with_backlog(session: Session, owner: Owner, limits: Limits) {
-    let (replacement, mut peer) = channel();
-    session.replace(replacement).unwrap();
-    let stream = peer.recv().await.unwrap();
-    for _ in 0..3 {
-        owner.printed.publish((1, "later".into())).unwrap();
+    assert_eq!(watch.cursor(), saved);
+    assert_eq!(watch.next().await.unwrap(), second);
+    session.replace(connect(&rpc)).unwrap();
+    let third = publish(&rpc, 1);
+    while watch.cursor().through < third.through {
+        watch.next().await.unwrap();
     }
-    tokio::spawn(async move {
-        let _ = Server::new(Press::server(owner), limits).serve(stream).await;
-    });
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_finite_history_cannot_claim_more_progress_than_its_contents() {
-    let (transport, mut peer) = channel();
-    let reports = ReportsClient::new(Press::client(Session::new(transport, Limits::default())));
-    let result = tokio::join!(reports.printed().snapshot(), async {
-        let mut pipe = peer.recv().await.unwrap();
-        let _: crate::frame::Start = pipe.read(2048).await.unwrap();
-        let history: rrpc::History<(u64, String), u64> =
-            rrpc::History { after: Owner::new().printed.released(), events: Vec::new() };
-        let bytes = rrpc::encode(history).unwrap();
-        pipe.write(crate::frame::Frame::Accepted { through: 1, size: bytes.len() as u64 }, 2048).await.unwrap();
-        pipe.write(crate::frame::Frame::Page(bytes), 2048).await.unwrap();
-    });
-    assert!(matches!(result.0, Err(Error::Lagged)));
-}
-
-#[tokio::test(start_paused = true)]
-async fn closing_a_gap_still_checks_the_already_committed_delivery() {
-    use std::sync::Arc;
-
-    use parking_lot::Mutex;
-    let owner = Owner::new();
-    owner.printed.publish((1, "one".into())).unwrap();
-    let end = owner.printed.publish((2, "two".into())).unwrap();
-    let session = Session::new(owner.connect(), Limits::default());
-    let reports = ReportsClient::new(Press::client(session));
-    let snapshot = reports.printed().snapshot().await.unwrap();
-    let mut inbox = Inbox::default();
-    let policy = ReportsService::printed();
-    assert!(matches!(inbox.handle(&snapshot.events[1],&policy).unwrap(),Handling::Apply(c) if c.through==0));
-    let restored: Inbox = rrpc::decode(&rrpc::encode(inbox).unwrap()).unwrap();
-    let log = Arc::new(Mutex::new((restored, Vec::new())));
-    let tx = log.clone();
-    let watch = reports
-        .printed()
-        .after(snapshot.after)
-        .process_with(move |event| {
-            let mut state = tx.lock();
-            let result = match state.0.handle(&event, &policy).unwrap() {
-                Handling::Apply(c) => {
-                    state.1.push((event.position, true));
-                    Ok(c)
-                }
-                Handling::Duplicate(c) => {
-                    state.1.push((event.position, false));
-                    Ok(c)
-                }
-                Handling::WaitingFor(_) => Err(Error::Lagged),
-            };
-            std::future::ready(result)
-        })
-        .watch()
-        .await
-        .unwrap();
-    assert_eq!(watch.cursor(), end);
-    assert_eq!(log.lock().1, [(1, true), (2, false)]);
-}
-
-#[tokio::test(start_paused = true)]
-async fn silence_has_no_timeout_but_a_stuck_commit_does() {
-    let owner = Owner::new();
-    let session = Session::new(owner.connect(), Limits::default());
-    let reports = ReportsClient::new(Press::client(session));
-    let (started, mut observed) = tokio::sync::mpsc::channel(1);
-    let mut watch = reports
-        .printed()
-        .process_with(move |event| {
-            started.try_send(event.position).unwrap();
-            std::future::pending()
-        })
-        .watch()
-        .await
-        .unwrap();
-    tokio::task::yield_now().await;
-    tokio::time::advance(Duration::from_hours(1)).await;
-    owner.printed.publish((1, "one".into())).unwrap();
-    assert_eq!(tokio::time::timeout(Duration::from_secs(1), observed.recv()).await.unwrap(), Some(1));
-    assert_eq!(watch.next().await, Err(Error::Timeout));
-    assert_eq!(watch.cursor().through, 0);
-    assert_eq!(owner.printed.released().through, 0);
-}
-
-#[test]
-fn direct_construction_also_requires_retained_ordered_sources() {
-    use rrpc::Processing::{AtLeastOnce, AtMostOnce, BestEffort, ExactlyOnce};
-
-    for processing in [BestEffort, AtMostOnce, AtLeastOnce, ExactlyOnce] {
-        let make = |ordered| {
-            let mut policy = ReportsService::printed();
-            policy.processing = processing;
-            if !ordered {
-                policy.ordering = None;
-            }
-            Outbox::new([1; 16], policy, Timeline::default(), 1024, Limits::default())
-        };
-        assert_eq!(make(false).unwrap().publish((1, "ink".into())).unwrap().through, 1);
-        if processing.retained() {
-            assert_eq!(make(true).unwrap().publish((1, "ink".into())).unwrap().through, 1);
-        } else {
-            assert!(matches!(make(true), Err(Error::Unsupported)));
-        }
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_retained_event_must_fit_the_delivery_frame_before_consuming_a_position_or_step() {
-    use crate::frame::Frame;
-
-    let limits = Limits { frame_bytes: 512, page_bytes: 128, ..Limits::default() };
-    let owner = Owner::with_limits(limits);
-    let first = owner.printed.publish((1, "x".repeat(256))).unwrap();
-    let reports = ReportsClient::new(Press::client(Session::new(owner.connect(), limits)));
-    let snapshot = reports.printed().snapshot().await.unwrap();
-    let bytes = rrpc::encode(&snapshot.events[0]).unwrap();
-    let size = rrpc::encode(Frame::Value(bytes, first.through)).unwrap().len();
-    // Position and step 2 use the same CBOR widths as 1.
-    let exact = 256 + limits.frame_bytes - size;
-    assert_eq!(owner.printed.publish((1, "x".repeat(exact + 1))), Err(Error::TooLarge));
-    let end = owner.printed.publish((1, "x".repeat(exact))).unwrap();
-    assert_eq!(end.through, 2);
-    let watch = reports
-        .printed()
-        .after(first)
-        .process_with(move |event| {
-            assert_eq!(event.step.unwrap().number, 2);
-            std::future::ready(first.advance(event.source, event.position))
-        })
-        .watch()
-        .await
-        .unwrap();
-    assert_eq!(watch.cursor(), end);
+    assert_eq!(watch.cursor(), third);
+    rpc.flush().await.unwrap();
+    assert_eq!(rows.lock().iter().map(|(cursor, _)| cursor.through).collect::<Vec<_>>(), [1, 2, 3]);
 }

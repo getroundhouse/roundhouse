@@ -48,17 +48,15 @@ async fn a_client_that_hasnt_listed_its_key_is_refused() {
     assert!(!list.contains(&client.key()), "{list:?}");
 }
 
-/// The hub's list names the client that holds the key, whatever the connection is for, so the command line's key isn't
-/// listed as `admin` because its first command was `hub status`.
 #[test]
 fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh_and_is_listed_as_itself() {
     let daemon = TestDaemon::start();
     let paths = daemon.paths();
 
-    let admin = local_hub::admin(&paths).unwrap();
+    let cli = local_hub::connect_running(&paths, "cli").unwrap();
     let client = local_hub::connect_local(&paths, "onthismachine").unwrap();
 
-    assert_eq!(admin.status().unwrap().pid, daemon.hub_pid());
+    assert_eq!(cli.hub_status().unwrap().pid, daemon.hub_pid());
     assert_eq!(client.hub_status().unwrap().pid, daemon.hub_pid());
     let list = std::fs::read_to_string(&paths.authorized_clients).unwrap();
     assert_eq!(list.lines().count(), 1, "one key: {list:?}");
@@ -115,15 +113,15 @@ fn performance_stats_measure_both_connections_to_the_local_hub_in_one_round() {
 }
 
 #[test]
-fn admin_restart_exits_for_the_service_manager_and_releases_the_lock() {
+fn restart_exits_for_the_service_manager_and_releases_the_lock() {
     let mut daemon = TestDaemon::start();
     daemon.stop_hub();
     daemon.start_hub_with(&["--service"]);
-    let admin = local_hub::admin(&daemon.paths()).unwrap();
-    let status = admin.status().unwrap();
+    let cli = local_hub::connect_running(&daemon.paths(), "cli").unwrap();
+    let status = cli.hub_status().unwrap();
     assert!(status.keeps_workers);
     assert_eq!(status.pid, daemon.hub_pid());
-    assert_eq!(admin.restart().unwrap(), client_core::Restart::Exited);
+    assert_eq!(client_core::restart_hub(&cli).unwrap(), client_core::Restart::Exited);
     assert_eq!(daemon.hub.take().unwrap().wait().unwrap().code(), Some(75));
     daemon.start_hub();
     assert_ne!(daemon.hub_pid(), status.pid);

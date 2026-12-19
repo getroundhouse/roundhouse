@@ -37,9 +37,8 @@ mod tests {
         let client = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub.clone(), &client);
         let name = "Repositories.selections";
-        assert!(matches!(protocol::client_to_hub::ClientToHub::spec().method(name), Err(Error::Unsupported)));
         let method = ClientToHub::spec().method(name).unwrap();
-        let context = |deadline| Context::incoming(method, deadline, None, &[], None, false).unwrap();
+        let context = |deadline| Context::incoming(method, deadline, None, false).unwrap();
         let until = Instant::now() + WAIT;
         let expired = service.selections(context(Instant::now())).await.unwrap();
         assert_eq!(scan(expired).await, Err(Error::Timeout));

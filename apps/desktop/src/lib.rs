@@ -218,6 +218,14 @@ pub fn open_main_window(
     })
 }
 
+/// Velopack relaunched us after Quit. Leave the matching hub running without starting the UI.
+pub fn start_hub_only(build: protocol::Build) -> anyhow::Result<()> {
+    let paths = app::HubSource::paths()?;
+    log::start(Some(&paths));
+    local_hub::Daemon::find(build)?.start_if_needed(&paths)?;
+    Ok(())
+}
+
 pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
     let paths = app::HubSource::paths();
     log::start(paths.as_ref().ok());

@@ -86,7 +86,7 @@ mod tests {
 
     fn context(name: &str, deadline: Instant) -> Context {
         let method = ClientToHub::spec().method(name).unwrap();
-        Context::incoming(method, deadline, None, &[], None, false).unwrap()
+        Context::incoming(method, deadline, None, false).unwrap()
     }
 
     #[tokio::test]
@@ -135,12 +135,12 @@ mod tests {
         let search =
             |text: &str| Search { query: text.into(), scope: protocol::client::log::TranscriptScope::default() };
         let invalid = service.search(cx(), search(""), None).await.unwrap().into_reply().unwrap();
-        assert_eq!(invalid.value, SearchOutcome::Invalid(NeedleError::Empty));
+        assert_eq!(invalid, SearchOutcome::Invalid(NeedleError::Empty));
         let expired = context("Transcripts.search", Instant::now());
         assert_eq!(service.search(expired, search("plan"), None).await.err(), Some(Error::Timeout));
 
         let found = service.search(cx(), search("plan"), None).await.unwrap().into_reply().unwrap();
-        let SearchOutcome::Found { mode, groups, .. } = found.value else { panic!() };
+        let SearchOutcome::Found { mode, groups, .. } = found else { panic!() };
         let group = groups[0].clone();
         let preview = || context("Transcripts.preview", Instant::now() + WAIT);
         let result = service

@@ -89,19 +89,10 @@ impl Server {
         initial: Option<OwnedSemaphorePermit>,
         order: &mut Option<Order>,
     ) -> Result<Received> {
-        if request.watching || request.minimum.is_some() || request.incremental == Some(true) {
+        if request.watching || request.minimum.is_some() || request.incremental {
             return Err(Error::Malformed);
         }
-        let (cx, deadline) = match self.context(&request, start) {
-            Err(Error::Unsupported) => {
-                // Unknown methods have no local signature against which to check the operation.
-                if let Some(id) = &request.id {
-                    id.validate()?;
-                }
-                return Err(Error::Unsupported);
-            }
-            other => other?,
-        };
+        let (cx, deadline) = self.context(&request, start)?;
         let key = self.router.order(&request.name, &request.input)?.ok_or(Error::Malformed)?;
         let current = match order {
             Some(current) if current.key != key => return Err(Error::Malformed),

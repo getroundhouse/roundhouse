@@ -177,7 +177,7 @@ mod tests {
         assert!(
             matches!(locate(Err(Error::Timeout)).wait(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut)
         );
-        let reply = |location| rrpc::encode(rrpc::Reply::new(location));
+        let reply = rrpc::encode;
         assert!(locate(reply(Location::NotFound)).wait().unwrap_err().is_not_found());
         let failed = locate(Err(Error::Internal)).wait().unwrap_err();
         assert_eq!(

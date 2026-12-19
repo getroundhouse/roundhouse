@@ -3,12 +3,10 @@
 
 use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::{
-    CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, HubFrame, HubNotice, Outcome, Request, admin, comments,
-    drafts, records, sessions, workspaces,
+    CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, HubFrame, HubNotice, Outcome, Request, comments, drafts,
+    records, sessions, workspaces,
 };
-use protocol::model::{
-    DiffSide, GithubRepositoryName, HubSettingsChange, IssueNumber, NewWorkspaceDraftToKeep, ReferenceAsk,
-};
+use protocol::model::{DiffSide, GithubRepositoryName, IssueNumber, NewWorkspaceDraftToKeep, ReferenceAsk};
 
 use super::given::{ByKind, Given, ok, start};
 use crate::hub::tests::terminal_in_w;
@@ -32,7 +30,6 @@ fn follows() -> Subscribe {
 
 /// Every request but adding a comment, whose edit names it.
 fn asked() -> Vec<ClientRequest> {
-    let settings = HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() };
     let draft = NewWorkspaceDraftToKeep { text: "Next".into(), ..NewWorkspaceDraftToKeep::default() };
     vec![
         records::ProjectList.into_request(),
@@ -42,7 +39,6 @@ fn asked() -> Vec<ClientRequest> {
         sessions::SessionGet { id: "s".into() }.into_request(),
         sessions::SessionList { workspace_id: "w".into() }.into_request(),
         sessions::SessionRename { id: "s".into(), title: "Named".into() }.into_request(),
-        admin::HubConfigure { settings }.into_request(),
         drafts::NewWorkspaceDraftKeep { draft }.into_request(),
         terminal_in_w("t2").into_request(),
     ]
@@ -94,7 +90,6 @@ async fn every_record_a_reply_or_a_frame_carries_has_a_revision() {
         "Session",
         "Sessions",
         "Session",
-        "HubSettings",
         "NewWorkspaceDraft",
         "Terminal",
     ];

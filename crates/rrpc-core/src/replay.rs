@@ -1,5 +1,4 @@
 use std::collections::VecDeque;
-use std::sync::Arc;
 use std::time::Instant;
 
 use crate::{
@@ -10,14 +9,14 @@ use crate::{
 pub type EventFeed<E, P> = Feed<History<E, P>, Event<E, P>>;
 
 pub struct EventRead<E, P, R = ()> {
-    pub(crate) policy: Arc<EventPolicy<E>>,
+    pub(crate) policy: EventPolicy,
     pub(crate) read: AdmittedRead<History<E, P>, Event<E, P>, R>,
     pub(crate) cursor: Option<Cursor>,
 }
 
 impl<E: Message, P: Message + Copy + Into<u64>, R: Message> EventRead<E, P, R> {
-    pub fn new(client: Client, request: Result<Request>, policy: EventPolicy<E>) -> Self {
-        Self { policy: Arc::new(policy), read: AdmittedRead::new(client, request), cursor: None }
+    pub fn new(client: Client, request: Result<Request>, policy: EventPolicy) -> Self {
+        Self { policy, read: AdmittedRead::new(client, request), cursor: None }
     }
 
     #[must_use]
@@ -84,7 +83,7 @@ impl<E: Message, P: Message + Copy + Into<u64>> EventRead<E, P> {
 fn validate<E, P: Copy + Into<u64>>(
     cursor: Option<Cursor>,
     history: &History<E, P>,
-    policy: &EventPolicy<E>,
+    policy: &EventPolicy,
 ) -> Result<Cursor> {
     for event in &history.events {
         policy.validate(event)?;
@@ -103,7 +102,7 @@ fn validate<E, P: Copy + Into<u64>>(
 /// The initial history ends at opening. Later events and replayed events share
 /// one contiguous cursor. Reading never commits effects or releases retention.
 pub struct EventWatch<E, P> {
-    policy: Arc<EventPolicy<E>>,
+    policy: EventPolicy,
     cursor: Cursor,
     watch: Option<Watch<History<E, P>, Event<E, P>>>,
     pending: VecDeque<Event<E, P>>,
@@ -160,7 +159,7 @@ impl<E: Message, P: Message + Copy + Into<u64>> EventWatch<E, P> {
 pub struct AdmittedEvents<E, P, R>(EventRead<E, P, R>);
 
 impl<E: Message, P: Message + Copy + Into<u64>, R: Message> AdmittedEvents<E, P, R> {
-    pub fn new(client: Client, request: Result<Request>, policy: EventPolicy<E>) -> Self {
+    pub fn new(client: Client, request: Result<Request>, policy: EventPolicy) -> Self {
         Self(EventRead::new(client, request, policy))
     }
 
@@ -177,7 +176,7 @@ impl<E: Message, P: Message + Copy + Into<u64>, R: Message> AdmittedEvents<E, P,
     pub fn process_with<F, Fut>(self, commit: F) -> AdmittedProcessing<E, P, R>
     where
         F: Fn(Event<E, P>) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Cursor>> + Send + 'static,
+        Fut: Future<Output = Result<()>> + Send + 'static,
     {
         AdmittedProcessing(self.0.process_with(commit))
     }

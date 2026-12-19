@@ -133,11 +133,6 @@ impl TitleTarget {
         }
     }
 
-    pub(super) fn exists(&self, tx: &Transaction<'_>) -> Result<bool, StoreError> {
-        let Table { id, name, .. } = self.table();
-        Ok(tx.prepare_cached(&format!("SELECT 1 FROM {name} WHERE id = ?"))?.exists([id])?)
-    }
-
     pub(super) fn by_hand(&self, tx: &Transaction<'_>, title: &Title) -> Result<Retitled<Record>, StoreError> {
         self.write(tx, title, Retitle::ByHand, |row| match self {
             Self::Workspace(_) => workspace_from_row(row).map(Record::Workspace),

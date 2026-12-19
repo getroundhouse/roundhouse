@@ -46,8 +46,7 @@ async fn the_agent_stopping_its_own_follow_is_told_nothing() {
     assert_eq!((following.hears().await, following.said()), (Vec::new(), Vec::new()));
 }
 
-/// As a new hub is asked whatever the last didn't answer, by a worker whose agent's CLI may not name its calls. The key
-/// of a later call that changed the follow finds it too, even once it has ended.
+/// When the CLI supplies no call ID, the worker's key still identifies the follow after it ends.
 #[tokio::test]
 async fn asking_to_follow_again_with_the_same_key_answers_with_the_follow_it_started_or_changed() {
     let dir = tempfile::tempdir().unwrap();

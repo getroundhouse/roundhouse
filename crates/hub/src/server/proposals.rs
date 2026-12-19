@@ -1,7 +1,7 @@
 use protocol::client::ErrorCode;
 use protocol::client::proposals::{History, PageLimit, ProposalRef, Proposals, RevisionsOutcome};
 use protocol::model::RevisionNumber;
-use rrpc::{Context, Error, HandlerResult, Method, Reply};
+use rrpc::{Context, Error, HandlerResult, Method};
 use rrpc_runtime::Limits;
 
 use super::lists::failure;
@@ -37,7 +37,7 @@ fn fit(page: History, requested: &ProposalRef, limits: Limits, method: Method) -
         return Ok(RevisionsOutcome::Changed(page.proposal));
     }
     let mut answer = RevisionsOutcome::Found(page);
-    while let Err(error) = limits.check_reply(method, &Reply::new(&answer)) {
+    while let Err(error) = limits.check_reply(method, &answer) {
         let (Error::TooLarge, RevisionsOutcome::Found(page)) = (&error, &mut answer) else { return Err(error) };
         if page.items.len() <= 1 {
             return Ok(RevisionsOutcome::LimitTooSmall);
@@ -65,14 +65,12 @@ mod tests {
 
     fn context(deadline: Instant) -> Context {
         let method = ClientToHub::spec().method("Proposals.revisions").unwrap();
-        Context::incoming(method, deadline, None, &[], None, false).unwrap()
+        Context::incoming(method, deadline, None, false).unwrap()
     }
 
     async fn read(service: &Service, at: &ProposalRef, from: u32, limit: PageLimit) -> RevisionsOutcome {
         let cx = context(Instant::now() + WAIT);
-        let reply = service.revisions(cx, at.clone(), RevisionNumber(from), limit).await.unwrap().into_reply().unwrap();
-        assert_eq!(reply.revision, None);
-        reply.value
+        service.revisions(cx, at.clone(), RevisionNumber(from), limit).await.unwrap().into_reply().unwrap()
     }
 
     fn revise(service: &Service, proposal: &Proposal, number: u32) {
@@ -124,7 +122,7 @@ mod tests {
         let bytes = (1..4096)
             .find(|n| {
                 let limits = Limits { frame_bytes: *n, ..Limits::default() };
-                limits.check_reply(method, &Reply::new(&one)).is_ok()
+                limits.check_reply(method, &one).is_ok()
             })
             .unwrap();
         let limit = |n| PageLimit { bytes: NonZeroU32::try_from(u32::try_from(n).unwrap()).unwrap(), ..ALL };

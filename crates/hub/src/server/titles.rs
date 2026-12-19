@@ -1,12 +1,13 @@
+use protocol::client::ErrorCode;
 use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{Chats, RenameOutcome, Workspaces};
+use protocol::client::titles::{AcceptedTitle, Chats, RenameOutcome, Workspaces};
 use protocol::client::workspaces::WorkspaceRename;
-use protocol::model::Title;
-use rrpc::{Context, Error, HandlerResult, Reply};
+use protocol::model::{Title, TitleError};
+use rrpc::{AtRevision, Context, Error, HandlerResult};
 
 use super::lists::failure;
 use super::rpc::Service;
-use crate::store::{SavedTitle, TitleTarget};
+use crate::store::TitleTarget;
 
 impl Chats for Service {
     async fn rename(&self, cx: Context, request: SessionRename) -> HandlerResult<RenameOutcome> {
@@ -22,25 +23,22 @@ impl Workspaces for Service {
 
 impl Service {
     async fn rename_title(&self, cx: Context, target: TitleTarget, text: &str) -> HandlerResult<RenameOutcome> {
-        let title = Title::typed(text);
-        if let Ok(title) = &title {
-            let accepted = RenameOutcome::Renamed { title: title.clone() };
-            self.limits.check_reply(cx.method(), &Reply::committed(accepted, u64::MAX))?;
-        }
-        let result = self
-            .hub
-            .rename_title(self.access.clone(), cx.operation()?, cx.deadline(), target, title.clone())
-            .await
-            .map_err(|e| failure(e.code))?
-            .ok_or(Error::Timeout)?;
-        match result {
-            SavedTitle::Renamed(revision) => {
-                let title = title.map_err(|_| Error::Unavailable)?;
-                cx.committed(RenameOutcome::Renamed { title }, revision.get())
+        self.access.authorize_registered().map_err(|e| failure(e.code))?;
+        let title = match Title::typed(text) {
+            Ok(title) => title,
+            Err(TitleError::Empty) => return cx.reply(RenameOutcome::EmptyTitle),
+            Err(TitleError::TooLong { most }) => {
+                let maximum = u32::try_from(most).map_err(|_| Error::Internal)?;
+                return cx.reply(RenameOutcome::TitleTooLong { maximum });
             }
-            SavedTitle::Missing => cx.reply(RenameOutcome::Missing),
-            SavedTitle::Empty => cx.reply(RenameOutcome::EmptyTitle),
-            SavedTitle::TooLong(maximum) => cx.reply(RenameOutcome::TitleTooLong { maximum }),
+        };
+        let accepted = |revision| RenameOutcome::Renamed(AtRevision { value: AcceptedTitle(title.clone()), revision });
+        self.limits.check_reply(cx.method(), &accepted(u64::MAX))?;
+        match self.hub.rename_title(self.access.clone(), cx.deadline(), target, title.clone()).await {
+            Ok(Some(rev)) => cx.reply(accepted(rev.get())),
+            Ok(None) => Err(Error::Timeout),
+            Err(e) if e.code == ErrorCode::NotFound => cx.reply(RenameOutcome::Missing),
+            Err(e) => Err(failure(e.code)),
         }
     }
 }

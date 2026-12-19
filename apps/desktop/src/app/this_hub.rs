@@ -4,24 +4,18 @@ use gpui_kit::Context;
 use protocol::client::{HubStart, HubStatus, admin};
 
 use super::restarts::stopping_note;
-use super::{Agents, AppView, Linking};
+use super::{Agents, AppView};
 use crate::asking::{self, Question};
 
 impl AppView {
-    /// Reads the hub's status on its own connection, and gives it to `then`. Across a break, it's the status the hub
-    /// gave as the app tried, and it's `None` while there's no hub, or the hub didn't answer, as one that's going
-    /// doesn't.
+    /// Only a connected hub can report what would stop.
     pub(crate) fn read_the_hub(
         &mut self,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, Option<HubStatus>, &mut Context<Self>) + 'static,
     ) {
         if !self.is_connected() {
-            let across = match &self.linking {
-                Linking::AcrossABreak(status) => Some(status.clone()),
-                Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::Stopped(_) => None,
-            };
-            return then(self, across, cx);
+            return then(self, None, cx);
         }
         let reading = self.linked.ask(admin::HubStatus);
         cx.spawn(async move |this, cx| {
@@ -63,7 +57,9 @@ impl AppView {
         self.read_the_hub(cx, |t, status, cx| {
             let Some(status) = status.filter(|status| status.start() == HubStart::OnDemand) else { return };
             if status.keeps_workers {
-                return t.stop_then_connect(cx, |paths| local_hub::admin(paths)?.restart().map(drop));
+                return t.stop_then_connect(cx, |paths| {
+                    client_core::restart_hub(&local_hub::connect_running(paths, "desktop")?).map(drop)
+                });
             }
             let pid = status.pid;
             let Some(stops) = stopping_note(&status) else { return t.restart_hub(pid, cx) };

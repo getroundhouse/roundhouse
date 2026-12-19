@@ -1,7 +1,7 @@
 use protocol::capability::approvals::Decision;
 use protocol::capability::setup::ServerName;
 use protocol::client::{
-    HubStatus, admin, agent, comments, conversation, log, proposals, records, references, sessions, waits, workspaces,
+    agent, comments, conversation, log, proposals, records, references, sessions, waits, workspaces,
 };
 use protocol::event::SessionEvent;
 use protocol::find::Found;
@@ -12,29 +12,9 @@ use protocol::model::{
     TerminalId, Workspace, WorkspaceId,
 };
 
-use super::{Connection, Result, hub_is_missing};
+use super::{Connection, Result};
 
 impl Connection {
-    pub fn hub_status(&self) -> Result<HubStatus> {
-        self.call(admin::HubStatus)
-    }
-
-    pub fn hub_shutdown(&self) -> Result<()> {
-        match self.call(admin::HubShutdown) {
-            // The hub did what was asked before its reply got out.
-            Err(e) if hub_is_missing(&e) => Ok(()),
-            other => other,
-        }
-    }
-
-    /// A hub that stopping would cut something off refuses with `Conflict`.
-    pub fn hub_shutdown_if_idle(&self) -> Result<()> {
-        match self.call(admin::HubShutdownIfIdle) {
-            Err(e) if hub_is_missing(&e) => Ok(()),
-            other => other,
-        }
-    }
-
     pub fn repo_add(&self, path: &str) -> Result<Project> {
         self.call(records::RepoAdd { path: path.to_string() })
     }

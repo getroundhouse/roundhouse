@@ -2,4 +2,4 @@
 
 mod stream;
 
-pub use stream::{Iroh, PREFIX, serve_stream};
+pub use stream::Iroh;

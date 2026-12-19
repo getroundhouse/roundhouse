@@ -89,9 +89,6 @@ pub(super) fn open(
             Linking::Connecting => false,
             Linking::Ready => true,
             Linking::Failed(error) => panic!("the app could not connect to the fake hub: {error:?}"),
-            Linking::AcrossABreak(status) => {
-                panic!("the fake hub speaks incompatible protocol version {}", status.protocol_version)
-            }
             Linking::Stopped(stopped) => panic!("the app found the fake hub stopped: {stopped:?}"),
         }
     });

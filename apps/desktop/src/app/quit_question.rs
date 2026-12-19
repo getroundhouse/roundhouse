@@ -84,7 +84,12 @@ impl AppView {
         cx.spawn(async move |this, cx| {
             let stopping = cx.background_spawn(async move { local_hub::stop_hub_if_still(&paths, pid) }).await;
             let _ = this.update(cx, |t, cx| match stopping {
-                Ok(()) => t.quit_now(cx),
+                Ok(()) => {
+                    if crate::updates::installs(cx).is_some() {
+                        crate::updates::install(crate::updates::Relaunch::None, cx);
+                    }
+                    t.finish_quit(cx);
+                }
                 Err(e) => {
                     t.quitting = Quitting::No;
                     t.hub.stopped.release();

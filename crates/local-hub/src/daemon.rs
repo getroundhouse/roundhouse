@@ -89,6 +89,14 @@ impl Daemon {
         self
     }
 
+    /// Start a detached hub after an update without opening a client connection or unlocking a key.
+    pub fn start_if_needed(&self, paths: &Paths) -> io::Result<()> {
+        if crate::is_running(paths) || self.service_for(&paths.data_dir)?.is_some() {
+            return Ok(());
+        }
+        start_hub(paths, self)
+    }
+
     pub(super) fn service_for(&self, data_dir: &Path) -> io::Result<Option<Manager>> {
         service::installed_for(self.service.as_ref(), data_dir)
     }

@@ -50,7 +50,6 @@ impl ClientError {
         matches!(self, ClientError::Api(e) if e.code == ErrorCode::Conflict)
     }
 
-    /// Only [`HubAdmin`](super::HubAdmin) can reach a hub across this break.
     pub fn is_version_mismatch(&self) -> bool {
         matches!(self, ClientError::Api(e) if e.code == ErrorCode::VersionMismatch)
     }

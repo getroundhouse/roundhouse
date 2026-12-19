@@ -28,4 +28,4 @@ Workers run agents, terminals and git, report events and read machine-local stat
 
 [Clients dial the hub](../decisions/clients-dial-the-hub.md) over iroh. Both the loopback and relay endpoints admit listed keys. A local client registers its key in the hub's user-only data directory. A remote device pairs with a single-use code from `roundhouse device pair`.
 
-Every listed client acts as the hub's user. It can stop, restart and update the hub and pair or revoke devices. `hub_status`, `hub_shutdown` and `hub_restart` require no hello.
+Every listed client acts as the hub's user. A compatible client can stop, restart and update the hub and pair or revoke devices. JSON clients must complete Hello first.

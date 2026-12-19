@@ -74,7 +74,7 @@ const START_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[rrpc::service]
 pub trait Pairing {
-    #[rpc(timeout = START_TIMEOUT, retry = never)]
+    #[rpc(timeout = START_TIMEOUT)]
     fn start() -> Command<StartOutcome>;
 
     /// A single invitation moves from waiting to one terminal value. Drop the watch on either outcome.

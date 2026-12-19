@@ -221,7 +221,7 @@ impl AppView {
     /// lose something, the card asks first.
     pub fn restart_to_update(&mut self, cx: &mut Context<Self>) {
         self.once_kept(cx, |t, unsent, cx| match unsent {
-            (0, 0) => crate::updates::restart_to_update(cx),
+            (0, 0) => t.install_update(true, cx),
             (chats, comments) => t.ask(UpdateQuestion::Restart { chats, comments }, cx),
         });
     }
@@ -236,7 +236,7 @@ impl AppView {
             }
             t.update_question = None;
             cx.notify();
-            crate::updates::restart_to_update(cx);
+            t.install_update(true, cx);
         });
     }
 

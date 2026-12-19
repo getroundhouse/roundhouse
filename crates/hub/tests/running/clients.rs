@@ -27,8 +27,8 @@ async fn connected(hub: &client_dial::PairedHub, key: &ClientKey) -> Connection 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_hub_only_accepts_compression_when_the_client_offers_it_alongside_binary_calls() {
-    use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, Hello, ReplyOutcome, Rrpc};
+async fn a_legacy_connection_cannot_claim_to_be_the_companion_of_a_client_on_seven() {
+    use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, Hello, ReplyOutcome};
 
     use crate::{Asking, Device};
 
@@ -37,26 +37,19 @@ async fn the_hub_only_accepts_compression_when_the_client_offers_it_alongside_bi
     let device = Device::of(&pairing.link).await;
     device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
 
-    // Even an explicit companion marker on the legacy ALPN cannot retire its client count.
-    for (projects_v1, zstd_v1, companion) in
-        [(true, false, false), (false, true, false), (true, true, false), (true, true, true)]
-    {
-        let mut peer = Asking { dialed: device.dial().await.unwrap(), next: 1 };
-        let hello = Hello {
-            rrpc: Rrpc { companion, projects_v1, zstd_v1 },
-            durable_retries_v1: true,
-            streams: true,
-            protocol_version: CLIENT_PROTOCOL_VERSION,
-            client: "phone".into(),
-            oldest_protocol_version: None,
-            device: None,
-        };
-        let answer = peer.ask(ClientRequest::Hello(hello)).await;
-        let ReplyOutcome::Response(ClientResponse::Hello(reply)) = answer else { panic!("{answer:?}") };
-        assert!(!reply.rrpc.companion);
-        assert_eq!(reply.rrpc.projects_v1, projects_v1);
-        assert_eq!(reply.rrpc.zstd_v1, projects_v1 && zstd_v1);
-    }
+    let mut peer = Asking { dialed: device.dial().await.unwrap(), next: 1 };
+    let hello = Hello {
+        client_7_companion: true,
+        durable_retries_v1: true,
+        streams: true,
+        protocol_version: CLIENT_PROTOCOL_VERSION,
+        client: "phone".into(),
+        oldest_protocol_version: None,
+        device: None,
+    };
+    let answer = peer.ask(ClientRequest::Hello(hello)).await;
+    let ReplyOutcome::Response(ClientResponse::Hello(reply)) = answer else { panic!("{answer:?}") };
+    assert!(!reply.client_7_companion);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -81,15 +74,16 @@ async fn a_paired_client_compresses_a_large_rename_its_reply_and_the_snapshot_pa
     // Long enough to cross a page boundary and dwarf the QUIC and relay overhead.
     let name = "Project-".repeat(12 * 1024);
     let size = u64::try_from(name.len()).unwrap();
-    let rename = device.prepare_project_rename(Rename { project: project.id, name: name.clone() }).unwrap();
+    let rename = Rename { project: project.id, name: name.clone() };
     let before = traffic.stats();
 
-    let saved = device.send_project_rename(&rename).unwrap();
+    let saved = device.send_project_rename(rename).unwrap();
     let list = device.project_summaries(project.rev).unwrap();
     let after = traffic.stats();
 
     assert_eq!(list.projects[0].name, name);
-    assert_eq!(saved.value, RenameOutcome::Renamed { name });
+    let RenameOutcome::Renamed(saved) = saved else { panic!() };
+    assert_eq!(saved.value, name);
     let sent = after.udp_tx.bytes - before.udp_tx.bytes;
     let received = after.udp_rx.bytes - before.udp_rx.bytes;
     assert!((1..size).contains(&sent), "sent {sent} bytes for a {size}-byte name");
@@ -195,33 +189,28 @@ async fn a_durable_draft_retry_on_a_second_connection_preserves_the_newer_draft(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_paired_admin_can_inspect_and_stop_the_hub_through_a_relay() {
+async fn a_paired_client_can_inspect_and_stop_the_hub_through_a_relay() {
     let mut running = Running::start().await;
     let key = ClientKey::make();
     let hub = paired(&running, &key).await;
     let pid = running.local.hub_status().unwrap().pid;
-    tokio::task::spawn_blocking(move || {
-        let admin = client_dial::admin(&hub, &key, Route::RelaysOnly).unwrap();
-        assert_eq!(admin.status().unwrap().pid, pid);
-        admin.stop().unwrap();
-    })
-    .await
-    .unwrap();
+    let device = connected(&hub, &key).await;
+    assert_eq!(device.hub_status().unwrap().pid, pid);
+    device.stop_hub().unwrap();
     running.stopped();
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn revocation_cannot_be_mistaken_for_a_successful_admin_shutdown() {
+async fn revocation_cannot_be_mistaken_for_a_successful_shutdown() {
     let running = Running::start().await;
     let key = ClientKey::make();
     let hub = paired(&running, &key).await;
     let id = key.public().into();
-    let admin =
-        tokio::task::spawn_blocking(move || client_dial::admin(&hub, &key, Route::RelaysOnly).unwrap()).await.unwrap();
-    let pid = admin.status().unwrap().pid;
+    let device = connected(&hub, &key).await;
+    let pid = device.hub_status().unwrap().pid;
     running.local.device_revoke(&id).unwrap();
-    let refused = admin.stop().unwrap_err();
-    assert!(refused.is_unauthorized(), "{refused}");
+    let refused = device.stop_hub().unwrap_err();
+    assert!(refused.is_unauthorized() || matches!(refused, client_core::ClientError::Disconnected), "{refused}");
     assert_eq!(running.local.hub_status().unwrap().pid, pid);
 }
 
@@ -329,4 +318,36 @@ async fn a_missing_outline_is_refused_on_both_links_and_seven_has_no_second_watc
         assert!(matches!(error, client_core::ClientError::Api(e) if e.code == protocol::client::ErrorCode::NotFound));
     }
     assert!(answers(&six) && answers(&running.local));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_versioned_client_cannot_select_another_version_in_hello() {
+    use client_endpoint::{Offer, Selected};
+    use protocol::client::{ClientRequest, ErrorCode, Hello, ReplyOutcome};
+    use protocol::dialing::ClientProtocol;
+
+    use crate::Device;
+
+    let running = Running::start().await;
+    let pairing = running.local.pairing_start().unwrap();
+    let device = Device::of(&pairing.link).await;
+    device.pair(pairing.link.code.as_str(), "phone").await.unwrap();
+    let (Selected::Client(dialed), _) =
+        device.endpoint.negotiate(&device.hub, Offer::Control).await.unwrap().into_parts()
+    else {
+        panic!("expected a control stream");
+    };
+    assert_eq!(dialed.connection.alpn(), ClientProtocol::V6.alpn());
+    let mut peer = crate::Asking { dialed, next: 1 };
+    let hello = Hello {
+        protocol_version: 5,
+        oldest_protocol_version: None,
+        client: "phone".into(),
+        device: None,
+        streams: false,
+        durable_retries_v1: false,
+        client_7_companion: false,
+    };
+    let reply = peer.ask(ClientRequest::Hello(hello)).await;
+    assert!(matches!(reply, ReplyOutcome::Error(error) if error.code == ErrorCode::VersionMismatch));
 }

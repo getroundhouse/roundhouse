@@ -328,7 +328,6 @@ fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_
     hub.update_hub_settings(|settings| settings.keep_awake = true);
 
     ui.wait("Keep awake to show what another client chose", |ui| keep_awake_switch(ui) == (true, true));
-    assert_eq!(hub.asked().count("hub_configure"), 0);
 }
 
 #[gpui_kit::test]
@@ -363,31 +362,10 @@ fn both_workspace_scripts_can_be_saved_after_the_hub_reconnects(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
-fn available_switches_stay_visible_but_disabled_while_six_reconnects(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agents(agents::descriptions()).build_info(test_hub::HubBuild::as_service()).build();
-    let mut ui = Ui::open_on(cx, &hub);
-    open_settings(&mut ui);
-    ui.click("settings-page-hub-general");
-    assert_eq!(switch(&mut ui, UPDATE_AUTOMATICALLY), (true, true));
-
-    let held = hub.wire().held_list.clone();
-    held.hold();
-    crate::catching_up::connect_again(&mut ui);
-    ui.wait("the next list", |ui| held.held() > 0 && !keep_awake_switch(ui).1);
-    assert!(!switch(&mut ui, BROWSER).1);
-    assert!(!switch(&mut ui, UPDATE_AUTOMATICALLY).1);
-    assert_eq!(hub.asked().count("hub_configure"), 0);
-    held.let_go();
-    ui.wait("the saved choice", |ui| switch(ui, UPDATE_AUTOMATICALLY) == (true, true));
-    ui.click_label(UPDATE_AUTOMATICALLY);
-    ui.wait("the Client 6 patch", |ui| switch(ui, UPDATE_AUTOMATICALLY) == (false, true));
-    assert_eq!(hub.asked().count("hub_configure"), 1);
-}
-
-#[gpui_kit::test]
 fn a_hub_that_cant_run_a_browser_or_doesnt_update_itself_has_no_switch_for_either(cx: &mut TestAppContext) {
     let hub = TestHub::builder().runs_no_browser().build();
-    let mut ui = Ui::open_on(cx, &hub);
+    let (_dir, source) = support::direct_source(&hub);
+    let mut ui = Ui::open_on_source(cx, source.with_direct(hub.connector_with_seven()));
     open_settings(&mut ui);
 
     ui.click("settings-page-hub-general");

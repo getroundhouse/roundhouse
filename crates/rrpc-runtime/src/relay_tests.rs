@@ -2,7 +2,7 @@ use std::future::ready;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rrpc::{Context, Domain, Error, HandlerResult, Reply};
+use rrpc::{AtRevision, Context, Domain, Error, HandlerResult};
 use tokio::io::duplex;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, advance, timeout};
@@ -33,13 +33,13 @@ enum Input {
 
 #[rrpc::service]
 trait Controls {
-    #[rpc(timeout = LIMIT, retry = never, ordering = Screen(id))]
+    #[rpc(timeout = LIMIT, ordering = Screen(id))]
     fn input(id: u64, key: Input) -> Command<()>;
 
-    #[rpc(timeout = LIMIT, retry = never, ordering = Screen(id))]
-    fn fit(id: u64, width: u32) -> Command<u32>;
+    #[rpc(timeout = LIMIT, ordering = Screen(id))]
+    fn fit(id: u64, width: u32) -> Command<AtRevision<u32>>;
 
-    #[rpc(timeout = LIMIT, retry = safe, ordering = Screen(id))]
+    #[rpc(timeout = LIMIT, ordering = Screen(id))]
     fn close(id: u64) -> Command<()>;
 }
 
@@ -55,7 +55,7 @@ impl Controls for Relay {
         ready(cx.forward(self.0.input(id, key)))
     }
 
-    fn fit(&self, cx: Context, id: u64, width: u32) -> impl Future<Output = HandlerResult<u32>> {
+    fn fit(&self, cx: Context, id: u64, width: u32) -> impl Future<Output = HandlerResult<AtRevision<u32>>> {
         ready(match width {
             0 => cx.forward(self.0.fit(id + 1, width)),
             1 => {
@@ -67,10 +67,6 @@ impl Controls for Relay {
     }
 
     fn close(&self, cx: Context, id: u64) -> impl Future<Output = HandlerResult<()>> {
-        if id == 0 {
-            // A safe command cannot hand off to a non-repeatable operation on the same key.
-            return ready(cx.forward(self.0.input(id, Input::Enter)));
-        }
         ready(cx.forward(self.0.close(id)))
     }
 }
@@ -90,12 +86,12 @@ impl Controls for Display {
         ready(cx.reply(()))
     }
 
-    async fn fit(&self, cx: Context, id: u64, width: u32) -> HandlerResult<u32> {
+    async fn fit(&self, cx: Context, id: u64, width: u32) -> HandlerResult<AtRevision<u32>> {
         self.0.try_send((id, Action::Fit(cx.deadline().into()))).unwrap();
         if id == A {
             self.1.notified().await;
         }
-        cx.committed(width, 42)
+        cx.reply(AtRevision { value: width, revision: 42 })
     }
 
     fn close(&self, cx: Context, id: u64) -> impl Future<Output = HandlerResult<()>> {
@@ -165,7 +161,7 @@ async fn burst() {
     let start = Instant::now();
     let cap = start + Duration::from_secs(2);
     let enter = c.input(A, Input::Enter).enqueue().unwrap();
-    let fit = c.fit(A, 120).until(cap.into()).with_reply().enqueue().unwrap();
+    let fit = c.fit(A, 120).until(cap.into()).enqueue().unwrap();
     let paste = c.input(A, Input::Paste).enqueue().unwrap();
     let close = c.close(A).enqueue().unwrap();
     assert!(matches!(c.close(A).enqueue(), Err(Error::Overloaded)));
@@ -180,7 +176,7 @@ async fn burst() {
     assert_eq!(r.seen.recv().await, Some((B, Action::Fit(start + LIMIT))));
     release(&mut inner_b, 1).await;
     release(&mut outer_b, 1).await;
-    assert_eq!(other.await, Ok(90));
+    assert_eq!(other.await, Ok(AtRevision { value: 90, revision: 42 }));
     assert!(r.seen.is_empty());
 
     advance(Duration::from_millis(500)).await;
@@ -191,7 +187,7 @@ async fn burst() {
     release(&mut outer, 4).await;
     assert_eq!(close.await, Ok(()));
     assert_eq!(paste.await, Ok(()));
-    assert_eq!(fit.await, Ok(Reply::committed(120, 42)));
+    assert_eq!(fit.await, Ok(AtRevision { value: 120, revision: 42 }));
     assert_eq!(enter.await, Ok(()));
 }
 
@@ -220,11 +216,7 @@ async fn a_request_in_transit_can_start_after_the_original_caller_times_out() {
 #[tokio::test(start_paused = true)]
 async fn only_returned_instructions_for_the_same_key_can_start_work() {
     let mut r = rig(4, 4);
-    let unsafe_retry = r.controls.close(0).enqueue().unwrap();
-    let mut refused = r.relay.accept().await;
-    release(&mut refused, 1).await;
-    assert_eq!(unsafe_retry.await, Err(Error::Unsupported));
-    assert!(r.display.1.is_empty());
+
     let wrong = r.controls.fit(A, 0).enqueue().unwrap();
     let discarded = r.controls.fit(A, 1).enqueue().unwrap();
     let last = r.controls.close(A).enqueue().unwrap();
@@ -279,7 +271,7 @@ async fn an_overlapping_stream_for_the_same_key_waits_for_the_active_handler() {
     apply.notify_one();
     assert_eq!(seen.recv().await, Some((A, Action::Close(deadline))));
     assert_eq!(close.await, Ok(()));
-    assert_eq!(fit.await, Ok(100));
+    assert_eq!(fit.await, Ok(AtRevision { value: 100, revision: 42 }));
     serving.await.unwrap().unwrap();
     other.await.unwrap().unwrap();
 }
@@ -323,6 +315,6 @@ async fn replacing_the_worker_after_enter_never_replays_it_or_admits_more_on_the
     assert_eq!(r.seen.recv().await, Some((B, Action::Fit(Instant::now() + LIMIT))));
     release(&mut inner, 1).await;
     release(&mut outer, 1).await;
-    assert_eq!(other.await, Ok(90));
+    assert_eq!(other.await, Ok(AtRevision { value: 90, revision: 42 }));
     assert!(fresh.1.is_empty() && r.seen.is_empty());
 }

@@ -16,3 +16,8 @@ const INITIAL_READ: std::time::Duration = std::time::Duration::from_secs(5);
     subscription_read_timeout = INITIAL_READ,
 )]
 pub trait HubToProvider: super::machines::Machines + super::inventory::Instances {}
+
+#[test]
+fn the_provider_preface_identifies_both_protocols() {
+    assert_eq!(rrpc::protocol_id::<ProviderV2>(), "roundhouse/provider/2/rrpc/2");
+}

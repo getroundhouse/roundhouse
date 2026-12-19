@@ -1,6 +1,6 @@
 use protocol::client::ClientRequest;
 use protocol::client::v7::ClientToHub;
-use rrpc::{Error, Reply};
+use rrpc::Error;
 
 use super::stand_ins::{NEVER, TIMEOUT, Tries, doesnt_know, listing};
 use crate::Connection;
@@ -25,7 +25,7 @@ fn open() -> (Connection, flume::Receiver<Query>, flume::Receiver<ClientRequest>
 
 #[test]
 fn a_late_catalog_cannot_populate_or_stop_a_replacement_connection() {
-    let old = rrpc::encode(Reply::new(vec![protocol::fixtures::claude()]));
+    let old = rrpc::encode(vec![protocol::fixtures::claude()]);
     for (answer, unavailable) in [(old, Err(Error::Unsupported)), (Err(Error::Unauthorized), Ok(Vec::new()))] {
         let (first, original, _) = open();
         let (second, replacement, control) = open();

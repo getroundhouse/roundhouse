@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
-use std::marker::PhantomData;
+use std::time::Duration;
 
-use rrpc::{Error, RETENTION, Result, encode};
+use rrpc::{Error, Result, encode};
 
 use crate::{Cancellable, Cancellation, Job, JobKind, Phase, Report, Run, Status, View};
 
@@ -20,8 +20,8 @@ pub enum Recovery {
     MarkLost,
 }
 
-pub struct Start {
-    pub id: [u8; 16],
+pub struct Start<K> {
+    pub job: Job<K>,
     pub exclusive: Option<Vec<u8>>,
     pub deadline_ms: u64,
     pub recovery: Recovery,
@@ -52,15 +52,18 @@ struct Record<P, R> {
 }
 
 impl<P, R> Record<P, R> {
-    fn transition(&mut self, phase: Phase<P, R>, now_ms: u64) -> Result<()> {
+    fn transition(&mut self, phase: Phase<P, R>) -> Result<()> {
         if !self.phase.active() {
             return Err(Error::Conflict);
         }
         self.revision = self.revision.checked_add(1).ok_or(Error::Internal)?;
-        if !phase.active() {
-            self.retain_until_ms = self.retain_until_ms.max(now_ms.saturating_add(RETENTION.as_secs() * 1000));
-        }
         self.phase = phase;
+        Ok(())
+    }
+
+    fn complete(&mut self, phase: Phase<P, R>, retain_until_ms: u64) -> Result<()> {
+        self.transition(phase)?;
+        self.retain_until_ms = retain_until_ms;
         Ok(())
     }
 
@@ -69,25 +72,34 @@ impl<P, R> Record<P, R> {
     }
 }
 
-/// Persist the ledger with the service's admission and receipt before dispatch.
-/// Calls mutate transaction-local state. Publish status after committing it.
 #[rrpc::message]
 struct Records<P, R> {
     #[n(1)]
     kind: String,
     #[n(2)]
     runs: BTreeMap<[u8; 16], Record<P, R>>,
+    #[n(3)]
+    retention_ms: u64,
 }
 
 pub struct Ledger<K: JobKind>(Records<K::Progress, K::Result>);
 
 impl<K: JobKind> Default for Ledger<K> {
     fn default() -> Self {
-        Self(Records { kind: K::KIND.to_owned(), runs: BTreeMap::new() })
+        Self(Records { kind: K::KIND.to_owned(), runs: BTreeMap::new(), retention_ms: 15 * 60 * 1000 })
     }
 }
 
 impl<K: JobKind> Ledger<K> {
+    /// Applies to subsequent completions. Existing results keep their expiry.
+    pub fn set_retention(&mut self, duration: Duration) {
+        self.0.retention_ms = u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+    }
+
+    fn expiry(&self, now_ms: u64) -> u64 {
+        now_ms.saturating_add(self.0.retention_ms)
+    }
+
     pub fn save(&self) -> Result<Vec<u8>> {
         encode(&self.0)
     }
@@ -100,20 +112,22 @@ impl<K: JobKind> Ledger<K> {
         Ok(Self(records))
     }
 
-    pub fn admit(&mut self, start: Start, now_ms: u64) -> Result<Admission<K>> {
+    /// A recorded job ID gives `Error::Conflict`. A fresh ID with the same exclusivity key
+    /// as an active job gives `Admission::Existing` with the active job's handle.
+    pub fn admit(&mut self, start: Start<K>, now_ms: u64) -> Result<Admission<K>> {
         if start.deadline_ms <= now_ms {
             return Err(Error::Expired);
         }
-        if self.0.runs.contains_key(&start.id) {
+        if self.0.runs.contains_key(&start.job.id) {
             return Err(Error::Conflict);
         }
         if start.exclusive.is_some()
             && let Some((id, _)) = self.0.runs.iter().find(|(_, r)| r.phase.active() && r.exclusive == start.exclusive)
         {
-            return Ok(Admission::Existing(Job { id: *id, kind: PhantomData }));
+            return Ok(Admission::Existing(Job::from_id(*id)));
         }
         self.0.runs.insert(
-            start.id,
+            start.job.id,
             Record {
                 phase: Phase::Accepted,
                 revision: 1,
@@ -124,14 +138,14 @@ impl<K: JobKind> Ledger<K> {
                 retain_until_ms: 0,
             },
         );
-        Ok(Admission::Started(Job { id: start.id, kind: PhantomData }))
+        Ok(Admission::Started(start.job))
     }
 
     pub fn lookup(&self, run: &Run) -> Result<Job<K>> {
         if run.kind != K::KIND || !self.0.runs.contains_key(&run.id) {
             return Err(Error::Unavailable);
         }
-        Ok(Job { id: run.id, kind: PhantomData })
+        Ok(Job::from_id(run.id))
     }
 
     fn record(&mut self, job: Job<K>) -> Result<&mut Record<K::Progress, K::Result>> {
@@ -161,37 +175,42 @@ impl<K: JobKind> Ledger<K> {
         if matches!(r.phase, Phase::Cancelling) {
             return Err(Error::Conflict);
         }
-        r.transition(Phase::Running(progress), now_ms)
+        r.transition(Phase::Running(progress))
     }
 
     pub fn finish(&mut self, job: Job<K>, outcome: K::Result, now_ms: u64) -> Result<()> {
-        self.record(job)?.transition(Phase::Finished(outcome), now_ms)
+        let until = self.expiry(now_ms);
+        self.record(job)?.complete(Phase::Finished(outcome), until)
     }
 
     /// The executor stops overdue work. A lost result makes no claim about external effects.
     pub fn recover(&mut self, now_ms: u64) -> Result<Vec<Job<K>>> {
+        let until = self.expiry(now_ms);
         let mut resume = Vec::new();
         for (id, r) in &mut self.0.runs {
             if !r.phase.active() {
                 continue;
             }
             if r.recovery == Recovery::MarkLost || now_ms >= r.deadline_ms {
-                r.transition(Phase::Lost, now_ms)?;
+                r.complete(Phase::Lost, until)?;
             } else {
-                resume.push(Job { id: *id, kind: PhantomData });
+                resume.push(Job::from_id(*id));
             }
         }
         Ok(resume)
     }
 
-    pub fn retain_for_receipt(&mut self, job: Job<K>, until_ms: u64) -> Result<()> {
-        let r = self.record(job)?;
-        r.retain_until_ms = r.retain_until_ms.max(until_ms);
-        Ok(())
-    }
-
-    pub fn expire(&mut self, now_ms: u64) {
-        self.0.runs.retain(|_, r| r.phase.active() || r.retain_until_ms > now_ms);
+    /// Return expired jobs so the service can retire their output and private state.
+    pub fn expire(&mut self, now_ms: u64) -> Vec<Job<K>> {
+        let mut expired = Vec::new();
+        self.0.runs.retain(|id, r| {
+            let keep = r.phase.active() || r.retain_until_ms > now_ms;
+            if !keep {
+                expired.push(Job::from_id(*id));
+            }
+            keep
+        });
+        expired
     }
 }
 
@@ -208,7 +227,7 @@ impl<K: Cancellable> Ledger<K> {
         Ok(())
     }
 
-    pub fn cancel(&mut self, job: Job<K>, access: Access, now_ms: u64) -> Result<Cancellation> {
+    pub fn cancel(&mut self, job: Job<K>, access: Access) -> Result<Cancellation> {
         let Some(r) = self.0.runs.get_mut(&job.id) else {
             return Ok(Cancellation::UnknownOrExpired);
         };
@@ -221,16 +240,62 @@ impl<K: Cancellable> Ledger<K> {
         if !r.can_stop(access) {
             return Ok(Cancellation::CannotCancel);
         }
-        r.transition(Phase::Cancelling, now_ms)?;
+        r.transition(Phase::Cancelling)?;
         Ok(Cancellation::Requested)
     }
 
     /// Confirm only after the executor has reconciled effects and completed cleanup.
     pub fn cancelled(&mut self, job: Job<K>, now_ms: u64) -> Result<()> {
+        let until = self.expiry(now_ms);
         let r = self.record(job)?;
         if !matches!(r.phase, Phase::Cancelling) {
             return Err(Error::Conflict);
         }
-        r.transition(Phase::Cancelled, now_ms)
+        r.complete(Phase::Cancelled, until)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Print;
+    impl JobKind for Print {
+        type Progress = u8;
+        type Result = u64;
+
+        const KIND: &'static str = "print";
+    }
+
+    #[test]
+    fn the_default_keeps_a_completed_job_for_fifteen_minutes() {
+        let mut ledger = Ledger::<Print>::default();
+        let job = Job::from_id([4; 16]);
+        let start = || Start { job, exclusive: None, deadline_ms: 1000, recovery: Recovery::Resume };
+        assert!(matches!(ledger.admit(start(), 0), Ok(Admission::Started(_))));
+        assert!(matches!(ledger.admit(start(), 1), Err(Error::Conflict)));
+        ledger.finish(job, 42, 100).unwrap();
+        ledger.expire(900_099);
+        let wrong_kind = Run { kind: "unrelated".into(), ..job.run() };
+        assert!(matches!(ledger.lookup(&wrong_kind), Err(Error::Unavailable)));
+        assert!(ledger.lookup(&job.run()).is_ok());
+        ledger.expire(900_100);
+        assert!(matches!(ledger.lookup(&job.run()), Err(Error::Unavailable)));
+    }
+
+    #[test]
+    fn retention_starts_at_completion_and_survives_a_saved_ledger() {
+        let mut ledger = Ledger::<Print>::default();
+        let job = Job::new();
+        let start = Start { job, exclusive: None, deadline_ms: 1000, recovery: Recovery::Resume };
+        ledger.set_retention(Duration::from_millis(10));
+        assert!(matches!(ledger.admit(start,0),Ok(Admission::Started(accepted)) if accepted.run()==job.run()));
+        ledger.expire(100);
+        ledger.finish(job, 42, 101).unwrap();
+        let mut restored = Ledger::<Print>::load(&ledger.save().unwrap()).unwrap();
+        restored.expire(110);
+        assert!(matches!(restored.status(job, Access::Observer).unwrap().phase, Phase::Finished(42)));
+        restored.expire(111);
+        assert!(matches!(restored.lookup(&job.run()), Err(Error::Unavailable)));
     }
 }

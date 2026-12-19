@@ -44,25 +44,37 @@ mod tests {
     fn the_catalog_and_attachment_locations_are_independent_local_reads() {
         for name in ["AgentCatalog.agent_list", "Attachments.location"] {
             let method = ClientToHub::spec().method(name).unwrap();
-            assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+            assert_eq!(method.kind, rrpc::Kind::Query);
             assert_eq!(method.timeout, Some(Duration::from_secs(3)));
             assert!(!method.ordered);
         }
     }
 
     #[test]
-    fn hub_switches_share_one_read_and_keep_a_receipt_per_edit() {
+    fn project_reads_and_renames_use_the_application_connection() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.direction, "ClientToHub");
+        assert_eq!(spec.method("Projects.summaries").unwrap().kind, rrpc::Kind::State);
+        let rename = spec.method("Projects.rename").unwrap();
+        assert_eq!(rename.kind, rrpc::Kind::Command);
+        assert_eq!(rename.timeout, Some(Duration::from_secs(3)));
+        assert_eq!(spec.open_timeout, Duration::from_secs(3));
+        assert_eq!(spec.read_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn hub_switches_share_one_read_and_have_a_bounded_write() {
         let spec = ClientToHub::spec();
         assert_eq!(spec.method("HubSwitches.current").unwrap().kind, rrpc::Kind::State);
         let set = spec.method("HubSwitches.set").unwrap();
-        assert_eq!(set.kind, rrpc::Kind::Command(rrpc::Retry::Deduplicated));
+        assert_eq!(set.kind, rrpc::Kind::Command);
         assert_eq!(set.timeout, Some(Duration::from_secs(3)));
     }
 
     #[test]
     fn activity_is_ordered_and_never_replayed() {
         let method = ClientToHub::spec().method("Connection.set_activity").unwrap();
-        assert_eq!(method.kind, rrpc::Kind::Command(rrpc::Retry::Never));
+        assert_eq!(method.kind, rrpc::Kind::Command);
         assert_eq!(method.timeout, Some(Duration::from_secs(3)));
         assert!(method.ordered);
     }
@@ -71,7 +83,7 @@ mod tests {
     fn terminal_reads_are_independent_and_bounded() {
         for name in ["Terminals.rows", "Terminals.bounds", "Terminals.text"] {
             let method = ClientToHub::spec().method(name).unwrap();
-            assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+            assert_eq!(method.kind, rrpc::Kind::Query);
             assert_eq!(method.timeout, Some(Duration::from_secs(3)));
             assert!(!method.ordered);
         }
@@ -80,7 +92,7 @@ mod tests {
     #[test]
     fn a_provider_test_is_an_independent_read_with_one_external_deadline() {
         let method = ClientToHub::spec().method("Providers.test").unwrap();
-        assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+        assert_eq!(method.kind, rrpc::Kind::Query);
         assert_eq!(method.timeout, Some(Duration::from_secs(15)));
         assert!(!method.ordered);
     }
@@ -89,7 +101,7 @@ mod tests {
     fn history_searches_and_previews_are_independent_reads() {
         for (name, seconds) in [("Proposals.revisions", 5), ("Transcripts.search", 5), ("Transcripts.preview", 3)] {
             let method = ClientToHub::spec().method(name).unwrap();
-            assert_eq!(method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+            assert_eq!(method.kind, rrpc::Kind::Query);
             assert_eq!(method.timeout, Some(Duration::from_secs(seconds)));
             assert!(!method.ordered);
         }

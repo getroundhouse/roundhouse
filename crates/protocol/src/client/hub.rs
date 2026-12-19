@@ -1,4 +1,4 @@
-//! Activity on the connected hub. Recovery and shutdown have their own checks in Admin.
+//! Activity and process control on the connected hub.
 
 use std::time::Duration;
 
@@ -80,14 +80,25 @@ pub struct Nearby {
     pub enrolled: bool,
 }
 
-const NEARBY_TIMEOUT: Duration = Duration::from_secs(10);
+const RPC_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[rrpc::service]
 pub trait Hub {
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn inspect() -> Query<crate::client::HubStatus>;
+
+    /// Keep workers running while the hub drains requests and setup scripts.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn restart() -> Command<()>;
+
+    /// Stop the hub and its workers.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn shutdown() -> Command<()>;
+
     #[subscription]
     fn status() -> State<HubStatus, HubStatus>;
 
     // A new connection makes a fresh check, even if the previous reply was lost.
-    #[rpc(timeout = NEARBY_TIMEOUT, retry = never)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn nearby(offer: NearbyOffer) -> Command<Nearby>;
 }

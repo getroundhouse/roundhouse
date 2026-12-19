@@ -30,6 +30,6 @@ impl rrpc::Domain for ActivityUpdates {
 #[rrpc::service]
 pub trait Connection {
     /// Idle lets the hub consider updating itself. Shutdown checks the work still running.
-    #[rpc(timeout = RPC_TIMEOUT, retry = never, ordering = ActivityUpdates(()))]
+    #[rpc(timeout = RPC_TIMEOUT, ordering = ActivityUpdates(()))]
     fn set_activity(activity: Activity) -> Command<ActivityOutcome>;
 }

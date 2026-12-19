@@ -44,7 +44,7 @@ mod tests {
         let submitted = Instant::now();
         let Query { request, respond } = next();
         assert_eq!(request.method.name, "Providers.test");
-        assert!(request.id.is_none() && request.order.is_none());
+        assert!(request.order.is_none());
         assert_eq!(request.input, rrpc::encode((&key,)).unwrap());
         assert!((before + EXTERNAL_TIMEOUT..=submitted + EXTERNAL_TIMEOUT).contains(&request.deadline.unwrap()));
         respond.send(Err(Error::Timeout)).unwrap();
@@ -53,7 +53,7 @@ mod tests {
         let late = hub.test_provider(key);
         let old = next();
         hub.carry_on_to(&open());
-        old.respond.send(rrpc::encode(rrpc::Reply::new(TestOutcome::Reachable))).unwrap();
+        old.respond.send(rrpc::encode(TestOutcome::Reachable)).unwrap();
         assert!(matches!(late.wait(), Err(ClientError::Disconnected)));
         assert!(checks.is_empty());
     }

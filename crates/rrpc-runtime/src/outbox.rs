@@ -3,155 +3,172 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use rrpc_core::{
-    Change, Context, Cursor, Error, Event, EventFeed, EventPolicy, Feed, History, Message, Result, SourceId, Step,
-    encode,
+    Change, Context, Cursor, Error, Event, EventFeed, Feed, History, Message, Result, SourceId, Topic, decode, encode,
 };
 use tokio::sync::watch;
 use uuid::Uuid;
 
-/// Share one timeline between sources whose effects must interleave. The caller
-/// submits in source order, before dispatching work that could overtake it.
-#[derive(Clone, Default)]
-pub struct Timeline(Arc<Mutex<HashMap<Vec<u8>, u64>>>);
+use crate::Limits;
 
-struct Log<E> {
-    released: u64,
-    events: VecDeque<Event<E, u64>>,
-    bytes: usize,
-    sizes: VecDeque<usize>,
+type Key = (&'static str, Vec<u8>);
+
+/// One authorized peer. Keep this across dials and pass a clone to each new router.
+/// The byte budget applies separately to each method and argument tuple.
+#[derive(Clone)]
+pub struct Publishers {
+    streams: Arc<Mutex<HashMap<Key, Arc<Stream>>>>,
+    max_bytes: usize,
+    frame_bytes: usize,
 }
 
-impl<E> Log<E> {
+struct Stream {
+    id: SourceId,
+    retained: bool,
+    log: Mutex<Log>,
+    changed: watch::Sender<u64>,
+    released: watch::Sender<u64>,
+}
+
+#[derive(Default)]
+struct Log {
+    first: u64,
+    events: VecDeque<Vec<u8>>,
+    bytes: usize,
+}
+
+impl Log {
     fn end(&self) -> u64 {
-        self.released + self.events.len() as u64
+        self.first + self.events.len() as u64
     }
 
     fn remove(&mut self) {
-        if self.events.pop_front().is_some() {
-            self.bytes -= self.sizes.pop_front().unwrap_or_default();
-            self.released += 1;
+        if let Some(event) = self.events.pop_front() {
+            self.bytes -= event.len();
+            self.first += 1;
         }
     }
 }
 
-struct Source<E> {
-    id: SourceId,
-    policy: EventPolicy<E>,
-    timeline: Timeline,
-    max_bytes: usize,
-    frame_bytes: usize,
-    log: Mutex<Log<E>>,
-    changed: watch::Sender<u64>,
-}
+impl Publishers {
+    /// Use a frame limit supported by every transport attached to the peer.
+    pub fn new(max_bytes: usize, limits: Limits) -> Self {
+        Self { streams: Arc::default(), max_bytes, frame_bytes: limits.frame_bytes }
+    }
 
-/// Retention covers receiver restarts while this source survives. A new
-/// producer allocates a new generation, even for the same logical source.
-#[derive(Clone)]
-pub struct Outbox<E>(Arc<Source<E>>);
-
-impl<E: Message + Clone + Sync> Outbox<E> {
-    /// `max_bytes` bounds the retained log. Set `delivery.frame_bytes` to a size
-    /// supported by every server and reader of this source for its entire retention
-    /// period. This limit is fixed at construction and is never negotiated dynamically.
-    pub fn new(
-        source: [u8; 16],
-        policy: EventPolicy<E>,
-        timeline: Timeline,
-        max_bytes: usize,
-        delivery: crate::Limits,
-    ) -> Result<Self> {
-        if policy.ordering.is_some() && !policy.processing.retained() {
-            return Err(Error::Unsupported);
+    fn stream<E, P>(&self, topic: Topic<E, P>) -> Result<(Key, Arc<Stream>)> {
+        let key = (topic.policy.method, topic.arguments?);
+        let retained = topic.policy.processing.retained();
+        let mut streams = self.streams.lock();
+        if let Some(stream) = streams.get(&key) {
+            if stream.retained != retained {
+                return Err(Error::Conflict);
+            }
+            return Ok((key, stream.clone()));
         }
-        Ok(Self(Arc::new(Source {
-            id: SourceId { source, generation: *Uuid::new_v4().as_bytes() },
-            policy,
-            timeline,
-            max_bytes,
-            frame_bytes: delivery.frame_bytes,
+        let stream = Arc::new(Stream {
+            id: SourceId { source: *Uuid::new_v4().as_bytes(), generation: *Uuid::new_v4().as_bytes() },
+            retained,
+            log: Mutex::default(),
             changed: watch::channel(0).0,
-            log: Mutex::new(Log { released: 0, events: VecDeque::new(), sizes: VecDeque::new(), bytes: 0 }),
-        })))
+            released: watch::channel(0).0,
+        });
+        streams.insert(key.clone(), stream.clone());
+        Ok((key, stream))
     }
 
-    pub fn released(&self) -> Cursor {
-        Cursor { source: self.0.id, through: self.0.log.lock().released }
+    /// End a topic when its owner goes away. Stop publishing before retiring it.
+    /// Retained history must be acknowledged first. Reusing the key starts a new generation.
+    pub fn retire<E, P>(&self, topic: Topic<E, P>) -> Result<()> {
+        let key = (topic.policy.method, topic.arguments?);
+        let mut streams = self.streams.lock();
+        let Some(stream) = streams.get(&key) else { return Ok(()) };
+        if stream.retained && *stream.released.borrow() < *stream.changed.borrow() {
+            return Err(Error::Conflict);
+        }
+        streams.remove(&key);
+        Ok(())
     }
 
-    pub fn publish(&self, value: E) -> Result<Cursor> {
-        let source = &self.0;
-        let key = source.policy.ordering.map(|key| key(&value)).transpose()?;
-        let mut log = source.log.lock();
+    pub fn publish<E: Message, P: Message + From<u64>>(&self, topic: Topic<E, P>, value: E) -> Result<Cursor> {
+        let method = topic.policy.method;
+        let (key, stream) = self.stream(topic)?;
+        let mut log = stream.log.lock();
         let position = log.end().checked_add(1).ok_or(Error::Overloaded)?;
-        let mut steps = source.timeline.0.lock();
-        let step = if let Some(key) = key {
-            let number = steps.get(&key).copied().unwrap_or(0).checked_add(1).ok_or(Error::Overloaded)?;
-            Some(Step { key, number })
-        } else {
-            None
-        };
-        let event = Event { method: source.policy.method.into(), source: source.id, position, value, step };
-        let bytes = encode(&event)?;
-        let size = bytes.len();
-        if size > source.max_bytes {
+        let event = Event { method: method.into(), source: stream.id, position: P::from(position), value };
+        let bytes = encode(event)?;
+        if bytes.len() > self.max_bytes {
             return Err(Error::TooLarge);
         }
-        if source.policy.processing.retained() {
-            crate::frame::bounded(crate::frame::Frame::Value(bytes, position), source.frame_bytes)?;
-        }
-        while size > source.max_bytes - log.bytes {
-            if source.policy.processing.retained() {
+        crate::frame::bounded(crate::frame::Frame::Value(bytes.clone(), position), self.frame_bytes)?;
+        while bytes.len() > self.max_bytes - log.bytes {
+            if stream.retained {
                 return Err(Error::Overloaded);
             }
             log.remove();
         }
-        if let Some(step) = &event.step {
-            steps.insert(step.key.clone(), step.number);
-        }
-        log.bytes += size;
-        log.sizes.push_back(size);
-        log.events.push_back(event);
-        source.changed.send_replace(position);
-        Ok(Cursor { source: source.id, through: position })
-    }
-
-    /// Call after verifying the receiver's authority. A repeated release is harmless.
-    pub fn release(&self, cursor: Cursor) -> Result<Cursor> {
-        if cursor.source != self.0.id {
+        // Publish atomically with respect to flush and retirement. Encoding can race a new generation.
+        let streams = self.streams.lock();
+        if !streams.get(&key).is_some_and(|current| Arc::ptr_eq(current, &stream)) {
             return Err(Error::GenerationLost);
         }
-        let mut log = self.0.log.lock();
-        if cursor.through > log.end() {
-            return Err(Error::Malformed);
-        }
-        while log.released < cursor.through {
-            log.remove();
-        }
-        Ok(Cursor { source: self.0.id, through: log.released })
+        log.bytes += bytes.len();
+        log.events.push_back(bytes);
+        stream.changed.send_replace(position);
+        Ok(Cursor { source: stream.id, through: position })
     }
 
-    pub fn open(&self, cx: &Context) -> Result<EventFeed<E, u64>> {
-        if cx.method().name != self.0.policy.method
-            || cx.method().kind != rrpc_core::Kind::Events(self.0.policy.processing)
+    /// Capture all targets before waiting. A disconnected peer can delay this indefinitely.
+    pub async fn flush(&self) -> Result<()> {
+        let targets: Vec<_> = self
+            .streams
+            .lock()
+            .values()
+            .filter(|s| s.retained)
+            .map(|s| (s.released.subscribe(), *s.changed.borrow()))
+            .collect();
+        for (mut released, end) in targets {
+            released.wait_for(|n| *n >= end).await.map_err(|_| Error::GenerationLost)?;
+        }
+        Ok(())
+    }
+
+    /// Authorize processing before opening. A processing watch can release this stream's history.
+    pub fn open<E: Message, P: Message>(&self, topic: Topic<E, P>, cx: &Context) -> Result<EventFeed<E, P>> {
+        if cx.method().name != topic.policy.method
+            || cx.method().kind != rrpc_core::Kind::Events(topic.policy.processing)
         {
             return Err(Error::Conflict);
         }
-        let changed = self.0.changed.subscribe();
-        let log = self.0.log.lock();
-        let through = cx.minimum().unwrap_or(log.released);
-        if through < log.released || through > log.end() {
+        let (_, stream) = self.stream(topic)?;
+        let changed = stream.changed.subscribe();
+        let log = stream.log.lock();
+        let mut through = cx.minimum().unwrap_or(log.first);
+        if cx.incremental() && !stream.retained {
+            through = through.max(log.first);
+        }
+        if through < log.first || through > log.end() {
             return Err(Error::GenerationLost);
         }
-        let after = Cursor { source: self.0.id, through };
-        let skip = usize::try_from(through - log.released).map_err(|_| Error::Lagged)?;
-        let events = if cx.incremental() { Vec::new() } else { log.events.iter().skip(skip).cloned().collect() };
-        let history = History { after, events };
+        let after = Cursor { source: stream.id, through };
+        let skip = usize::try_from(through - log.first).map_err(|_| Error::Lagged)?;
+        let events = if cx.incremental() {
+            Vec::new()
+        } else {
+            log.events.iter().skip(skip).map(|bytes| decode(bytes)).collect::<Result<_>>()?
+        };
         let tail = log.end();
-        let feed = Feed::new(history, tail);
+        drop(log);
+        let mut feed = Feed::new(History { after, events }, tail);
         if !cx.watching() {
             return Ok(feed);
         }
-        let source = self.clone();
+        // A watch must not keep a retired log or its change sender alive.
+        let source = Arc::downgrade(&stream);
+        if cx.incremental() && stream.retained {
+            let owner = source.clone();
+            feed =
+                feed.acknowledge(Box::new(move |cursor| owner.upgrade().ok_or(Error::GenerationLost)?.release(cursor)));
+        }
         let mut position = if cx.incremental() { through } else { tail };
         Ok(feed.follow(move || {
             let source = source.clone();
@@ -161,14 +178,32 @@ impl<E: Message + Clone + Sync> Outbox<E> {
             async move {
                 let n = next.ok_or(Error::GenerationLost)?;
                 changed.wait_for(|tail| *tail >= n).await.map_err(|_| Error::GenerationLost)?;
-                let log = source.0.log.lock();
-                if n <= log.released {
-                    return Err(Error::GenerationLost);
+                let source = source.upgrade().ok_or(Error::GenerationLost)?;
+                let log = source.log.lock();
+                if n <= log.first {
+                    return Err(if source.retained { Error::GenerationLost } else { Error::Lagged });
                 }
-                let index = usize::try_from(n - log.released - 1).map_err(|_| Error::Lagged)?;
-                let value = log.events.get(index).cloned().ok_or(Error::Lagged)?;
+                let index = usize::try_from(n - log.first - 1).map_err(|_| Error::Lagged)?;
+                let value = decode(log.events.get(index).ok_or(Error::Lagged)?)?;
                 Ok(Change::Value { value, through: n })
             }
         }))
+    }
+}
+
+impl Stream {
+    fn release(&self, cursor: Cursor) -> Result<()> {
+        if cursor.source != self.id {
+            return Err(Error::GenerationLost);
+        }
+        let mut log = self.log.lock();
+        if cursor.through > log.end() {
+            return Err(Error::Malformed);
+        }
+        while log.first < cursor.through {
+            log.remove();
+        }
+        self.released.send_replace(log.first);
+        Ok(())
     }
 }

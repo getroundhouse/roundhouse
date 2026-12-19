@@ -2,14 +2,16 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use protocol::client::switches::{Switch, Switches};
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::ApiError;
+#[cfg(test)]
+use protocol::client::ErrorCode;
+use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::model::{HubSettings, HubSettingsChange};
 
 use super::{Counted, Hub, off_thread};
 use crate::browser_sessions::HubBrowser;
 use crate::incoming::ClientAccess;
-use crate::store::{SavedSwitch, Scan};
+use crate::store::{Scan, SwitchEdit};
 
 impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
@@ -68,63 +70,71 @@ impl Hub {
     pub(crate) async fn set_switch(
         self: &Arc<Self>,
         access: ClientAccess,
-        request: &rrpc::Operation,
         deadline: Instant,
         setting: Switch,
         on: bool,
-    ) -> Result<Option<SavedSwitch>, ApiError> {
-        self.client_edit(access, request, deadline, move |hub, edit| {
-            // Order both protocols through publication, without holding the database writer during effects.
-            let Some(_order) = hub.configuring.try_lock_until(deadline) else { return Ok(None) };
-            let change = setting.change(on);
-            hub.store.set_switch(edit, hub.offers(setting).then_some(&change), |settings| {
-                hub.publish_settings(settings, &change);
-            })
-        })
-        .await
-    }
+    ) -> Result<Option<SetOutcome>, ApiError> {
+        access.authorize_registered()?;
 
-    // Goes at client protocol 8. Client 6 sends multi-switch patches and can clear a hidden browser preference.
-    pub(crate) async fn configure(
-        self: &Arc<Self>,
-        access: ClientAccess,
-        change: HubSettingsChange,
-    ) -> Result<HubSettings, ApiError> {
-        if change.browser_on == Some(true) && !self.offers(Switch::Browser) {
-            return Err(ApiError::new(ErrorCode::Unavailable, "Chrome for Testing has no build for the hub's machine"));
-        }
-        if change.auto_update.is_some() && !self.offers(Switch::AutomaticUpdates) {
-            let why = "only a hub installed as a service updates itself, as it alone reads the update feed";
-            return Err(ApiError::new(ErrorCode::Unavailable, why));
-        }
+        let change = setting.change(on);
         let hub = self.clone();
         let count = Counted::request(self);
         off_thread(move || {
             let _count = count;
-            let _order = hub.configuring.lock();
-            let settings = hub.store.configure(&change, || access.authorize_registered())?;
-            let seen = hub.publish_settings(settings, &change);
+            // Order edits through publication, without holding the database writer during effects.
+            let Some(_order) = hub.configuring.try_lock_until(deadline) else { return Ok(None) };
+            let edit = hub.store.set_switch(
+                deadline,
+                || access.authorize_registered(),
+                hub.offers(setting).then_some(&change),
+            )?;
+            let saved = match edit {
+                SwitchEdit::TimedOut => return Ok(None),
+                SwitchEdit::Unavailable => SetOutcome::Unavailable,
+                SwitchEdit::Applied { changed, settings } => {
+                    let saved = rrpc::AtRevision { value: on, revision: settings.rev.get() };
+                    hub.publish_settings(*settings, &change);
+                    if changed { SetOutcome::Saved(saved) } else { SetOutcome::Unchanged(saved) }
+                }
+            };
             access.authorize()?;
-            Ok::<_, ApiError>(seen)
+            Ok::<_, ApiError>(Some(saved))
         })
         .await
     }
 
-    fn publish_settings(&self, settings: HubSettings, change: &HubSettingsChange) -> HubSettings {
+    fn publish_settings(&self, settings: HubSettings, change: &HubSettingsChange) {
         self.carry_out(&settings);
-        let seen = self.tell_settings(settings);
+        self.tell_settings(settings);
         self.switch_changes.send_replace(());
         // Even an explicit On that left the row unchanged wakes the update check.
         if change.auto_update == Some(true) {
             self.updates.clients.look_again();
         }
-        seen
     }
 
     #[cfg(test)]
     pub(crate) async fn hub_configure(self: &Arc<Self>, change: HubSettingsChange) -> Result<HubSettings, ApiError> {
         let (access, _registration) = ClientAccess::for_test("settings");
-        self.configure(access, change).await
+        for (setting, value) in [
+            (Switch::KeepAwake, change.keep_awake),
+            (Switch::AllowAskedInFullAccess, change.allow_asked_in_full_access),
+            (Switch::Browser, change.browser_on),
+            (Switch::Computer, change.computer_on),
+            (Switch::CodexApps, change.codex_apps_on),
+            (Switch::LocalProjectGithub, change.local_project_github),
+            (Switch::AutomaticUpdates, change.auto_update),
+        ] {
+            let Some(on) = value else { continue };
+            let deadline = Instant::now() + protocol::client_to_hub::RPC_TIMEOUT;
+            match self.set_switch(access.clone(), deadline, setting, on).await? {
+                Some(SetOutcome::Saved(_) | SetOutcome::Unchanged(_)) => {}
+                None | Some(SetOutcome::Unavailable) => {
+                    return Err(ApiError::new(ErrorCode::Unavailable, "Switch unavailable"));
+                }
+            }
+        }
+        Ok(self.as_clients_see(self.blocking(crate::store::Store::hub_settings).await?))
     }
 }
 
@@ -171,7 +181,7 @@ mod tests {
         drop(hub.store.holding_writes());
         release.send(()).unwrap();
         reader.await.unwrap();
-        assert_eq!(saving.await.unwrap(), Ok(SetOutcome::Saved));
+        assert!(matches!(saving.await.unwrap(), Ok(SetOutcome::Saved(_))));
         hub.hub_configure(Switch::Computer.change(false)).await.unwrap();
         assert!(!hub.computer_on());
     }

@@ -107,7 +107,7 @@ impl RenderOnce for SettingsView {
         });
         let scroll = window.use_keyed_state("settings-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
         let chosen = self.chosen.read(cx).clone();
-        let switches = crate::hub_list::switches(&self.linked, self.chosen.entity_id(), &self.hub.records, window, cx);
+        let switches = crate::hub_list::switches(&self.linked, self.chosen.entity_id(), window, cx);
         let sections = found(sections(&self.hub, chosen.as_ref(), switches), &search.read(cx).value());
         let shown = shown(&sections, chosen);
         let navigation = Navigation::new(&self, shown, &search, window, cx);

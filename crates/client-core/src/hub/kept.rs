@@ -174,11 +174,6 @@ impl Kept {
         updates.watch(connection.as_ref())
     }
 
-    /// The last negotiated protocol still determines which value to display during a redial.
-    pub(super) fn last_connection(&self) -> Option<Connection> {
-        self.opened.lock().connection.clone()
-    }
-
     pub(crate) fn watch_switches(&self) -> crate::ListWatch<Switches> {
         let mut opened = self.opened.lock();
         let Opened { connection, switches, .. } = &mut *opened;

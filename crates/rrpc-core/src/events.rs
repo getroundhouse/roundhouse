@@ -1,5 +1,3 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use minicbor::{Decode, Encode};
 
 use crate::{Error, Result};
@@ -22,8 +20,8 @@ impl Processing {
     }
 }
 
-/// Allocate a distinct source for each producer, method, scope and designated consumer.
-/// Replace the generation whenever the retained history is lost.
+/// `Publishers` assigns both IDs when it creates a stream for a peer, method and arguments.
+/// A custom producer must change the generation when it loses that stream's history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Encode, Decode)]
 #[cbor(map)]
 pub struct SourceId {
@@ -42,15 +40,6 @@ pub struct Cursor {
     pub through: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Encode, Decode)]
-#[cbor(map)]
-pub struct Step {
-    #[n(1)]
-    pub key: Vec<u8>,
-    #[n(2)]
-    pub number: u64,
-}
-
 #[derive(Debug, Clone, Encode, Decode)]
 #[cbor(map)]
 pub struct Event<E, P> {
@@ -62,8 +51,6 @@ pub struct Event<E, P> {
     pub position: P,
     #[n(3)]
     pub value: E,
-    #[n(4)]
-    pub step: Option<Step>,
 }
 
 #[derive(Debug, Clone, Encode, Decode)]
@@ -97,86 +84,37 @@ impl Cursor {
     }
 }
 
-#[derive(Default, Clone, Encode, Decode)]
-#[cbor(map)]
-struct Prefix {
-    #[n(1)]
-    through: u64,
-    #[n(2)]
-    pending: BTreeSet<u64>,
-}
-
-/// Load this state inside the application transaction. Persist an applied result,
-/// this inbox and the effect together. Only release after the commit succeeds.
-#[derive(Default, Clone, Encode, Decode)]
-#[cbor(map)]
-pub struct Inbox {
-    #[n(1)]
-    sources: BTreeMap<SourceId, Prefix>,
-    #[n(2)]
-    steps: BTreeMap<Vec<u8>, u64>,
-}
-
-#[must_use]
-pub enum Handling {
-    Apply(Cursor),
-    Duplicate(Cursor),
-    WaitingFor(u64),
-}
-
-impl Inbox {
-    pub fn cursor(&self, source: SourceId) -> Cursor {
-        Cursor { source, through: self.sources.get(&source).map_or(0, |s| s.through) }
-    }
-
-    /// Steps order dependent effects across sources. Independent positions can
-    /// commit above a gap, but only the contiguous prefix is releasable.
-    pub fn handle<E, P: Copy + Into<u64>>(&mut self, event: &Event<E, P>, policy: &EventPolicy<E>) -> Result<Handling> {
-        policy.validate(event)?;
-        let processing = policy.processing;
-        let source = event.source;
-        let n = event.position.into();
-        if n == 0 {
-            return Err(Error::Malformed);
-        }
-        let cursor = self.cursor(source);
-        let duplicate = n <= cursor.through || self.sources.get(&source).is_some_and(|s| s.pending.contains(&n));
-        if duplicate && processing.deduplicated() {
-            return Ok(Handling::Duplicate(cursor));
-        }
-        if let Some(step) = &event.step {
-            let expected = self.steps.get(&step.key).copied().unwrap_or(0).checked_add(1).ok_or(Error::Malformed)?;
-            if step.number > expected {
-                return Ok(Handling::WaitingFor(expected));
-            }
-            if step.number < expected && !duplicate {
-                return Err(Error::Conflict);
-            }
-            if !duplicate {
-                self.steps.insert(step.key.clone(), step.number);
-            }
-        }
-        if processing == Processing::BestEffort {
-            return Ok(Handling::Apply(cursor));
-        }
-        let prefix = self.sources.entry(source).or_default();
-        if !duplicate {
-            prefix.pending.insert(n);
-            while let Some(next) = prefix.through.checked_add(1) {
-                if !prefix.pending.remove(&next) {
-                    break;
-                }
-                prefix.through = next;
-            }
-        }
-        Ok(Handling::Apply(self.cursor(source)))
+impl<E, P: Copy + Into<u64>> Event<E, P> {
+    pub fn cursor(&self) -> Cursor {
+        Cursor { source: self.source, through: self.position.into() }
     }
 }
 
-type OrderKey<E> = fn(&E) -> Result<Vec<u8>>;
-
-pub struct EventPolicy<E> {
+#[derive(Clone, Copy)]
+pub struct EventPolicy {
     pub method: &'static str,
     pub processing: Processing,
-    pub ordering: Option<OrderKey<E>>,
+}
+
+impl EventPolicy {
+    pub fn validate<E, P>(&self, event: &Event<E, P>) -> Result<()> {
+        if event.method != self.method {
+            return Err(Error::Malformed);
+        }
+        Ok(())
+    }
+}
+
+/// A generated subscription and its encoded arguments identify one stream within a peer.
+pub struct Topic<E, P> {
+    pub policy: EventPolicy,
+    pub arguments: Result<Vec<u8>>,
+    marker: std::marker::PhantomData<fn() -> (E, P)>,
+}
+
+impl<E, P> Topic<E, P> {
+    #[doc(hidden)]
+    pub fn new(policy: EventPolicy, arguments: Result<Vec<u8>>) -> Self {
+        Self { policy, arguments, marker: std::marker::PhantomData }
+    }
 }

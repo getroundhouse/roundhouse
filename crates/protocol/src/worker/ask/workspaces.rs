@@ -11,8 +11,7 @@ use crate::model::{AgentKind, AskKey, Follow, ModelName, ProjectId, ProviderName
 /// before the workspace is made. The hub then makes it, records its chat once it's ready, and queues the prompt there
 /// once its setup has ended. Refused before anything is recorded for an agent the hub doesn't run, a model, effort or
 /// mode the agent doesn't offer, a repository the project doesn't have, or a file a prompt can't carry. Asked again
-/// with the same `key`, as a new hub is asked whatever the last didn't answer, it answers with the follow it started
-/// and the workspace as it is now.
+/// with the same `key`, the hub returns the original follow and the current workspace.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StartWorkspace {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

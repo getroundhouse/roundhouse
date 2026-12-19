@@ -1,12 +1,11 @@
 //! No IO and no async runtime, so everything can depend on this crate.
 //!
-//! Iroh selects a [client protocol](dialing::ClientProtocol) during the handshake. The [recovery service](client::admin_v1)
-//! uses plain binary rRPC and needs no Hello. On an application connection, Hello can enable numbered CBOR for Projects
-//! on separate streams. Legacy recovery requests also work before Hello.
+//! Client 7, Worker 7 and Provider 2 use rRPC. Each profile supplies the application name and version.
+//! Iroh selects the full identifier during the handshake. A provider checks it in the stdio preface.
 //!
-//! Clients and workers use JSON on the control stream to the hub. Providers use JSON over stdio. Their application
-//! protocols use Hello to agree on a version, as [`versions`] describes. A [`preflight`] stream carries a single
-//! question and answer with its own version and no Hello.
+//! The JSON protocols use Hello to agree on a version, as [`versions`] describes. Client 6 can carry
+//! control requests and records alongside a [Client 7 connection](dialing::ClientProtocol).
+//! A [`preflight`] stream carries a single question and answer with its own version and no Hello.
 //!
 //! Compatible additions can keep the same version. JSON readers ignore unknown fields and decode unknown variants
 //! as `Unknown`. A hub, worker or provider answers a request it doesn't know or can't read with

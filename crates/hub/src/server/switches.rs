@@ -4,7 +4,7 @@ use rrpc::{Context, Error, Feed, HandlerResult, Result};
 use super::lists::{List, failure};
 use super::rpc::Service;
 use crate::hub::Hub;
-use crate::store::{SavedSwitch, Scan};
+use crate::store::Scan;
 
 impl HubSwitches for Service {
     async fn current(&self, cx: Context) -> Result<Feed<Switches, Switches>> {
@@ -14,15 +14,11 @@ impl HubSwitches for Service {
     async fn set(&self, cx: Context, setting: Switch, on: bool) -> HandlerResult<SetOutcome> {
         let saved = self
             .hub
-            .set_switch(self.access.clone(), cx.operation()?, cx.deadline(), setting, on)
+            .set_switch(self.access.clone(), cx.deadline(), setting, on)
             .await
             .map_err(|e| failure(e.code))?
             .ok_or(Error::Timeout)?;
-        match saved {
-            SavedSwitch::Saved(rev) => cx.committed(SetOutcome::Saved, rev.get()),
-            SavedSwitch::Unchanged(rev) => cx.committed(SetOutcome::Unchanged, rev.get()),
-            SavedSwitch::Unavailable => cx.reply(SetOutcome::Unavailable),
-        }
+        cx.reply(saved)
     }
 }
 
@@ -45,19 +41,17 @@ impl List for Switches {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
-    use std::time::{Instant, SystemTime};
+    use std::time::Instant;
 
     use protocol::client::HubNotice;
     use protocol::client::switches::HubSwitchesClient;
     use protocol::client::v7::ClientToHub;
-    use protocol::model::HubSettingsChange;
-    use rrpc::{OperationId, Reply, Update};
+    use rrpc::Update;
     use tokio::sync::watch;
     use tokio::time::timeout;
 
     use super::*;
-    use crate::UpdateFeed;
-    use crate::hub::tests::{hub_in, hub_in_again, hub_running_no_browser};
+    use crate::hub::tests::{hub_in, hub_running_no_browser};
     use crate::server::tests::{WAIT, pause_edit, revocable_service};
 
     fn client(hub: &Arc<Hub>) -> HubSwitchesClient {
@@ -65,7 +59,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_switch_watch_follows_both_protocols_and_never_confuses_hidden_with_off() {
+    async fn a_switch_watch_never_confuses_hidden_with_off() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_running_no_browser(dir.path());
         hub.store().change_hub_settings(&Switch::Browser.change(true)).unwrap();
@@ -80,122 +74,81 @@ mod tests {
 
         for hidden in [Switch::Browser, Switch::AutomaticUpdates] {
             for on in [false, true] {
-                let answer = api.set(hidden, on).with_reply().await.unwrap();
-                assert_eq!(answer, Reply::new(SetOutcome::Unavailable));
+                let answer = api.set(hidden, on).await.unwrap();
+                assert_eq!(answer, SetOutcome::Unavailable);
             }
         }
         assert_eq!(before, hub.store().hub_settings().unwrap());
-        let mut legacy = hub.subscribe_feed();
-        let reply = api.set(Switch::Computer, true).with_reply().await.unwrap();
-        let notice = timeout(WAIT, legacy.recv()).await.unwrap().unwrap();
+        let mut notices = hub.subscribe_feed();
+        let reply = api.set(Switch::Computer, true).await.unwrap();
+        let notice = timeout(WAIT, notices.recv()).await.unwrap().unwrap();
         let HubNotice::HubSettings(seen) = notice.as_ref() else { panic!() };
-        assert_eq!(reply, Reply::committed(SetOutcome::Saved, seen.rev.get()));
+        assert_eq!(reply, SetOutcome::Saved(rrpc::AtRevision { value: true, revision: seen.rev.get() }));
         assert!(hub.computer_on());
         let Update::Value(value) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
         assert_eq!(value, Switches::from(seen));
         assert_eq!(value.computer_on, Some(true));
         assert_eq!(value.browser_on, None);
 
-        let patch =
-            HubSettingsChange { keep_awake: Some(false), allow_asked_in_full_access: Some(true), ..Default::default() };
-        let saved = hub.hub_configure(patch).await.unwrap();
+        let SetOutcome::Saved(saved) = api.set(Switch::KeepAwake, false).await.unwrap() else { panic!() };
         let Update::Value(value) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
-        assert_eq!(value, Switches::from(&saved));
+        assert_eq!(value.through.get(), saved.revision);
         assert!(!value.keep_awake);
-        assert!(hub.allows_asked_in_full_access());
-        let same = api.set(Switch::KeepAwake, false).with_reply().await.unwrap();
-        assert_eq!(same, Reply::committed(SetOutcome::Unchanged, saved.rev.get()));
-        let repeated = api.current().at_least(saved.rev.get()).snapshot().await.unwrap();
+        let same = api.set(Switch::KeepAwake, false).await.unwrap();
+        assert_eq!(same, SetOutcome::Unchanged(saved));
+        let repeated = api.current().at_least(saved.revision).snapshot().await.unwrap();
         assert_eq!(value.changes(&repeated), None);
-        assert_eq!(api.set(Switch::Computer, false).await, Ok(SetOutcome::Saved));
+        assert!(matches!(api.set(Switch::Computer, false).await, Ok(SetOutcome::Saved(_))));
         let Update::Value(next) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
         assert_eq!(next.computer_on, Some(false));
-        assert!(next.through > saved.rev);
+        assert!(next.through.get() > saved.revision);
     }
 
     #[tokio::test]
-    async fn failure_to_save_the_receipt_rolls_back_the_edit_and_its_effects() {
+    async fn failure_to_save_the_switch_rolls_back_the_edit_and_its_effects() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let api = client(&hub);
-        let edit = api.prepare_set(Switch::Computer, true).unwrap();
         let before = hub.store().hub_settings().unwrap();
         let changes = hub.switch_changes.subscribe();
         let mut notices = hub.subscribe_feed();
         hub.store()
             .holding_writes()
             .execute_batch(
-                "CREATE TEMP TRIGGER fail BEFORE INSERT ON rpc_operations BEGIN SELECT RAISE(ABORT, 'full'); END",
+                "CREATE TEMP TRIGGER fail BEFORE UPDATE ON hub_settings BEGIN SELECT RAISE(ABORT, 'full'); END",
             )
             .unwrap();
-        assert_eq!(edit.send_on(&api).await, Err(Error::Internal));
+        assert_eq!(api.set(Switch::Computer, true).await, Err(Error::Internal));
         assert_eq!(hub.store().hub_settings().unwrap(), before);
         assert!(!hub.computer_on());
         assert!(!changes.has_changed().unwrap());
         assert!(notices.try_recv().is_err());
         hub.store().holding_writes().execute_batch("DROP TRIGGER fail").unwrap();
-        assert_eq!(edit.send_on(&api).await, Ok(SetOutcome::Saved));
+        assert!(matches!(api.set(Switch::Computer, true).await, Ok(SetOutcome::Saved(_))));
         assert!(hub.computer_on());
-    }
-
-    #[tokio::test]
-    async fn replay_after_a_later_edit_and_restart_returns_the_original_result_without_applying_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let hub = hub_in(dir.path());
-        let api = client(&hub);
-        let edit = api.prepare_set(Switch::Computer, true).unwrap();
-        let refused = api.prepare_set(Switch::AutomaticUpdates, false).unwrap();
-        assert_eq!(refused.send_on(&api).await, Ok(SetOutcome::Unavailable));
-        let accepted = edit.send_on(&api).with_reply().await.unwrap();
-        assert_eq!(accepted.value, SetOutcome::Saved);
-        let off = api.set(Switch::Computer, false).with_reply().await.unwrap();
-        assert!(off.revision > accepted.revision);
-        drop((api, hub));
-
-        let hub = hub_in_again(dir.path());
-        hub.updates.read_from(UpdateFeed::unserved(), "1.0.0", dir.path().to_owned());
-        let stored = hub.store().hub_settings().unwrap();
-        hub.carry_out(&stored);
-        let api = client(&hub);
-        let changes = hub.switch_changes.subscribe();
-        let mut notices = hub.subscribe_feed();
-        assert_eq!(edit.send_on(&api).with_reply().await, Ok(accepted));
-        assert_eq!(refused.send_on(&api).await, Ok(SetOutcome::Unavailable));
-        for (setting, on) in [(Switch::Computer, false), (Switch::KeepAwake, true)] {
-            let conflict = api.prepare_set_with(edit.id().clone(), setting, on).unwrap();
-            assert_eq!(conflict.send_on(&api).await, Err(Error::Conflict));
-        }
-        assert!(!changes.has_changed().unwrap());
-        assert!(notices.try_recv().is_err());
-        assert!(!hub.computer_on());
-        assert_eq!(hub.store().hub_settings().unwrap(), stored);
-        assert_eq!(api.current().snapshot().await.unwrap().auto_update, Some(true));
     }
 
     fn service(hub: &Arc<Hub>) -> (Service, watch::Sender<bool>) {
         revocable_service(hub.clone(), &hub.updates.clients.connection())
     }
 
-    fn context(key: u8, deadline: Instant) -> Context {
-        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap();
-        let id = OperationId::new(vec![key], now.as_millis().try_into().unwrap()).unwrap();
+    fn context(deadline: Instant) -> Context {
         let method = ClientToHub::spec().method("HubSwitches.set").unwrap();
-        let input = rrpc::encode((Switch::Computer, true)).unwrap();
-        Context::incoming(method, deadline, Some(id), &input, None, false).unwrap()
+        Context::incoming(method, deadline, None, false).unwrap()
     }
 
-    async fn set(service: &Service, cx: Context) -> Result<Reply<SetOutcome>> {
+    async fn set(service: &Service, cx: Context) -> Result<SetOutcome> {
         service.set(cx, Switch::Computer, true).await?.into_reply()
     }
 
     #[tokio::test]
-    async fn losing_access_in_the_writer_queue_prevents_the_edit_and_replay() {
+    async fn losing_access_in_the_writer_queue_prevents_the_edit() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let (active, _registered) = service(&hub);
         let before = hub.store().hub_settings().unwrap();
-        let edit = context(1, Instant::now() + WAIT);
-        assert_eq!(set(&active, context(2, Instant::now())).await, Err(Error::Timeout));
+        let edit = context(Instant::now() + WAIT);
+        assert_eq!(set(&active, context(Instant::now())).await, Err(Error::Timeout));
         for revoke in [false, true] {
             let (caller, registration) = service(&hub);
             let mut call = std::pin::pin!(set(&caller, edit.clone()));
@@ -213,35 +166,12 @@ mod tests {
             assert!(!hub.computer_on());
         }
         let (caller, revoked) = service(&hub);
-        assert_eq!(set(&active, edit.clone()).await.unwrap().value, SetOutcome::Saved);
+        assert!(matches!(set(&active, edit.clone()).await, Ok(SetOutcome::Saved(_))));
         revoked.send_replace(true);
         assert_eq!(set(&caller, edit).await, Err(Error::Unauthorized));
         let method = ClientToHub::spec().method("HubSwitches.current").unwrap();
-        let cx = Context::incoming(method, Instant::now() + WAIT, None, &[], None, false).unwrap();
+        let cx = Context::incoming(method, Instant::now() + WAIT, None, false).unwrap();
         assert_eq!(caller.current(cx).await.err(), Some(Error::Unauthorized));
-    }
-
-    #[tokio::test]
-    async fn a_queued_patch_on_six_also_needs_its_original_registration() {
-        let dir = tempfile::tempdir().unwrap();
-        let hub = hub_in(dir.path());
-        let before = hub.store().hub_settings().unwrap();
-        for revoke in [false, true] {
-            let (caller, registration) = service(&hub);
-            let mut call = std::pin::pin!(hub.configure(caller.access, Switch::Computer.change(true)));
-            {
-                let _writer = hub.store().holding_writes();
-                assert!(call.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
-                if revoke {
-                    registration.send_replace(true);
-                }
-                drop(registration);
-            }
-            let error = if revoke { Error::Unauthorized } else { Error::Unavailable };
-            assert_eq!(timeout(WAIT, call).await.unwrap().map_err(|e| failure(e.code)), Err(error));
-            assert_eq!(hub.store().hub_settings().unwrap(), before);
-            assert!(!hub.computer_on());
-        }
     }
 
     #[tokio::test]
@@ -252,9 +182,9 @@ mod tests {
         let mut feed = hub.subscribe_feed();
         let mut changes = hub.switch_changes.subscribe();
         let (caller, revoke) = service(&hub);
-        let edit = context(3, Instant::now() + WAIT);
-        let pending = edit.clone();
-        let call = tokio::spawn(async move { set(&caller, pending).await });
+        let edit = context(Instant::now() + WAIT);
+
+        let call = tokio::spawn(async move { set(&caller, edit).await });
         timeout(WAIT, entered.notified()).await.unwrap();
         revoke.send_replace(true);
         call.abort();
@@ -268,8 +198,5 @@ mod tests {
         let HubNotice::HubSettings(saved) = notice.as_ref() else { panic!() };
         assert_eq!(saved.computer_on, Some(true));
         hub.hub_configure(Switch::Computer.change(false)).await.unwrap();
-        let (replacement, _registered) = service(&hub);
-        assert_eq!(set(&replacement, edit).await, Ok(Reply::committed(SetOutcome::Saved, saved.rev.get())));
-        assert!(!hub.computer_on());
     }
 }

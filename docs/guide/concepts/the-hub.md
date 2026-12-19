@@ -21,7 +21,7 @@ The local hub starts by itself when the app, or the command line, needs it. The 
 - **The queue sends without you.** A prompt queued for when the agent finishes is the hub's, so it sends with the app closed.
 - **Nothing typed is lost.** The hub keeps what's in each composer, files and all, and ordinary answers you were typing to questions. Secret answers stay only in the window until submitted. It's there when the app opens again.
 - **Every client shows the same thing.** What's read, what's queued and where each pull request stands are the hub's record, so the app on every device agrees.
-- **An update doesn't stop anything.** The app restarts the hub on the new version, and running agents carry on. [Updates](../reference/updates.md) says how.
+- **Agents keep working through an [update](../reference/updates.md).** The app restarts its local hub even if you quit to install the update. Choose **Stop Hub and Quit** to stop the agents and leave the hub off.
 
 ## In the menu bar
 

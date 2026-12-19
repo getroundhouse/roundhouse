@@ -25,7 +25,7 @@ impl AppView {
         let hub = match self.linking() {
             Linking::Ready => true,
             Linking::Connecting | Linking::Stopped(_) => self.pane_to_draw().is_some(),
-            Linking::Failed(_) | Linking::AcrossABreak(_) => false,
+            Linking::Failed(_) => false,
         };
         self.home_showing() && !self.settings_open() && hub
     }

@@ -61,7 +61,10 @@ pub(crate) fn finish_during_restart(daemon: &mut TestDaemon, client: Connection,
     assert!(client.hub_status().unwrap().keeps_workers, "so the app knows it can restart this hub at once");
     drop(client);
 
-    restart(daemon);
+    let desktop = local_hub::connect_running(&daemon.paths(), "desktop").unwrap();
+    desktop.restart_and_wait().unwrap();
+    assert!(!local_hub::is_running(&daemon.paths()), "the old hub still holds the process lock");
+    wait_for_the_hub_to_go(daemon);
     assert!(is_alive(agent), "the restart left the agent running");
     go.open();
     wait_until("the agent to send its result with the hub gone", || finished.exists());

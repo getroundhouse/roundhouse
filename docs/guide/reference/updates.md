@@ -5,9 +5,11 @@ The app updates itself, and updating never stops a running agent unless you choo
 ## What an update does
 
 1. **The app downloads an update in the background.** Copper dots and a percentage at the bottom of the sidebar show how much has arrived. The app verifies the download before the `Update ready` card appears.
-2. **It installs when you quit, or when you click `Restart to update`,** which opens the app again. On a Mac that keeps Roundhouse in the menu bar, or Windows that keeps it in the system tray, quitting is Quit Roundhouse in its item there. Agents keep running meanwhile, since the hub outlives the app.
-3. **The new app restarts the hub at once,** even with agents at work. That stops no agent: each carries on where it was, on the version it started with. It does close every [browser session](../concepts/the-browser.md#each-workspace-has-its-own-session), so an agent that had signed in to a site signs in again.
+2. **Choose `Restart to update` or quit Roundhouse.** If Roundhouse stays in the menu bar or system tray when you close its window, choose Quit Roundhouse from its menu there. The app saves pending changes and waits for the local hub to finish setup scripts and requests before installing.
+3. **The new version starts the hub again.** `Restart to update` also opens the window. Quit leaves the window closed. Each running agent carries on with its original worker. Restarting the hub closes [browser sessions](../concepts/the-browser.md#each-workspace-has-its-own-session), so an agent may need to sign in again.
 4. **Each workspace moves to the new version by itself,** once nothing is at work in it.
+
+**Stop Hub and Quit** stops the agents and installs the update with the hub left off. A desktop update leaves a hub on another machine, a service and a hub you started by hand alone.
 
 Right after two changes close together in how the hub talks to its agents, an update comes in two steps, so neither stops an agent. The first is the version just before the second change, and once every workspace has moved to it, the newest version downloads by itself, to install the next time you quit or restart to update.
 
@@ -54,6 +56,8 @@ A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-se
 `roundhouse hub update`, on the hub's machine, does the same from a terminal. [Keep a server's hub up to date](../guides/keep-a-servers-hub-up-to-date.md) says when the app counts as in use, and how to have the hub wait for you instead.
 
 ## Problems
+
+If the app and a running hub can no longer talk to each other after a manual install, use a compatible build on the hub's machine to stop it. Stopping the hub ends running agents. Open the updated app again to start its own hub. For a service, [update it on its machine](../guides/keep-a-servers-hub-up-to-date.md).
 
 A problem updating shows in the build's place at the bottom of the sidebar. Point at it for all of what it says, and the detail.
 

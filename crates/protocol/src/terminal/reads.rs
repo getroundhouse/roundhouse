@@ -80,12 +80,12 @@ pub enum ReadFailure {
 
 #[rrpc::service]
 pub trait Terminals {
-    #[rpc(timeout = RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn rows(request: TerminalRows) -> Query<ReadResult<TerminalRowsReply>>;
 
-    #[rpc(timeout = RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn bounds(request: TerminalBounds) -> Query<ReadResult<TerminalBoundsReply>>;
 
-    #[rpc(timeout = RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn text(request: TerminalText, continuing: Option<Rev>) -> Query<ReadResult<SelectionPage>>;
 }

@@ -1,11 +1,9 @@
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use parking_lot::Mutex;
-use rrpc_core::{Error, Link, Opening, OperationId, Pending, Request, Result, Task};
+use rrpc_core::{Error, Link, Opening, Pending, Request, Result, Task};
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
-use uuid::Uuid;
 
 use crate::{Limits, Transport};
 
@@ -80,14 +78,6 @@ impl Session {
 }
 
 impl Link for Session {
-    fn identity(&self, key: Option<Vec<u8>>) -> Result<OperationId> {
-        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_err(|_| Error::Internal)?;
-        OperationId::new(
-            key.unwrap_or_else(|| Uuid::new_v4().as_bytes().to_vec()),
-            u64::try_from(now.as_millis()).map_err(|_| Error::Internal)?,
-        )
-    }
-
     fn enqueue(&self, request: Request) -> Result<Pending<Vec<u8>>> {
         self.submit(request)
     }

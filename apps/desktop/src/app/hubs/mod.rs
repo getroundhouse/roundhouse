@@ -6,4 +6,4 @@ pub(crate) use host::{
 };
 
 #[cfg(test)]
-pub(in crate::app) mod tests;
+pub(crate) mod tests;

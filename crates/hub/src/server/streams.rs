@@ -19,10 +19,6 @@ pub(super) fn serve(
 ) -> impl Future<Output = ()> + use<> {
     let (greeting, revoked) = (hello.greeting(), hello.client.revoked());
     let durable = hello.durable;
-    let server = hello.projects.map(|compression| {
-        let server = super::projects::server(hub.clone(), &connection);
-        (server, compression)
-    });
     let handle = move |read: Result<protocol::frame::Invocation<ClientRequest>, serde_json::Error>, id| {
         let (hub, connection, greeting, revoked) = (hub.clone(), connection.clone(), greeting.clone(), revoked.clone());
         async move {
@@ -41,23 +37,14 @@ pub(super) fn serve(
     };
     async move {
         if durable {
-            connection_rpc::serve_with(
+            connection_rpc::serve(
                 dialed,
                 |call: &protocol::frame::Invocation<ClientRequest>| call.request.route(),
                 handle,
-                server.as_ref().map(|_| rrpc_iroh::PREFIX),
-                move |send, recv| {
-                    let server = server.clone();
-                    async move {
-                        if let Some((server, compression)) = server {
-                            let _ = rrpc_iroh::serve_stream(server, send, recv, compression).await;
-                        }
-                    }
-                },
             )
             .await;
         } else {
-            // Goes at client protocol 8 if 7 requires operation IDs. Clients on 6 send bare requests.
+            // Goes at client protocol 8. Client 6 sends bare requests without durable retries.
             connection_rpc::serve(dialed, ClientRequest::route, move |read, id| {
                 handle(read.map(|request| protocol::frame::Invocation { request, id: None, operation_id: None }), id)
             })

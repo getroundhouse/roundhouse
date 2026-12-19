@@ -64,7 +64,7 @@ impl Closer {
 
     /// Goes at client protocol 7. Use the same endpoint and the address captured at negotiation.
     pub async fn companion(&self, hub: &HubAddress) -> Result<Selected, DialError> {
-        let protocols = [ClientProtocol::V6.alpn(), ClientProtocol::Admin1.alpn()];
+        let protocols = [ClientProtocol::V6.alpn()];
         let connection = dial_paired(&self.0, hub, &protocols, false).await?;
         Selected::on(connection, hub).await
     }
@@ -76,13 +76,11 @@ impl Closer {
     }
 }
 
-/// Application dials can recover from a version mismatch. Explicit admin dials skip the application.
 #[derive(Clone, Copy)]
 pub enum Offer {
     Application,
     /// A caller that takes the JSON streams apart.
     Control,
-    Admin,
 }
 
 impl Offer {
@@ -90,8 +88,7 @@ impl Offer {
         let protocols = match self {
             // Goes at client protocol 7. Keep 6 for a hub that doesn't yet offer 7.
             Self::Application => ClientProtocol::SUPPORTED,
-            Self::Control => &[ClientProtocol::V6, ClientProtocol::Admin1, ClientProtocol::Legacy][..],
-            Self::Admin => ClientProtocol::ADMIN,
+            Self::Control => &[ClientProtocol::V6, ClientProtocol::Legacy][..],
         };
         protocols.iter().map(|protocol| protocol.alpn()).collect()
     }
@@ -113,21 +110,19 @@ impl Negotiated {
 pub enum Selected {
     Application { connection: Connection, address: HubAddress },
     Client(Dialed),
-    Admin(Connection),
 }
 
 impl Selected {
     pub fn connection(&self) -> &Connection {
         match self {
             Self::Client(dialed) => &dialed.connection,
-            Self::Application { connection, .. } | Self::Admin(connection) => connection,
+            Self::Application { connection, .. } => connection,
         }
     }
 
     async fn on(connection: Connection, address: &HubAddress) -> Result<Self, DialError> {
         match ClientProtocol::selected(connection.alpn()) {
             Some(ClientProtocol::V6 | ClientProtocol::Legacy) => open(connection).await.map(Self::Client),
-            Some(ClientProtocol::Admin1) => Ok(Self::Admin(connection)),
             Some(ClientProtocol::V7) => Ok(Self::Application { connection, address: address.clone() }),
             None => Err(TransportError::Dial("unexpected client protocol".into()).into()),
         }

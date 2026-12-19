@@ -1,12 +1,9 @@
 use client_core::{ClientError, OlderSide};
 use local_hub::service::Manager;
-use protocol::client::HubStatus;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unconnected {
     Failed(ConnectionFailure),
-    /// This machine's hub is running, and there's a real protocol break between it and this app.
-    AcrossABreak(HubStatus),
     Stopped(StoppedHub),
 }
 

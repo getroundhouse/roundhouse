@@ -38,7 +38,20 @@ impl<K> Clone for Job<K> {
     }
 }
 
+impl<K: JobKind> Default for Job<K> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl<K: JobKind> Job<K> {
+    pub fn new() -> Self {
+        Self::from_id(*uuid::Uuid::new_v4().as_bytes())
+    }
+
+    pub fn from_id(id: [u8; 16]) -> Self {
+        Self { id, kind: PhantomData }
+    }
+
     pub fn run(&self) -> Run {
         Run { id: self.id, kind: K::KIND.to_owned() }
     }

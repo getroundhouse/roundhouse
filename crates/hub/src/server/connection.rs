@@ -86,7 +86,6 @@ pub(crate) async fn serve_dialed(
     (send, recv): (connection_iroh::SendStream, connection_iroh::RecvStream),
 ) {
     let versions = match protocol {
-        ClientProtocol::Admin1 => return super::rpc::admin(hub, client, connection, (send, recv)).await,
         ClientProtocol::V7 => return super::rpc::client(hub, client, connection, (send, recv)).await,
         // Goes at client protocol 8. Only the versioned ALPN for 6 fixes the JSON version before Hello.
         ClientProtocol::V6 => protocol::versions::Versions::only(6),
@@ -208,7 +207,7 @@ where
             HelloAction::Handle(handled) => {
                 let read = unreadable.map_or(Ok(handled), Err);
                 let mut greeting = hello.greeting();
-                // Goes at client protocol 8 if 7 requires operation IDs. A client on 6 can omit them.
+                // Goes at client protocol 8. Client 6 negotiates durable retries in Hello.
                 if hello.durable {
                     greeting.operation_id = operation_id;
                 }

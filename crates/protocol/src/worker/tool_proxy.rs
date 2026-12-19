@@ -15,6 +15,6 @@ pub enum ListenOutcome {
 #[rrpc::service]
 pub trait ToolProxy {
     /// Prefer the remembered port on first bind. Later calls return the live listener.
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT)]
     fn listen(preferred: Option<NonZeroU16>) -> Command<ListenOutcome>;
 }

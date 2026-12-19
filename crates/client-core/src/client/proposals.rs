@@ -76,11 +76,11 @@ mod tests {
             let after = Instant::now();
             let Query { request, respond } = checks.recv_timeout(HISTORY_TIMEOUT).unwrap();
             assert_eq!(request.method.name, "Proposals.revisions");
-            assert_eq!(request.method.kind, rrpc::Kind::Query(rrpc::Retry::Safe));
+            assert_eq!(request.method.kind, rrpc::Kind::Query);
             assert_eq!(request.method.timeout, Some(HISTORY_TIMEOUT));
             assert!((before + HISTORY_TIMEOUT..=after + HISTORY_TIMEOUT).contains(&request.deadline.unwrap()));
             assert_eq!(request.input, rrpc::encode((&at, from, limit)).unwrap());
-            respond.send(outcome.and_then(|value| rrpc::encode(rrpc::Reply::new(value)))).unwrap();
+            respond.send(outcome.and_then(rrpc::encode)).unwrap();
             pending.wait()
         };
 

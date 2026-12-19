@@ -107,14 +107,10 @@ impl Hub {
             | Saved::ArchiveAfterTurn(_)
             | Saved::NeedsForce(_)
             | Saved::Deleted
-            | Saved::Project(_)
-            | Saved::Rename(_)
-            | Saved::Switch(_)
             | Saved::Added(_)
             | Saved::Prepared(_)
             | Saved::Workspace(_)
             | Saved::Session(_)
-            | Saved::Title(_)
             | Saved::Draft
             | Saved::Sent(_)
             | Saved::FollowedChat(..)

@@ -1,49 +1,7 @@
-//! A hub's settings, as a client changes them and as the hub answers with them, spelled out. A setting a hub says
-//! nothing of, such as one an older hub doesn't have, is left not known.
+use protocol::client::ClientResponse;
+use protocol::model::{GithubSettings, HubSettings, Rev};
 
-use protocol::client::{ClientRequest, ClientResponse, admin};
-use protocol::model::{GithubSettings, HubSettings, HubSettingsChange, Rev};
-
-use super::{answered, asked};
-
-/// Says only the settings it changes.
-fn configures(settings: HubSettingsChange, expected: &str) {
-    asked(ClientRequest::HubConfigure(admin::HubConfigure { settings }), expected);
-}
-
-#[test]
-fn every_change_to_the_hubs_settings_keeps_its_form() {
-    let unchanged = HubSettingsChange::default;
-    configures(
-        HubSettingsChange { keep_awake: Some(false), ..unchanged() },
-        r#"{"method":"hub_configure","keep_awake":false}"#,
-    );
-    configures(
-        HubSettingsChange { allow_asked_in_full_access: Some(true), ..unchanged() },
-        r#"{"method":"hub_configure","allow_asked_in_full_access":true}"#,
-    );
-    configures(
-        HubSettingsChange { browser_on: Some(true), ..unchanged() },
-        r#"{"method":"hub_configure","browser_on":true}"#,
-    );
-    configures(
-        HubSettingsChange { computer_on: Some(true), ..unchanged() },
-        r#"{"method":"hub_configure","computer_on":true}"#,
-    );
-    configures(
-        HubSettingsChange { codex_apps_on: Some(true), ..unchanged() },
-        r#"{"method":"hub_configure","codex_apps_on":true}"#,
-    );
-    configures(
-        HubSettingsChange { auto_update: Some(false), ..unchanged() },
-        r#"{"method":"hub_configure","auto_update":false}"#,
-    );
-    configures(
-        HubSettingsChange { local_project_github: Some(true), ..unchanged() },
-        r#"{"method":"hub_configure","local_project_github":true}"#,
-    );
-    configures(unchanged(), r#"{"method":"hub_configure"}"#);
-}
+use super::answered;
 
 #[test]
 fn a_hubs_settings_keep_their_form() {

@@ -70,7 +70,23 @@ async fn the_worker_reaches_its_instance_while_a_client_waits_for_the_hub_to_sta
     let (worker, ticket) = worker(&hub.incoming).await;
     let client = listed(dir.path()).await;
     let mut waiting = client.dial(&dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE)).await.unwrap();
-    write_frame(&mut waiting.send, &ClientFrame { id: 1, request: ClientRequest::HubStatus }).await.unwrap();
+    write_frame(
+        &mut waiting.send,
+        &ClientFrame {
+            id: 1,
+            request: ClientRequest::Hello(protocol::client::Hello {
+                protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
+                oldest_protocol_version: None,
+                client: "desktop".into(),
+                device: None,
+                streams: false,
+                durable_retries_v1: false,
+                client_7_companion: false,
+            }),
+        },
+    )
+    .await
+    .unwrap();
 
     assert!(worker.dial_v7().await.is_err(), "the shipped listener must not negotiate Worker 7");
     let connection = worker.dial().await.unwrap();
@@ -85,7 +101,7 @@ async fn the_worker_reaches_its_instance_while_a_client_waits_for_the_hub_to_sta
 
     let serving = endpoints.serve_clients(hub.clone()).unwrap();
     let answer: HubFrame = timeout(WITHIN, read_frame(&mut waiting.recv)).await.unwrap().unwrap();
-    assert!(matches!(answer, HubFrame::Reply { id: 1, outcome: ReplyOutcome::Response(ClientResponse::HubStatus(_)) }));
+    assert!(matches!(answer, HubFrame::Reply { id: 1, outcome: ReplyOutcome::Response(ClientResponse::Hello(_)) }));
     serving.abort();
     endpoints.close().await;
 }

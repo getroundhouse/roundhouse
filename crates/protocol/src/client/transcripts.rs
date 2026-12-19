@@ -178,11 +178,11 @@ pub trait Transcripts {
     fn outline(session: SessionId, cursor: Option<OutlineCursor>) -> Snapshot<OutlineOutcome>;
 
     /// Keep all pages at one boundary, including the decision to check spelling.
-    #[rpc(timeout = SEARCH_TIMEOUT, retry = safe)]
+    #[rpc(timeout = SEARCH_TIMEOUT)]
     fn search(search: Search, cursor: Option<Cursor>) -> Query<SearchOutcome>;
 
     /// Zero selects the best match. Newer messages win ties, then higher chat IDs and sequences.
-    #[rpc(timeout = RPC_TIMEOUT, retry = safe)]
+    #[rpc(timeout = RPC_TIMEOUT)]
     fn preview(search: Search, mode: Spelling, group: Group, offset: u64) -> Query<PreviewOutcome>;
 }
 

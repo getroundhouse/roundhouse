@@ -1,4 +1,4 @@
-use crate::{Call, Context, Error, Kind, Message, Reply, Response, Result, Retry, encode};
+use crate::{Call, Context, Error, Kind, Message, Response, Result, encode};
 
 /// Only the decision returned by a handler can hand off its place in the order.
 pub type HandlerResult<T> = Result<Completion<T>>;
@@ -7,17 +7,13 @@ pub type HandlerResult<T> = Result<Completion<T>>;
 pub struct Completion<T>(Decision<T>);
 
 enum Decision<T> {
-    Local(Reply<T>),
+    Local(T),
     Forward(Box<Call<T>>),
 }
 
 impl Context {
     pub fn reply<T>(&self, value: T) -> HandlerResult<T> {
-        Ok(Reply::new(value).into())
-    }
-
-    pub fn committed<T>(&self, value: T, revision: u64) -> HandlerResult<T> {
-        Ok(Reply::committed(value, revision).into())
+        Ok(Completion(Decision::Local(value)))
     }
 
     /// Authorize the destination before returning this instruction. The generated dispatcher
@@ -27,15 +23,8 @@ impl Context {
     }
 }
 
-impl<T> From<Reply<T>> for Completion<T> {
-    fn from(reply: Reply<T>) -> Self {
-        Self(Decision::Local(reply))
-    }
-}
-
 impl<T: Message> Completion<T> {
-    /// A forwarding instruction has no local result and cannot serve as a receipt.
-    pub fn into_reply(self) -> Result<Reply<T>> {
+    pub fn into_reply(self) -> Result<T> {
         match self.0 {
             Decision::Local(reply) => Ok(reply),
             Decision::Forward(_) => Err(Error::Unsupported),
@@ -48,10 +37,9 @@ impl<T: Message> Completion<T> {
             Decision::Local(reply) => Ok(Response::Reply(encode(reply)?)),
             Decision::Forward(call) => {
                 let request = call.request.as_ref().map_err(|e| *e)?;
-                if !matches!(kind, Kind::Command(Retry::Safe | Retry::Never) | Kind::Query(Retry::Safe | Retry::Never))
+                if !matches!(kind, Kind::Command | Kind::Query)
                     || kind != request.method.kind
                     || !request.method.ordered
-                    || request.id.is_some()
                     || key.is_none()
                 {
                     return Err(Error::Unsupported);

@@ -78,7 +78,7 @@ fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub.sock");
     let newer = HelloReply {
-        rrpc: protocol::client::Rrpc::default(),
+        client_7_companion: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: CLIENT_PROTOCOL_VERSION + 1,
@@ -99,10 +99,11 @@ fn a_hub_that_goes_before_its_reply_to_stop_gets_out_has_stopped() {
     let socket = dir.path().join("hub.sock");
     let asked = stand_in_hub::listen(&socket, |_| Does::HangsUp);
 
-    stop_hub_by(|| stand_in_hub::open_at(&socket).map(HubAdmin::over)).unwrap();
+    stand_in_hub::connect_at(&socket, "test").unwrap().stop_hub().unwrap();
 
-    let first = asked.recv_timeout(Duration::from_secs(10)).unwrap();
-    assert!(matches!(first, ClientRequest::HubShutdown), "it was asked to stop: {first:?}");
+    let next = || asked.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(matches!(next(), ClientRequest::Hello(_)));
+    assert!(matches!(next(), ClientRequest::HubShutdown));
 }
 
 struct Gone;
@@ -215,7 +216,7 @@ fn a_prepared_edit_reuses_its_id_and_never_goes_to_a_hub_without_durable_retries
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 hub_version: "test".into(),
                 streams: false,
-                rrpc: protocol::client::Rrpc::default(),
+                client_7_companion: false,
                 durable_retries_v1: durable,
             })),
         };

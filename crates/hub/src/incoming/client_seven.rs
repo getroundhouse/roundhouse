@@ -102,16 +102,17 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     assert_eq!(project.id.as_str(), "r");
     let (mut held, _reader) = wire.open_bi().await.unwrap();
     assert_eq!(held.id().index(), 1, "only the subscription opened a stream");
-    held.write_all(b"r").await.unwrap();
+    held.write_all(&[0]).await.unwrap();
 
     // A later call and the live update can both finish past an incomplete stream.
     let name = "Project-".repeat(12 * 1024);
     let size = u64::try_from(name.len()).unwrap();
     let before = wire.stats();
-    let rename = client.prepare_project_rename(Rename { project: project.id.clone(), name: name.clone() }).unwrap();
-    let renamed = client.start(move |c| Ok(c.send_project_rename(&rename)?)).recv().await.unwrap();
-    assert_eq!(renamed.value, RenameOutcome::Renamed { name: name.clone() });
-    let changed = projects_through(watch.clone(), Rev::new(renamed.revision.unwrap())).await;
+    let rename = Rename { project: project.id.clone(), name: name.clone() };
+    let renamed = client.start(move |c| Ok(c.send_project_rename(rename)?)).recv().await.unwrap();
+    let RenameOutcome::Renamed(renamed) = renamed else { panic!() };
+    assert_eq!(renamed.value, name);
+    let changed = projects_through(watch.clone(), Rev::new(renamed.revision)).await;
     assert_eq!(changed.projects[0].name, name);
     let after = wire.stats();
     assert!((1..size).contains(&(after.udp_tx.bytes - before.udp_tx.bytes)));

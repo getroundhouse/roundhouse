@@ -13,18 +13,14 @@ pub(crate) struct Method {
     pub response: TokenStream,
     pub reader: Option<TokenStream>,
     pub refusal: bool,
-    pub dedup: bool,
-    pub key: Option<Expr>,
     pub order: Option<TokenStream>,
-    pub events: Option<TokenStream>,
+    pub events: Option<(TokenStream, TokenStream)>,
 }
 
 #[derive(Default)]
 struct Options {
     timeout: Option<Expr>,
-    retry: Option<Ident>,
     processing: Option<Ident>,
-    key: Option<Expr>,
     order: Option<Expr>,
 }
 
@@ -75,8 +71,6 @@ impl Method {
             response: quote!(),
             reader: None,
             refusal: false,
-            dedup: false,
-            key: None,
             order: None,
             events: None,
         };
@@ -99,24 +93,30 @@ impl Method {
             return Err(Error::new_spanned(outer, "expected Command or Query"));
         }
         let timeout = opts.timeout.ok_or_else(|| Error::new_spanned(&self.name, "missing timeout"))?;
-        let retry = match opts.retry.as_ref().map(ToString::to_string).as_deref() {
-            Some("safe") => quote!(Safe),
-            Some("never") => quote!(Never),
-            Some("deduplicated") if outer == "Command" => {
-                self.dedup = true;
-                quote!(Deduplicated)
-            }
-            _ => return Err(Error::new_spanned(&self.name, "missing or invalid retry policy")),
-        };
-        if opts.key.is_some() && !self.dedup {
-            return Err(Error::new_spanned(&self.name, "key requires deduplicated"));
-        }
-        self.kind = quote!(::rrpc::Kind::#outer(::rrpc::Retry::#retry));
+        self.kind = quote!(::rrpc::Kind::#outer);
         self.timeout = quote!(Some(#timeout));
         self.response = quote!(#value);
-        self.key = opts.key;
+
         self.order = ordering(opts.order)?;
         Ok(())
+    }
+
+    fn topic(
+        &self,
+        service: &Ident,
+        event: &Type,
+        position: &TokenStream,
+        processing: &TokenStream,
+    ) -> (TokenStream, TokenStream) {
+        let id = format!("{service}.{}", self.name);
+        let policy = quote!(::rrpc::EventPolicy {method:#id,processing: ::rrpc::Processing::#processing});
+        let (inputs, args) = (&self.inputs, &self.args);
+        let signature = quote! {
+            (#(#args:#inputs),*) -> ::rrpc::Topic<#event, #position> {
+                ::rrpc::Topic::new(#policy,::rrpc::encode((#(&#args,)*)))
+            }
+        };
+        (signature, policy)
     }
 
     fn subscription(&mut self, opts: Options, service: &Ident) -> Result<()> {
@@ -145,8 +145,8 @@ impl Method {
         }
         let (response, read, admitted) = if recovery == "Events" {
             let processing = match opts.processing.as_ref().map(ToString::to_string).as_deref() {
-                None | Some("best_effort" | "at_most_once") if opts.order.is_some() => {
-                    return Err(Error::new_spanned(&self.name, "ordered events require at_least_once or exactly_once"));
+                _ if opts.order.is_some() => {
+                    return Err(Error::new_spanned(&self.name, "ordering is only for calls"));
                 }
                 None | Some("best_effort") => quote!(BestEffort),
                 Some("at_most_once") => quote!(AtMostOnce),
@@ -155,17 +155,11 @@ impl Method {
                 _ => return Err(Error::new_spanned(recovery, "unknown processing policy")),
             };
             self.kind = quote!(::rrpc::Kind::Events(::rrpc::Processing::#processing));
-            let order = ordering(opts.order)?.map_or_else(|| quote!(None), |order| quote!(Some(|item: &#s| #order)));
-            let id = format!("{service}.{}", self.name);
-            self.events = Some(quote! {
-                ->::rrpc::EventPolicy<#s>{
-                    ::rrpc::EventPolicy{method:#id,processing: ::rrpc::Processing::#processing,ordering:#order}
-                }
-            });
+            self.events = Some(self.topic(service, s, &u, &processing));
             (quote!(EventFeed), quote!(EventRead), quote!(AdmittedEvents))
         } else {
             if opts.processing.is_some() || opts.order.is_some() {
-                return Err(Error::new_spanned(recovery, "only Events takes processing or timeline ordering"));
+                return Err(Error::new_spanned(recovery, "only Events takes processing"));
             }
             self.kind = quote!(::rrpc::Kind::#recovery);
             (quote!(Feed), quote!(Read), quote!(AdmittedRead))
@@ -191,10 +185,6 @@ fn options(attr: &syn::Attribute, subscription: bool) -> Result<Options> {
     attr.parse_nested_meta(|m| {
         if opts.timeout.is_none() && m.path.is_ident(if subscription { "read_timeout" } else { "timeout" }) {
             opts.timeout = Some(m.value()?.parse()?);
-        } else if !subscription && m.path.is_ident("retry") && opts.retry.is_none() {
-            opts.retry = Some(m.value()?.parse()?);
-        } else if !subscription && m.path.is_ident("key") && opts.key.is_none() {
-            opts.key = Some(m.value()?.parse()?);
         } else if subscription && m.path.is_ident("processing") && opts.processing.is_none() {
             opts.processing = Some(m.value()?.parse()?);
         } else if m.path.is_ident("ordering") && opts.order.is_none() {
@@ -253,11 +243,9 @@ mod tests {
     use super::Method;
 
     #[test]
-    fn strict_steps_require_retained_predecessors() {
+    fn only_calls_can_declare_ordering() {
         let service = parse_quote!(Press);
-        for (policy, retained) in
-            [("best_effort", false), ("at_most_once", false), ("at_least_once", true), ("exactly_once", true)]
-        {
+        for policy in ["best_effort", "at_most_once", "at_least_once", "exactly_once"] {
             let processing = Ident::new(policy, proc_macro2::Span::call_site());
             let independent = parse_quote! {
                 #[subscription(processing = #processing)]
@@ -268,7 +256,7 @@ mod tests {
                 #[subscription(processing = #processing, ordering = Edition(*item))]
                 fn output() -> Events<u64, u64>;
             };
-            assert_eq!(Method::parse(ordered, &service).is_ok(), retained, "{policy}");
+            assert!(Method::parse(ordered, &service).is_err());
         }
         let implicit = parse_quote! {
             #[subscription(ordering = Edition(*item))]

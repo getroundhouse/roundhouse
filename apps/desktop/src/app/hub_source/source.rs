@@ -7,7 +7,7 @@ use client_dial::PairedHub;
 use client_endpoint::Route;
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::Build;
-use protocol::client::HubStatus;
+use protocol::client::{HubStart, HubStatus};
 use protocol::model::HubKey;
 use protocol::paths::Paths;
 
@@ -70,9 +70,7 @@ fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
-/// can't keep replacing each other's hub. A newer hub may have written what this app's hub can't open. Older is by
-/// build number, which a build without one never is, or by protocol, which every build has. A hub only takes a client
-/// on its own protocol, so that only counts across a real break.
+/// can't keep replacing each other's hub. A newer hub may have written what this app's hub can't open.
 pub(in super::super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> bool {
     let older_build = matches!((hub.build_number, app_build), (Some(hub), Some(app)) if hub < app);
     hub.on_demand && (older_build || hub.protocol_version < protocol::client::CLIENT_PROTOCOL_VERSION)
@@ -181,6 +179,27 @@ impl HubSource {
         }
     }
 
+    /// The old app can still speak to the hub it started. Only a local hub that keeps workers
+    /// needs a replacement on Quit, even when a paired hub is on screen.
+    pub(in super::super) fn retire_for_update(&self) -> client_core::Result<bool> {
+        let client = match &self.local {
+            LocalTransport::Daemon(_) if !local_hub::is_running(&self.paths) => return Ok(false),
+            LocalTransport::Daemon(_) => local_hub::connect_running(&self.paths, "desktop")?,
+            LocalTransport::Direct(connect) => connect(&"desktop".into())?,
+        };
+        let status = client.hub_status()?;
+        if status.start() != HubStart::OnDemand
+            || matches!((status.build_number, self.build_number), (Some(hub), Some(app)) if hub > app)
+        {
+            return Ok(false);
+        }
+        if !status.keeps_workers {
+            return Err(ClientError::Unexpected("this hub cannot restart without stopping its workers".into()));
+        }
+        client.restart_and_wait()?;
+        Ok(true)
+    }
+
     /// The hub has the last word on whether it's idle, and one that's busy after all is kept. One restarting that's
     /// still finishing, as with a setup script running, is used until it goes.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
@@ -237,11 +256,7 @@ impl Connect for HubSource {
             if !local {
                 return Refused::by(&e, Unconnected::Failed(ConnectionFailure::of(false, &e)));
             }
-            let across = e.is_version_mismatch().then(|| local_hub::admin(&self.paths)?.status());
-            match across {
-                Some(Ok(status)) => Refused::for_a_person(Unconnected::AcrossABreak(status)),
-                Some(Err(_)) | None => Refused::for_a_person(Unconnected::Failed(ConnectionFailure::of(true, &e))),
-            }
+            Refused::for_a_person(Unconnected::Failed(ConnectionFailure::of(true, &e)))
         })
     }
 

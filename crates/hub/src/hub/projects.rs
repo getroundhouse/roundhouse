@@ -1,66 +1,23 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::Instant;
 
 use protocol::client::projects::{Change, Edit, ProjectList, Rename};
-use protocol::client::records::ProjectRename;
-use protocol::client::{ApiError, ClientRequest, ErrorCode, HubNotice};
-use protocol::model::{Project, RpcId};
+use protocol::client::{ApiError, HubNotice};
 use tokio::sync::watch;
 
-use super::{Hub, off_thread};
+use super::Hub;
 use crate::incoming::ClientAccess;
-use crate::retries::digest;
-use crate::store::operations::Operation;
-use crate::store::{RenameKey, Renaming, SavedRename};
-
-impl ClientAccess {
-    /// The operation key has one owner: the key the client was admitted by, which is the device it's on.
-    pub(crate) fn rename_key(
-        &self,
-        key: &[u8],
-        issued_ms: Option<u64>,
-        request: &Rename,
-    ) -> Result<RenameKey, ApiError> {
-        self.authorize()?;
-        if key.is_empty() {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, "A rename needs an operation ID."));
-        }
-        let authenticated = Operation::new(
-            digest(&(&self.key, "project_rename", key))?,
-            digest(&(issued_ms, &request.project, &request.name))?,
-        );
-        // Goes at client protocol 8 once JSON receipts expire. A rollback must find the same rename by ID.
-        // Older clients could omit the device from Hello, leaving the receipt without a caller.
-        let mut historical = Vec::new();
-        if let Ok(text) = std::str::from_utf8(key) {
-            let input = digest(&ClientRequest::ProjectRename(ProjectRename {
-                id: request.project.clone(),
-                name: request.name.clone(),
-            }))?;
-            let legacy = |caller: Option<&str>| {
-                digest(&(caller, "project_rename", None::<&str>, text)).map(|id| Operation::new(id, input))
-            };
-            if issued_ms.is_none() {
-                return Ok(RenameKey { operation: legacy(Some(self.key.as_str()))?, historical: vec![authenticated] });
-            }
-            historical.push(legacy(None)?);
-            historical.push(legacy(Some(self.key.as_str()))?);
-        }
-        let issued = issued_ms.ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "Invalid operation ID."))?;
-        Ok(RenameKey { operation: authenticated.issued(issued), historical })
-    }
-}
+use crate::store::Renaming;
 
 impl Hub {
+    #[cfg(test)]
     pub(crate) async fn apply_rename(
-        self: &Arc<Self>,
+        self: &std::sync::Arc<Self>,
         access: ClientAccess,
         request: Rename,
-        key: Option<RenameKey>,
     ) -> Result<Renaming, ApiError> {
         let hub = self.clone();
-        off_thread(move || hub.rename_on_writer(&access, &request, key.as_ref(), None)).await
+        super::off_thread(move || hub.rename_on_writer(&access, &request, None)).await
     }
 
     /// The blocking task owns both publications even if the caller disappears during commit.
@@ -68,42 +25,14 @@ impl Hub {
         &self,
         access: &ClientAccess,
         request: &Rename,
-        key: Option<&RenameKey>,
         deadline: Option<Instant>,
     ) -> Result<Renaming, ApiError> {
-        let result = self.store.rename_project(request, key, deadline, || access.authorize_registered())?;
+        let result = self.store.rename_project(request, deadline, || access.authorize_registered())?;
         if let Renaming::Applied(project) = &result {
             self.notify(HubNotice::Project(project.as_ref().clone()));
         }
         access.authorize()?;
         Ok(result)
-    }
-
-    /// Goes at client protocol 8. JSON clients expect the current project even when retrying a rename.
-    /// A saved ID alone cannot establish the original revision.
-    pub(crate) async fn rename_for_record(
-        self: &Arc<Self>,
-        access: &ClientAccess,
-        id: Option<&RpcId>,
-        asked: ProjectRename,
-    ) -> Result<Project, ApiError> {
-        let request = Rename { project: asked.id.clone(), name: asked.name };
-        let key = id.map(|id| access.rename_key(id.as_str().as_bytes(), None, &request)).transpose()?;
-        match self.apply_rename(access.clone(), request, key).await? {
-            Renaming::TimedOut => Err(ApiError::new(ErrorCode::Unavailable, "The rename timed out.")),
-            Renaming::Applied(project) => Ok(*project),
-            Renaming::Historical | Renaming::Recorded(SavedRename::Renamed { .. }) => {
-                let current = self.blocking(move |store| store.get_project(&asked.id)).await?;
-                access.authorize()?;
-                Ok(current)
-            }
-            Renaming::Recorded(SavedRename::ProjectMissing) => {
-                Err(ApiError::new(ErrorCode::NotFound, format!("no project {}", asked.id)))
-            }
-            Renaming::Recorded(SavedRename::EmptyName | SavedRename::ControlCharacter) => {
-                Err(ApiError::new(ErrorCode::InvalidRequest, "Give the project a name."))
-            }
-        }
     }
 
     pub(crate) fn project_changes(&self) -> watch::Receiver<()> {

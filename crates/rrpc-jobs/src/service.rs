@@ -74,7 +74,7 @@ pub trait Jobs {
     #[subscription]
     fn output(run: Run) -> Admission<Events<Vec<u8>, u64>, Refusal>;
 
-    #[rpc(timeout=CANCEL,retry=safe)]
+    #[rpc(timeout=CANCEL)]
     fn cancel(run: Run) -> Command<Cancellation>;
 }
 

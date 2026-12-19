@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rrpc_core::{Context, Delivery, Error, Kind, Response, Result, Router, Source};
 use tokio::io::AsyncReadExt;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Semaphore, mpsc};
 use tokio::time::Instant;
 
 use crate::frame::{First, Frame, Start};
@@ -54,9 +54,8 @@ impl Server {
             First::Single(request) => request,
         };
         let (cx, deadline) = self.context(&request, start)?;
-        let is_call = matches!(cx.method().kind, Kind::Command(_) | Kind::Query(_));
-        let open = if is_call { deadline } else { deadline.min(start + self.router.spec.open_timeout) };
-        let cx = cx.with_open_deadline(open.into_std());
+        let is_call = matches!(cx.method().kind, Kind::Command | Kind::Query);
+        let open = Instant::from_std(cx.open_deadline());
         let incremental = cx.incremental();
         let watch = if request.watching {
             Some(self.watches.clone().try_acquire_owned().map_err(|_| Error::Overloaded)?)
@@ -64,14 +63,14 @@ impl Server {
             None
         };
         let response = within(open, self.handle(&request.name, cx, request.input)).await?;
-        let (initial, through, next, accept_by) = match response {
+        let (initial, through, next, accept_by, ack) = match response {
             Response::Pending(result) => {
                 let data = within(deadline, result).await?;
                 return within(deadline, pipe.write(Frame::Reply(data), limit)).await;
             }
             Response::Reply(data) => return within(deadline, pipe.write(Frame::Reply(data), limit)).await,
             Response::Refused(data) => return within(open, pipe.write(Frame::Refused(data), limit)).await,
-            Response::Feed { initial, through, next } => (initial, through, next, open),
+            Response::Feed { initial, through, next, ack } => (initial, through, next, open, ack),
             Response::Deferred { initial, next } => {
                 if is_call {
                     return Err(Error::Malformed);
@@ -82,7 +81,7 @@ impl Server {
                     _ = pipe.recv.read_u8() => return Ok(()),
                     result = within(deadline, initial) => result?,
                 };
-                (initial, through, next, deadline)
+                (initial, through, next, deadline, None)
             }
         };
         if request.minimum.is_some_and(|n| through < n) {
@@ -98,8 +97,12 @@ impl Server {
         }
         drop(initial);
         drop(permit);
-        if let Some(slot) = watch {
-            self.follow(pipe, next, slot, incremental).await?;
+        if let Some(_slot) = watch {
+            let next = next.unwrap_or_else(|| Box::new(|| Box::pin(std::future::pending())));
+            match ack {
+                Some(release) => self.retained(pipe, next, request.minimum, release).await,
+                None => self.follow(pipe, next, incremental, None).await,
+            }?;
         }
         Ok(())
     }
@@ -110,25 +113,20 @@ impl Server {
             return Err(Error::Incompatible);
         }
         let method = spec.method(&request.name)?;
-        let is_call = matches!(method.kind, Kind::Command(_) | Kind::Query(_));
+        let is_call = matches!(method.kind, Kind::Command | Kind::Query);
         if is_call && (request.watching || request.minimum.is_some()) {
             return Err(Error::Malformed);
         }
         let budget = method.timeout.unwrap_or(spec.read_timeout).min(request.remaining);
         let deadline = start.checked_add(budget).ok_or(Error::Malformed)?;
-        let incremental = request.incremental.unwrap_or(false);
-        if incremental && (!request.watching || !matches!(method.kind,Kind::Events(p) if p.retained())) {
+        let incremental = request.incremental;
+        if incremental && (!request.watching || !matches!(method.kind, Kind::Events(_))) {
             return Err(Error::Unsupported);
         }
-        let cx = Context::incoming(
-            method,
-            deadline.into_std(),
-            request.id.clone(),
-            &request.input,
-            request.minimum,
-            request.watching,
-        )?
-        .with_incremental(incremental);
+        let open = if is_call { deadline } else { start.checked_add(spec.open_timeout).ok_or(Error::Malformed)? };
+        let cx = Context::incoming(method, deadline.into_std(), request.minimum, request.watching)?
+            .with_open_deadline(open.into_std())
+            .with_incremental(incremental);
         Ok((cx, deadline))
     }
 
@@ -141,24 +139,60 @@ impl Server {
         self.router.dispatch(name, cx, input).await
     }
 
+    async fn retained(
+        &self,
+        pipe: &mut Pipe,
+        next: Source,
+        saved: Option<u64>,
+        release: rrpc_core::Acknowledge,
+    ) -> Result<()> {
+        // Keep only positions in flight. Neither a blocked write nor a partial acknowledgement
+        // can interrupt the other half of a frame.
+        const WINDOW: usize = 32;
+        let (sent, mut expected) = mpsc::channel(WINDOW);
+        if let Some(n) = saved {
+            sent.try_send(n).map_err(|_| Error::Internal)?;
+        }
+        let mut writer = pipe.writer()?;
+        let result = tokio::select! {
+            result = self.follow(&mut writer, next, true, Some(sent)) => result,
+            result = async {
+                loop {
+                    let (_, cursor): (_, rrpc_core::Cursor) = pipe.next(self.limits).await?;
+                    // A peer can receive a complete frame before our local flush finishes.
+                    // Only wait for a position if the writer already reserved its slot.
+                    if expected.capacity() == WINDOW || expected.recv().await != Some(cursor.through) {
+                        return Err(Error::Malformed);
+                    }
+                    release(cursor)?;
+                }
+            } => result,
+        };
+        pipe.send = writer.send;
+        result
+    }
+
     async fn follow(
         &self,
         pipe: &mut Pipe,
-        next: Option<Source>,
-        _slot: OwnedSemaphorePermit,
+        mut next: Source,
         incremental: bool,
+        sent: Option<mpsc::Sender<u64>>,
     ) -> Result<()> {
-        let mut next = next.unwrap_or_else(|| Box::new(|| Box::pin(std::future::pending())));
         loop {
             let item = tokio::select! {
                 biased;
-                _ = pipe.recv.read_u8() => return Ok(()),
+                _ = pipe.recv.read_u8(), if sent.is_none() => return Ok(()),
                 item = next() => item?,
             };
-            let frame = match item {
-                Delivery::Value(value, through) => Frame::Value(value, through),
-                Delivery::Progress(through) => Frame::Progress(through),
+            let (frame, through) = match item {
+                Delivery::Value(value, through) => (Frame::Value(value, through), through),
+                Delivery::Progress(through) => (Frame::Progress(through), through),
                 Delivery::Replace(_, _) => return Err(Error::Lagged),
+            };
+            let slot = match &sent {
+                Some(sent) => Some(sent.reserve().await.map_err(|_| Error::Disconnected)?),
+                None => None,
             };
             let write =
                 within(Instant::now() + self.limits.io_timeout, pipe.write(frame, self.limits.frame_bytes)).await;
@@ -166,6 +200,9 @@ impl Server {
                 return Err(Error::Lagged);
             }
             write?;
+            if let Some(slot) = slot {
+                slot.send(through);
+            }
         }
     }
 }

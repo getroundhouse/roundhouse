@@ -150,7 +150,7 @@ pub const OPEN_TIMEOUT: Duration = Duration::from_secs(3);
 #[rrpc::service]
 pub trait Machines {
     /// Repeating the same binding returns this child's declaration. Another hub or worker build needs a new child.
-    #[rpc(timeout = OPEN_TIMEOUT, retry = safe)]
+    #[rpc(timeout = OPEN_TIMEOUT)]
     fn open(binding: Binding) -> Command<OpenOutcome>;
 }
 

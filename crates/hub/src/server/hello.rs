@@ -7,7 +7,6 @@ use protocol::client::{
 use protocol::model::ClientDevice;
 use protocol::pairing::device_name_from;
 use protocol::versions::Versions;
-use rrpc_runtime::Compression;
 use tracing::warn;
 
 use crate::incoming::{AdmittedClient, Endpoint};
@@ -32,7 +31,6 @@ pub(super) struct HelloState<'a> {
     /// Whether its hello has found a version of the client protocol both speak.
     greeted: bool,
     pub(super) durable: bool,
-    pub(super) projects: Option<Compression>,
 }
 
 #[derive(Clone)]
@@ -56,7 +54,7 @@ impl<'a> HelloState<'a> {
         versions: Versions,
         dialed: Option<connection_iroh::Connection>,
     ) -> Self {
-        Self { client, said: None, dialed, versions, greeted: false, durable: false, projects: None }
+        Self { client, said: None, dialed, versions, greeted: false, durable: false }
     }
 
     pub(super) fn greeting(&self) -> Greeting {
@@ -70,14 +68,14 @@ impl<'a> HelloState<'a> {
     }
 
     pub(super) fn receive(&mut self, build: Build, request: ClientRequest, in_use: &crate::hub::InUse) -> HelloAction {
-        if self.greeted || works_without_hello(&request) {
+        if self.greeted {
             return HelloAction::Handle(request);
         }
         let (offer, mut reply) = match negotiate(build, &request, self.versions) {
             Ok(agreed) => agreed,
             Err(error) => return HelloAction::Refuse(ReplyOutcome::Error(error)),
         };
-        // Goes at client protocol 8. Only JSON clients negotiate streams, retries, Projects and compression here.
+        // Goes at client protocol 8. Only JSON clients negotiate streams and retries here.
         if !offer.streams {
             self.dialed = None;
         }
@@ -86,16 +84,12 @@ impl<'a> HelloState<'a> {
         reply.durable_retries_v1 = self.durable;
         // Goes at client protocol 8. The client counts on 7. Keep this admission for revocation and
         // count its requests normally. Retiring the hold also makes late activity reports harmless.
-        if offer.rrpc.companion
+        if offer.client_7_companion
             && self.dialed.as_ref().is_some_and(|wire| wire.alpn() == protocol::dialing::ClientProtocol::V6.alpn())
         {
             self.client.counted.take();
             in_use.end();
-            reply.rrpc.companion = true;
-        } else if reply.streams && self.durable && offer.rrpc.projects_v1 {
-            reply.rrpc.projects_v1 = true;
-            reply.rrpc.zstd_v1 = offer.rrpc.zstd_v1 && self.client.endpoint == Endpoint::Relayed;
-            self.projects = Some(if reply.rrpc.zstd_v1 { Compression::Zstd } else { Compression::Plain });
+            reply.client_7_companion = true;
         }
         self.greeted = true;
         if self.client.endpoint == Endpoint::Loopback {
@@ -121,7 +115,7 @@ fn negotiate(build: Build, request: &ClientRequest, offered: Versions) -> Result
         return Err(ApiError::versions_differ(message, hub));
     };
     let reply = HelloReply {
-        rrpc: protocol::client::Rrpc::default(),
+        client_7_companion: false,
         durable_retries_v1: false,
         streams: false,
         protocol_version: chosen,
@@ -146,12 +140,6 @@ fn said_name(hello: &Hello) -> Option<String> {
             None
         }
     }
-}
-
-/// What a client of any version can do, so that a hub it can't otherwise talk to can still be seen and stopped.
-/// Every client is the hub's user, so any gets this.
-fn works_without_hello(request: &ClientRequest) -> bool {
-    matches!(request, ClientRequest::HubStatus | ClientRequest::HubShutdown | ClientRequest::HubRestart)
 }
 
 #[cfg(test)]

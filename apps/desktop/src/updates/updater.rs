@@ -59,11 +59,6 @@ pub fn start(data_dir: &Path, cx: &mut App) {
     {
         return show(problem, cx);
     }
-    cx.on_app_quit(|cx| {
-        install(cx);
-        async {}
-    })
-    .detach();
     keep_up_to_date(manager, keeping, OutOfReach::in_dir(data_dir), reports, cx);
 }
 
@@ -173,7 +168,6 @@ pub(crate) fn own_update(cx: &App) -> OwnUpdate<'_> {
     }
 }
 
-#[cfg(test)]
 pub(crate) fn installs(cx: &App) -> Option<&str> {
     cx.try_global::<Updater>()?.ready.as_ref().map(|info| info.TargetFullRelease.Version.as_str())
 }
@@ -282,36 +276,42 @@ fn record(found: Found, out_of_reach: Duration, cx: &mut App) {
     }
 }
 
-/// Velopack's updater waits for this process to exit, so the app quits first.
-pub(crate) fn restart_to_update(cx: &mut App) {
-    match apply(true, cx) {
-        Some(Ok(())) => {
-            // So quitting doesn't hand it to a second updater, and the card goes as the app does.
-            cx.global_mut::<Updater>().ready = None;
-            cx.update_global::<Shown, _>(|shown, _| shown.ready = None);
-            cx.quit();
-        }
-        Some(Err(e)) => cx.update_global::<Shown, _>(|shown, _| shown.problem = Some(problem(Step::Install, &e))),
-        // The card showed an update that Velopack doesn't have, so pressing it says so rather than do nothing.
-        None => {
-            let nothing = Problem { kind: Kind::Failed(Step::Install), detail: "nothing is downloaded".to_string() };
-            cx.default_global::<Shown>().problem = Some(nothing);
-        }
-    }
+pub const HUB_ONLY: &str = "--start-hub-only";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Relaunch {
+    Desktop,
+    HubOnly,
+    None,
 }
 
-/// Silently, since nobody is there to answer it, and without relaunching, since quitting was asked for.
-fn install(cx: &mut App) {
-    if let Some(Err(e)) = apply(false, cx) {
-        tracing::error!(name: "update.uninstalled", error = %e, "Couldn't install the update");
-    }
+/// Stop offering this download after scheduling it or deferring it to the next check.
+pub(crate) fn clear_ready(cx: &mut App) {
+    cx.global_mut::<Updater>().ready = None;
+    cx.update_global::<Shown, _>(|shown, _| shown.ready = None);
+}
+
+/// Schedule installation only after the old hub has let go of its lock.
+pub(crate) fn install(relaunch: Relaunch, cx: &mut App) -> bool {
+    let failure = match apply(relaunch, cx) {
+        Some(Ok(())) => {
+            clear_ready(cx);
+            return true;
+        }
+        Some(Err(e)) => problem(Step::Install, &e),
+        None => Problem { kind: Kind::Failed(Step::Install), detail: "nothing is downloaded".to_string() },
+    };
+    tracing::error!(name: "update.uninstalled", error = %failure.detail, "Couldn't install the update");
+    cx.default_global::<Shown>().problem = Some(failure);
+    false
 }
 
 /// On Linux the updater runs from inside the `AppImage`'s mount, and goes on after the app quits, so it holds the
 /// mount up.
-pub(super) fn apply(restart: bool, cx: &App) -> Option<Result<(), velopack::Error>> {
+pub(super) fn apply(relaunch: Relaunch, cx: &App) -> Option<Result<(), velopack::Error>> {
     let Some(Updater { manager, ready: Some(info), .. }) = cx.try_global::<Updater>() else { return None };
-    Some(appimage::sharing_mount(|| manager.wait_exit_then_apply_updates(info, true, restart, Vec::<String>::new())))
+    let args = if relaunch == Relaunch::HubOnly { vec![HUB_ONLY.to_owned()] } else { vec![] };
+    Some(appimage::sharing_mount(|| manager.wait_exit_then_apply_updates(info, true, relaunch != Relaunch::None, args)))
 }
 
 /// Shows a problem that no later look clears, since there won't be one.

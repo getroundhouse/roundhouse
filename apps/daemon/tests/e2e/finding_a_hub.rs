@@ -65,7 +65,7 @@ fn stopping_a_hub_returns_once_it_has_let_go_of_its_lock() {
     wait_for_turn_end(&client, &session.id, 1);
     drop(client);
 
-    local_hub::admin(&daemon.paths()).unwrap().stop().unwrap();
+    local_hub::stop_hub(&daemon.paths()).unwrap();
 
     // Not left to starting a new hub, as a client that gets there too soon waits out the old one anyway.
     let lock = std::fs::File::open(daemon.path("home").join("hub.lock")).unwrap();
@@ -83,7 +83,7 @@ fn a_client_can_start_a_new_hub_as_soon_as_stopping_the_last_one_returns() {
     drop(client);
     let first = daemon.hub_pid();
 
-    local_hub::admin(&daemon.paths()).unwrap().stop().unwrap();
+    local_hub::stop_hub(&daemon.paths()).unwrap();
 
     let launcher = daemon.daemon_at(crate::support::daemon());
     let client = local_hub::connect_or_start(&daemon.paths(), &launcher, "test").unwrap();
@@ -99,12 +99,12 @@ fn a_client_can_start_a_new_hub_as_soon_as_stopping_the_last_one_returns() {
 #[test]
 fn a_hub_its_service_manager_started_says_so() {
     let mut daemon = TestDaemon::start();
-    local_hub::admin(&daemon.paths()).unwrap().stop().unwrap();
+    local_hub::stop_hub(&daemon.paths()).unwrap();
     daemon.hub.take().unwrap().wait().unwrap();
 
     daemon.start_hub_with(&["--service"]);
 
-    let status = local_hub::admin(&daemon.paths()).unwrap().status().unwrap();
+    let status = local_hub::connect_running(&daemon.paths(), "cli").unwrap().hub_status().unwrap();
     assert_eq!(status.start(), HubStart::AsService);
     assert!(!status.on_demand, "so a client doesn't restart it");
 }
@@ -114,7 +114,7 @@ fn a_hub_its_service_manager_started_says_so() {
 fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one() {
     const LONG: u64 = 11 * 1024 * 1024;
     let mut daemon = TestDaemon::start();
-    local_hub::admin(&daemon.paths()).unwrap().stop().unwrap();
+    local_hub::stop_hub(&daemon.paths()).unwrap();
     daemon.hub.take().unwrap().wait().unwrap();
     let log = daemon.paths().log;
     let aside = log.with_file_name("hub.log.1");
@@ -136,7 +136,7 @@ fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one
 #[test]
 fn a_hub_that_restarts_exits_for_its_service_to_start_it_again_and_one_stopped_does_not() {
     let mut daemon = TestDaemon::start();
-    local_hub::admin(&daemon.paths()).unwrap().stop().unwrap();
+    local_hub::stop_hub(&daemon.paths()).unwrap();
     let stopped = daemon.hub.take().unwrap().wait().unwrap();
     daemon.start_hub_with(&["--service"]);
 
@@ -205,7 +205,7 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     client.session_prompt(&session.id, "say:still here", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     drop(client);
-    local_hub::admin(&daemon.paths()).unwrap().stop().unwrap();
+    local_hub::stop_hub(&daemon.paths()).unwrap();
     daemon.hub.take().unwrap().wait().unwrap();
 
     // The broken daemon never answers, so this only connects if it starts the copy again.

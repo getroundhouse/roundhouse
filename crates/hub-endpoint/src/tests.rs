@@ -187,7 +187,7 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
         }
     });
     let address = dir.path().join("address.json");
-    for offer in [None, Some(Offer::Application), Some(Offer::Control), Some(Offer::Admin)] {
+    for offer in [None, Some(Offer::Application), Some(Offer::Control)] {
         let dialed = match offer {
             None => client.dial(&address).await.map(Selected::Client),
             Some(offer) => client.negotiate(&address, offer).await.map(|dial| dial.into_parts().0),
@@ -286,18 +286,15 @@ fn listing_a_key_again_renames_it_in_place_and_leaves_the_rest_of_the_list_as_it
 }
 
 #[tokio::test]
-async fn one_handshake_prefers_a_shared_version_then_admin_then_the_original_protocol() {
-    use client_endpoint::Offer::{Admin, Application, Control};
-    use protocol::dialing::ClientProtocol::{self, Admin1, Legacy, V6, V7};
+async fn one_handshake_prefers_a_shared_version_then_the_original_protocol() {
+    use client_endpoint::Offer::{Application, Control};
+    use protocol::dialing::ClientProtocol::{self, Legacy, V6, V7};
 
     for (protocols, offer, expected) in [
         (ClientProtocol::SUPPORTED, Application, V7),
         (ClientProtocol::SUPPORTED, Control, V6),
-        (&[V6, Admin1, Legacy], Application, V6),
-        (ClientProtocol::SUPPORTED, Admin, Admin1),
-        (ClientProtocol::ADMIN, Application, Admin1),
+        (&[V6, Legacy], Application, V6),
         (&[Legacy], Application, Legacy),
-        (&[Legacy], Admin, Legacy),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let address = dir.path().join("address.json");

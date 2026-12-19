@@ -1,5 +1,4 @@
 mod account;
-mod admin;
 mod agent_list;
 mod api;
 mod application;
@@ -7,6 +6,7 @@ mod at_level;
 mod chips;
 mod commands;
 mod exchange;
+mod lifecycle;
 // Goes at client protocol 7 once views replace the records feed and the records folded in from JSON replies.
 mod feed;
 mod files;
@@ -30,7 +30,8 @@ mod places;
 mod projects;
 pub(crate) use lists::Views;
 pub use lists::{ListWatch, ProjectWatch};
-pub use projects::{PreparedRename, ProjectLink, Scheduled, Work};
+use projects::ProjectLink;
+pub use projects::{Scheduled, Work};
 mod prompts;
 mod proposals;
 mod providers;
@@ -52,9 +53,6 @@ mod typed;
 mod updates;
 mod workspace_level;
 
-pub use admin::{
-    AdminConnection, HubAdmin, IdleStop, Restart, restart_hub, stop_hub_by, stop_hub_if_idle, stop_hub_if_still_by,
-};
 pub use api::{new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
 pub use chips::{ChipFeed, ChipKey, ChipView};
 pub use commands::{Commands, Reply};
@@ -63,6 +61,7 @@ pub(crate) use follow::Carried;
 pub use follow::FollowError;
 pub use github_account::new_github_sign_in_id;
 pub use introduction::{ControlConnection, Introduction};
+pub use lifecycle::{IdleStop, Restart, restart_hub, stop_hub_if_idle};
 pub(crate) use lines::Place;
 pub use live_log::{LiveItem, LiveLog};
 pub use older_side::OlderSide;

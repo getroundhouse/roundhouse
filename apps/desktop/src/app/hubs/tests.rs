@@ -15,7 +15,7 @@ pub(in crate::app) fn remote(link: &str) -> PairedHub {
 
 /// Each view stops listening to its link before the scheduler runs, and the model's answer to whether it runs here is
 /// known at once, so nothing done on another thread wakes the scheduler from there or changes anything here.
-pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHandle, Entity<Hubs>) {
+pub(crate) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHandle, Entity<Hubs>) {
     let dir = tempfile::tempdir().unwrap();
     let paths = protocol::paths::resolve(|name| match name {
         protocol::paths::ENV_HOME => Some(dir.path().join("data").display().to_string()),

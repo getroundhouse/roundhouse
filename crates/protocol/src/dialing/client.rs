@@ -1,31 +1,24 @@
-use rrpc::Profile;
-
 use super::CLIENT_ALPN;
-use crate::client::admin_v1::RecoveryV1;
 use crate::client::v7::ClientV7;
 
-/// The hub selects the first protocol it shares with the client. Keep every admin version available
-/// across application breaks so an older client can still inspect and restart a newer hub.
+/// The hub selects the first protocol it shares with the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClientProtocol {
     /// Binary application calls on independent streams.
     V7,
     /// Goes at client protocol 8. The hub still accepts 6 while clients move to 7.
     V6,
-    Admin1,
-    /// Older peers need this ALPN for Hello refusals and recovery even after their application version expires.
+    /// Unversioned JSON peers negotiate the application version in Hello.
     Legacy,
 }
 
 impl ClientProtocol {
-    pub const ADMIN: &'static [Self] = &[Self::Admin1, Self::Legacy];
-    pub const SUPPORTED: &'static [Self] = &[Self::V7, Self::V6, Self::Admin1, Self::Legacy];
+    pub const SUPPORTED: &'static [Self] = &[Self::V7, Self::V6, Self::Legacy];
 
     pub const fn alpn(self) -> &'static [u8] {
         match self {
-            Self::V7 => ClientV7::WIRE.id().as_bytes(),
+            Self::V7 => rrpc::protocol_id::<ClientV7>().as_bytes(),
             Self::V6 => b"roundhouse/client/6",
-            Self::Admin1 => RecoveryV1::WIRE.id().as_bytes(),
             Self::Legacy => CLIENT_ALPN,
         }
     }

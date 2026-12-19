@@ -20,13 +20,13 @@ pub enum Error {
     #[error("malformed message")]
     Malformed,
     #[n(5)]
-    #[error("the operation key has different inputs")]
+    #[error("the request conflicts with existing state")]
     Conflict,
     #[n(6)]
     #[error("access refused")]
     Unauthorized,
     #[n(7)]
-    #[error("the retry window expired")]
+    #[error("the requested item expired")]
     Expired,
     #[n(8)]
     #[error("no capacity available")]

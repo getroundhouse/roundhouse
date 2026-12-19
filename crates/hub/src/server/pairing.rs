@@ -73,20 +73,19 @@ mod tests {
 
     fn context(name: &str, watching: bool) -> Context {
         let method = ClientToHub::spec().method(name).unwrap();
-        Context::incoming(method, std::time::Instant::now() + WAIT, None, &[], None, watching).unwrap()
+        Context::incoming(method, std::time::Instant::now() + WAIT, None, watching).unwrap()
     }
 
     async fn start(service: &Service) -> Invitation {
         let reply = service.start(context("Pairing.start", false)).await.unwrap().into_reply().unwrap();
-        assert!(reply.revision.is_none());
-        let StartOutcome::Created(invitation) = reply.value else { panic!("no invitation") };
+        let StartOutcome::Created(invitation) = reply else { panic!("no invitation") };
         invitation
     }
 
     async fn follow(service: &Service, invitation: &Invitation) -> rrpc::Source {
         let feed = service.status(context("Pairing.status", true), invitation.id.clone()).await.unwrap();
         let Admission::Accepted(feed) = feed else { panic!("watch refused") };
-        let Response::Feed { initial, through: 0, next: Some(next) } = feed.response().unwrap() else {
+        let Response::Feed { ack: None, initial, through: 0, next: Some(next) } = feed.response().unwrap() else {
             panic!("missing watch")
         };
         assert_eq!(

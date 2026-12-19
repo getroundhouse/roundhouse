@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use minicbor::{Decode, Decoder, Encode};
-use rrpc_core::{Error, OperationId, Request, Result, Task, decode, encode};
+use rrpc_core::{Error, Request, Result, Task, decode, encode};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::Compression;
@@ -138,8 +138,6 @@ pub(crate) struct Start {
     #[n(3)]
     #[cbor(with = "minicbor::bytes")]
     pub input: Vec<u8>,
-    #[n(4)]
-    pub id: Option<OperationId>,
     #[n(5)]
     pub minimum: Option<u64>,
     #[n(6)]
@@ -147,7 +145,7 @@ pub(crate) struct Start {
     #[n(7)]
     pub remaining: Duration,
     #[n(8)]
-    pub incremental: Option<bool>,
+    pub incremental: bool,
 }
 
 impl Start {
@@ -168,10 +166,9 @@ impl Start {
             direction: r.spec.direction.to_owned(),
             name: r.method.name.to_owned(),
             input: r.input.clone(),
-            id: r.id.clone(),
             minimum: r.minimum,
             watching: r.watching,
-            incremental: r.processing.as_ref().map(|_| true),
+            incremental: r.processing.is_some(),
             remaining,
         }
     }
@@ -247,4 +244,30 @@ impl<'b> Decode<'b, ()> for First {
             Start::decode(d, cx).map(Self::Single)
         }
     }
+}
+
+#[tokio::test]
+async fn rrpc_two_keeps_the_length_and_cbor_of_a_call_and_reply() {
+    async fn bytes(value: impl Encode<()>) -> Vec<u8> {
+        let (send, mut recv) = tokio::io::duplex(132);
+        Pipe::new(send, tokio::io::empty()).write(value, 128).await.unwrap();
+        let mut bytes = vec![];
+        recv.read_to_end(&mut bytes).await.unwrap();
+        bytes
+    }
+
+    let call = Start {
+        direction: "D".into(),
+        name: "m".into(),
+        input: vec![0],
+        minimum: None,
+        watching: false,
+        remaining: Duration::from_secs(3),
+        incremental: false,
+    };
+    assert_eq!(
+        bytes(call).await,
+        [0, 0, 0, 18, 0xa6, 1, 0x61, b'D', 2, 0x61, b'm', 3, 0x41, 0, 6, 0xf4, 7, 0x82, 3, 0, 8, 0xf4]
+    );
+    assert_eq!(bytes(Frame::Reply(vec![7])).await, [0, 0, 0, 6, 0x82, 2, 0xa1, 1, 0x41, 7]);
 }

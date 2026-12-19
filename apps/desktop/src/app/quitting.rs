@@ -20,6 +20,7 @@ pub enum Quitting {
     #[default]
     No,
     Waiting,
+    Updating,
     Quit,
 }
 
@@ -91,7 +92,12 @@ impl AppView {
             cx.defer(crate::menu_bar::leave);
             return false;
         }
-        if self.quitting == Quitting::Quit || (self.all_unsent(cx) == (0, 0) && !self.has_unsaved(cx)) {
+        if self.quitting == Quitting::Quit
+            || (self.quitting == Quitting::No
+                && crate::updates::installs(cx).is_none()
+                && self.all_unsent(cx) == (0, 0)
+                && !self.has_unsaved(cx))
+        {
             window_place::last_look(window, cx);
             return true;
         }
@@ -186,7 +192,15 @@ impl AppView {
         }
     }
 
-    pub(super) fn quit_now(&mut self, cx: &mut Context<Self>) {
+    fn quit_now(&mut self, cx: &mut Context<Self>) {
+        if crate::updates::installs(cx).is_some() {
+            self.install_update(false, cx);
+        } else {
+            self.finish_quit(cx);
+        }
+    }
+
+    pub(super) fn finish_quit(&mut self, cx: &mut Context<Self>) {
         self.quitting = Quitting::Quit;
         let _ = self.window.update(cx, |_, window, cx| window_place::last_look(window, cx));
         cx.quit();

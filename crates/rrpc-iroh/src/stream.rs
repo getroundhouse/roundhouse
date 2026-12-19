@@ -1,34 +1,25 @@
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use parking_lot::Mutex;
-use rrpc_core::{Error, Result, Task};
-use rrpc_runtime::{Compression, IncomingPipe, Pipe, Server, Transport};
-use tokio::io::AsyncWriteExt;
-
-/// Sent only after explicit agreement. The connection owner reads this discriminator.
-pub const PREFIX: [u8; 4] = *b"rrp\x01";
+use rrpc_core::{Error, Task};
+use rrpc_runtime::{Pipe, Transport};
 
 pub struct Iroh {
     connection: Connection,
-    compression: Compression,
-    accepted: Mutex<Option<IncomingPipe>>,
+    accepted: Mutex<Option<Pipe>>,
 }
 
 impl Iroh {
     pub fn new(connection: Connection) -> Self {
-        Self { connection, compression: Compression::Plain, accepted: Mutex::new(None) }
+        let limits = rrpc_runtime::Limits::default();
+        let streams = limits.watches + 2 * limits.calls;
+        connection.set_max_concurrent_bi_streams(u32::try_from(streams).unwrap_or(u32::MAX).into());
+        Self { connection, accepted: Mutex::new(None) }
     }
 
-    /// The host waited for a stream before admitting this peer. Its prefix is still unread.
+    /// The host waited for a stream before admitting this peer. Pass the entire stream to the runtime.
     #[must_use]
-    pub fn with_accepted(mut self, stream: (SendStream, RecvStream)) -> Self {
-        *self.accepted.get_mut() = Some(incoming(stream));
-        self
-    }
-
-    /// Use the framing negotiated for this connection on every stream it opens.
-    #[must_use]
-    pub fn with_compression(mut self, compression: Compression) -> Self {
-        self.compression = compression;
+    pub fn with_accepted(mut self, (send, recv): (SendStream, RecvStream)) -> Self {
+        *self.accepted.get_mut() = Some(Pipe::new(send, recv));
         self
     }
 }
@@ -44,16 +35,10 @@ impl Transport for Iroh {
 
     fn open(&self) -> Task<'_, Pipe> {
         Box::pin(async {
-            let (mut send, recv) = self.connection.open_bi().await.map_err(|_| Error::Disconnected)?;
-            AsyncWriteExt::write_all(&mut send, &PREFIX).await.map_err(|_| Error::Disconnected)?;
-            Ok(Pipe::new(send, recv).with_compression(self.compression))
+            let (send, recv) = self.connection.open_bi().await.map_err(|_| Error::Disconnected)?;
+            Ok(Pipe::new(send, recv))
         })
     }
-}
-
-/// The caller has already consumed PREFIX in its single stream accept loop.
-pub async fn serve_stream(server: Server, send: SendStream, recv: RecvStream, compression: Compression) -> Result<()> {
-    server.serve(Pipe::new(send, recv).with_compression(compression)).await
 }
 
 impl rrpc_runtime::Duplex for Iroh {
@@ -61,12 +46,13 @@ impl rrpc_runtime::Duplex for Iroh {
         if self.connection.side().is_client() { rrpc_core::Side::Initiator } else { rrpc_core::Side::Responder }
     }
 
-    fn accept(&self) -> Task<'_, IncomingPipe> {
+    fn accept(&self) -> Task<'_, Pipe> {
         Box::pin(async {
             if let Some(stream) = self.accepted.lock().take() {
                 return Ok(stream);
             }
-            self.connection.accept_bi().await.map(incoming).map_err(|_| Error::Disconnected)
+            let (send, recv) = self.connection.accept_bi().await.map_err(|_| Error::Disconnected)?;
+            Ok(Pipe::new(send, recv))
         })
     }
 
@@ -76,16 +62,4 @@ impl rrpc_runtime::Duplex for Iroh {
             self.connection.close(0u32.into(), b"closed");
         }
     }
-}
-
-// Checking the prefix belongs to this stream. The next stream may already have a complete request.
-fn incoming((send, mut recv): (SendStream, RecvStream)) -> IncomingPipe {
-    Box::pin(async move {
-        let mut prefix = [0; PREFIX.len()];
-        recv.read_exact(&mut prefix).await.map_err(|_| Error::Disconnected)?;
-        if prefix != PREFIX {
-            return Err(Error::Incompatible);
-        }
-        Ok(Pipe::new(send, recv))
-    })
 }

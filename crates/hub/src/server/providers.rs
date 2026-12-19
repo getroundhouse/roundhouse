@@ -58,7 +58,6 @@ mod tests {
     use protocol::client::v7::ClientToHub;
     use protocol::model::{ProviderSettings, ProviderStatus};
     use providers::WorkerReach;
-    use rrpc::Reply;
     use test_worker::{InMemoryProvider, ProviderAsked, WorkerRegistry};
     use tokio::sync::watch;
     use tokio::time::{Instant, timeout_at};
@@ -92,10 +91,8 @@ mod tests {
     async fn probe(service: &Service, name: &str, deadline: Instant) -> rrpc::Result<TestOutcome> {
         let method = ClientToHub::spec().method("Providers.test").unwrap();
         let name = ProviderName::from(name);
-        let cx = Context::incoming(method, deadline.into_std(), None, &rrpc::encode((&name,))?, None, false)?;
-        let Reply { value, revision } = service.test(cx, name).await?.into_reply()?;
-        assert_eq!(revision, None);
-        Ok(value)
+        let cx = Context::incoming(method, deadline.into_std(), None, false)?;
+        service.test(cx, name).await?.into_reply()
     }
 
     #[tokio::test]
@@ -166,8 +163,8 @@ mod tests {
         use rrpc::Apply as _;
         let method = ClientToHub::spec().method("Providers.configurations").unwrap();
         let deadline = (Instant::now() + WAIT).into_std();
-        let cx = Context::incoming(method, deadline, None, &rrpc::encode(()).unwrap(), None, watching).unwrap();
-        let rrpc::Response::Feed { initial, through, next } =
+        let cx = Context::incoming(method, deadline, None, watching).unwrap();
+        let rrpc::Response::Feed { ack: None, initial, through, next } =
             service.configurations(cx).await.unwrap().response().unwrap()
         else {
             panic!("expected a provider list")

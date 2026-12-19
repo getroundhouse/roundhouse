@@ -107,7 +107,7 @@ fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
     answered(ClientResponse::Ok, r#"{"result":"ok"}"#);
     answered(
         ClientResponse::Hello(HelloReply {
-            rrpc: protocol::client::Rrpc::default(),
+            client_7_companion: false,
             durable_retries_v1: false,
             streams: false,
             protocol_version: 3,
@@ -144,7 +144,6 @@ fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
     );
 }
 
-/// A client reads it across a break, to see a hub and stop or restart it.
 #[test]
 fn the_hub_s_status_keeps_its_form() {
     let status = HubStatus {

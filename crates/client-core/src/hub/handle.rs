@@ -44,21 +44,11 @@ impl Hub {
     }
 
     /// Settings can only offer an edit on the connection that supplied a fresh reading.
-    pub fn switches(
-        &self,
-        watch: &crate::ListWatch<Switches>,
-        records: &crate::records::Snapshot,
-    ) -> Option<(Option<Round>, Switches)> {
+    pub fn switches(&self, watch: &crate::ListWatch<Switches>) -> Option<(Option<Round>, Switches)> {
         let (round, ready) = self.kept.connection_round();
         let edit = ready.as_ref().filter(|c| !c.is_disconnected()).map(|_| Round(round));
-        let connection = ready.or_else(|| self.kept.last_connection())?;
-        if connection.application_client().is_some() {
-            let reading = watch.current().ok()??;
-            Some((edit.filter(|_| reading.fresh), *reading.value))
-        } else {
-            // Goes at client protocol 7. A Projects link alone does not establish Client 7.
-            Some((edit, Switches::from(records.hub_settings()?)))
-        }
+        let reading = watch.current().ok()??;
+        Some((edit.filter(|_| reading.fresh), *reading.value))
     }
 
     pub fn set_switch(

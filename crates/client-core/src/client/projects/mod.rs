@@ -1,7 +1,7 @@
 mod calls;
 
-pub(super) use calls::Scope;
-pub use calls::{PreparedRename, ProjectLink, Scheduled, Work};
+pub(super) use calls::{ProjectLink, Scope};
+pub use calls::{Scheduled, Work};
 
 #[cfg(test)]
 mod tests;

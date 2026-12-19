@@ -236,7 +236,7 @@ impl Asks {
         let again = {
             let mut pending = self.pending.lock();
             let Some(pending) = pending.as_mut() else { return };
-            // Goes at worker protocol 7 if it requires operation IDs. A hub on 6 can omit the offer.
+            // Goes at worker protocol 7 with the JSON connection. A hub on 6 can omit the offer.
             pending.durable = durable;
             pending.connection = connection;
             for (_, waiting) in pending.waiting.extract_if(|_, waiting| {

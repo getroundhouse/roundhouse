@@ -9,4 +9,4 @@
 pub mod feeds;
 mod rpc;
 
-pub use rpc::{Calls, serve, serve_with};
+pub use rpc::{Calls, serve};

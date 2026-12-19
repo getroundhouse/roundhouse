@@ -26,7 +26,7 @@ impl Manager {
                 return Err(io::Error::new(io::ErrorKind::Unsupported, how).into());
             }
         }
-        once_listening(STARTING, || crate::admin(paths)).map(drop)
+        once_listening(STARTING, || crate::connect_running(paths, "cli")).map(drop)
     }
 }
 

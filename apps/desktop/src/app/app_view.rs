@@ -7,7 +7,6 @@ use gpui_kit::{
     AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Task, WeakEntity, Window,
 };
 use hub_source::HubSource;
-use protocol::client::HubStatus;
 use protocol::model::{SessionId, Workspace, WorkspaceId};
 use quitting::Quitting;
 use restarts::UpdateQuestion;
@@ -37,8 +36,6 @@ pub enum Linking {
     /// Caught up on the hub's records.
     Ready,
     Failed(ConnectionFailure),
-    /// There's a real protocol break between the running hub and this app.
-    AcrossABreak(HubStatus),
     /// The app starts no hub in its place until someone starts it.
     Stopped(StoppedHub),
 }

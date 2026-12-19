@@ -13,7 +13,6 @@ pub struct WorkspaceCreate {
     pub name: Option<String>,
     pub base_ref: Option<String>,
     #[serde(default)]
-    /// Goes at client protocol 8 if 7 carries this ID only on the envelope. Clients on 6 send it here.
     pub client_request_id: Option<ClientRequestId>,
     /// Where it runs, which the project must be able to use. `None` for the project's provider, which a hub from
     /// before this field uses whatever this names.
