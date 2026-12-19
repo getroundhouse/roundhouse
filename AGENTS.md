@@ -12,6 +12,8 @@ An open source app for running coding agents in parallel, each in its own worksp
 
 **Is this actually a failure? If so, what are the consequences of doing nothing? Do they justify addressing it?** A failure doesn't inherently warrant a solution. If it does, consider whether the design can prevent it or make it harmless. What's the cheapest safe recovery? Is there a compelling reason to do more?
 
+Sometimes it’s enough to tell the user what went wrong. If it’s safe to try again, they can repeat the action or use a Retry button.
+
 ## Rules
 
 - **Commit only when the user asks,** and add a PR to the merge queue only when the owner asks.
