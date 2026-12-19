@@ -1,49 +1,33 @@
 use std::sync::{Arc, Weak};
 
 use protocol::client::pairing::{PairedDevice, PairingClient, PairingId, StartOutcome, Status, StatusRefusal};
-use protocol::client::{ApiError, ErrorCode, devices};
-use protocol::pairing::{Device, Pairing, PairingCode, PairingLink};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::pairing::PairingLink;
 use rrpc::{Admission, Update};
 
 use super::connection::Inner;
-use super::devices::PairingWait;
-use super::{ClientError, Connection, Reply, Result};
+use super::{ClientError, Connection, Result};
 use crate::Hub;
 
 pub struct Invitation {
     pub link: PairingLink,
     pub expires_at_ms: i64,
     origin: Weak<Inner>,
-    target: Target,
-}
-
-enum Starting {
-    Application(rrpc::Pending<StartOutcome>),
-    Legacy(Reply<Invitation>),
-}
-
-#[derive(Clone)]
-enum Target {
-    Status(PairingId),
-    // Goes at client protocol 7. Only 6 asks for the secret again.
-    Code(PairingCode),
+    id: PairingId,
 }
 
 impl Connection {
     /// A single attempt, even if a companion connection could also issue a link.
     pub fn pairing_start(&self) -> Result<Invitation> {
-        if let Some(client) = self.pairing_client()? {
-            self.created(client.start().enqueue()?.wait()?)
-        } else {
-            Ok(self.legacy_invitation(self.call(devices::PairingStart)?))
-        }
+        self.created(self.pairing_client()?.start().enqueue()?.wait()?)
     }
 
-    fn pairing_client(&self) -> Result<Option<PairingClient>> {
+    fn pairing_client(&self) -> Result<PairingClient> {
         if self.is_disconnected() {
             return Err(ClientError::Disconnected);
         }
-        Ok(self.application_client().cloned().map(PairingClient::new))
+        let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
+        Ok(PairingClient::new(client.clone()))
     }
 
     fn created(&self, outcome: StartOutcome) -> Result<Invitation> {
@@ -58,30 +42,17 @@ impl Connection {
             link: invitation.link,
             expires_at_ms: invitation.expires_at_ms,
             origin: Arc::downgrade(&self.inner),
-            target: Target::Status(invitation.id),
+            id: invitation.id,
         })
     }
 
-    fn legacy_invitation(&self, pairing: Pairing) -> Invitation {
-        Invitation {
-            link: pairing.link,
-            expires_at_ms: pairing.expires_at_ms,
-            origin: Arc::downgrade(&self.inner),
-            target: Target::Code(pairing.code),
-        }
-    }
-
-    /// For the command line. On Client 6 this blocks the polling thread until the pairing succeeds or expires.
     pub async fn pairing_wait(&self, invitation: &Invitation) -> Result<PairedDevice> {
         self.check_origin(&invitation.origin)?;
-        match &invitation.target {
-            Target::Status(id) => self.paired(id.clone()).await,
-            Target::Code(code) => self.call(devices::PairingWait { code: code.clone() }).map(paired_on_six),
-        }
+        self.paired(invitation.id.clone()).await
     }
 
     async fn paired(&self, id: PairingId) -> Result<PairedDevice> {
-        let client = self.pairing_client()?.ok_or(ClientError::Disconnected)?;
+        let client = self.pairing_client()?;
         let watch = match client.status(id).watch().await? {
             Admission::Accepted(watch) => watch,
             Admission::Refused(StatusRefusal::UnknownOrExpired) => return Err(expired()),
@@ -108,11 +79,6 @@ impl Connection {
     }
 }
 
-// Goes at client protocol 7. A wait on 6 returns the entire device list entry.
-fn paired_on_six(device: Device) -> PairedDevice {
-    PairedDevice { id: device.id, name: device.name, paired_at_ms: device.paired_at_ms }
-}
-
 fn expired() -> ClientError {
     ApiError::new(ErrorCode::NotFound, "that pairing code has expired").into()
 }
@@ -122,52 +88,25 @@ impl Hub {
     pub fn pairing_start(&self) -> impl Future<Output = Result<Invitation>> + use<> {
         let hub = self.clone();
         let start = self.ready().and_then(|connection| {
-            let pending = match connection.pairing_client()? {
-                Some(client) => Starting::Application(client.start().enqueue()?),
-                None => Starting::Legacy(connection.start(Connection::pairing_start)),
-            };
+            let pending = connection.pairing_client()?.start().enqueue()?;
             Ok((connection, pending))
         });
         async move {
             let (connection, pending) = start?;
-            let invitation = match pending {
-                Starting::Application(call) => connection.created(call.await?)?,
-                Starting::Legacy(reply) => reply.recv().await?,
-            };
+            let invitation = connection.created(pending.await?)?;
             hub.ready()?.check_origin(&invitation.origin)?;
             Ok(invitation)
         }
     }
 
-    /// Dropping the future stops the watch. Only Client 6 needs a separate connection.
-    pub fn pairing_wait<F: FnOnce() -> Result<Connection> + Send + 'static>(
-        &self,
-        invitation: &Invitation,
-        connect_six: F,
-    ) -> impl Future<Output = Result<PairedDevice>> + use<F> {
+    /// Dropping the future stops the watch on the invitation's connection.
+    pub fn pairing_wait(&self, invitation: &Invitation) -> impl Future<Output = Result<PairedDevice>> + use<> {
         let hub = self.clone();
-        let origin = invitation.origin.clone();
-        let target = invitation.target.clone();
+        let (origin, id) = (invitation.origin.clone(), invitation.id.clone());
         async move {
             let connection = hub.ready()?;
             connection.check_origin(&origin)?;
-            let result = match target {
-                Target::Status(id) => connection.paired(id).await,
-                Target::Code(code) => {
-                    let key = connection.closer.hub_key();
-                    let wait = PairingWait::start(
-                        move || {
-                            let other = connect_six()?;
-                            if other.application_client().is_some() || other.closer.hub_key() != key {
-                                return Err(ClientError::Disconnected);
-                            }
-                            Ok(other)
-                        },
-                        code,
-                    );
-                    wait.recv().recv_async().await.unwrap_or(Err(ClientError::Disconnected)).map(paired_on_six)
-                }
-            };
+            let result = connection.paired(id).await;
             hub.ready()?.check_origin(&origin)?;
             result
         }

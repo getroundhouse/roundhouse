@@ -264,8 +264,7 @@ async fn a_hub_that_speaks_no_client_protocol_is_found_out_in_the_handshake() {
     let dialed = client.dial(&dir.path().join("address.json")).await;
     accepting.abort();
 
-    let why = dialed.err().map_or_else(String::new, |e| e.to_string());
-    assert!(why.contains("peer doesn't support any known protocol"), "{why}");
+    assert!(matches!(dialed, Err(ClientDialError::NoSharedProtocol)), "{:?}", dialed.err());
 }
 
 #[test]
@@ -286,15 +285,15 @@ fn listing_a_key_again_renames_it_in_place_and_leaves_the_rest_of_the_list_as_it
 }
 
 #[tokio::test]
-async fn one_handshake_prefers_a_shared_version_then_the_original_protocol() {
+async fn application_selects_seven_and_raw_control_keeps_its_negotiation() {
     use client_endpoint::Offer::{Application, Control};
     use protocol::dialing::ClientProtocol::{self, Legacy, V6, V7};
 
     for (protocols, offer, expected) in [
         (ClientProtocol::SUPPORTED, Application, V7),
         (ClientProtocol::SUPPORTED, Control, V6),
-        (&[V6, Legacy], Application, V6),
-        (&[Legacy], Application, Legacy),
+        (&[V6, Legacy], Control, V6),
+        (&[Legacy], Control, Legacy),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let address = dir.path().join("address.json");

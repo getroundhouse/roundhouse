@@ -16,7 +16,7 @@ use crate::discovery::Discovery;
 use crate::{Channel, block_on};
 
 /// How long pairing, or a dial and its hello, gets, through a relay across networks.
-const WITHIN: Duration = Duration::from_secs(20);
+pub(super) const WITHIN: Duration = Duration::from_secs(20);
 
 /// What a device keeps of a hub it paired with. No secret: the hub knows the device by its own key, and the device
 /// knows the hub by the key here, which a connection has to prove.
@@ -111,7 +111,7 @@ fn connect_within(
     Ok(connection)
 }
 
-fn reach(
+pub(super) fn reach(
     hub: &PairedHub,
     key: &ClientKey,
     route: Route,
@@ -146,25 +146,23 @@ pub(crate) fn not_paired() -> ClientError {
         .into()
 }
 
-pub(super) fn refused_or_unreached(e: DialError) -> ClientError {
+pub fn refused_or_unreached(e: DialError) -> ClientError {
     match e {
         DialError::Refused(why) => ApiError::new(ErrorCode::Unauthorized, why).into(),
         DialError::NotListed => not_paired(),
-        other => ClientError::Io(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, other.to_string())),
+        DialError::NoSharedProtocol => ApiError::new(ErrorCode::VersionMismatch, e.to_string()).into(),
+        DialError::Transport(_) | DialError::NotAClientKey => {
+            ClientError::Io(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, e))
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use client_endpoint::DiscoveryUnavailable;
     use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays, client_list};
     use protocol::dialing::ClientProtocol;
 
     use super::*;
-
-    async fn loopback(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, HubEndpoint) {
-        offering(dir, listed, &[ClientProtocol::Legacy]).await
-    }
 
     async fn offering(
         dir: &std::path::Path,
@@ -184,63 +182,32 @@ mod tests {
         (paired, hub)
     }
 
-    /// An older hub ignores the offer in hello. It only knows how to answer a numbered call on that same stream.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_client_keeps_calls_on_control_when_the_hub_doesnt_accept_streams() {
-        use connection_iroh::{read_frame, write_frame};
-        use serde_json::{Value, json};
-
-        struct Empty;
-        impl client_endpoint::DiscoveryKeys for Empty {
-            fn read(&self, _: &HubKey) -> std::result::Result<Option<DiscoveryKey>, DiscoveryUnavailable> {
-                Ok(None)
-            }
-
-            fn set(&self, _: &HubKey, _: Option<&DiscoveryKey>) -> std::result::Result<(), DiscoveryUnavailable> {
-                panic!("Client 6 cannot enroll the client");
-            }
-        }
-
-        let dir = tempfile::tempdir().unwrap();
-        let key = ClientKey::make().with_discovery_keys(std::sync::Arc::new(Empty));
-        let (paired, hub) = loopback(dir.path(), Some(&key)).await;
-        let exchange = async move {
-            let peer = hub.accept().await.unwrap().await.unwrap();
-            let (mut send, mut recv) = peer.accept_bi().await.unwrap();
-            let hello: Value = read_frame(&mut recv).await.unwrap();
-            assert_eq!(hello["request"]["streams"], true);
-            assert!(hello["request"].get("nearby").is_none());
-            let reply = json!({
-                "frame": "reply", "id": hello["id"],
-                "response": {"result": "hello", "protocol_version": 6, "hub_version": "older"}
-            });
-            write_frame(&mut send, &reply).await.unwrap();
-            let call: Value = tokio::select! {
-                read = read_frame(&mut recv) => read.unwrap(),
-                _ = peer.accept_bi() => panic!("client opened a stream without agreement"),
+    #[tokio::test]
+    async fn a_paired_application_dial_reports_an_older_hub_without_opening_a_control_connection() {
+        for protocols in [&[ClientProtocol::V6][..], &[ClientProtocol::Legacy][..]] {
+            let dir = tempfile::tempdir().unwrap();
+            let key = ClientKey::make();
+            let (paired, hub) = offering(dir.path(), Some(&key), protocols).await;
+            let dialing = tokio::task::spawn_blocking(move || connect(&paired, &key, Route::Any, "test"));
+            let reject = async {
+                assert!(hub.accept().await.unwrap().await.is_err(), "the application dialed an old ALPN");
             };
-            assert_eq!(call["request"], json!({"method":"repo_list"}));
-            assert!(call["id"].is_u64());
-            let reply = json!({"frame":"reply", "id":call["id"], "response":{"result":"repos", "repos":[]}});
-            write_frame(&mut send, &reply).await.unwrap();
-            peer.closed().await;
-        };
-        let serving = tokio::spawn(tokio::time::timeout(WITHIN, exchange));
-        let client = connect(&paired, &key, Route::Any, "test").unwrap();
-        assert!(client.project_list().unwrap().is_empty());
-        drop(client);
-        serving.await.unwrap().expect("the client finished its numbered call");
+            let (result, ()) = tokio::time::timeout(WITHIN, async { tokio::join!(dialing, reject) }).await.unwrap();
+            let error = result.unwrap().err().expect("the dial should fail");
+            assert!(error.is_version_mismatch(), "{error:?}");
+            assert!(!client_core::hub_is_missing(&error), "{error:?}");
+            hub.close().await;
+        }
     }
 
     async fn silent_hub(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, tokio::task::JoinHandle<()>) {
-        let (paired, hub) = loopback(dir, listed).await;
+        let (paired, hub) = offering(dir, listed, &[ClientProtocol::V7]).await;
         let holding = tokio::spawn(async move {
             // Held, so the connection and its stream stay open and nothing is said on them.
             let mut held = Vec::new();
             while let Some(incoming) = hub.accept().await {
                 if let Ok(connection) = incoming.await {
-                    let stream = connection.accept_bi().await;
-                    held.push((connection, stream));
+                    held.push(connection);
                 }
             }
         });
@@ -263,10 +230,9 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), peer.closed()).await.expect("wire left open after timeout");
     }
 
-    /// A hub that finishes the handshake and takes the stream but never answers the hello doesn't hold the connection
-    /// on connecting: the dial's own time covers the hello too.
+    /// A hub that completes the handshake without serving a stream is retried under the dial's deadline.
     #[test]
-    fn a_hub_that_never_answers_the_hello_is_given_up_on_when_the_dial_runs_out() {
+    fn a_hub_that_never_serves_its_first_stream_is_given_up_on_when_the_dial_runs_out() {
         let dir = tempfile::tempdir().unwrap();
         let key = ClientKey::make();
         let (hub, holding) = block_on(silent_hub(dir.path(), Some(&key))).unwrap();

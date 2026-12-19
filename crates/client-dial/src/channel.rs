@@ -29,14 +29,9 @@ impl Channel {
         self.open(introduction, deadline).inspect_err(|_| wire::close(endpoint))
     }
 
-    fn open(mut self, introduction: Introduction, deadline: Instant) -> Result<Connection> {
+    fn open(self, introduction: Introduction, deadline: Instant) -> Result<Connection> {
         let Selected::Application { connection: wire, address } = self.negotiated else {
-            let control = self.negotiated.connection().clone();
-            let connection = Connection::over(self.control()?)?;
-            connection
-                .hello_until(introduction, Some(deadline))
-                .map_err(|e| if refused_by_key(&control) { not_paired() } else { e })?;
-            return Ok(connection);
+            return Err(rrpc::Error::Incompatible.into());
         };
         let send = if self.hub_runs.is_some() { Compression::Plain } else { Compression::Zstd };
         let app = v7::Application::start(wire.clone(), send)?;
@@ -45,7 +40,7 @@ impl Channel {
             if error == rrpc::Error::Disconnected && refused_by_key(&wire) { not_paired() } else { error.into() }
         })?;
 
-        if introduction.control == ControlConnection::OnlyOnSix {
+        if introduction.control == ControlConnection::Omit {
             let connection = app.standalone(client, self.endpoint, self.hub_runs, Some(version))?;
             if let Some(reason) = wire.close_reason() {
                 return Err(if not_listed(&reason) { not_paired() } else { ClientError::Disconnected });
@@ -53,8 +48,8 @@ impl Channel {
             return Ok(connection);
         }
 
-        // Goes at client protocol 7. A client still needs the 6 records feed before it can be ready.
-        self.negotiated = block_on(async {
+        // The records feed uses the JSON companion, which shares this dial's deadline.
+        let companion = block_on(async {
             tokio::select! {
                 biased;
                 reason = wire.closed() => Err(if not_listed(&reason) { not_paired() } else { ClientError::Disconnected }),
@@ -63,11 +58,11 @@ impl Channel {
                 }
             }
         })??;
-        let control = self.negotiated.connection().clone();
+        let control = companion.connection.clone();
         if control.remote_id() != wire.remote_id() {
             return Err(not_paired());
         }
-        let transport = self.transport(Some(app.clone()))?;
+        let transport = wire::with_application(companion, self.endpoint, self.hub_runs, Some(app.clone()));
         let (connection, ended) = Connection::with_control(client, transport, schedule)?;
         app.watch(None, ended)?;
         let hello = connection.hello_until(introduction, Some(deadline));
@@ -88,13 +83,9 @@ impl Channel {
     }
 
     pub fn control(self) -> Result<Transport> {
-        self.transport(None)
-    }
-
-    fn transport(self, application: Option<v7::Application>) -> Result<Transport> {
         match self.negotiated {
             Selected::Application { .. } => Err(rrpc::Error::Incompatible.into()),
-            Selected::Client(dialed) => Ok(wire::with_application(dialed, self.endpoint, self.hub_runs, application)),
+            Selected::Client(dialed) => Ok(wire::wire(dialed, self.endpoint, self.hub_runs)),
         }
     }
 }

@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use client_core::Result;
 use client_core::diagnostics::Network;
-use client_endpoint::{ClientKey, Closer, PairedEndpoint, Route, not_listed};
+use client_endpoint::{ClientKey, Closer, Route, not_listed};
 use protocol::client::hub::{HubClient, Nearby};
 use protocol::client::v7::{ClientToHub, ClientV7};
 use rrpc::Error;
@@ -11,8 +11,8 @@ use rrpc_iroh::Iroh;
 use rrpc_runtime::{Compression, Connection};
 
 use crate::discovery::Discovery;
-use crate::paired::{PairedHub, refused_or_unreached};
-use crate::wire::{Link, block_on, network, runtime, schedule};
+use crate::paired::{PairedHub, WITHIN, reach};
+use crate::wire::{Link, network, runtime, schedule};
 
 /// Recovery can queue an authenticated connection for longer than one subscription open.
 /// Repeat only the opening snapshot on this wire, and only within the original dial budget.
@@ -110,14 +110,9 @@ pub struct PairedV7 {
 pub fn connect_v7(hub: &PairedHub, key: &ClientKey, route: Route) -> Result<PairedV7> {
     let discovery = Discovery::for_hub(key, &hub.hub_key)?;
     let saved = discovery.read()?;
-    let address = hub.address();
-    let (wire, endpoint) = block_on(async {
-        let endpoint = PairedEndpoint::of(key, route, &address).await?;
-        let result = endpoint.dial_v7(&address, saved.clone()).await.map(|wire| (wire, endpoint.closer()));
-        endpoint.let_go().await;
-        result
-    })?
-    .map_err(refused_or_unreached)?;
+    let dialed = reach(hub, key, route, WITHIN, saved.clone())?;
+    let wire = dialed.connection().clone();
+    let (_, endpoint) = dialed.into_parts();
     discovery.check_current()?;
     let app = Application::start(wire.clone(), Compression::Zstd)?;
     app.watch(Some(endpoint), |_| {})?;

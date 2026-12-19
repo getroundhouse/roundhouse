@@ -256,39 +256,9 @@ async fn a_dialog_cannot_take_an_invitation_or_a_late_reply_to_another_hub() {
     app.carry_on_to(&second.local);
 
     assert!(matches!(late.await, Err(Disconnected)));
-    let wait = app.pairing_wait(&invitation, || panic!("unexpected dial"));
+    let wait = app.pairing_wait(&invitation);
     assert!(matches!(wait.await, Err(Disconnected)));
     assert!(matches!(second.local.pairing_wait(&invitation).await, Err(Disconnected)));
-}
-
-// Goes at client protocol 7, along with the separate waiting connection.
-#[tokio::test(flavor = "multi_thread")]
-async fn six_still_waits_by_code_on_the_cli_and_on_a_separate_desktop_connection() {
-    let running = Running::start().await;
-    let open = |paths: &protocol::paths::Paths| {
-        let client = local_hub::open_local(paths)?;
-        client.hello("test".into())?;
-        Ok::<_, client_core::ClientError>(client)
-    };
-    let client = open(&running.paths).unwrap();
-    assert!(client.application_client().is_none());
-    let app = client_core::Hub::caught_up_on(&client);
-    let invitation = app.pairing_start().await.unwrap();
-    let device = crate::Device::of(&invitation.link).await;
-    let paths = running.paths.clone();
-    let wait = app.pairing_wait(&invitation, move || open(&paths));
-    let pair = device.pair(invitation.link.code.as_str(), "Phone");
-
-    let (seen, joined) = tokio::time::timeout(WITHIN, async { tokio::join!(wait, pair) }).await.unwrap();
-    let id = joined.unwrap();
-    assert_eq!(seen.unwrap().id, id);
-    assert_eq!(client.pairing_wait(&invitation).await.unwrap().id, id);
-
-    // A fresh dial can negotiate 7. Don't pass a code from 6 to its companion.
-    let paths = running.paths.clone();
-    let upgraded = app.pairing_wait(&invitation, move || local_hub::connect_local(&paths, "test"));
-    assert!(matches!(upgraded.await, Err(client_core::ClientError::Disconnected)));
-    assert!(answers(&client));
 }
 
 #[tokio::test(flavor = "multi_thread")]

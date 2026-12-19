@@ -1,5 +1,5 @@
 use connection_iroh::TransportError;
-use iroh::endpoint::ConnectionError;
+use iroh::endpoint::{ConnectionError, TransportErrorCode};
 use protocol::dialing::{NOT_LISTED, REVOKED};
 
 #[derive(thiserror::Error, Debug)]
@@ -10,6 +10,8 @@ pub enum DialError {
     NotAClientKey,
     #[error("the hub doesn't list this client's key, or has revoked it")]
     NotListed,
+    #[error("the hub and client have no application protocol in common")]
+    NoSharedProtocol,
     #[error("the hub refused to pair this client: {0}")]
     Refused(String),
 }
@@ -21,13 +23,21 @@ pub fn not_listed(error: &ConnectionError) -> bool {
         if closed.error_code == NOT_LISTED.into() || closed.error_code == REVOKED.into())
 }
 
-/// [`DialError::NotListed`] if the hub closed the connection because it doesn't list the client's key, wherever in the
-/// dial `error` has that as its cause.
+/// Preserve refusals that require different action from a failed dial.
 pub(super) fn dial_error(error: &(dyn std::error::Error + 'static)) -> DialError {
     let mut cause = Some(error);
     while let Some(error) = cause {
-        if error.downcast_ref::<ConnectionError>().is_some_and(not_listed) {
-            return DialError::NotListed;
+        if let Some(connection) = error.downcast_ref::<ConnectionError>() {
+            if not_listed(connection) {
+                return DialError::NotListed;
+            }
+            // QUIC carries the TLS no_application_protocol alert as a transport code.
+            const NO_APPLICATION_PROTOCOL: u8 = 120;
+            if matches!(connection, ConnectionError::ConnectionClosed(close)
+                if close.error_code == TransportErrorCode::crypto(NO_APPLICATION_PROTOCOL))
+            {
+                return DialError::NoSharedProtocol;
+            }
         }
         cause = error.source();
     }

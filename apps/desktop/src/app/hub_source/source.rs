@@ -170,15 +170,6 @@ impl HubSource {
         }
     }
 
-    // Goes at client protocol 7. Only a wait on 6 needs a separate connection.
-    /// Connect to this computer without starting a hub.
-    pub(crate) fn connect_local(&self, client: &str) -> Result<Connection, ClientError> {
-        match &self.local {
-            LocalTransport::Daemon(_) => local_hub::connect_local(&self.paths, client),
-            LocalTransport::Direct(connect) => connect(&Introduction::from(client)),
-        }
-    }
-
     /// The old app can still speak to the hub it started. Only a local hub that keeps workers
     /// needs a replacement on Quit, even when a paired hub is on screen.
     pub(in super::super) fn retire_for_update(&self) -> client_core::Result<bool> {

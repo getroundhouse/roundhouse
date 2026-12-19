@@ -14,13 +14,17 @@ required-features = ["testing"]
 # Behind `testing` so a build of the product's code across the workspace, such as `cargo clippy --workspace --locked`,
 # skips stand-ins and stays as it ships.
 [features]
-testing = ["dep:clap", "dep:local-hub", "local-hub/testing", "dep:parking_lot", "dep:protocol"]
+testing = ["dep:clap", "dep:local-hub", "local-hub/testing", "dep:parking_lot", "dep:protocol", "dep:rrpc", "dep:tokio"]
 
 [dependencies]
 clap = { workspace = true, optional = true }
 local-hub = { workspace = true, optional = true }
 parking_lot = { workspace = true, optional = true }
 protocol = { workspace = true, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+rrpc = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -60,7 +60,8 @@ pub fn connect(
     }
     if let Err(couldnt) = start_hub(paths, daemon) {
         // Another client may have started one meanwhile, and removed the copy this one was about to start.
-        return crate::connect_local(paths, introduction).map_err(|_| ClientError::from(couldnt).into());
+        return crate::connect_local(paths, introduction)
+            .map_err(|e| if e.is_version_mismatch() { e } else { ClientError::from(couldnt) }.into());
     }
     let client = once_listening(STARTING, || crate::connect_local(paths, introduction.clone()))?;
     // A copy goes out of use once its hub has gone, which is when a client starts the next hub.
@@ -176,6 +177,39 @@ mod tests {
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_running_hub_on_six_is_incompatible_even_when_installed_as_a_service() {
+        use client_core::stand_in_hub::{Does, StandIn};
+
+        crate::tests::use_test_keys();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::tests::paths_in(dir.path());
+        std::fs::create_dir_all(&paths.data_dir).unwrap();
+        let lock = std::fs::File::create(&paths.lock).unwrap();
+        lock.try_lock().unwrap();
+        let socket = dir.path().join("stand-in.sock");
+        let requests = StandIn::default().listen(&socket, |_| Does::Nothing);
+        let _door = crate::Door::control_only(&paths, &socket).unwrap();
+        let daemon = Daemon::in_place(dir.path().join("no-daemon-here")).in_environment(std::iter::empty());
+        let definition = dir.path().join("dev.getroundhouse.hub.plist");
+        let service = daemon.clone().with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
+
+        for launcher in [&daemon, &service] {
+            let result = connect_or_start(&paths, launcher, "test").map(drop);
+            assert!(matches!(result, Err(ConnectError::Client(e)) if e.is_version_mismatch()));
+        }
+        let refused = crate::stop_hub(&paths).unwrap_err();
+        assert!(refused.is_version_mismatch(), "{refused:?}");
+        assert!(!hub_is_missing(&refused));
+        assert!(crate::is_running(&paths));
+        assert!(!paths.log.exists(), "a replacement was attempted");
+        assert!(requests.is_empty(), "an application call reached the raw control stream");
+
+        crate::open_local(&paths).unwrap().hello("raw".into()).unwrap();
+        assert!(matches!(requests.try_recv().unwrap(), protocol::client::ClientRequest::Hello(_)));
+    }
+
     #[test]
     fn a_client_joins_a_starting_hub_holding_the_lock_without_starting_another() {
         crate::tests::use_test_keys();
@@ -188,7 +222,9 @@ mod tests {
             let (paths, stand_in) = (paths.clone(), dir.path().join("stand-in.sock"));
             move || {
                 waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-                client_core::stand_in_hub::listen(&stand_in, |_| client_core::stand_in_hub::Does::Nothing);
+                use client_core::stand_in_hub::{Does, StandIn};
+
+                StandIn::default().as_companion().listen(&stand_in, |_| Does::Nothing);
                 (lock, crate::Door::open(&paths, &stand_in).unwrap())
             }
         });

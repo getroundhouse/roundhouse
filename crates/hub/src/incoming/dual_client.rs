@@ -208,7 +208,9 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
 }
 
 #[tokio::test]
-async fn a_six_only_hub_serves_records_but_no_binary_projects() {
+async fn explicit_control_serves_records_but_no_binary_projects() {
+    use client_dial::Channel;
+    use client_endpoint::Offer;
     use protocol::client::updates::{Check, Reading};
     use protocol::model::{HubUpdate, Observation, Observed, ReleaseOffer};
 
@@ -226,7 +228,17 @@ async fn a_six_only_hub_serves_records_but_no_binary_projects() {
         })
         .await
         .unwrap();
-    let (window, mut connections) = listener.window();
+    let address = listener.endpoint.address().await;
+    let device = PairedEndpoint::of(&listener.key, Route::Any, &address).await.unwrap();
+    let (opened, mut connections) = mpsc::unbounded_channel();
+    let window = OnHub::connect(move || {
+        let dialed = client_dial::block_on(device.negotiate(&address, Offer::Control))?
+            .map_err(client_dial::refused_or_unreached)?;
+        let client = Connection::over(Channel::new(dialed, None).control()?)?;
+        client.hello(client_core::Introduction::on("desktop", "desktop"))?;
+        let _ = opened.send(client.clone());
+        Ok(client)
+    });
     let _control = listener.serve(V6).await;
     let client = ready(&window, &mut connections).await;
     assert_eq!(window.hub().status().err(), Some(rrpc::Error::Unsupported));

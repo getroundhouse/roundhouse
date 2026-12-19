@@ -62,11 +62,10 @@ impl Closer {
         self.0.id().to_string()
     }
 
-    /// Goes at client protocol 7. Use the same endpoint and the address captured at negotiation.
-    pub async fn companion(&self, hub: &HubAddress) -> Result<Selected, DialError> {
+    /// Open the JSON companion on the same endpoint and at the address captured at negotiation.
+    pub async fn companion(&self, hub: &HubAddress) -> Result<Dialed, DialError> {
         let protocols = [ClientProtocol::V6.alpn()];
-        let connection = dial_paired(&self.0, hub, &protocols, false).await?;
-        Selected::on(connection, hub).await
+        open(dial_paired(&self.0, hub, &protocols, false).await?).await
     }
 
     pub async fn close(self) {
@@ -86,8 +85,7 @@ pub enum Offer {
 impl Offer {
     fn alpns(self) -> Vec<&'static [u8]> {
         let protocols = match self {
-            // Goes at client protocol 7. Keep 6 for a hub that doesn't yet offer 7.
-            Self::Application => ClientProtocol::SUPPORTED,
+            Self::Application => &[ClientProtocol::V7][..],
             Self::Control => &[ClientProtocol::V6, ClientProtocol::Legacy][..],
         };
         protocols.iter().map(|protocol| protocol.alpn()).collect()
@@ -216,27 +214,13 @@ impl PairedEndpoint {
         offer: Offer,
         key: Option<DiscoveryKey>,
     ) -> Result<Negotiated, DialError> {
-        let connection = self.connect_with_discovery(hub, &offer.alpns(), key).await?;
-        Ok(Negotiated(Selected::on(connection, hub).await?, self.closer()))
-    }
-
-    /// The caller starts Client 7 directly on the negotiated wire, with no control stream.
-    pub async fn dial_v7(&self, hub: &HubAddress, key: Option<DiscoveryKey>) -> Result<Connection, DialError> {
-        self.connect_with_discovery(hub, &[ClientProtocol::V7.alpn()], key).await
-    }
-
-    async fn connect_with_discovery(
-        &self,
-        hub: &HubAddress,
-        alpns: &[&[u8]],
-        key: Option<DiscoveryKey>,
-    ) -> Result<Connection, DialError> {
         let search = if let Some(key) = key.filter(|_| !loopback_only(hub)) {
             Some(self.1.begin(direct_address(hub)?.id, key))
         } else {
             None
         };
-        dial_paired(&self.0, hub, alpns, search.is_some()).await
+        let connection = dial_paired(&self.0, hub, &offer.alpns(), search.is_some()).await?;
+        Ok(Negotiated(Selected::on(connection, hub).await?, self.closer()))
     }
 
     /// Exercise a single protocol without changing the application's offers or opening a stream.

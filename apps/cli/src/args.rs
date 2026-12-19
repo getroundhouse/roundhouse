@@ -99,7 +99,7 @@ impl DeviceCmd {
     /// The application connection it needs. Hub administration connects separately.
     pub(crate) fn control(&self) -> ControlConnection {
         match self {
-            Self::Pair => ControlConnection::OnlyOnSix,
+            Self::Pair => ControlConnection::Omit,
             Self::List | Self::Revoke { .. } => ControlConnection::Required,
         }
     }

@@ -114,39 +114,3 @@ async fn a_failed_write_reaches_the_caller_and_the_next_connection_repairs_it() 
     assert!(std::fs::read(file).unwrap() == saved.as_bytes());
     listener.close().await;
 }
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn client_six_neither_enrolls_nor_repairs_a_pairing() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let secrets = Arc::new(Credentials::default());
-    let client = ClientKey::make().with_discovery_keys(secrets.clone());
-    let listener = Listener::offering(dir.path(), &hub, &client, &[ClientProtocol::V6]).await;
-    let paired = listener.paired();
-    let file = dir.path().join("discovery").join(client.public());
-    let initial = DiscoveryKey::from_bytes([1; 32]);
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(&file, initial.as_bytes()).unwrap();
-    tokio::task::spawn_blocking(move || {
-        let connect = || {
-            let connection = client_dial::connect(&paired, &client, Route::Any, "phone").unwrap();
-            assert!(connection.hub_status().is_ok());
-        };
-        secrets.set(&paired.hub_key, None).unwrap();
-        connect();
-        assert!(secrets.read(&paired.hub_key).unwrap().is_none());
-        assert!(std::fs::read(&file).unwrap() == initial.as_bytes());
-
-        std::fs::remove_file(&file).unwrap();
-        connect();
-        assert!(secrets.read(&paired.hub_key).unwrap().is_none());
-        assert!(!file.exists());
-        secrets.set(&paired.hub_key, Some(&initial)).unwrap();
-        connect();
-        assert!(!file.exists());
-        assert!(secrets.read(&paired.hub_key).unwrap().unwrap().as_bytes().eq(initial.as_bytes()));
-    })
-    .await
-    .unwrap();
-    listener.close().await;
-}

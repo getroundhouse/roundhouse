@@ -3,7 +3,7 @@ use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::Component;
 
-use client_core::stand_in_hub::{self, Does};
+use client_core::stand_in_hub::{Does, StandIn};
 use process::testing::{Shipped, files_under};
 use protocol::paths::DaemonFiles;
 
@@ -234,7 +234,7 @@ fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
         OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&original).ok()
     });
     let stand_in = dir.path().join("stand-in.sock");
-    stand_in_hub::listen(&stand_in, |_| Does::Nothing);
+    StandIn::default().as_companion().listen(&stand_in, |_| Does::Nothing);
     let _door = Door::holding_the_lock(&paths, &stand_in).unwrap();
     pipe.write_all(daemon_script("another build", "").as_bytes()).unwrap();
     drop(pipe);
