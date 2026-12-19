@@ -58,9 +58,6 @@ pub struct SelectionPage {
     pub record: Rev,
     #[n(2)]
     pub page: TerminalTextReply,
-    /// Even the first page of a long selection must still be retained when the last page arrives.
-    #[n(3)]
-    pub first: RowNumber,
 }
 
 pub type ReadResult<T> = Result<T, ReadFailure>;
