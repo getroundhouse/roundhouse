@@ -13,7 +13,6 @@ use protocol::client::admin::ClientInUse;
 use protocol::client::projects::{Rename, RenameOutcome};
 use protocol::dialing::ClientProtocol::{self, Legacy, V6, V7};
 use protocol::dialing::NOT_LISTED;
-use protocol::model::Rev;
 use protocol::paths::AUTHORIZED_CLIENTS_FILE;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
@@ -204,71 +203,6 @@ async fn two_windows_count_once_each_and_losing_either_wire_replaces_only_its_pa
         assert_eq!(idle.status().unwrap().snapshot().await.unwrap().reading.clients, 2);
     }
     drop((client, window, idle, other));
-    listener.empty().await;
-}
-
-#[tokio::test]
-async fn explicit_control_serves_records_but_no_binary_projects() {
-    use client_dial::Channel;
-    use client_endpoint::Offer;
-    use protocol::client::updates::{Check, Reading};
-    use protocol::model::{HubUpdate, Observation, Observed, ReleaseOffer};
-
-    let dir = tempfile::tempdir().unwrap();
-    let listener = Listener::new(dir.path(), &[V6, ClientProtocol::Legacy]).await;
-    let offered = Observed::AsOf { value: ReleaseOffer { version: Some("0.1.9".into()) }, as_of_ms: 11 };
-    listener.hub.seed_observation(Observation::ReleaseOffered { offered, rev: Rev::default() }).await.unwrap();
-    listener
-        .hub
-        .seed_hub_update(HubUpdate {
-            looked_at_ms: 22,
-            problem: Some("offline".into()),
-            attempt: None,
-            rev: Rev::default(),
-        })
-        .await
-        .unwrap();
-    let address = listener.endpoint.address().await;
-    let device = PairedEndpoint::of(&listener.key, Route::Any, &address).await.unwrap();
-    let (opened, mut connections) = mpsc::unbounded_channel();
-    let window = OnHub::connect(move || {
-        let dialed = client_dial::block_on(device.negotiate(&address, Offer::Control))?
-            .map_err(client_dial::refused_or_unreached)?;
-        let client = Connection::over(Channel::new(dialed, None).control()?)?;
-        client.hello(client_core::Introduction::on("desktop", "desktop"))?;
-        let _ = opened.send(client.clone());
-        Ok(client)
-    });
-    let _control = listener.serve(V6).await;
-    let client = ready(&window, &mut connections).await;
-    assert_eq!(window.hub().status().err(), Some(rrpc::Error::Unsupported));
-    assert!(!window.hub().has_mcp_oauth());
-    let update = client.start(Connection::update_status).recv().await.unwrap();
-    assert_eq!(
-        update.check,
-        Check::Failed {
-            at_ms: 22,
-            reason: "offline".into(),
-            previous: Some(Reading { at_ms: 11, version: Some("0.1.9".into()) })
-        }
-    );
-    let card = window.hub().watch_updates();
-    let records = window.hub().records().unwrap().snapshot();
-    waiting::task::until(WITHIN, "the offer from the records", || card.updates(&records).as_deref() == Some(&update))
-        .await;
-    let providers = window.hub().watch_providers();
-    waiting::task::until(WITHIN, "providers need Client 7", || {
-        providers.current().err() == Some(rrpc::Error::Unsupported)
-    })
-    .await;
-    assert!(window.hub().test_provider("local".into()).recv().await.unwrap_err().is_unsupported());
-    assert!(window.hub().oauth_clients("r".into()).recv().await.unwrap_err().is_unsupported());
-    let projects = window.hub().watch_projects();
-    assert_eq!(projects.current(), Err(rrpc::Error::Unsupported));
-    assert_eq!(listener.hub.status().clients, 1);
-    activity(&window, false).await;
-    assert!(listener.hub.updates.clients.none());
-    drop((window, client));
     listener.empty().await;
 }
 

@@ -25,14 +25,14 @@ pub fn not_listed(error: &ConnectionError) -> bool {
 
 /// Preserve refusals that require different action from a failed dial.
 pub(super) fn dial_error(error: &(dyn std::error::Error + 'static)) -> DialError {
+    // QUIC carries the TLS no_application_protocol alert as a transport code.
+    const NO_APPLICATION_PROTOCOL: u8 = 120;
     let mut cause = Some(error);
     while let Some(error) = cause {
         if let Some(connection) = error.downcast_ref::<ConnectionError>() {
             if not_listed(connection) {
                 return DialError::NotListed;
             }
-            // QUIC carries the TLS no_application_protocol alert as a transport code.
-            const NO_APPLICATION_PROTOCOL: u8 = 120;
             if matches!(connection, ConnectionError::ConnectionClosed(close)
                 if close.error_code == TransportErrorCode::crypto(NO_APPLICATION_PROTOCOL))
             {

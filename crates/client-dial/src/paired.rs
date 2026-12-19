@@ -184,7 +184,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_paired_application_dial_reports_an_older_hub_without_opening_a_control_connection() {
-        for protocols in [&[ClientProtocol::V6][..], &[ClientProtocol::Legacy][..]] {
+        let check = |protocols: &'static [ClientProtocol]| async move {
             let dir = tempfile::tempdir().unwrap();
             let key = ClientKey::make();
             let (paired, hub) = offering(dir.path(), Some(&key), protocols).await;
@@ -197,7 +197,8 @@ mod tests {
             assert!(error.is_version_mismatch(), "{error:?}");
             assert!(!client_core::hub_is_missing(&error), "{error:?}");
             hub.close().await;
-        }
+        };
+        tokio::join!(check(&[ClientProtocol::V6]), check(&[ClientProtocol::Legacy]));
     }
 
     async fn silent_hub(dir: &std::path::Path, listed: Option<&ClientKey>) -> (PairedHub, tokio::task::JoinHandle<()>) {
