@@ -35,7 +35,8 @@ fn work_left_in_the_background_keeps_the_agent_at_work_until_it_finishes() {
     assert!(finished.reply_seq > waiting.reply_seq, "{} after {}", finished.reply_seq, waiting.reply_seq);
     assert_eq!(finished.status, SessionStatus::Idle);
     assert!(finished.background_tasks.is_empty());
-    assert_eq!(client.hub_status().unwrap().running_sessions, 0);
+    // The session is idle in the store before the hub updates its count from the live session.
+    wait_until("the hub to count no running sessions", || client.hub_status().unwrap().running_sessions == 0);
 }
 
 /// Each list the agent writes is the whole list, so the last one is empty. Only a run of the fake agent, whose tasks
