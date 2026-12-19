@@ -5,16 +5,19 @@ use std::time::{Duration, Instant};
 
 use protocol::client::log::TranscriptScope;
 use protocol::client::transcripts::{SEARCH_TIMEOUT, Search, SearchOutcome};
+use protocol::find::transcript::TranscriptQuery;
 use protocol::fixtures;
 use protocol::fixtures::events::user_prompt;
 use protocol::model::WorkspaceStatus;
 
 use crate::clock::Clock;
 use crate::store::schema::Database;
-use crate::store::search::loading::{BATCH, messages};
+use crate::store::search::loading::{BATCH, Finder, messages};
+use crate::store::search::ranked::groups;
+use crate::store::search::tally::Read;
 use crate::store::search::warming::Pass;
 use crate::store::tests::{idle_session, store_with_session, workspace_w};
-use crate::store::{OneValue, Store, StoreError, WorkspacePlacement, lock, migrated_for_memory};
+use crate::store::{OneValue, Store, WorkspacePlacement, lock, migrated_for_memory};
 
 fn count(store: &Store, query: &str) -> Vec<(String, u64)> {
     let search = Search { query: query.into(), scope: TranscriptScope::default() };
@@ -39,16 +42,21 @@ fn with_an_archive(store: &Store) {
     store.seed_events(&"closed".into(), &vec![(2, user_prompt("birch secret")); 2]).unwrap();
 }
 
-/// Deletes `old` and records "cedar plans" in `s`, which takes one of the rows the deletion freed.
+fn last_row(store: &Store) -> i64 {
+    lock(&store.reader).query_row("SELECT max(id) FROM transcript_messages", [], OneValue::read).unwrap()
+}
+
+/// Records "cedar plans" in `s`, which takes one of the two rows that deleting `old` freed.
+fn reuse_a_row(store: &Store, last_before: i64) {
+    store.seed_events(&"s".into(), &[(5, user_prompt("cedar plans"))]).unwrap();
+    assert_eq!(last_row(store), last_before - 1);
+}
+
 fn delete_and_reuse(store: &Store) {
-    let last_row = || -> i64 {
-        lock(&store.reader).query_row("SELECT max(id) FROM transcript_messages", [], OneValue::read).unwrap()
-    };
-    let before = last_row();
+    let before = last_row(store);
     let old = store.get_workspace(&"old".into()).unwrap();
     store.delete_archive(&old.id, old.rev).unwrap();
-    store.seed_events(&"s".into(), &[(5, user_prompt("cedar plans"))]).unwrap();
-    assert_eq!(last_row(), before - 1);
+    reuse_a_row(store, before);
 }
 
 #[test]
@@ -72,23 +80,33 @@ fn a_message_in_a_deleted_one_s_row_is_found_by_its_own_words_at_once() {
 }
 
 #[test]
-fn a_search_waits_for_a_deletion_under_way_rather_than_read_beside_it() {
+fn a_deletion_is_written_beside_a_search_which_shows_nothing_of_it_and_what_was_read_is_forgotten_after() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     with_an_archive(&store);
+    store.warm_search(&|| true).unwrap();
+    let emptied = store.search_emptied();
+    let before = last_row(&store);
     let old = store.get_workspace(&"old".into()).unwrap();
     std::thread::scope(|threads| {
-        let writes = store.holding_writes();
+        let mut searching = lock(&store.finder);
         let deleting = threads.spawn(|| store.delete_archive(&old.id, old.rev).map(|_| ()));
-        let held = || store.finder.is_locked();
-        waiting::thread::until(Duration::from_secs(10), "the deletion never held searches off", held);
-        let search = Search { query: "birch".into(), scope: TranscriptScope::default() };
-        let soon = Instant::now() + Duration::from_millis(50);
-        assert!(matches!(store.search_groups(&search, soon, 4096), Err(StoreError::SearchLimit)));
-        drop(writes);
+        let written = || store.get_workspace(&old.id).is_err();
+        waiting::thread::until(Duration::from_secs(10), "the deletion waited for the search", written);
+        reuse_a_row(&store, before);
+
+        // The search still has "birch secret" for the row "cedar plans" took, under a chat that's gone.
+        let Finder { conn, corpus, .. } = &mut *searching;
+        let every_message = TranscriptQuery::new("bi").unwrap();
+        let (_, shown) = groups(conn, corpus, &every_message, &TranscriptScope::default(), Read::Unbounded).unwrap();
+        assert!(shown.is_empty());
+        assert!(!emptied.has_changed().unwrap());
+        drop(searching);
         deleting.join().unwrap().unwrap();
     });
-    assert_eq!(count(&store, "birch"), []);
+    assert!(emptied.has_changed().unwrap());
+    assert_eq!(count(&store, "cedar"), [("w".to_owned(), 1)]);
+    assert_eq!(count(&store, "bi"), []);
 }
 
 #[test]

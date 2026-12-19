@@ -92,7 +92,7 @@ fn most_encoded(groups: &[TranscriptGroup]) -> usize {
     64 + groups.iter().map(|group| 32 + group.workspace.as_str().len()).sum::<usize>()
 }
 
-fn groups(
+pub(super) fn groups(
     conn: &Connection,
     corpus: &mut Corpus,
     query: &TranscriptQuery,

@@ -82,16 +82,16 @@ impl Store {
 }
 
 impl Store {
-    /// A deleted event's row in the transcript index can go to the next message recorded. Searches wait from before
-    /// the commit until what they had read is forgotten, so none finds the old text under a row's new owner.
+    /// A deleted event's row in the transcript index can go to the next message recorded, so what searches had read is
+    /// forgotten once the deletion is written. A search that reads between the two can miss a message recorded there
+    /// in a freed row, and shows nothing of the row's old one, whose chat is gone.
     fn deleting_events<T>(
         &self,
         delete: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let mut finder = lock(&self.finder);
         let deleted = self.lasting_checked(delete);
         // Whether or not it says it deleted, since a commit that fails can still have been written.
-        finder.forget();
+        lock(&self.finder).forget();
         deleted
     }
 }

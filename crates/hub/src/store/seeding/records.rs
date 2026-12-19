@@ -43,13 +43,12 @@ impl Store {
         body: &EventBody,
     ) -> Result<(), StoreError> {
         let encoded = serde_json::to_string(body)?;
-        // Searches keep what they read of an event, which nothing else changes.
-        let mut finder = lock(&self.finder);
         lock(&self.writer).execute(
             "UPDATE events SET ts_ms = ?1, body = ?2 WHERE session_id = ?3 AND seq = ?4",
             params![ts_ms, encoded, session_id.as_str(), seq_column(seq)],
         )?;
-        finder.forget();
+        // Searches keep what they read of an event, which nothing else changes.
+        lock(&self.finder).forget();
         Ok(())
     }
 
