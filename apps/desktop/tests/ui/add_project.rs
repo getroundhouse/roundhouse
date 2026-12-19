@@ -339,9 +339,8 @@ fn settings_adds_a_namesake_and_the_workspace_picker_qualifies_both(cx: &mut Tes
     let labels =
         snapshot.repositories(&id).map(|r| snapshot.repository_label(r)).collect::<std::collections::BTreeSet<_>>();
     assert_eq!(labels, ["ada/signals", "example/signals"].into());
-    let selected = snapshot.repositories(&id).find(|r| r.name == "example-signals").unwrap();
-    assert_eq!(workspace.repository_id.as_ref(), Some(&selected.id));
-    let chosen = selected.id.clone();
+    let chosen = snapshot.repositories(&id).find(|r| r.name == "example-signals").unwrap().id.clone();
+    assert_eq!(workspace.repository_id.as_ref(), Some(&chosen));
     ui.wait("the repository kept for the next workspace", |ui| {
         ui.view().records().new_workspace_draft().is_some_and(|draft| draft.repository_id.as_ref() == Some(&chosen))
     });
