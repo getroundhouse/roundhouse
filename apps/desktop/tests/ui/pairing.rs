@@ -11,6 +11,17 @@ const PAIR: &str =
 const CONNECT: &str = "Connect another hub…";
 
 #[gpui_kit::test]
+fn the_local_hub_hears_the_name_given_to_the_app(cx: &mut TestAppContext) {
+    let hub = test_hub::TestHub::new();
+    cx.update(|cx| desktop::app::the_device_name_is("  Ada’s MacBook Air\n", cx));
+
+    let _ui = Ui::open_on(cx, &hub);
+
+    let hello = hub.asked().last("hello").unwrap();
+    assert!(hello["device"]["name"] == "Ada’s MacBook Air");
+}
+
+#[gpui_kit::test]
 fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     let _hub = daemon.start_hub_ahead(&hub_environment());

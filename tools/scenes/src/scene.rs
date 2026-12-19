@@ -22,10 +22,17 @@ enum Source {
 
 pub struct Capture {
     pub picture: Picture,
-    /// A desktop scene can show just one part of its window. Mobile scenes already show the whole device.
-    pub window: Option<RgbaImage>,
+    pub window: SceneWindow,
     /// Keep the image for diagnosis even when the expected layout couldn't be captured.
     pub problems: Vec<String>,
+}
+
+/// A desktop scene keeps one copy of the window, even when a board asks for both views.
+pub enum SceneWindow {
+    /// A settings page or a mobile scene has no desktop window.
+    Unavailable,
+    SameAsPicture,
+    CroppedFrom(RgbaImage),
 }
 
 /// Desktop scenes with an approved picture in the gallery.
@@ -60,16 +67,12 @@ pub fn find(name: &str) -> Option<Scene> {
 impl Scene {
     /// Draws from scratch, without reading or updating an approved picture.
     pub fn draw(self, text: &Arc<dyn PlatformTextSystem>) -> Capture {
-        match self.source {
-            Source::Page(state) => Capture { picture: state.draw(text), window: None, problems: Vec::new() },
-            Source::Desktop(screen) => {
-                let (picture, window, problems) = gallery::take_with_its_window(screen, text);
-                Capture { picture, window: Some(window), problems }
-            }
-            Source::Mobile(screen, device) => {
-                Capture { picture: phone::take(screen, device, text), window: None, problems: Vec::new() }
-            }
-        }
+        let picture = match self.source {
+            Source::Page(state) => state.draw(text),
+            Source::Desktop(screen) => return gallery::take_with_its_window(screen, text),
+            Source::Mobile(screen, device) => phone::take(screen, device, text),
+        };
+        Capture { picture, window: SceneWindow::Unavailable, problems: Vec::new() }
     }
 }
 

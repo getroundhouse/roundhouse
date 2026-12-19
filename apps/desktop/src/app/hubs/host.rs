@@ -8,6 +8,7 @@ use protocol::model::HubKey;
 use crate::app::settings::WindowSettings;
 use crate::app::{AppView, HubSource, PairedHub, performance, quitting};
 use crate::checkout::Checkout;
+use crate::machine::Machine;
 
 pub(crate) struct Hubs {
     local: HubSource,
@@ -23,7 +24,7 @@ impl Global for OpenHubs {}
 
 impl Hubs {
     pub(crate) fn new(
-        local: HubSource,
+        mut local: HubSource,
         checkout: Option<Checkout>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -32,6 +33,7 @@ impl Hubs {
         let weak = cx.weak_entity();
         cx.set_global(OpenHubs(weak));
         let pages = WindowSettings::default();
+        local.device_name = Machine::of(cx).name;
         let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), pages.clone(), window, cx));
         Self::watch_background(&view, cx);
         Self::keep_saying_in_use(cx);

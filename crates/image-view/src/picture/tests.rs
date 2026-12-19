@@ -30,6 +30,15 @@ fn levels(cut: &Tiled) -> Vec<Cut> {
 }
 
 #[test]
+fn a_frame_for_gpui_puts_blue_first_and_preserves_alpha() {
+    let pixels = RgbaImage::from_raw(2, 1, vec![1, 2, 3, 0, 4, 5, 6, 127]).unwrap();
+
+    let picture = super::from_rgba(pixels);
+
+    assert_eq!(picture.as_bytes(0).unwrap(), [3, 2, 1, 0, 6, 5, 4, 127]);
+}
+
+#[test]
 fn a_small_image_is_one_tile_at_its_own_size() {
     assert_eq!(levels(&tiled(200, 120)), [((200, 120), vec![[0, 0, 200, 120]])]);
 }

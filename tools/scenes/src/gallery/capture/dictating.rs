@@ -25,7 +25,7 @@ impl Driver {
         let engine = FakeEngine::new(&words);
         let audio = engine.saying(said);
         self.cx.update(|cx| desktop::dictating::use_engine(engine, cx));
-        self.until("dictation to be ready", |d| d.cx.update(|cx| desktop::dictating::is_ready(cx)));
+        self.until("dictation to be ready", |_, cx| desktop::dictating::is_ready(cx));
         match with {
             DictateWith::Microphone => self.click("dictate"),
             DictateWith::Keys => {
@@ -44,10 +44,8 @@ impl Driver {
             }
         }
         self.cx.update(|cx| dictation_ui::hear(&audio, cx));
-        self.until(&format!("the live text to be {shows:?}"), |d| {
-            let live =
-                |window: &gpui_kit::Window| window.try_find(LIVE_LINE).and_then(|l| l.label().map(str::to_string));
-            d.cx.update_window(d.handle, |_, window, _| live(window)).unwrap().as_deref() == Some(shows)
+        self.until(&format!("the live text to be {shows:?}"), |window, _| {
+            window.try_find(LIVE_LINE).is_some_and(|line| line.label() == Some(shows))
         });
     }
 

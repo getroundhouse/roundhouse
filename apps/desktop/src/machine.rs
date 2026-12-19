@@ -3,15 +3,15 @@ use std::time::Duration;
 
 use gpui_kit::{App, Global};
 
-use crate::app::{TitleBar, computer_name};
+use crate::app::TitleBar;
+use crate::app::device_name::DeviceName;
 use crate::lost_release::{Button, left_button};
 
 #[derive(Clone)]
 pub(crate) struct Machine {
     pub(crate) title_bar: TitleBar,
     pub(crate) left_button: fn() -> Button,
-    /// Read off the main thread.
-    pub(crate) name: Arc<dyn Fn() -> String + Send + Sync>,
+    pub(crate) name: DeviceName,
     /// As [`crate::last_input`] says, `None` where it can't be read.
     pub(crate) since_input: Arc<dyn Fn() -> Option<Duration> + Send + Sync>,
 }
@@ -23,7 +23,7 @@ impl Machine {
         Self {
             title_bar: TitleBar::OF_THE_SYSTEM,
             left_button,
-            name: Arc::new(computer_name),
+            name: DeviceName::default(),
             since_input: crate::last_input::this_computers(),
         }
     }

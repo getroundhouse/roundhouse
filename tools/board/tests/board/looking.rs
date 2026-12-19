@@ -69,13 +69,18 @@ fn look_names_what_an_element_holds_and_refuses_one_a_component_draws() {
 }
 
 /// A row that opens another screen, which has a chevron only in a compact layout, in a box narrower than a compact
-/// window, a chip, and a row that holds a chip.
+/// window, two chips under a line of text and, farther down, a row that holds a chip.
 fn framed() -> Board {
     board("T").of([section("S").of([
         stack()
             .width(300)
             .of([holder("opens", look::list_row("opens", RowSize::Regular).opens()).of([text("Settings")])]),
-        frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")),
+        text("Words").typeset(Type::Body),
+        across().gap(Space::Small).of([
+            frame("chip", look::chip(ChipKind::File, ChipSize::Regular, "model.rs")),
+            frame("folder", look::chip(ChipKind::Folder, ChipSize::Regular, "tests")),
+        ]),
+        stack().width(20).height(600).fill(Color::raised()),
         holder("holds", look::list_row("holds", RowSize::Regular))
             .of([frame("held", look::chip(ChipKind::Folder, ChipSize::Regular, "src"))]),
     ])])
@@ -89,9 +94,11 @@ fn each_component_a_board_frames_is_cut_from_the_board_as_its_drawn_whole() {
 
     let framed = board::frames(&board).unwrap();
 
+    let [_, top, _, _] = at(&outline, "Chip #folder");
+    assert_eq!(top.fract(), 0.5, "the words put the chips on a half point");
     let ids: Vec<&str> = framed.iter().map(|framed| framed.id.as_str()).collect();
-    assert_eq!(ids, ["opens", "chip", "holds"], "the outermost of each, in the order they're written");
-    for (framed, element) in framed.iter().zip(["ListRow #opens", "Chip #chip", "ListRow #holds"]) {
+    assert_eq!(ids, ["opens", "chip", "folder", "holds"], "the outermost of each, in the order they're written");
+    for (framed, element) in framed.iter().zip(["ListRow #opens", "Chip #chip", "Chip #folder", "ListRow #holds"]) {
         let (left, top, right, bottom) = pixels(&outline, element);
         let cut = imageops::crop_imm(&whole, left, top, right - left, bottom - top).to_image();
         assert!(framed.image == cut, "{element} isn't as the whole board draws it");

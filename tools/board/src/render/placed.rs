@@ -25,7 +25,7 @@ pub(super) struct PixelBox {
 impl PixelBox {
     /// The part of `bounds` that a picture of `region` shows. Each edge is taken to a whole pixel, not each size, so
     /// no box ends past the picture's last pixel.
-    fn shown(bounds: Bounds<Pixels>, region: Bounds<Pixels>) -> Self {
+    pub(super) fn shown(bounds: Bounds<Pixels>, region: Bounds<Pixels>) -> Self {
         let inside = bounds.intersect(&region);
         let across = |edge: Pixels| whole_pixels(f32::from(edge - region.left()));
         let down = |edge: Pixels| whole_pixels(f32::from(edge - region.top()));

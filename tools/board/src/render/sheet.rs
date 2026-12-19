@@ -12,7 +12,7 @@ use gpui_kit::{
     ParentElement as _, Pixels, Render, RenderImage, SharedString, Size, Styled as _, TestSupportExt as _, Window, div,
     img, px, size,
 };
-use image::{Frame, RgbaImage};
+use image::RgbaImage;
 use look::{Space, Type, Typeset as _};
 
 use super::error::RenderError;
@@ -68,16 +68,6 @@ impl Sheet {
         let picture = headless::draw(cx, window, move |_: &mut Context<Sheet>| self)?;
         if picture.settled { Ok(picture.image) } else { Err(RenderError::Unsettled) }
     }
-}
-
-/// The picture as GPUI takes one, with its pixels as blue, green, red and alpha, though the image crate's type for them
-/// says red first.
-pub(super) fn picture(mut image: RgbaImage) -> Arc<RenderImage> {
-    let raw: &mut [u8] = image.as_mut();
-    for pixel in raw.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
-    Arc::new(RenderImage::new(vec![Frame::new(image)]))
 }
 
 impl Render for Sheet {

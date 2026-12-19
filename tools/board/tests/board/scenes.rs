@@ -32,7 +32,8 @@ fn a_scene_shows_the_apps_pixels_without_any_saved_pictures() {
         assert!(picture == expected, "{id} differs from the app");
     };
     check("steps", 0, desktop.picture.image);
-    check("window", 4, desktop.window.unwrap());
+    let scenes::SceneWindow::CroppedFrom(window) = desktop.window else { panic!("expected a crop of the window") };
+    check("window", 4, window);
     check("phone", 0, imageops::crop_imm(&phone.picture.image, 20, 40, 560, 800).to_image());
     let outline = board::outlined(&board, None).unwrap();
     assert!(outline.contains("scene in its window #window"), "{outline}");

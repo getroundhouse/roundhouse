@@ -223,13 +223,9 @@ impl Driver {
 
     /// Something drawn from what's still loading, such as an image or a chip the hub has yet to describe, can't be
     /// clicked or pointed at until it's there, nor while a chip arriving beside it could move it.
-    #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
     pub(super) fn wait_for(&mut self, id: &gpui_kit::ElementId) {
         self.references_said();
-        self.until(&format!("{id:?} to be drawn"), |d| {
-            let found = id.clone();
-            d.cx.update_window(d.handle, |_, window, _| window.try_find(found).is_some()).unwrap()
-        });
+        self.until(&format!("{id:?} to be drawn"), |window, _| window.try_find(id.clone()).is_some());
     }
 
     /// Waits for the new-workspace dialog, while it's open, or else the composer showing, to have one more file.
@@ -286,16 +282,16 @@ impl Driver {
     }
 
     pub(super) fn wait(&mut self, what: &str, mut done: impl FnMut(&AppView, &App) -> bool) {
-        self.until(what, |d| {
-            let view = d.view.clone();
-            d.cx.update(|cx| done(view.read(cx), cx))
-        });
+        let view = self.view.clone();
+        self.until(what, |_, cx| done(view.read(cx), cx));
     }
 
-    pub(super) fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+    #[expect(clippy::expect_used, reason = "a failed step invalidates the scene")]
+    pub(super) fn until(&mut self, what: &str, mut done: impl FnMut(&gpui_kit::Window, &App) -> bool) {
         waiting::thread::until(TIMEOUT, format!("timed out waiting for {what}"), || {
-            self.frame();
-            done(self)
+            self.cx.run_until_parked();
+            // Ending a window update delivers pending notifications and redraws only a dirty window.
+            self.cx.update_window(self.handle, |_, window, cx| done(window, cx)).expect("check the gallery window")
         });
     }
 
@@ -307,7 +303,7 @@ impl Driver {
         // The app's clock only moves when told to, and a tooltip waits for it.
         self.cx.run_until_parked();
         self.cx.advance_clock(LONGER_THAN_A_TOOLTIP_WAITS);
-        self.until(shows, |d| d.cx.update_window(d.handle, |_, window, _| window.try_find(shows).is_some()).unwrap());
+        self.until(shows, |window, _| window.try_find(shows).is_some());
     }
 
     #[expect(clippy::expect_used, reason = "a failed step invalidates the scene")]
