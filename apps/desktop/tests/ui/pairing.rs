@@ -18,7 +18,7 @@ fn the_local_hub_hears_the_name_given_to_the_app(cx: &mut TestAppContext) {
     let _ui = Ui::open_on(cx, &hub);
 
     let hello = hub.asked().last("hello").unwrap();
-    assert!(hello["device"]["name"] == "Ada’s MacBook Air");
+    assert_eq!(hello["device"]["name"], "Ada’s MacBook Air");
 }
 
 #[gpui_kit::test]
