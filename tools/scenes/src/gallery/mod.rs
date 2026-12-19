@@ -38,6 +38,7 @@ mod oauth_screens;
 mod own_turn_chats;
 mod palette_screens;
 mod patch;
+mod picture_area;
 mod pictures;
 mod prompt_screens;
 mod proposal_chats;
@@ -66,5 +67,5 @@ mod worlds;
 
 pub(crate) use capture::take_with_its_window;
 pub(crate) use catalog::screens;
-pub use frame::to_pixels;
+pub use picture_area::to_pixels;
 pub(crate) use steps::Screen;

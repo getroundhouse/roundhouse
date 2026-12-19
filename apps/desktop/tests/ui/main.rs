@@ -33,6 +33,7 @@ mod diff_reading;
 mod directed;
 mod drafts;
 mod drawings;
+mod file_bar;
 mod file_editing;
 mod file_lines;
 mod file_links;

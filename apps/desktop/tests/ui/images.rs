@@ -17,7 +17,7 @@ use test_hub::TestHub;
 use crate::all_files::{browsing_on_a_hub_with, rendered};
 use crate::support::{Diff, Ui, open_on_the_chat};
 
-fn png(width: u32, height: u32) -> Vec<u8> {
+pub(crate) fn png(width: u32, height: u32) -> Vec<u8> {
     marked_png(width, height, &[])
 }
 
@@ -77,7 +77,7 @@ index 9a8b7c6..5e4d3c2 100644
 Binary files a/shot.png and b/shot.png differ
 ";
 
-fn read_as_image(data: &[u8]) -> FileContents {
+pub(crate) fn read_as_image(data: &[u8]) -> FileContents {
     FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()), version: None }
 }
 

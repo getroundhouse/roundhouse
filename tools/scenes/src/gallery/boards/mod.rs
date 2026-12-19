@@ -4,6 +4,7 @@ mod accounts;
 mod catalog;
 mod common;
 mod edits;
+mod file_bar;
 mod machines;
 mod projects;
 mod providers;
