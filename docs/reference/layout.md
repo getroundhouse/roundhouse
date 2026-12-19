@@ -161,8 +161,9 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 
 | What | Why it's the hub's | Kept in | Sent by |
 |---|---|---|---|
-| Repositories: name, checkout and when added | Roundhouse added each | `repos` | The hub's level |
-| Which repository a project is, kept as the address a worker read once from its checkout's `origin` | Roundhouse's link | `repos.url` | The hub's level, in the repository's `origin` |
+| Repositories: name and checkout | Roundhouse added each | `repositories` | The hub's level |
+| Active projects' IDs and names | Roundhouse adds projects and people can rename them | `projects` | The hub's level, on project records. Client 7 watches the sorted IDs and names through `Projects.summaries` |
+| Which repository a project is, kept as the address a worker read once from its checkout's `origin` | Roundhouse's link | `repositories.url` | The hub's level, in the repository's `origin` |
 | Workspaces: name, base, worktree's path, status, provider, instance, setup, ports, title, when made and archived | Roundhouse made each, and decides each | `workspaces` | The hub's level |
 | The branch a workspace started on, and the branch an archived one had checked out | Roundhouse chose the first, and recorded the second as the worktree went | `workspaces.branch` | The hub's level |
 | Which pull request is a workspace's, and the branch it was found on | Roundhouse's decision, from the workspace's branches and what GitHub says. Not decided again while its branches aren't known | `workspaces.pull_request_link` and `pull_request_branch` | The hub's level |
@@ -242,7 +243,7 @@ Client 7 reads or watches the hub's process details and activity through `Hub.st
 | Which login each run is under | `runs_under_logins` |
 | Each request that made something, so one sent twice is answered the same | `client_request_id` of `workspaces`, `sessions` and `diff_comments`, `events.client_msg_id`, and the ask keys of proposals and other worktrees |
 | What a workspace is made from, and where its worker runs, as settled when it was made | `workspaces.repo_source` and `worker_environment` |
-| Whether a repository's address is to be read from its checkout | `repos.url_to_read` |
+| Whether a repository's address is to be read from its checkout | `repositories.url_to_read` |
 | The agent's own ID for a session's conversation, and how far the hub recorded each run's events | `sessions.agent_session_id`, `recorded_run` and `recorded_through` |
 | When a session's draft was typed, so the newest typing wins | `sessions.draft_typed_at_ms` |
 | Where each attachment was put in the worktree, and whether a client added it | `attachments.placed_at` and `by_client` |

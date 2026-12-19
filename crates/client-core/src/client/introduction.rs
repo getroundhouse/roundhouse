@@ -51,10 +51,10 @@ impl Connection {
         let device = self.closer.client_key().zip(device_name).map(|(key, name)| ClientDevice { id: key.into(), name });
         // Remembered as the device this connection is on, which the hub's records of a conversation name, so what
         // follows them knows which records are this device's.
-        if let Some(device) = &device {
-            let _ = self.inner.device.set(device.id.clone());
-        }
         let companion = self.application_client().is_some();
+        if !companion && let Some(device) = &device {
+            let _ = self.inner.control_device.set(device.id.clone());
+        }
         let HelloReply { client_7_companion, durable_retries_v1, streams, protocol_version, hub_version } = self
             .call_until(
                 Hello {

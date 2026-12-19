@@ -54,7 +54,7 @@ async fn a_legacy_connection_cannot_claim_to_be_the_companion_of_a_client_on_sev
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
-    use protocol::client::projects::{Rename, RenameOutcome};
+    use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 
     let running = Running::start().await;
     let path = running.dir.path().join("checkout");
@@ -78,7 +78,8 @@ async fn a_paired_client_compresses_a_large_rename_and_the_snapshot_pages() {
     let before = traffic.stats();
 
     let saved = device.send_project_rename(rename).unwrap();
-    let list = device.project_summaries(project.rev).unwrap();
+    let projects = ProjectsClient::new(device.application_client().unwrap().clone());
+    let list = projects.summaries().snapshot().await.unwrap();
     let after = traffic.stats();
 
     assert_eq!(list.projects[0].name, name);

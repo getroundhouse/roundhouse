@@ -12,7 +12,7 @@ use protocol::client::mcp_oauth::{
     Begin, Change, ClientSecret, Clients as OAuthClients, Finish, Finished, Manage, McpOAuthClient, Problem, Review,
     Saved, Selection, Setup, Started, Target, registered_redirect,
 };
-use protocol::client::projects::{Rename, RenameOutcome};
+use protocol::client::projects::{ProjectsClient, Rename, RenameOutcome};
 use protocol::client::tool_sign_ins::ToolSignInReturned;
 use protocol::dialing::{ClientProtocol, HubAddress};
 use protocol::model::Rev;
@@ -96,9 +96,9 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
 
     let wire = device.dial_protocol(address, ClientProtocol::V7).await.unwrap();
     let client = client_dial::start_v7(wire.clone(), device.closer(), Compression::Zstd).unwrap();
-    let watch = client.watch_projects();
-    let initial = projects_through(watch.clone(), Rev::default()).await;
-    let project = initial.projects.first().unwrap();
+    let projects = ProjectsClient::new(client.application_client().unwrap().clone());
+    let mut watch = projects.summaries().watch().await.unwrap();
+    let project = watch.initial.projects.first().unwrap();
     assert_eq!(project.id.as_str(), "r");
     let (mut held, _reader) = wire.open_bi().await.unwrap();
     assert_eq!(held.id().index(), 1, "only the subscription opened a stream");
@@ -112,13 +112,17 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     let renamed = client.start(move |c| Ok(c.send_project_rename(rename)?)).recv().await.unwrap();
     assert_eq!(renamed, RenameOutcome::Renamed);
     let saved = hub.store().get_project(&project.id).unwrap();
-    assert!(saved.rev > project.revision);
-    let changed = projects_through(watch.clone(), saved.rev).await;
+    assert!(saved.rev > watch.initial.through);
+    let Update::Value(changed) = timeout(WITHIN, watch.next()).await.unwrap().unwrap() else { panic!() };
     assert_eq!(changed.projects[0].name, name);
+    assert!(changed.through >= saved.rev);
     let after = wire.stats();
     assert!((1..size).contains(&(after.udp_tx.bytes - before.udp_tx.bytes)));
     assert!((1..size).contains(&(after.udp_rx.bytes - before.udp_rx.bytes)));
 
+    let view = client_core::Hub::caught_up_on(&client);
+    let names = view.watch_projects();
+    assert_eq!(projects_through(names.clone(), saved.rev).await.projects, changed.projects);
     let mut status = client.status().unwrap().watch().await.unwrap();
     assert_eq!(status.initial.reading.requests, 0);
     hub.device_revoke(key.public().as_str().into()).await.unwrap();
@@ -129,7 +133,7 @@ async fn projects_can_open_on_stream_zero_and_revocation_ends_the_watch() {
     let read = client.start(client_core::Connection::hub_status).recv().await;
     assert!(read.unwrap_err().is_unauthorized());
     waiting::task::until(WITHIN, "revocation left a project visible", || {
-        watch.current().err() == Some(rrpc::Error::Unauthorized)
+        names.current().err() == Some(rrpc::Error::Unauthorized)
     })
     .await;
     waiting::task::until(WITHIN, "revocation still delayed updates", || hub.updates.clients.none()).await;
@@ -183,7 +187,8 @@ async fn status_can_be_first_and_neither_reading_nor_watching_it_counts_as_work(
     assert_eq!(idle.reading.requests, 0);
     assert!(idle.through > busy.through);
     assert_eq!(idle.reading.clients, 1);
-    let list = client.start(|c| Ok(c.project_summaries(Rev::default())?)).recv().await.unwrap();
+    let projects = ProjectsClient::new(client.application_client().unwrap().clone());
+    let list = projects.summaries().snapshot().await.unwrap();
     assert_eq!(list.projects[0].id.as_str(), "r");
     wire.close(0u32.into(), b"done");
     listener.close().await;

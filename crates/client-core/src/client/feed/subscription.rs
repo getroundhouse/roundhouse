@@ -102,9 +102,9 @@ impl Source for RecordsSource {
         // Once queued as a FollowError, a denial no longer identifies the connection it came from.
         let refused = |error: &ClientError| {
             if error.is_unauthorized()
-                && let Some(link) = connection.inner.projects.get()
+                && let Some(application) = connection.inner.application.get()
             {
-                link.ended(true);
+                application.ended(true);
             }
         };
         let subscription = connection.follow(Subject::Hub).inspect_err(refused)?;

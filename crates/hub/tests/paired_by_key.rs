@@ -290,8 +290,9 @@ async fn project_names_are_forgotten_on_a_live_revocation_or_a_refused_reconnect
     let key = ClientKey::make();
     let pairing = running.local.pairing_start().unwrap();
     let first = client_dial::pair(&pairing.link, &key, Route::Any, "Desktop").unwrap();
-    let direct = client_dial::connect(&first, &key, Route::Any, "test").unwrap();
-    let direct_names = direct.watch_projects();
+    let connection = client_dial::connect(&first, &key, Route::Any, "test").unwrap();
+    let live = client_core::Hub::caught_up_on(&connection);
+    let live_names = live.watch_projects();
     let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
     let device = |hub| Paired { hub, key: key.clone() };
     let link = Link::start_waiting(device(Some(first.clone())), waits);
@@ -299,14 +300,14 @@ async fn project_names_are_forgotten_on_a_live_revocation_or_a_refused_reconnect
     waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
     let names = hub.watch_projects();
     let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
-    direct_names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
+    live_names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
 
     link.connect_with(device(None));
     waiting::thread::until(WITHIN, "the link to go offline", || matches!(link.state(), LinkState::Stopped(_)));
     running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();
     // No reconnect or refused handshake can tell this reader that its key was revoked.
     waiting::thread::until(WITHIN, "the live connection to forget the projects", || {
-        direct_names.current() == Err(rrpc::Error::Unauthorized)
+        live_names.current() == Err(rrpc::Error::Unauthorized)
     });
     let stale = names.current().unwrap().unwrap();
     assert!(!stale.fresh);
