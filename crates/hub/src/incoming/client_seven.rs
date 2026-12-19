@@ -203,8 +203,9 @@ async fn standalone(
     (wire, client)
 }
 
-async fn settled(view: &client_core::Hub) {
-    timeout(WITHIN, view.commands().finished().recv_async()).await.unwrap().unwrap();
+async fn activity_is(hub: &Hub, in_use: bool) {
+    waiting::task::until(WITHIN, "the hub to take in the activity report", || hub.updates.clients.none() != in_use)
+        .await;
 }
 
 #[tokio::test]
@@ -217,8 +218,8 @@ async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_s
     let (first, client) = standalone(&device, &listener.address).await;
     let view = client_core::Hub::caught_up_on(&client);
     assert_eq!(view.device().unwrap().as_str(), key.public());
-    view.set_in_use(false);
-    settled(&view).await;
+    let idle = view.report_in_use(false).unwrap();
+    timeout(WITHIN, idle.recv()).await.unwrap().unwrap();
     assert_eq!(first.open_bi().await.unwrap().0.id().index(), 1, "activity can be first");
     assert!(hub.updates.clients.none());
 
@@ -239,16 +240,15 @@ async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_s
     assert!(!window.caught_up(), "these reads alone cannot establish application readiness");
     assert!(!hub.updates.clients.none(), "the second window starts in use");
     window.set_in_use(false);
-    settled(window).await;
-    assert!(hub.updates.clients.none());
+    activity_is(&hub, false).await;
 
     let _busy = Counted::request(&hub);
     let _stopping = Counted::request(&hub);
     assert_eq!(hub.shutdown_if_idle().unwrap_err().code, ErrorCode::Conflict);
-    window.set_in_use(true);
-    window.set_in_use(false);
-    window.set_in_use(true);
-    settled(window).await;
+    let reports = [true, false, true].map(|in_use| window.report_in_use(in_use).unwrap());
+    for report in reports {
+        timeout(WITHIN, report.recv()).await.unwrap().unwrap();
+    }
     assert!(!hub.updates.clients.none());
     drop((other, link));
     timeout(WITHIN, second.closed()).await.unwrap();
@@ -261,12 +261,10 @@ async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_s
     assert_eq!(replacement.status().unwrap().snapshot().await.unwrap().reading.clients, 2);
     assert!(!hub.updates.clients.none(), "a reconnect starts in use");
     view.carry_on_to(&replacement);
-    settled(&view).await;
-    assert!(hub.updates.clients.none(), "the idle window remembered its latest value");
+    activity_is(&hub, false).await;
     first.close(0u32.into(), b"old link");
     view.set_in_use(true);
-    settled(&view).await;
-    assert!(!hub.updates.clients.none());
+    activity_is(&hub, true).await;
     next.close(0u32.into(), b"done");
     waiting::task::until(WITHIN, "the last window still counted", || hub.updates.clients.none()).await;
     listener.close().await;

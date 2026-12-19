@@ -143,8 +143,9 @@ fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
 /// The hub reads the workspace's follows with its own pull request. Returns once it has asked GitHub.
 fn read_github(github: &StandInGithub, client: &Connection, workspace: &WorkspaceId) {
     let asked = github.queries();
-    client.workspace_pull_request(workspace).unwrap();
-    assert!(github.queries() > asked, "the hub asked GitHub");
+    let _watching =
+        client.follow(protocol::client::subscriptions::Subject::Workspace { id: workspace.clone() }).unwrap();
+    wait_until("the hub to ask GitHub", || github.queries() > asked);
 }
 
 /// What the chat's follows told its agent, each with how many times the agent took it.
@@ -165,7 +166,7 @@ fn told(events: &[SessionEvent]) -> Vec<(String, usize)> {
 fn follow(client: &Connection, chat: &SessionId) -> (String, Follow) {
     let answered = calls::run(client, chat, FOLLOW, 1);
     let [(text, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
-    let [follow] = client.session_get(chat).unwrap().follows.try_into().unwrap();
+    let [follow] = test_hub::listed_session(client, chat).follows.try_into().unwrap();
     (text.clone(), follow)
 }
 
@@ -180,7 +181,7 @@ fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_h
     let (workspace, chat) = workspace_on_github(&daemon, &client);
 
     let (said, follow) = follow(&client, &chat.id);
-    let following = client.session_get(&chat.id).unwrap();
+    let following = test_hub::listed_session(&client, &chat.id);
     let agent = started_pid(&read_all(&client, &chat.id)).unwrap();
     github.say(7, Failed);
     read_github(&github, &client, &workspace.id);
@@ -189,7 +190,7 @@ fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_h
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
-    let carried_on = client.session_get(&chat.id).unwrap();
+    let carried_on = test_hub::listed_session(&client, &chat.id);
     read_github(&github, &client, &workspace.id);
     github.say(7, Passed);
     read_github(&github, &client, &workspace.id);
@@ -210,7 +211,7 @@ fn an_agent_following_its_pull_request_through_a_failing_check_until_it_passes_h
     let open: Vec<_> = carried_on.follows.iter().map(|open| &open.id).collect();
     assert_eq!((open, carried_on.queue_held), (vec![&follow.id], false), "nothing was cut off");
     assert_eq!(latest_started_pid(&events), Some(agent), "the agent that was running");
-    assert_eq!(client.session_get(&chat.id).unwrap().follows, [], "and none once it has ended");
+    assert_eq!(test_hub::listed_session(&client, &chat.id).follows, [], "and none once it has ended");
 }
 
 #[test]
@@ -250,7 +251,7 @@ fn an_agent_stopping_its_follow_by_its_id_isnt_told_of_it() {
     assert_eq!(stopped["follow_ended"], true);
     assert_eq!(stopped["end_reason"], "cancelled");
     assert_eq!(stopped["pull_requests"], json!([7]));
-    assert_eq!(client.session_get(&chat.id).unwrap().follows, []);
+    assert_eq!(test_hub::listed_session(&client, &chat.id).follows, []);
     assert_eq!(told(&read_all(&client, &chat.id)), []);
 }
 
@@ -269,7 +270,7 @@ fn a_follow_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon)) {
     github.say(7, Passed);
     daemon.start_hub();
     let client = daemon.client();
-    let following = client.session_get(&chat.id).unwrap();
+    let following = test_hub::listed_session(&client, &chat.id);
     read_github(&github, &client, &workspace.id);
     let events = wait_for_turn_end(&client, &chat.id, 2);
 

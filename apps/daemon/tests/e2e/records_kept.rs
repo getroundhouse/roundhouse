@@ -24,7 +24,7 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     wait_for_pull_request_looked_for(&client, &workspace.id);
     wait_for_context(&client, &session.id, &after_prompts(1));
     wait_for_adas_week(&client, &session.id);
-    let replied = client.session_get(&session.id).unwrap();
+    let replied = test_hub::listed_session(&client, &session.id);
     client.session_mark_read(&session.id, replied.reply_seq).unwrap();
     let before = client.session_mark_unread(&session.id).unwrap();
     let account = named_account(&client, &session.id).expect("the chat names its account");
@@ -35,7 +35,7 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
 
     update(&mut daemon);
     let client = daemon.client();
-    let after = client.session_get(&session.id).unwrap();
+    let after = test_hub::listed_session(&client, &session.id);
     let account_after = named_account(&client, &session.id);
     let limits_after = limits_of(&client, &account.id);
     let all_after = client.records().unwrap();

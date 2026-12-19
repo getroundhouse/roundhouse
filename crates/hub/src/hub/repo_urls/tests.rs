@@ -127,37 +127,8 @@ async fn a_worker_that_doesnt_say_leaves_the_checkout_to_be_read_by_the_next() {
     assert_eq!(to_read(&hub), [] as [String; 0]);
 }
 
-/// A `.git` is all adding a checkout looks for.
-fn checkout_in(dir: &std::path::Path) -> String {
-    let checkout = dir.join("ada-checkout");
-    std::fs::create_dir_all(checkout.join(".git")).unwrap();
-    checkout.canonicalize().unwrap().to_string_lossy().into_owned()
-}
-
 #[tokio::test]
-async fn adding_a_checkout_has_a_worker_on_this_machine_read_its_address_at_once_and_again_when_added_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    Arc::clone(&hub).read_repo_urls("w".into(), worker_reading(None).0).await;
-    let (link, asked) = worker_reading(Some(roundhouse()));
-    hub.workers.lock().insert("w".into(), link);
-    let mut feed = hub.subscribe_feed();
-    let checkout = checkout_in(dir.path());
-
-    let added = hub.repo_add(checkout.clone()).await.unwrap();
-    let said = (told(&mut feed).await, told(&mut feed).await);
-    let again = hub.repo_add(checkout.clone()).await.unwrap();
-    waiting::task::until(Duration::from_secs(5), "the worker wasn't asked again", || asked.lock().len() >= 2).await;
-
-    assert_eq!(added.origin, RepoOrigin::Checkout { path: checkout.clone() });
-    assert_eq!(said.0, added, "first as it's added");
-    assert_eq!(said.1.origin, RepoOrigin::Linked { path: checkout.clone(), url: roundhouse() });
-    assert_eq!(again, said.1);
-    assert_eq!(*asked.lock(), [checkout.clone(), checkout]);
-}
-
-#[tokio::test]
-async fn adding_a_checkout_with_no_worker_on_this_machine_leaves_its_address_to_be_read() {
+async fn a_checkout_with_no_worker_on_this_machine_keeps_its_address_to_read() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let workspace = Workspace { provider: "incus".into(), ..protocol::fixtures::workspace("x") };
@@ -170,7 +141,12 @@ async fn adding_a_checkout_with_no_worker_on_this_machine_leaves_its_address_to_
     hub.workers.lock().insert(workspace.id, worker_reading(Some(roundhouse())).0);
 
     let here = hub.worker_here().await;
-    let added = hub.repo_add(checkout_in(dir.path())).await.unwrap();
+    let checkout = dir.path().join("ada-checkout");
+    let added = hub
+        .store
+        .add_project(&"added".into(), &"repo-added".into(), "Checkout", checkout.to_str().unwrap(), 0)
+        .unwrap();
+    hub.read_repo_urls_here().await;
 
     assert!(here.is_none(), "a worker elsewhere isn't one here");
     let repository = hub.store.repository_in(&added.id, None).unwrap();

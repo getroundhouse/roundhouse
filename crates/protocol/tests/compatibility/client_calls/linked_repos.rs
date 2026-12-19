@@ -1,24 +1,9 @@
 use protocol::client::github_repositories::{GithubRepositories, GithubRepositoryList, GithubRepositorySeen};
-use protocol::client::records::{RepoAddLinked, RepoToAdd};
 use protocol::client::{ClientRequest, ClientResponse};
 use protocol::frame;
-use protocol::model::{GithubRepositoryName, RepoUrl};
+use protocol::model::GithubRepositoryName;
 
 use super::{answered, asked};
-
-#[test]
-fn adding_a_project_by_githubs_id_or_by_an_address_keeps_its_form() {
-    let address = RepoUrl::try_from("https://gitlab.com/ada/project.git".to_owned()).unwrap();
-
-    asked(
-        ClientRequest::RepoAddLinked(RepoAddLinked { repository: RepoToAdd::Github { id: "R_kgDOJbBqvw".into() } }),
-        r#"{"method":"repo_add_linked","repository":{"by":"github","id":"R_kgDOJbBqvw"}}"#,
-    );
-    asked(
-        ClientRequest::RepoAddLinked(RepoAddLinked { repository: RepoToAdd::Address { url: address } }),
-        r#"{"method":"repo_add_linked","repository":{"by":"address","url":"https://gitlab.com/ada/project.git"}}"#,
-    );
-}
 
 #[test]
 fn listing_the_repositories_the_hubs_accounts_can_see_keeps_its_form() {

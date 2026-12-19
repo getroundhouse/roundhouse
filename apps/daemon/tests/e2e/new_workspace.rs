@@ -13,7 +13,7 @@ use protocol::prompt::Prompt;
 use crate::support::{TestDaemon, read_all, wait_until};
 
 fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceDraftToKeep {
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let repo = test_hub::add_checkout(client, &daemon.repo());
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"one\n".to_vec()).unwrap();
     client.new_workspace_draft_file_add(&notes.attachment.id, "notes.txt", MediaType::Text, notes.data).unwrap();
     let draft = NewWorkspaceDraftToKeep {
@@ -83,7 +83,7 @@ fn a_workspace_whose_projects_folder_has_gone_isnt_made_and_the_dialog_keeps_wha
 
     let Err(ClientError::Api(error)) = refused else { panic!("{refused:?}") };
     assert_eq!(error.code, ErrorCode::Worker, "the worker's git couldn't run there: {error:?}");
-    assert_eq!(client.workspace_list(true).unwrap(), [], "the workspace begun is gone");
+    assert_eq!(client.records().unwrap().workspaces, [], "the workspace begun is gone");
     let kept = client.records().unwrap().new_workspace_draft.unwrap();
     let files = Vec::from_iter(kept.files.iter().map(|file| file.id.clone()));
     assert_eq!((kept.text, files, kept.mode), (made_of.text, made_of.files.clone(), made_of.mode));

@@ -173,7 +173,7 @@ fn a_wait_s_line_says_where_its_pull_request_stands_and_stop_calls_it_off(cx: &m
 
     ui.paste_text(r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#);
     ui.press("enter");
-    let waiting = || client.session_get(&chat).unwrap().follows.into_iter().next();
+    let waiting = || test_hub::listed_session(&client, &chat).follows.into_iter().next();
     ui.wait("the wait to start", |_| waiting().is_some());
     let wait = waiting().unwrap();
     let text = format!("wait-text/{}", wait.id);
@@ -203,7 +203,7 @@ fn a_wait_s_line_says_where_its_pull_request_stands_and_stop_calls_it_off(cx: &m
     ui.wait("the hub to end the wait", |_| waiting().is_none_or(|open| open.id != wait.id));
     ui.wait("the line to go with the hub's wait", |ui| !ui.has(stop.clone()));
     ui.wait("the agent to hear", |_| {
-        let session = client.session_get(&chat).unwrap();
+        let session = test_hub::listed_session(&client, &chat);
         session.status == SessionStatus::Idle && session.background_tasks.is_empty()
     });
     ui.wait("it to say the person stopped it", |ui| ui.assistant_text().contains("The person stopped this wait."));

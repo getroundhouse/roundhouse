@@ -38,7 +38,7 @@ fn chats_in_a_workspace_run_side_by_side_and_keep_to_themselves() {
 
     client.session_prompt(&first.id, "say:again", None).unwrap();
     wait_for_turn_end(&client, &first.id, 2);
-    assert_eq!(client.session_get(&first.id).unwrap().title.as_deref(), Some(first_prompt.as_str()));
+    assert_eq!(test_hub::listed_session(&client, &first.id).title.as_deref(), Some(first_prompt.as_str()));
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn closing_a_chat_stops_only_its_agent_and_reopening_continues_it() {
 
     let refused = client.session_prompt(&closing.id, "say:hello?", None).unwrap_err();
     assert!(matches!(refused, ClientError::Api(e) if e.code == ErrorCode::Conflict));
-    let listed = client.session_list(&workspace.id).unwrap();
+    let listed = test_hub::listed_sessions(&client, &workspace.id);
     assert_eq!(listed.iter().find(|s| s.id == closing.id).unwrap().closed_at_ms, closed.closed_at_ms);
 
     assert_eq!(client.session_reopen(&closing.id).unwrap().closed_at_ms, None);

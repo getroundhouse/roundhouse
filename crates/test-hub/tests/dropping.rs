@@ -90,8 +90,8 @@ fn busy_hub(stage: Stage) -> Busy {
             }
             // Both connect before a reply is held, since the hub's reply to a client's hello would be held too.
             let (asking, listing) = (hub.connect("held").unwrap(), hub.connect("held").unwrap());
-            let request = hub.wire().hold(|asked| matches!(asked, ClientRequest::RepoList));
-            held.push(Box::new(std::thread::spawn(move || listing.project_list().is_err())));
+            let request = hub.wire().hold(|asked| matches!(asked, ClientRequest::WorkspaceFiles(_)));
+            held.push(Box::new(std::thread::spawn(move || listing.workspace_files(&"w".into()).is_err())));
             waiting::thread::until(WAIT, "a request to be held", || request.held() > 0);
             hub.wire().held_replies.hold();
             held.push(Box::new(std::thread::spawn(move || asking.hub_status().is_err())));

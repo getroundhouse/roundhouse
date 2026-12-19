@@ -39,7 +39,7 @@ fn a_clean_hub_stop_stops_workers_and_agents_and_the_next_hub_resumes() {
     daemon.start_hub();
     let client = daemon.client();
     // It was idle when stopped, so there's nothing to report as interrupted.
-    assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Idle);
+    assert_eq!(test_hub::listed_session(&client, &session.id).status, SessionStatus::Idle);
     client.session_prompt(&session.id, "recall", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 2);
     assert!(assistant_text(&events).contains("say:first"));
@@ -51,7 +51,7 @@ fn stopping_a_hub_with_several_workers_is_quick() {
     let client = daemon.client();
     for _ in 0..4 {
         let (workspace, _) = daemon.workspace(&client);
-        client.workspace_status(&workspace.id).unwrap();
+        client.workspace_files(&workspace.id).unwrap();
     }
     assert_eq!(client.hub_status().unwrap().workers, 4);
 
@@ -92,7 +92,7 @@ fn a_tests_hub_stops_once_the_test_has_gone() {
     let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_PROCESS, test.id().to_string())]);
     let client = daemon.client();
     let (workspace, _) = daemon.workspace(&client);
-    client.workspace_status(&workspace.id).unwrap();
+    client.workspace_files(&workspace.id).unwrap();
     assert_eq!(client.hub_status().unwrap().workers, 1);
 
     test.kill().unwrap();

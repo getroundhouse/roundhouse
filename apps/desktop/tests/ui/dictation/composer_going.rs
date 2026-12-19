@@ -130,7 +130,7 @@ fn the_hub_restarting_leaves_it_dictating_as_it_leaves_whats_typed(cx: &mut Test
 #[gpui_kit::test]
 fn losing_the_hub_ends_it_since_the_composer_goes(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     // So the app can't start another hub once this one has gone.
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, &daemon);

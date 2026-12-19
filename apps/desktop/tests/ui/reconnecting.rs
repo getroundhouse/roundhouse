@@ -17,7 +17,7 @@ use crate::support::{Diff, TIMEOUT, TestDaemon, Ui};
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
     let daemon = TestDaemon::quick_to_find_hub_gone();
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     let id = ui.new_workspace();
@@ -47,7 +47,7 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     let client = daemon.client();
     ui.wait_saying(
         "the comment to be saved",
-        |_| client.comment_list(&id).unwrap().iter().map(|c| c.text.clone()).collect::<Vec<_>>() == ["Why two?"],
+        |_| test_hub::listed_comments(&client, &id).iter().map(|c| c.text.clone()).collect::<Vec<_>>() == ["Why two?"],
         |ui| format!("error {:?}", ui.view().error),
     );
     assert_eq!(ui.composer_text(), "say:after", "the first chat's draft");
@@ -66,7 +66,7 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
 #[gpui_kit::test]
 fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
@@ -103,7 +103,7 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
 #[gpui_kit::test]
 fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let real = daemon.without_a_daemon();
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
@@ -196,7 +196,7 @@ fn an_approval_waiting_when_the_app_opens_can_be_answered(cx: &mut TestAppContex
         .unwrap();
     client.session_prompt(&session.id, "run it", None).unwrap();
     waiting::thread::until(TIMEOUT, "the agent never asked", || {
-        client.session_get(&session.id).unwrap().status == SessionStatus::WaitingApproval
+        test_hub::listed_session(&client, &session.id).status == SessionStatus::WaitingApproval
     });
 
     // The app opens after the question was asked, so it has to learn about it from history.
@@ -236,7 +236,7 @@ fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
     assert!(ui.pane().is_none());
     let pid = daemon.crash_hub();
     ui.wait_for_new_hub(&daemon, pid);
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 }
 
@@ -244,7 +244,7 @@ fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();

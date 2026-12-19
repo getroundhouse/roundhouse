@@ -60,7 +60,7 @@ impl Connect for Tries {
     }
 }
 
-/// Goes when it's asked for its repositories, which a test asks for to lose the connection.
+/// Goes when it's asked for its status, which a test asks for to lose the connection.
 fn hub(socket: &Path) -> Connection {
     stand_in_hub::connect(socket, |request| {
         let answer = if let ClientRequest::Subscribe(subscribe) = &request {
@@ -69,7 +69,7 @@ fn hub(socket: &Path) -> Connection {
             });
         } else if request == ClientRequest::AgentList {
             ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "refused"))
-        } else if request == ClientRequest::RepoList {
+        } else if request == ClientRequest::HubStatus {
             return Does::HangsUp;
         } else {
             return Does::Nothing;
@@ -180,7 +180,7 @@ fn a_connection_that_goes_is_made_again_at_once_and_the_records_carry_on_on_the_
     let which = link.take_connected().unwrap();
     let feed = link.hub().records().unwrap();
 
-    let _ = first.project_list();
+    let _ = first.hub_status();
 
     waiting::thread::until(TIMEOUT, "never connected again", || tries.count() == 2);
     ready_on(&link, "the second");

@@ -41,7 +41,7 @@ fn review_and_comment(ui: &mut Ui<'_>, daemon: &TestDaemon, id: &WorkspaceId) {
     ui.input("Why this word?");
     ui.press("enter");
     ui.wait("the comment to be saved", |ui| ui.comments(&diff).len() == 1);
-    assert_eq!(daemon.client().comment_list(id).unwrap().len(), 1);
+    assert_eq!(test_hub::listed_comments(&daemon.client(), id).len(), 1);
 
     // It stays on the diff until it's deleted.
     let comment = ui.comments(&diff).remove(0);
@@ -55,14 +55,14 @@ fn review_and_comment(ui: &mut Ui<'_>, daemon: &TestDaemon, id: &WorkspaceId) {
             |e| matches!(&e.body, EventBody::UserPrompt { prompt: Prompt { text, .. }, .. } if text.contains("`a.txt:2`: Why this word?")),
         )
     });
-    assert_eq!(daemon.client().comment_list(id).unwrap(), [comment]);
+    assert_eq!(test_hub::listed_comments(&daemon.client(), id), [comment]);
     ui.wait_for_turn_after(before);
 }
 
 #[gpui_kit::test]
 fn the_core_loop(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
 

@@ -35,7 +35,7 @@ fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_
     let opened = calls::run(&client, &chat.id, OPEN, 1);
     let given_while_on = daemon.last_given_servers();
     let helpers_while_on = helpers(&daemon, &workspace);
-    let run = client.session_get(&chat.id).unwrap().agent_capabilities.unwrap().run;
+    let run = test_hub::listed_session(&client, &chat.id).agent_capabilities.unwrap().run;
     let restarted = client.session_restart_agent(&chat.id, run, false).unwrap();
     assert_ne!(restarted.agent_capabilities.unwrap().run, run);
     wait_until("the previous run's helper to exit", || helpers(&daemon, &workspace).is_empty());

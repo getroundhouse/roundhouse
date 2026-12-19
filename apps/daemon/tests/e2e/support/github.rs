@@ -3,7 +3,7 @@
 use client_core::Connection;
 use hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, GithubStandIn, Watchers};
 use protocol::client::github_accounts::GithubAccountConnect;
-use protocol::model::{GithubToken, Session, Workspace};
+use protocol::model::{GithubToken, Observation, OwnSummary, Session, Workspace, WorkspaceId};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use super::gh::{LOGGED_IN_AS, LOGGED_IN_WITH, StandInGh};
@@ -110,4 +110,27 @@ pub(crate) fn wait_for_link(client: &Connection) {
     wait_until("the repository's link", || {
         client.records().unwrap().projects.iter().any(|repo| repo.link.link().is_some())
     });
+}
+
+/// Reads the summary apps receive while interested in the workspace and its pull request.
+pub(crate) fn pull_request_on(
+    client: &Connection,
+    id: &WorkspaceId,
+    holds: impl Fn(&OwnSummary) -> bool,
+) -> OwnSummary {
+    use protocol::client::subscriptions::Subject;
+
+    let _watching = client.follow(Subject::Workspace { id: id.clone() }).unwrap();
+    super::observed::Observing::at(client, Subject::Hub)
+        .until(
+            "the workspace's pull request",
+            |observation| match observation {
+                Observation::WorkspacePullRequest { workspace_id, pull_request, .. } if workspace_id == id => {
+                    super::observed::known(pull_request)?.pull_request.clone()
+                }
+                _ => None,
+            },
+            |summary| summary.is_some_and(&holds),
+        )
+        .unwrap()
 }

@@ -313,8 +313,7 @@ fn a_revoked_activity_reply_clears_names_only_when_it_belongs_to_the_current_con
     assert!(!second.is_disconnected());
 
     second_reply.send(Err(Error::Unauthorized)).unwrap();
-    hub.commands().finished().recv_timeout(within).unwrap();
-    assert!(second.is_disconnected());
+    waiting::thread::until(within, "the revoked replacement stayed open", || second.is_disconnected());
     assert_eq!(names.current(), Err(Error::Unauthorized));
     drop(updates);
 }

@@ -313,7 +313,7 @@ fn an_agent_at_work_while_a_restart_waits(daemon: &TestDaemon) -> u32 {
     wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
     let agent = started_pid(&read_all(&client, &session.id)).unwrap();
     commit_settings(daemon, "[scripts]\nsetup = \"sleep 30\"\n");
-    client.workspace_create(&workspace.project_id, None, None, None).unwrap();
+    test_hub::create_workspace(&client, &workspace.project_id).unwrap();
     wait_until("the setup to start", || client.hub_status().unwrap().running_setups == 1);
     assert_eq!(client_core::restart_hub(&client).unwrap(), Restart::Finishing);
     agent

@@ -223,7 +223,7 @@ fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_
     let known = [first.clone(), second.clone(), third.clone()];
     hub.advance_clock(1_000);
 
-    let asking = std::thread::spawn(move || client.workspace_create(&project, None, None, None).unwrap().id);
+    let asking = std::thread::spawn(move || test_hub::create_workspace(&client, &project).unwrap().id);
 
     ui.wait("another client's note", |ui| on_its_way(ui, &known).is_some());
     let (coming, note) = on_its_way(&mut ui, &known).unwrap();

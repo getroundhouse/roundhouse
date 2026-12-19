@@ -87,7 +87,7 @@ fn main() {
                 return;
             }
             if let Some(text) = args.get(2) {
-                comment_on_the_first_change(&view, text, cx);
+                comment_on_the_first_change(&view, text, cx).await;
             }
         })
         .detach();
@@ -114,30 +114,47 @@ async fn click_each(handle: gpui_kit::AnyWindowHandle, targets: Vec<SharedString
     }
 }
 
-fn comment_on_the_first_change(view: &gpui_kit::Entity<AppView>, text: &str, cx: &mut gpui_kit::AsyncApp) {
-    let (pane, hub) = view.read_with(cx, |v: &AppView, _| (v.panes[v.selected().unwrap()].clone(), v.hub().clone()));
-    let id = pane.read_with(cx, |p, _| p.workspace().id.clone());
-    let diff = hub.call(protocol::client::workspaces::WorkspaceDiff { id: id.clone() }).unwrap();
-    if let Some((path, line)) = first_added_line(&diff.patch) {
-        let (side, text, client_request_id) =
-            (protocol::model::DiffSide::New, text.to_string(), Some(client_core::new_request_id()));
-        let comment =
-            protocol::client::comments::CommentAdd { workspace_id: id, path, side, line, text, client_request_id };
-        hub.call(comment).unwrap();
+async fn comment_on_the_first_change(view: &gpui_kit::Entity<AppView>, text: &str, cx: &mut gpui_kit::AsyncApp) {
+    use protocol::model::{FileDiffBody, Observed};
+
+    let (id, hub) = view.read_with(cx, |v: &AppView, _| (v.selected().unwrap().clone(), v.hub().clone()));
+    let records = hub.records().unwrap();
+    let _following = records.follow_workspace(&id);
+    for _ in 0..CLICK_WAITS {
+        let snapshot = records.snapshot();
+        let Some(Observed::Current { value } | Observed::AsOf { value, .. }) = snapshot.workspace_changes(&id) else {
+            cx.background_executor().timer(Duration::from_millis(100)).await;
+            continue;
+        };
+        for file in &value.files {
+            let diff = hub.read_file_diff(&id, &file.at(), file.from.as_deref(), file.version.as_ref()).unwrap();
+            if let Some(FileDiffBody::Patch { patch, .. }) = diff.map(|diff| diff.body)
+                && let Some(line) = first_added_line(&patch)
+            {
+                let comment = protocol::client::comments::CommentAdd {
+                    workspace_id: id,
+                    path: file.path.clone(),
+                    side: protocol::model::DiffSide::New,
+                    line,
+                    text: text.to_string(),
+                    client_request_id: Some(client_core::new_request_id()),
+                };
+                hub.call(comment).unwrap();
+                return;
+            }
+        }
+        return;
     }
 }
 
-fn first_added_line(diff: &str) -> Option<(String, u32)> {
-    let mut path = None;
+fn first_added_line(diff: &str) -> Option<u32> {
     let mut line = 0u32;
     for text in diff.lines() {
-        if let Some(p) = text.strip_prefix("+++ b/") {
-            path = Some(p.to_string());
-        } else if let Some(rest) = text.strip_prefix("@@ ") {
+        if let Some(rest) = text.strip_prefix("@@ ") {
             let new = rest.split(' ').find(|part| part.starts_with('+'))?;
             line = new[1..].split(',').next()?.parse().ok()?;
         } else if text.starts_with('+') && !text.starts_with("+++") {
-            return path.map(|p| (p, line));
+            return Some(line);
         } else if !text.starts_with('-') {
             line += 1;
         }

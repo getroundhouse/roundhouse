@@ -3,7 +3,7 @@ use std::time::Duration;
 use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn, Timers, Watchers};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_repositories::GithubRepositoryList;
-use protocol::client::records::{RepoAddLinked, RepoToAdd};
+use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
 use protocol::model::{GithubToken, Observation, Observed, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
 
@@ -25,7 +25,7 @@ fn a_hub_serves_while_a_providers_program_has_yet_to_say_hello() {
     daemon.start_hub();
     let client = daemon.client();
 
-    assert!(client.project_list().is_ok());
+    assert!(client.records().is_ok());
     let listed = client.records().unwrap();
     let default = listed.providers.iter().find(|p| p.is_default).unwrap();
     assert_eq!(default.name.as_str(), "silent");
@@ -51,12 +51,12 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     daemon.make_through_separate_provider();
     choose_default(&daemon, "local");
     let client = daemon.client();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
 
     // One local workspace lets the hub's worker read the checkout's remote address onto the record, which links it.
-    let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
+    let local_ws = test_hub::create_workspace(&client, &repo.id).unwrap();
     wait_until("the repository to be linked by its address", || {
-        client.project_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
+        client.records().unwrap().projects.into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
@@ -65,7 +65,7 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     std::fs::remove_dir_all(daemon.repo()).unwrap();
 
     let client = daemon.client();
-    let ws = client.workspace_create(&repo.id, Some("separate-one".into()), None, None).unwrap();
+    let ws = test_hub::create_workspace(&client, &repo.id).unwrap();
     assert_eq!(ws.status, WorkspaceStatus::Ready);
     assert_eq!(ws.provider.as_str(), "recording");
     assert_eq!(
@@ -96,10 +96,10 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
     choose_default(&daemon, "local");
     let client = daemon.client();
     client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
-    let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
+    let local_ws = test_hub::create_workspace(&client, &repo.id).unwrap();
     wait_until("the repository to be linked to GitHub's", || {
-        client.project_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.github().is_some())
+        client.records().unwrap().projects.into_iter().any(|r| r.id == repo.id && r.link.github().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
@@ -115,7 +115,7 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
                 if value.repository.as_str() == "example/renamed")
         })
     });
-    let ws = client.workspace_create(&repo.id, Some("separate-one".into()), None, None).unwrap();
+    let ws = test_hub::create_workspace(&client, &repo.id).unwrap();
 
     assert_eq!(ws.status, WorkspaceStatus::Ready);
     let cloned = std::path::Path::new(ws.path.as_deref().unwrap()).join("tracked.txt");
@@ -144,8 +144,19 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
 
     let listed = client.call(GithubRepositoryList { search: "project".into(), after: None }).unwrap();
     let [picked] = &listed.repositories[..] else { panic!("{listed:?}") };
-    let added = client.call(RepoAddLinked { repository: RepoToAdd::Github { id: picked.id.clone() } }).unwrap();
-    let ws = client.workspace_create(&added.id, Some("separate-one".into()), None, None).unwrap();
+    let added = client
+        .call(ProjectAdd {
+            client_request_id: client_core::new_request_id(),
+            project: AddTo::New { name: "Project".into() },
+            repositories: vec![RepositoryChoice::Github { id: picked.id.clone() }],
+            clones: None,
+        })
+        .unwrap()
+        .added
+        .unwrap();
+    let ws = test_hub::create_workspace(&client, &added).unwrap();
+    let listed = client.records().unwrap();
+    let added = listed.projects.iter().find(|project| project.id == added).unwrap();
 
     assert_eq!((added.origin.checkout(), ws.status), (None, WorkspaceStatus::Ready));
     let cloned = std::path::Path::new(ws.path.as_deref().unwrap()).join("tracked.txt");
@@ -161,18 +172,18 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     daemon.make_through_ephemeral_provider();
     choose_default(&daemon, "local");
     let client = daemon.client();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
 
-    let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
+    let local_ws = test_hub::create_workspace(&client, &repo.id).unwrap();
     wait_until("the repository to be linked by its address", || {
-        client.project_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
+        client.records().unwrap().projects.into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
     choose_default(&daemon, "recording");
     daemon.restart_hub();
     let client = daemon.client();
-    let ws = client.workspace_create(&repo.id, Some("ephemeral-one".into()), None, None).unwrap();
+    let ws = test_hub::create_workspace(&client, &repo.id).unwrap();
     let wt = std::path::PathBuf::from(ws.path.as_deref().unwrap());
     assert_eq!(wt, daemon.path("provider-workspaces").join(&repo.name), "its repository's folder, whatever it's named");
     std::fs::write(wt.join("unpushed.txt"), "kept in hub bundle\n").unwrap();
@@ -209,8 +220,8 @@ fn a_hub_gives_a_provider_the_worker_builds_its_providers_file_names() {
         &serde_json::json!([{"target": "aarch64-unknown-linux-gnu", "path": worker.to_str().unwrap()}]),
     );
     let client = daemon.client();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
-    client.workspace_create(&repo.id, Some("given".into()), None, None).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
+    test_hub::create_workspace(&client, &repo.id).unwrap();
 
     let given = protocol::provider::WorkerBinary {
         target: "aarch64-unknown-linux-gnu".into(),

@@ -7,5 +7,6 @@ mod blocked;
 mod changed;
 mod editing;
 mod leaving;
+mod quitting;
 mod read_again;
 mod saving;

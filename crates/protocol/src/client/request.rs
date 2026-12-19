@@ -14,9 +14,9 @@ use super::{
 use crate::attachment::Attachment;
 use crate::find::Found;
 use crate::model::{
-    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin, GitDiff,
-    GitStatus, GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion,
-    Project, Proposal, Session, Terminal, Workspace, WorktreeFiles,
+    Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin,
+    GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion, Project,
+    Proposal, Session, Terminal, Workspace, WorktreeFiles,
 };
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 
@@ -87,10 +87,6 @@ pub trait Client {
     fn change_machine(request: super::machines::ChangeMachine) -> Project;
     #[call(stream = independent, retry = safe)]
     fn read_build_log(request: super::machines::ReadBuildLog) -> super::machines::BuildLog;
-    #[call(stream = independent, retry = never)]
-    fn repo_add(request: records::RepoAdd) -> Project;
-    #[call(stream = independent, retry = never)]
-    fn repo_add_linked(request: records::RepoAddLinked) -> Project;
 
     #[call(stream = independent, retry = safe)]
     fn github_repository_list(
@@ -101,18 +97,12 @@ pub trait Client {
     fn list_repository_owners(
         request: github_repositories::ListRepositoryOwners,
     ) -> github_repositories::RepositoryOwners;
-    #[call(stream = independent, retry = safe, unit)]
-    fn repo_list(request: records::ProjectList) -> records::Projects;
 
     #[call(stream = independent, retry = safe, unit)]
     fn agent_list(request: admin::AgentList) -> admin::Agents;
     #[call(stream = independent, retry = never)]
     fn models_for(request: admin::ModelsFor) -> crate::model::ModelList;
 
-    #[call(stream = independent, retry = durable(client_request_id))]
-    fn workspace_create(request: workspaces::WorkspaceCreate) -> Workspace;
-    #[call(stream = independent, retry = safe)]
-    fn workspace_list(request: workspaces::WorkspaceList) -> workspaces::Workspaces;
     #[call(stream = independent, retry = never)]
     fn workspace_archive(request: workspaces::WorkspaceArchive) -> Workspace;
     #[call(stream = independent, retry = never)]
@@ -122,21 +112,15 @@ pub trait Client {
     #[call(stream = independent, retry = never)]
     fn workspace_regenerate_title(request: workspaces::WorkspaceRegenerateTitle) -> Workspace;
     #[call(stream = independent, retry = safe)]
-    fn workspace_status(request: workspaces::WorkspaceStatus) -> GitStatus;
-    #[call(stream = independent, retry = safe)]
     fn workspace_setup_log(request: workspaces::WorkspaceSetupLog) -> workspaces::SetupLog;
     #[call(stream = independent, retry = never)]
     fn workspace_rerun_setup(request: workspaces::WorkspaceRerunSetup) -> Workspace;
-    #[call(stream = independent, retry = safe)]
-    fn workspace_pull_request(request: workspaces::WorkspacePullRequest) -> workspaces::PullRequestReply;
 
     #[call(stream = independent, retry = safe)]
     fn references_read(request: references::ReferencesRead) -> references::References;
 
     #[call(stream = independent, retry = durable(client_request_id))]
     fn comment_add(request: comments::CommentAdd) -> DiffComment;
-    #[call(stream = independent, retry = safe)]
-    fn comment_list(request: comments::CommentList) -> comments::Comments;
     #[call(stream = independent, retry = durable)]
     fn comment_edit(request: comments::CommentEdit) -> DiffComment;
     #[call(stream = independent, retry = durable)]
@@ -146,10 +130,6 @@ pub trait Client {
     fn session_create(request: sessions::SessionCreate) -> Session;
     #[call(stream = independent, retry = never)]
     fn session_ensure(request: sessions::SessionEnsure) -> Session;
-    #[call(stream = independent, retry = safe)]
-    fn session_list(request: sessions::SessionList) -> sessions::Sessions;
-    #[call(stream = independent, retry = safe)]
-    fn session_get(request: sessions::SessionGet) -> Session;
 
     #[call(stream = independent, retry = safe)]
     fn session_prompt_list(request: log::SessionPromptList) -> log::Prompts;
@@ -334,8 +314,6 @@ pub trait Client {
     #[call(stream = independent, retry = safe)]
     fn terminal_text(request: terminals::TerminalText) -> TerminalTextReply;
 
-    #[call(stream = transfer, retry = safe)]
-    fn workspace_diff(request: workspaces::WorkspaceDiff) -> GitDiff;
     #[call(stream = transfer, retry = safe)]
     fn workspace_file_diff(request: workspaces::WorkspaceFileDiff) -> FileDiff;
 

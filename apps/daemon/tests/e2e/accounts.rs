@@ -61,7 +61,7 @@ fn account(client: &Connection, id: &AccountId) -> Option<Account> {
 }
 
 pub(crate) fn named_account(client: &Connection, session: &SessionId) -> Option<Account> {
-    account(client, &client.session_get(session).unwrap().account?)
+    account(client, &test_hub::listed_session(client, session).account?)
 }
 
 pub(crate) fn wait_for_adas_week(client: &Connection, session: &SessionId) {

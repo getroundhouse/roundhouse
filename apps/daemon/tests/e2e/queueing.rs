@@ -29,7 +29,7 @@ fn send_the_second_and_see_the_first_was_held(client: &Connection, session_id: &
     let events = wait_for_turn_end(client, session_id, turns);
     assert!(sent_at(&events, "q2").unwrap() < sent_at(&events, "q1").unwrap(), "held until the person sent from it");
     assert_eq!(assistant_text(&events), "sent from the queuefirst in line");
-    let sent = client.session_get(session_id).unwrap();
+    let sent = test_hub::listed_session(client, session_id);
     assert!(!sent.queue_held && sent.queued.is_empty());
 }
 
@@ -44,12 +44,12 @@ fn a_stopped_queue_stays_held_through_a_restart_until_the_person_sends_from_it()
     queue(&client, &session.id, "q2", "say:sent from the queue");
     client.session_cancel(&session.id).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Idle);
-    assert!(client.session_get(&session.id).unwrap().queue_held);
+    assert!(test_hub::listed_session(&client, &session.id).queue_held);
 
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
-    let found = client.session_get(&session.id).unwrap();
+    let found = test_hub::listed_session(&client, &session.id);
     assert!(found.queue_held && found.queued.len() == 2);
 
     // The stopped turn, then the one the person sent, and the one sent after it.
@@ -69,7 +69,7 @@ fn a_queue_whose_agent_went_away_mid_turn_is_held_and_sending_from_it_resumes_th
     daemon.kill_hub_and_workers();
     daemon.start_hub();
     let client = daemon.client();
-    let found = client.session_get(&session.id).unwrap();
+    let found = test_hub::listed_session(&client, &session.id);
     assert_eq!(found.status, SessionStatus::Interrupted);
     assert!(found.queue_held);
 
@@ -103,7 +103,7 @@ fn a_new_hub_sends_a_queue_the_last_one_left_ready() {
     let events = wait_for_turn_end(&client, &session.id, 2);
     assert!(sent_at(&events, "q1").unwrap() < sent_at(&events, "q2").unwrap(), "in order");
     assert_eq!(assistant_text(&events), "firstsecond");
-    wait_until("the queue to empty", || client.session_get(&session.id).unwrap().queued.is_empty());
+    wait_until("the queue to empty", || test_hub::listed_session(&client, &session.id).queued.is_empty());
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (home, caller) = daemon.workspace(&client);
-    let other = client.workspace_create(&home.project_id, None, None, None).unwrap();
+    let other = test_hub::create_workspace(&client, &home.project_id).unwrap();
     let target = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap().id;
     let chat = Link::Session(target.clone()).to_string();
     let gate = Gate::new(&daemon, "work");
@@ -136,7 +136,7 @@ fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
     let later = call("prompt_chat", json!({"chat":chat,"text":"say:never","deliver":"queue"}), 2);
     assert_eq!(later["delivery"], "queued");
     call("change_chat_queue", json!({"chat":chat,"queued_prompt_id":"q1","action":"edit","text":"say:revised"}), 3);
-    let waiting = client.session_get(&target).unwrap().queued;
+    let waiting = test_hub::listed_session(&client, &target).queued;
     assert_eq!(waiting.len(), 2);
     assert_eq!(waiting[0].prompt.text, "say:revised");
     assert_eq!(waiting[0].from, PromptFrom::Session { session: caller.id.clone() });
@@ -147,7 +147,7 @@ fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
         4,
     );
     call("change_chat_queue", json!({"chat":chat,"queued_prompt_id":"q1","action":"send_now"}), 5);
-    assert!(client.session_get(&target).unwrap().queued.is_empty());
+    assert!(test_hub::listed_session(&client, &target).queued.is_empty());
     gate.open();
     let events = wait_for_turn_end(&client, &target, 1);
     assert!(events.iter().any(|event| matches!(&event.body,

@@ -41,11 +41,11 @@ fn the_files_an_agent_starts_a_workspace_with_reach_its_chat_from_a_hub_killed_w
     daemon.start_hub();
 
     let client = daemon.client();
-    let started = client.workspace_list(false).unwrap().into_iter().find(|it| it.id != asking.id).unwrap();
+    let started = test_hub::active_workspaces(&client).into_iter().find(|it| it.id != asking.id).unwrap();
     assert_eq!(receipt["workspace"], protocol::link::Link::Workspace(started.id.clone()).to_string());
     let mut chats = Vec::new();
     wait_until("its chat", || {
-        chats = client.session_list(&started.id).unwrap();
+        chats = test_hub::listed_sessions(&client, &started.id);
         !chats.is_empty()
     });
     let events = wait_for_turn_end(&client, &chats[0].id, 1);
@@ -95,7 +95,9 @@ fn claude_starts_a_codex_chat_in_an_existing_workspace() {
     crate::model_discovery::offer_models(&daemon, &model);
     let client = daemon.client();
     let (source, caller) = daemon.workspace(&client);
-    let target = client.workspace_create(&source.project_id, None, None, None).unwrap();
+    let target = test_hub::create_workspace(&client, &source.project_id).unwrap();
+    let initial = client.session_ensure(&target.id, AgentKind::Claude).unwrap();
+    client.session_close(&initial.id).unwrap();
     let args = json!({
         "agent":"codex",
         "workspace": Link::Workspace(target.id.clone()).to_string(),
@@ -104,7 +106,7 @@ fn claude_starts_a_codex_chat_in_an_existing_workspace() {
     let answered = calls::run(&client, &caller.id, &format!("mcp:start_chat {args}"), 1);
     let [(said, false)] = answered.as_slice() else { panic!("one call that worked: {answered:?}") };
     let receipt: serde_json::Value = serde_json::from_str(said).unwrap();
-    let chats = client.session_list(&target.id).unwrap();
+    let chats = test_hub::listed_sessions(&client, &target.id);
     let [started] = chats.as_slice() else { panic!("expected one chat") };
     assert_eq!(receipt, json!({"chat":Link::Session(started.id.clone()).to_string(),"following":false}));
     assert_eq!(started.agent, AgentKind::Codex);

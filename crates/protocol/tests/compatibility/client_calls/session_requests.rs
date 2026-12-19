@@ -46,11 +46,6 @@ fn every_request_about_a_session_keeps_its_form() {
         ClientRequest::SessionEnsure(sessions::SessionEnsure { workspace_id: "w".into(), agent: AgentKind::Claude }),
         r#"{"method":"session_ensure","workspace_id":"w","agent":"claude"}"#,
     );
-    asked(
-        ClientRequest::SessionList(sessions::SessionList { workspace_id: "w".into() }),
-        r#"{"method":"session_list","workspace_id":"w"}"#,
-    );
-    asked(ClientRequest::SessionGet(sessions::SessionGet { id: "s".into() }), r#"{"method":"session_get","id":"s"}"#);
     let settings = Settings { effort: Some(Effort::High), ..Settings::default() };
     asked(
         ClientRequest::SessionConfigure(sessions::SessionConfigure { id: "s".into(), settings }),

@@ -35,7 +35,7 @@ fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_n
     // Once the hub has lost it, a request for a worker makes a new one, rather than being refused for want of its
     // provider having been asked.
     wait_until("the hub to have lost the worker", || client.hub_status().unwrap().workers == 0);
-    client.workspace_status(&workspace.id).unwrap();
+    client.workspace_files(&workspace.id).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);
     let lost = |e: &protocol::event::SessionEvent| {

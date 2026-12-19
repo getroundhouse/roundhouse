@@ -1,34 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ClientRequestId, OwnPullRequest, ProjectId, ProviderName, RepositoryId, Workspace, WorkspaceId};
-
-/// Generates a name if none is given, and uses the repository's default branch if no base is. Sending the same
-/// `client_request_id` again returns the workspace it made, in whatever state it has reached.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct WorkspaceCreate {
-    #[serde(rename = "repo_id")]
-    pub project_id: ProjectId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repository_id: Option<RepositoryId>,
-    pub name: Option<String>,
-    pub base_ref: Option<String>,
-    #[serde(default)]
-    pub client_request_id: Option<ClientRequestId>,
-    /// Where it runs, which the project must be able to use. `None` for the project's provider, which a hub from
-    /// before this field uses whatever this names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<ProviderName>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct WorkspaceList {
-    pub include_archived: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Workspaces {
-    pub workspaces: Vec<Workspace>,
-}
+use crate::model::WorkspaceId;
 
 /// Fails if work would be lost or the archive script fails, unless `force` is set. The branch is kept.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -58,16 +30,6 @@ pub struct WorkspaceRename {
 /// is ready and a chat has had a prompt with something typed in it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRegenerateTitle {
-    pub id: WorkspaceId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct WorkspaceStatus {
-    pub id: WorkspaceId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct WorkspaceDiff {
     pub id: WorkspaceId,
 }
 
@@ -102,17 +64,4 @@ pub struct SetupLog {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceRerunSetup {
     pub id: WorkspaceId,
-}
-
-/// Reads it now, and every client hears of it. `None` if there isn't one, or if it can't be read here and none was
-/// known. When it can't be read just now, as while GitHub can't be reached, the reply is what was known, and an error
-/// if nothing was.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct WorkspacePullRequest {
-    pub id: WorkspaceId,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct PullRequestReply {
-    pub pull_request: Option<OwnPullRequest>,
 }

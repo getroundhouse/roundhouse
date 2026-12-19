@@ -105,15 +105,11 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
             vec![Record::Workspace(made.workspace.clone()), Record::Session(made.session.clone())]
         }
         C::Repo(repo) => vec![Record::Project(repo.clone())],
-        C::Repos(repos) => repos.projects.iter().cloned().map(Record::Project).collect(),
         C::ModelList(model_list) => vec![Record::ModelList(model_list.clone())],
         C::Workspace(workspace) => vec![Record::Workspace(workspace.clone())],
-        C::Workspaces(workspaces) => workspaces.workspaces.iter().cloned().map(Record::Workspace).collect(),
         C::Comment(comment) => vec![Record::Comment(comment.clone())],
-        C::Comments(comments) => comments.comments.iter().cloned().map(Record::Comment).collect(),
         C::Session(session) => vec![Record::Session(session.clone())],
         C::PromptSent(PromptSent::Queued { session }) => vec![Record::Session(Session::clone(session))],
-        C::Sessions(sessions) => sessions.sessions.iter().cloned().map(Record::Session).collect(),
         C::OpenQuestion(q) => vec![Record::OpenQuestion(q.clone())],
         C::Proposal(proposal) => vec![Record::Proposal(proposal.clone())],
         C::Account(account)
@@ -149,11 +145,8 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::ProjectFolder(_)
         | C::ProjectAddition(_)
         | C::Agents(_)
-        | C::GitStatus(_)
-        | C::GitDiff(_)
         | C::FileDiff(_)
         | C::SetupLog(_)
-        | C::PullRequest(_)
         | C::Events(_)
         | C::References(_)
         | C::ProposalRevisions(_)

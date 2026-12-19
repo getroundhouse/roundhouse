@@ -33,7 +33,7 @@ fn seed_diff(hub: &TestHub, workspace: &WorkspaceId) {
 }
 
 fn kept_comment(client: &Connection, id: &WorkspaceId) -> Option<CommentDraft> {
-    let workspaces = client.workspace_list(false).unwrap();
+    let workspaces = test_hub::active_workspaces(client);
     workspaces.into_iter().find(|w| &w.id == id).and_then(|w| w.comment_draft)
 }
 
@@ -108,7 +108,7 @@ fn whats_typed_in_answer_is_there_when_the_app_opens_again_until_its_sent(cx: &m
     ui.wait("the question", |ui| ui.has(id("question")));
     ui.click(id("question-other"));
     ui.input("Friday");
-    let kept = || client.session_get(&chat).unwrap().decision_draft;
+    let kept = || test_hub::listed_session(&client, &chat).decision_draft;
     ui.wait("the hub to keep it", |_| typed_in_answer(kept().as_ref()) == Some("Friday"));
 
     ui.open_again_on();

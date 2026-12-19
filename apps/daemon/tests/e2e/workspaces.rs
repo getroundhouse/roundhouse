@@ -29,7 +29,7 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
     assert!(worktree.join("work.txt").exists());
-    assert_eq!(client.workspace_list(false).unwrap()[0].status, WorkspaceStatus::Ready);
+    assert_eq!(test_hub::active_workspaces(&client)[0].status, WorkspaceStatus::Ready);
     client.session_prompt(&session.id, "say:the agent was left running by the refused archive", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 2);
     let started = events.iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
@@ -45,8 +45,8 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
     let deleting = worktree.with_file_name(".deleting");
     let left = || std::fs::read_dir(&deleting).map(|entries| entries.flatten().map(|e| e.file_name()).collect());
     wait_until("its files to be deleted", || left().is_ok_and(|left: Vec<_>| left == [".lock"]));
-    assert_eq!(client.workspace_list(false).unwrap().len(), 0);
-    assert_eq!(client.workspace_list(true).unwrap().len(), 1);
+    assert_eq!(test_hub::active_workspaces(&client).len(), 0);
+    assert_eq!(client.records().unwrap().workspaces.len(), 1);
     assert!(!git(&daemon.repo(), &["branch", "--list", workspace.branch.as_str()]).is_empty());
 
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
@@ -90,12 +90,12 @@ fn archiving_warns_before_stopping_a_turn_and_background_work_and_cancels_only_t
     client.session_prompt(&finished.id, &server, None).unwrap();
     wait_for_status(&client, &finished.id, SessionStatus::Background);
     let finished_pid = started_pid(&read_all(&client, &finished.id)).unwrap();
-    let reply = client.session_get(&finished.id).unwrap().reply_seq;
+    let reply = test_hub::listed_session(&client, &finished.id).reply_seq;
 
     let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(refused.would_lose().unwrap().contains("background work"));
     assert!(is_alive(finished_pid));
-    assert_eq!(client.session_get(&finished.id).unwrap().status, SessionStatus::Background);
+    assert_eq!(test_hub::listed_session(&client, &finished.id).status, SessionStatus::Background);
 
     client.session_prompt(&session.id, "hang", None).unwrap();
     let mut agent_pid = None;
@@ -115,11 +115,11 @@ fn archiving_warns_before_stopping_a_turn_and_background_work_and_cancels_only_t
     assert!(!is_alive(agent_pid.unwrap()));
     assert!(!is_alive(finished_pid));
     assert!(!PathBuf::from(workspace.path.unwrap()).exists());
-    let session = client.session_get(&session.id).unwrap();
+    let session = test_hub::listed_session(&client, &session.id);
     assert_eq!(session.status, SessionStatus::Idle);
     assert_eq!(session.reply_outcome, Some(TurnOutcome::Cancelled));
     assert!(session.queue_held);
-    let finished = client.session_get(&finished.id).unwrap();
+    let finished = test_hub::listed_session(&client, &finished.id);
     assert_eq!(finished.status, SessionStatus::Idle);
     assert_eq!((finished.reply_seq, finished.reply_outcome), (reply, Some(TurnOutcome::Success)));
     assert!(finished.background_tasks.is_empty());
@@ -137,11 +137,11 @@ fn archiving_leaves_an_approval_open_until_confirmed_then_cancels_the_turn() {
 
     let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(refused.would_lose().unwrap().contains("waiting for approval"));
-    assert_eq!(client.session_get(&chat.id).unwrap().status, SessionStatus::WaitingApproval);
+    assert_eq!(test_hub::listed_session(&client, &chat.id).status, SessionStatus::WaitingApproval);
     assert_eq!(wait_for_approval(&client, &chat.id), approval);
 
     assert_eq!(client.workspace_archive(&workspace.id, true).unwrap().status, WorkspaceStatus::Archived);
-    let after = client.session_get(&chat.id).unwrap();
+    let after = test_hub::listed_session(&client, &chat.id);
     assert_eq!(after.status, SessionStatus::Idle);
     assert_eq!(after.reply_outcome, Some(TurnOutcome::Cancelled));
     assert!(after.open_approvals.is_empty());
@@ -151,7 +151,7 @@ fn archiving_leaves_an_approval_open_until_confirmed_then_cancels_the_turn() {
 /// Taking `a.txt` out of git's index leaves it in the worktree, so it's two files at one path: its deletion, and the
 /// untracked file. One file's diff of each is asked for by whether it's untracked.
 #[test]
-fn status_and_diff_come_from_the_worker() {
+fn per_file_diffs_come_from_the_worker() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
@@ -159,19 +159,14 @@ fn status_and_diff_come_from_the_worker() {
     client.session_prompt(&session.id, script, None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
 
-    let status = client.workspace_status(&workspace.id).unwrap();
-    assert_eq!(status.branch, Some(workspace.branch));
-    let of = |path: &str| status.files.iter().filter(|f| f.path == path).map(|f| f.status.as_str()).collect::<Vec<_>>();
-    assert_eq!(of("a.txt"), ["D.", "??"]);
-    assert_eq!(of("new.txt"), ["??"]);
-
-    let diff = client.workspace_diff(&workspace.id).unwrap();
-    assert!(diff.patch.contains("+changed"), "{}", diff.patch);
-    assert!(diff.patch.contains("+new"), "{}", diff.patch);
+    let base = git(std::path::Path::new(workspace.path.as_deref().unwrap()), &["rev-parse", "HEAD"]);
+    let new = ChangedFileAt { untracked: true, path: "new.txt".into() };
+    let new = client.workspace_file_diff(&workspace.id, &new, None, 0).unwrap();
+    assert!(matches!(new.body, FileDiffBody::Patch { patch, next_line: None } if patch.contains("+new")));
     for (untracked, holds, lacks) in [(false, "-one", "+changed"), (true, "+changed", "-one")] {
         let at = ChangedFileAt { untracked, path: "a.txt".into() };
         let one = client.workspace_file_diff(&workspace.id, &at, None, 0).unwrap();
-        assert_eq!(one.base_commit, diff.base_commit);
+        assert_eq!(one.base_commit.as_str(), base.trim());
         assert_eq!(one.version.is_some(), untracked, "only the untracked file is in the worktree");
         let FileDiffBody::Patch { patch, next_line: None } = one.body else { panic!("{one:?}") };
         assert!(patch.contains(holds) && !patch.contains(lacks) && !patch.contains("+new"), "{untracked}: {patch}");
@@ -187,7 +182,8 @@ fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
         && echo build/ >> .gitignore && echo changed > a.txt";
     client.session_prompt(&session.id, script, None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
-    let base = client.workspace_diff(&workspace.id).unwrap().base_commit;
+    let changed = ChangedFileAt { untracked: false, path: "a.txt".into() };
+    let base = client.workspace_file_diff(&workspace.id, &changed, None, 0).unwrap().base_commit;
     let webm = protocol::fixtures::webm(2000);
     std::fs::write(PathBuf::from(workspace.path.clone().unwrap()).join("board.webm"), &webm).unwrap();
 
@@ -235,9 +231,9 @@ fn comments_are_kept_by_the_hub_and_survive_a_restart() {
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
-    assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![added.clone()]);
+    assert_eq!(test_hub::listed_comments(&client, &workspace.id), vec![added.clone()]);
     client.comment_delete(&added.id).unwrap();
-    assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![]);
+    assert_eq!(test_hub::listed_comments(&client, &workspace.id), vec![]);
 }
 
 /// Refused before anything is made, so a client following the feed sees one workspace on its way throughout. Here git
@@ -248,13 +244,13 @@ fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id
     daemon.make_through_a_provider();
     let client = daemon.client();
     let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
     next_notice_of(&feed, "the repo", |notice| matches!(notice, HubNotice::Project(_)));
     for name in hub::workspace_names() {
         git(&daemon.repo(), &["branch", &format!("{}/fix", name.to_uppercase())]);
     }
 
-    let made = client.workspace_create(&repo.id, None, None, None).unwrap();
+    let made = test_hub::create_workspace(&client, &repo.id).unwrap();
 
     // The workspace's notices, among the others the hub sends then, such as the login its worker finds.
     let of_it = |notice: &HubNotice| matches!(notice, HubNotice::Workspace(_));

@@ -55,7 +55,7 @@ fn an_answer_gets_back_to_the_agent_and_is_kept_as_it_was_given_however_it_was_g
     let picked = Decision::Answer { answers: vec![QuestionAnswer { picked: vec![1], typed: None }] };
     let (_, events) = answered(&client, &session.id, 1, "Red or blue?=Red/Blue", picked);
     assert!(told(&events, r#""Red or blue?"=Blue"#), "by position, in full access: {events:?}");
-    assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Idle);
+    assert_eq!(test_hub::listed_session(&client, &session.id).status, SessionStatus::Idle);
 
     let answers = vec![QuestionAnswer { picked: vec![0, 1], typed: Some("Sunday".into()) }, QuestionAnswer::default()];
     let decision = Decision::Answer { answers };

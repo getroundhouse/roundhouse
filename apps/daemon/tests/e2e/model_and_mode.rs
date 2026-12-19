@@ -79,7 +79,7 @@ fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_laun
     daemon.stop_hub();
     daemon.start_hub();
     let client = daemon.client();
-    let kept = client.session_get(&session.id).unwrap();
+    let kept = test_hub::listed_session(&client, &session.id);
     assert_eq!((kept.mode, kept.effort), (full_access(), Medium));
     client.session_prompt(&session.id, "tool:echo third > third.txt;effort", None).unwrap();
     wait_until("the third file", || path.join("third.txt").exists());
@@ -98,12 +98,12 @@ fn a_change_the_agent_refuses_or_doesnt_take_is_refused_and_changes_nothing() {
     let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "keep-effort", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
-    let before = client.session_get(&session.id).unwrap();
+    let before = test_hub::listed_session(&client, &session.id);
 
     let unknown_model = client.session_configure(&session.id, on_model("not-a-model")).unwrap_err();
-    let after_the_model = client.session_get(&session.id).unwrap();
+    let after_the_model = test_hub::listed_session(&client, &session.id);
     let effort_not_taken = client.session_configure(&session.id, at(Effort::Max)).unwrap_err();
-    let after_the_effort = client.session_get(&session.id).unwrap();
+    let after_the_effort = test_hub::listed_session(&client, &session.id);
 
     assert!(unknown_model.to_string().contains("not found"), "a model: {unknown_model}");
     assert_eq!(after_the_model.settings(), before.settings(), "a model: nothing changed");
@@ -128,11 +128,11 @@ fn approving_a_plan_leaves_plan_mode_and_the_next_launch_agrees() {
         _ => None,
     });
     assert!(matches!(&asked, Some(Asks::Plan { plan, .. }) if plan == "Do the thing"), "{asked:?}");
-    assert_eq!(client.session_get(&session.id).unwrap().mode, plan_mode());
+    assert_eq!(test_hub::listed_session(&client, &session.id).mode, plan_mode());
 
     approve_plan(&client, &session.id, &approval);
     wait_for_turn_end(&client, &session.id, 1);
-    assert_eq!(client.session_get(&session.id).unwrap().mode, full_access());
+    assert_eq!(test_hub::listed_session(&client, &session.id).mode, full_access());
 
     drop(client);
     daemon.stop_hub();
@@ -163,7 +163,7 @@ fn an_agent_that_starts_in_plan_mode_has_full_access_once_its_plan_is_approved()
 
     assert!(PathBuf::from(workspace.path.unwrap()).join("made.txt").exists());
     assert_eq!(events.iter().filter(|e| matches!(e.body, EventBody::ApprovalRequested { .. })).count(), 1);
-    assert_eq!(client.session_get(&session.id).unwrap().mode, full_access());
+    assert_eq!(test_hub::listed_session(&client, &session.id).mode, full_access());
 }
 
 #[test]
