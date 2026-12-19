@@ -60,13 +60,10 @@ pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str
         PairRequest { discovery: discovery.enabled(), code: link.code.clone(), device_name: device_name.to_string() };
     let (address, dialing_as) = (hub.address(), key.clone());
     let paired = block_on(async move {
-        let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
-        let paired = tokio::time::timeout(WITHIN, endpoint.pair_with_discovery(&address, &request))
-            .await
-            .map_err(|_| DialError::from(TransportError::Dial(format!("no answer within {WITHIN:?}"))))
-            .and_then(|paired| paired);
-        endpoint.let_go().await;
-        paired
+        with_paired_endpoint(&dialing_as, route, &address, WITHIN, "no answer", async |endpoint| {
+            endpoint.pair_with_discovery(&address, &request).await
+        })
+        .await
     })?;
     let (_, secret) = paired.map_err(refused_or_unreached)?;
     discovery.paired(secret.as_ref())?;
@@ -120,18 +117,40 @@ pub(super) fn reach(
 ) -> Result<Negotiated> {
     let (address, dialing_as) = (hub.address(), key.clone());
     block_on(async move {
-        let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
-        let dialed =
-            match tokio::time::timeout(within, endpoint.negotiate_with_discovery(&address, Offer::Application, nearby))
-                .await
-            {
-                Ok(result) => result,
-                Err(_) => Err(TransportError::Dial(format!("no handshake within {within:?}")).into()),
-            };
-        endpoint.let_go().await;
-        dialed
+        with_paired_endpoint(&dialing_as, route, &address, within, "no handshake", async |endpoint| {
+            endpoint.negotiate_with_discovery(&address, Offer::Application, nearby).await
+        })
+        .await
     })?
     .map_err(refused_or_unreached)
+}
+
+/// Bounds acquisition, the paired operation, and waiting for last-owner cleanup to one deadline `within`. Cleanup still
+/// starts synchronously and finishes in the background if `within` expires, without discarding a completed result.
+async fn with_paired_endpoint<T>(
+    key: &ClientKey,
+    route: Route,
+    address: &HubAddress,
+    within: Duration,
+    timeout_message: &str,
+    op: impl AsyncFnOnce(&PairedEndpoint) -> std::result::Result<T, DialError>,
+) -> std::result::Result<T, DialError> {
+    let deadline = tokio::time::Instant::now() + within;
+    let mut acquired = None;
+    let result = match tokio::time::timeout_at(deadline, async {
+        let endpoint = acquired.insert(PairedEndpoint::of(key, route, address).await?);
+        op(endpoint).await
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(_) => Err(TransportError::Dial(format!("{timeout_message} within {within:?}")).into()),
+    };
+    if let Some(endpoint) = acquired {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        endpoint.let_go_within(remaining).await;
+    }
+    result
 }
 
 /// The close can reach the client just after the stream failed, so a closing connection is given a moment to say so.
@@ -176,7 +195,7 @@ mod tests {
         let clients = Clients { protocols, list, pairing: false };
         let hub =
             HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
-        let address = hub.address().await;
+        let address = hub.address().await.unwrap();
         let paired =
             PairedHub { hub_name: "Studio".into(), hub_key: address.key.into(), relay: None, direct: address.direct };
         (paired, hub)

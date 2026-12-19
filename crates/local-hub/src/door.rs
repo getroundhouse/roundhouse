@@ -140,7 +140,7 @@ async fn serve(
         let failed = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
         let endpoint = HubEndpoint::bind(key_file, Relays::None, LOOPBACK_PORTS, Some(clients)).await;
         let endpoint = endpoint.map_err(|e| failed(&e))?;
-        hub_endpoint::address_file::write(address_file, &endpoint.address().await).map_err(|e| failed(&e))?;
+        endpoint.write_address_to(address_file.to_path_buf()).await.map_err(|e| failed(&e))?;
         Ok(endpoint)
     };
     let endpoint = match bound.await {

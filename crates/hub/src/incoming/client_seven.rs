@@ -52,7 +52,7 @@ impl Listener {
         hub_endpoint::client_list::add(&clients.list, &key.public(), "phone").unwrap();
         let bound =
             HubEndpoint::bind(&dir.join("hub.key"), Relays::None, LOOPBACK_PORTS, Some(&clients)).await.unwrap();
-        let address = bound.address().await;
+        let address = bound.address().await.unwrap();
         let bound = Arc::new(bound);
         let accepting = tokio::spawn(endpoints.routes.clone().accept(bound.clone(), Endpoint::Relayed));
         let serving = endpoints.serve_clients(hub.clone()).unwrap();

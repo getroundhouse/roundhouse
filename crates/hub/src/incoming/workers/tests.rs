@@ -158,7 +158,7 @@ async fn either_endpoint_admits_a_worker_by_a_ticket_the_other_made() {
     let dir = tempfile::tempdir().unwrap();
     let (endpoints, incoming) = listening(dir.path()).await;
     let ticket = incoming.worker_ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
-    let relayed = endpoints.listen(Endpoint::Relayed).await.unwrap().address().await;
+    let relayed = endpoints.listen(Endpoint::Relayed).await.unwrap().address().await.unwrap();
     let worker = WorkerEndpoint::bind(&relayed, None, None, SILENT_WITHIN).await.unwrap();
 
     let (_connection, outcome) = dial_as(&worker, &Ticket { hub: relayed, ..ticket }).await;

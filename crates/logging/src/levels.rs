@@ -22,6 +22,7 @@ pub const OURS: &[&str] = &[
     "providers",
     "roundhouse_microsandbox",
     "worker",
+    "worker_endpoint",
 ];
 
 pub struct Levels {

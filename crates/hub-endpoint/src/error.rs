@@ -10,4 +10,6 @@ pub enum EndpointError {
     NotAKey { path: PathBuf },
     #[error("the list of clients at {path}: {why}")]
     ClientList { path: PathBuf, why: String },
+    #[error("the hub's endpoint is unavailable: {0}")]
+    Unavailable(String),
 }

@@ -322,9 +322,11 @@ mod tests {
         const REPORT_WITHIN: Duration = CLOSE_WITHIN.saturating_mul(3);
         let key = client_endpoint::ClientKey::make();
         let endpoint = block_on(client_endpoint::ClientEndpoint::bind(&key)).unwrap().unwrap();
+        let handle = endpoint.closer();
+        drop(endpoint);
         let (done, closed) = std::sync::mpsc::channel();
         runtime().unwrap().spawn(async move {
-            close(endpoint.closer());
+            close(handle);
             done.send(()).unwrap();
         });
 

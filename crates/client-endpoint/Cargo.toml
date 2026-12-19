@@ -8,12 +8,11 @@ license.workspace = true
 
 [features]
 # What tests in other crates set: an endpoint that reaches hubs only through their relays.
-testing = []
+testing = ["connection-iroh/testing"]
 
 [dependencies]
 base64.workspace = true
 connection-iroh.workspace = true
-iroh.workspace = true
 n0-future.workspace = true
 parking_lot.workspace = true
 protocol.workspace = true
@@ -21,6 +20,7 @@ thiserror.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+connection-iroh = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

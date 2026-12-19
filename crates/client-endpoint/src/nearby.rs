@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 
-use iroh::address_lookup::{Error, Item};
-use iroh::{EndpointAddr, EndpointId};
+use connection_iroh::address_lookup::{Error, Item};
+use connection_iroh::{EndpointAddr, EndpointId};
 use n0_future::boxed::BoxStream;
 use n0_future::stream;
 use tokio::sync::{mpsc, watch};
@@ -59,7 +59,7 @@ fn usable(addr: SocketAddr) -> bool {
 mod tests {
     use std::time::Duration;
 
-    use iroh::SecretKey;
+    use connection_iroh::SecretKey;
     use n0_future::StreamExt as _;
 
     use super::*;

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use protocol::client::ApiError;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::pairing::{PairingCode, PairingLink};
 
 use super::machine::this_machine_name;
@@ -33,7 +33,10 @@ impl PairingHost for ThisMachine {
         let endpoint = self.endpoints.listen(Endpoint::Relayed).await.inspect_err(|error| {
             tracing::warn!(name: "device.not_listening", %error, "Couldn't listen for a new device");
         })?;
-        let hub = endpoint.address().await;
+        let hub = endpoint
+            .address()
+            .await
+            .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for pairing: {e}")))?;
         Ok(PairingLink {
             hub_name,
             hub_key: hub.key,

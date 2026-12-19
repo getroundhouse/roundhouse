@@ -5,8 +5,8 @@
 use std::io;
 use std::path::Path;
 
+use connection_iroh::EndpointId;
 use connection_iroh::nearby::{DiscoveryKey, PairedKeys};
-use iroh::EndpointId;
 
 use crate::{EndpointError, client_list, private_file};
 
@@ -99,7 +99,7 @@ mod tests {
         let hub = HubEndpoint::bind(&dir.path().join("endpoint"), Relays::None, LOOPBACK_PORTS, Some(&clients))
             .await
             .unwrap();
-        let address = hub.address().await;
+        let address = hub.address().await.unwrap();
         let client = ClientKey::make();
         let id = client.public().parse::<EndpointId>().unwrap();
         let phone = PairedEndpoint::of(&client, Route::Any, &address).await.unwrap();

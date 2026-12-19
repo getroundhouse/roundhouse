@@ -33,7 +33,7 @@ pub(super) async fn listen(dir: &Path) -> HubEndpoint {
 }
 
 pub(super) async fn ticket(hub: &Hub, listener: &HubEndpoint, instance: &InstanceId) -> Ticket {
-    hub.worker_ticket_v7(instance, listener.address().await).await.unwrap().read().unwrap()
+    hub.worker_ticket_v7(instance, listener.address().await.unwrap()).await.unwrap().read().unwrap()
 }
 
 pub(super) async fn accept(hub: &Arc<Hub>, listener: &HubEndpoint) -> Option<WorkerLinkV7> {

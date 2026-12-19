@@ -1,22 +1,25 @@
 //! Workers can reconnect while client requests wait for recovery. Both use the same listening endpoint.
 
+use std::net::Ipv4Addr;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use client_endpoint::{ClientEndpoint, ClientKey};
 use connection_iroh::nearby::DiscoveryKey;
 use connection_iroh::{read_frame, write_frame};
-use hub_endpoint::{client_list, discovery};
+use hub_endpoint::{RelayUrls, Relays, client_list, discovery};
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, Outcome, ReplyOutcome};
-use protocol::dialing::{Admission, Admitted, Ticket};
+use protocol::dialing::{Admission, Admitted, HubAddress, Ticket};
 use protocol::model::InstanceId;
 use protocol::paths::{AUTHORIZED_CLIENTS_FILE, LOOPBACK_WORKER_ADDRESS_FILE};
 use tokio::time::timeout;
 use worker_endpoint::WorkerEndpoint;
 
-use super::{Endpoint, Incoming};
+use super::{Endpoint, EndpointPorts, Endpoints, Incoming};
 use crate::hub::tests::hub_in;
+use crate::store::tests::store_with_session;
 
 const WITHIN: Duration = Duration::from_secs(10);
 
@@ -183,4 +186,68 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
 
     serving.abort();
     endpoints.close().await;
+}
+
+#[tokio::test]
+async fn hub_loopback_and_relayed_listeners_recover_without_recreating_endpoints() {
+    let mut config = iroh_relay::server::ServerConfig::default();
+    config.relay = Some(iroh_relay::server::RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
+    let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
+    let relay_url = format!("http://{}", relay.http_addr().unwrap());
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(store_with_session(dir.path()));
+    let relays = Relays::Named(RelayUrls::parse(&relay_url).unwrap());
+    let endpoints = Arc::new(Endpoints::new(
+        dir.path(),
+        &dir.path().join(AUTHORIZED_CLIENTS_FILE),
+        relays,
+        EndpointPorts::PRODUCT,
+        store,
+    ));
+    let incoming = Incoming::Network(endpoints.clone());
+    let loopback = endpoints.listen(Endpoint::Loopback).await.unwrap().clone();
+    let relayed = endpoints.listen(Endpoint::Relayed).await.unwrap().clone();
+    let address_path = dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE);
+    let initial_loopback_key = loopback.address().await.unwrap().key;
+    let initial_relayed = relayed.address().await.unwrap();
+    assert!(initial_relayed.relay.is_some(), "expected local relay URL on initial bind: {initial_relayed:?}");
+
+    loopback.simulate_driver_stop().await;
+    relayed.simulate_driver_stop().await;
+
+    let client = listed(dir.path()).await;
+    let dialed = waiting::task::until_ok_async(WITHIN, || client.dial(&address_path)).await;
+    drop(dialed);
+    client.close().await;
+
+    let recovered_loopback = loopback.address().await.unwrap();
+    assert_eq!(recovered_loopback.key, initial_loopback_key);
+    assert_eq!(connection_iroh::address_file::read(&address_path).unwrap(), recovered_loopback);
+    let recovered_relayed = relayed.address().await.unwrap();
+    assert_eq!(recovered_relayed.key, initial_relayed.key);
+    assert!(recovered_relayed.relay.is_some(), "expected local relay URL after recovery: {recovered_relayed:?}");
+
+    let (rebound_worker, ticket) = worker(&incoming).await;
+    let connection = timeout(WITHIN, rebound_worker.dial()).await.unwrap().unwrap();
+    let (mut send, mut recv) = connection.open_bi().await.unwrap();
+    write_frame(&mut send, &Admission { secret: ticket.secret }).await.unwrap();
+    let admitted: Outcome<Admitted> = timeout(WITHIN, read_frame(&mut recv)).await.unwrap().unwrap();
+    assert!(matches!(admitted, Outcome::Response(_)));
+    rebound_worker.close().await;
+
+    // Dial strictly via the local relay (`direct: Vec::new()`) so the test proves relayed recovery, not loopback.
+    let relayed_ticket = incoming.worker_ticket(&"w".into(), Endpoint::Relayed).await.unwrap().read().unwrap();
+    let relay_only = HubAddress { direct: Vec::new(), ..relayed_ticket.hub };
+    assert!(relay_only.relay.is_some(), "relayed ticket must carry the relay URL");
+    let relayed_worker = WorkerEndpoint::bind(&relay_only, None, None, WITHIN).await.unwrap();
+    let relayed_conn = waiting::task::until_ok_async(WITHIN, || relayed_worker.dial()).await;
+    let (mut send, mut recv) = relayed_conn.open_bi().await.unwrap();
+    write_frame(&mut send, &Admission { secret: relayed_ticket.secret }).await.unwrap();
+    let admitted: Outcome<Admitted> = timeout(WITHIN, read_frame(&mut recv)).await.unwrap().unwrap();
+    assert!(matches!(admitted, Outcome::Response(_)));
+    relayed_worker.close().await;
+
+    endpoints.close().await;
+    relay.shutdown().await.unwrap();
 }

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use protocol::client::ApiError;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, WorkerTicket};
 use protocol::model::InstanceId;
 
@@ -35,10 +35,13 @@ impl Incoming {
     }
 
     pub(crate) async fn worker_ticket(&self, id: &InstanceId, endpoint: Endpoint) -> Result<WorkerTicket, ApiError> {
-        let address = match self {
-            Self::Network(endpoints) => endpoints.listen(endpoint).await?.address().await,
-            Self::InMemory { address, .. } => address.clone(),
-        };
+        let address =
+            match self {
+                Self::Network(endpoints) => endpoints.listen(endpoint).await?.address().await.map_err(|e| {
+                    ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}"))
+                })?,
+                Self::InMemory { address, .. } => address.clone(),
+            };
         self.workers().ticket(id, address).await
     }
 
