@@ -3,6 +3,7 @@
 mod accounts;
 mod catalog;
 mod common;
+mod edits;
 mod machines;
 mod projects;
 mod providers;

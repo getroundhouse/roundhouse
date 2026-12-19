@@ -56,7 +56,7 @@ impl Writing<'_> {
             element,
             area: self.area.clone(),
             drawn,
-            said,
+            said: said.into(),
             pieces: Pieces::whole(layout),
         };
         self.texts.draw_plain(self.selection, plain)

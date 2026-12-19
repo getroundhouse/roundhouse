@@ -31,8 +31,7 @@ impl FileLinks {
         Self { folder: Some(folder.to_string().into()), ..self.clone() }
     }
 
-    pub(crate) fn open_from_call(&self, path: &str, first: Option<u32>) -> impl Fn(&mut App) + use<> {
-        let link = FileLink::from_worker(path, first);
+    pub(crate) fn open_from_call(&self, link: FileLink) -> impl Fn(&mut App) + use<> {
         let open = self.open.clone();
         move |cx| open(&link, None, cx)
     }

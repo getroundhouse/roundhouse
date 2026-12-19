@@ -26,8 +26,10 @@ pub(super) struct Editing {
     _typing: Subscription,
 }
 
-/// What the file tab tells the pane it's in, which goes where it was asked to on the first and stays on the others.
+/// The pane can leave the file once the save succeeds. Typing or a blocked save cancels the pending move.
 pub enum FileViewEvent {
+    /// The person chose Diff, which may have to wait for a save.
+    Diff,
     /// What's typed is saved now.
     Saved,
     /// What's typed can't be saved until the person chooses.

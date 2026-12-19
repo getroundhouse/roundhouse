@@ -2,8 +2,11 @@ use client_core::calls::files::file_name;
 use client_core::calls::{FileLines, Found, Search};
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Styled, Window, div};
-use look::{Typeset as _, language};
+use gpui_kit::{
+    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Role, StatefulInteractiveElement as _,
+    Styled, TestSupportExt as _, Window, div,
+};
+use look::{Hand as _, Typeset as _, language};
 
 use super::line::call_line;
 use super::{Answer, Toggle, block, line, numbered};
@@ -71,9 +74,22 @@ fn opened(found: &Found, toggle: &Toggle, window: &Window, cx: &App) -> Option<A
             let area = block::scroll_id(&id);
             let mut rows = Vec::new();
             for (i, file) in files.iter().enumerate() {
-                rows.push(
-                    block::found_label(toggle, Text::nth(Text::FoundPath, i), file.path, window, cx).into_any_element(),
-                );
+                let part = Text::nth(Text::FoundPath, i);
+                let label = block::found_label(toggle, part, file.path, window, cx);
+                let heading = if let Some(links) = &toggle.shared.selection.file_links {
+                    let file = crate::FileLink::from_worker(file.path, file.lines.first().map(|(n, _)| *n));
+                    let open = links.open_from_call(file);
+                    label
+                        .id(part.element(toggle.key))
+                        .role(Role::Link)
+                        .hand()
+                        .on_click(move |_, _, cx| open(cx))
+                        .test_support()
+                        .into_any_element()
+                } else {
+                    label.into_any_element()
+                };
+                rows.push(heading);
                 let lines = lines(file);
                 let marks = toggle.find.marks_of(&(toggle.key.clone(), Text::nth(Text::FoundLines, i)), || {
                     numbered::rows_text(&lines).into()

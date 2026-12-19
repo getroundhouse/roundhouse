@@ -16,7 +16,7 @@ use crate::rows::text::place;
 use crate::rows::written;
 use crate::scroll_area::ScrollArea;
 use crate::selection::{Pieces, Selection};
-use crate::texts::Plain;
+use crate::texts::{Plain, PlainText};
 
 /// Above this, output goes through [`LogBlock`], which can hold anything but has no text selection yet.
 const LOG_BLOCK_ABOVE: usize = 16 * 1024;
@@ -154,11 +154,14 @@ pub(super) fn selectable(
     part: Part,
     id: &ElementId,
     drawn: AnyElement,
-    said: SharedString,
+    said: impl Into<PlainText>,
     pieces: Pieces,
 ) -> AnyElement {
     let (at, element, area) = (place(toggle, part), ElementId::from((id.clone(), "text")), scroll_id(id));
-    toggle.shared.texts.draw_plain(&toggle.shared.selection, Plain { at, element, area, drawn, said, pieces })
+    toggle
+        .shared
+        .texts
+        .draw_plain(&toggle.shared.selection, Plain { at, element, area, drawn, said: said.into(), pieces })
 }
 
 pub(crate) fn printed(id: &ElementId, body: AnyElement, color: Hsla, window: &Window, cx: &App) -> AnyElement {

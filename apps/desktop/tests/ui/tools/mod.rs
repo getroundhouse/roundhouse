@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod commands;
+mod inspecting;
 mod kinds;
 mod repeated;
 mod wheel;

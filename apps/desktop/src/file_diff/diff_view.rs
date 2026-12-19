@@ -14,20 +14,22 @@ use gpui_kit::{
 use layout::{Band, Row};
 use protocol::model::CommentDraft;
 use transcript::Document;
-use view::DiffView;
+use view::{DiffView, WholeFile};
 
 use super::viewer::Shared;
 use super::{draft, layout, view};
-use crate::file_header::file_header;
+use crate::file_header::{self, Unchanged};
 use crate::file_view::FilePreview;
 use crate::image_diff::{ImageDiff, has_lines_too, shows_pictures};
 use crate::patch::FilePatch;
 use crate::review::{Diffed, Review, ReviewEvent};
-use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen, switch_of};
+use crate::shared_choice::{Chosen, OnASwitch as _, choose, chosen};
 use crate::{FlipImage, image_diff};
 
 #[derive(Clone, Debug)]
 pub enum FileDiffEvent {
+    /// Open the current file near the line being reviewed.
+    File,
     /// Put this in the chat's composer.
     AddToChat(String),
     /// A comment is being written, so the hub can keep it: within a moment while it's typed, or at once as it's
@@ -61,10 +63,12 @@ pub struct FileDiff {
     pub(super) feeding: Option<Task<()>>,
     /// Whether the next lines are another file's, which starts at its top.
     pub(super) fresh: bool,
+    /// Target in the current file, kept until its line appears or the base finishes loading.
+    pub(super) near: Option<std::num::NonZeroU32>,
     /// Where keys go while the file tab shows neither lines nor a comment being written, so the window's keys reach
     /// the app.
     pub(super) focus: FocusHandle,
-    pub(super) _subscriptions: [Subscription; 5],
+    pub(super) _subscriptions: [Subscription; 6],
 }
 
 impl EventEmitter<FileDiffEvent> for FileDiff {}
@@ -113,6 +117,7 @@ impl FileDiff {
         });
         // Every workspace's diff shows as the one chosen last.
         let choosing = cx.observe_global::<Chosen<DiffView>>(Self::lay_out_again);
+        let unfolding = cx.observe_global::<Chosen<WholeFile>>(Self::lay_out_again);
         let previewing = cx.observe_global::<Chosen<FilePreview>>(Self::lay_out_again);
         // What a comment's box shows is the diff's: its words, the words being dictated into it and the controls in
         // place of its buttons. Each change to them says the diff changed, so the box is measured again then, however
@@ -139,14 +144,16 @@ impl FileDiff {
             between: Shared::default(),
             feeding: None,
             fresh: false,
+            near: None,
             focus: cx.focus_handle(),
-            _subscriptions: [observing, loading, choosing, previewing, drafting],
+            _subscriptions: [observing, loading, choosing, unfolding, previewing, drafting],
         }
     }
 
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path != path {
             self.path = path;
+            self.near = None;
             self.rows = Arc::from([]);
             self.fresh = true;
             self.comparison.invalidate();
@@ -208,6 +215,32 @@ impl FileDiff {
         chosen::<DiffView>(cx).of(self.path.as_deref().unwrap_or_default())
     }
 
+    fn layout_controls(&self, file: &FilePatch, window: &Window, cx: &App) -> gpui_kit::Div {
+        let view = self.view(cx);
+        let mut choices = look::switch(look::SwitchKind::Trackless);
+        for &choice in DiffView::for_file(file.path()) {
+            choices = choices
+                .icon(choice.id(), choice.icon(), choice.name(), choice == view, move |_, cx| choose(choice, cx));
+        }
+        if has_lines_too(file) {
+            let preview = FilePreview::Preview;
+            choices =
+                choices.icon(preview.id(), preview.icon(), preview.name(), false, move |_, cx| choose(preview, cx));
+        }
+        if file.new_path().is_none() {
+            return file_header::tools().child(choices);
+        }
+        let whole = chosen::<WholeFile>(cx).0;
+        let state = if view == DiffView::Rendered {
+            Unchanged::Rendered
+        } else if whole {
+            Unchanged::All
+        } else {
+            Unchanged::Folded
+        };
+        state.beside(choices, move |cx| choose(WholeFile(!whole), cx), window, cx)
+    }
+
     pub(super) fn open(&mut self, lines: Range<u32>, cx: &mut Context<Self>) {
         let Some(path) = self.path.clone() else { return };
         let commit = self.review.read(cx).base_commit().cloned();
@@ -240,25 +273,32 @@ impl Render for FileDiff {
             window.focus(&self.focus_handle(cx), cx);
         }
         let content = match shows {
-            Ok(_) if pictured => self.image.clone().into_any_element(),
             Ok(file) => {
                 let renamed = file.old_path().filter(|old| *old != file.path()).map(|old| format!("from {old}"));
-                let view = self.view(cx);
-                let mut choices = switch_of(DiffView::for_file(file.path()), view);
-                // An SVG's lines show while the file tab's Source is chosen, and its Preview shows its pictures.
-                if has_lines_too(&file) {
-                    let preview = FilePreview::Preview;
-                    choices = choices.icon(preview.id(), preview.icon(), preview.name(), false, move |_, cx| {
-                        choose(preview, cx);
-                    });
-                }
-                let choices = choices.into_any_element();
-                let rendered = view == DiffView::Rendered;
-                let body = if rendered { self.rendered_file(cx) } else { self.lines(window, cx) };
-                let options = (!rendered).then(crate::long_lines::menu);
+                let deleted = file.new_path().is_none();
+                let tools = if deleted {
+                    file_header::tools().child(div().text_color(look::colors(cx).text_muted).child("Deleted"))
+                } else {
+                    let diff = cx.weak_entity();
+                    file_header::tools().child(file_header::mode(false, move |cx| {
+                        let _ = diff.update(cx, |_, cx| cx.emit(FileDiffEvent::File));
+                    }))
+                };
+                let (layout, tools, body) = if pictured {
+                    let choices = ImageDiff::choices(&self.image, cx);
+                    (None, file_header::tools().children(choices).child(tools), self.image.clone().into_any_element())
+                } else {
+                    let layout = self.layout_controls(&file, window, cx);
+                    if self.view(cx) == DiffView::Rendered {
+                        let room = div().w(look::ControlSize::Regular.height(window));
+                        (Some(layout), tools.child(room), self.rendered_file(cx))
+                    } else {
+                        (Some(layout), tools.child(crate::long_lines::menu()), self.lines(window, cx))
+                    }
+                };
                 v_flex()
                     .size_full()
-                    .child(file_header(file.path(), renamed, [choices].into_iter().chain(options), window, cx))
+                    .child(file_header::header(file.path(), renamed, layout, tools, window, cx))
                     .child(div().flex_1().min_h_0().child(body))
                     .into_any_element()
             }

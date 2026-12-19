@@ -17,6 +17,12 @@ pub(super) struct LinkedLine {
 }
 
 impl CodeView {
+    /// The caret while it's on screen, or the first visible row after scrolling away.
+    pub fn place(&self, cx: &App) -> usize {
+        let caret = self.sides[self.focused].editor.read(cx).cursor_position().line as usize;
+        self.in_view(cx).filter(|rows| !rows.contains(&caret)).map_or(caret, |rows| rows.start)
+    }
+
     /// Places the caret at the start of a source line, counting from one, and marks it without selecting text.
     pub fn show_line(&mut self, line: NonZeroU32, cx: &mut Context<Self>) {
         self.clear_link(cx);

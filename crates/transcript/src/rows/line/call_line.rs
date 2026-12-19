@@ -5,13 +5,13 @@ use std::rc::Rc;
 use client_core::calls::first_line;
 use client_ui::references::PullRequestChip;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::h_flex;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyView, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, relative,
+    AnyElement, App, Bounds, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, TestSupportExt as _, Window, div, relative,
 };
-use look::{LineText, RightClickMenu as _, Tooltipped as _};
+use look::{Input, LineText, RightClickMenu as _};
 
 use super::frame::{frame, glyph, lead, opening, still_icon};
 use super::parts::{Part, runs};
@@ -62,7 +62,7 @@ pub struct CallLine {
     title: SharedString,
     title_marks: Marks,
     pub(super) parts: Vec<Part>,
-    preview: Option<Preview>,
+    preview: Option<(AnyElement, crate::EditPreview)>,
     /// Whether the line shows its call's output itself, so a failure's whole text isn't added under it.
     pub(super) shows_output: bool,
     /// A failure with output still opens under `drawn`.
@@ -80,10 +80,6 @@ pub struct CallLine {
 }
 
 type OnToggle = Rc<dyn Fn(&mut App)>;
-
-/// A line's preview, shown on a device that has hover. It stays while the pointer is on it, so what it holds can be
-/// scrolled.
-pub(in crate::rows) type Preview = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
 impl CallLine {
     /// Open, so what the call did shows under it, with its chevron down and no preview.
@@ -177,9 +173,24 @@ impl CallLine {
         self
     }
 
-    pub(in crate::rows) fn preview(mut self, preview: Preview) -> Self {
-        self.preview = Some(preview);
+    pub(in crate::rows) fn edit_chip(mut self, chip: look::Chip, preview: crate::EditPreview) -> Self {
+        self.preview = Some((chip.gives_way().shares_hover().into_any_element(), preview));
         self
+    }
+
+    fn place_edit_chip(&mut self, window: &mut Window, cx: &mut App) -> Option<(crate::EditPreview, Bounds<Pixels>)> {
+        let (chip, preview) = self.preview.take()?;
+        if !self.opens || self.open || Input::of(window) == Input::Touch {
+            self.parts.push(Part::Chip(chip));
+            return None;
+        }
+        let anchor = window.use_keyed_state((self.id.clone(), "chip"), cx, |_, _| Bounds::<Pixels>::default());
+        let at = *anchor.read(cx);
+        let chip = h_flex().min_w_0().child(chip).on_prepaint(move |bounds, _, cx| {
+            anchor.update(cx, |at, _| *at = bounds);
+        });
+        self.parts.push(Part::Chip(chip.into_any_element()));
+        Some((preview, at))
     }
 
     /// A pill with what a find marked in its words.
@@ -242,6 +253,7 @@ impl RenderOnce for CallLine {
         let line_text = self.line_text.take().unwrap_or_else(|| LineText::new(window, cx));
         let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
         let copies = self.copies.take().unwrap_or_else(|| self.title.clone());
+        let preview = self.place_edit_chip(window, cx);
         let (frame, lead) = if self.opens {
             let (open, on_toggle) = (self.open, self.on_toggle.take());
             let on_click = move |cx: &mut App| {
@@ -249,18 +261,21 @@ impl RenderOnce for CallLine {
                     on_toggle(cx);
                 }
             };
-            // Under touch there's no preview, and a tap opens the line to what it would show.
-            let preview = self.preview.take().filter(|_| !open);
             let label = self.label.take().unwrap_or_else(|| self.title.clone());
-            let frame = opening(self.id.clone(), label, open, on_click, window, cx)
-                .when_some(preview, |d, preview| d.previews(move |window, cx| preview(window, cx), window));
+            let frame = opening(self.id.clone(), label, open, on_click, window, cx);
             (frame, lead(glyph(self.icon, window, cx), look::Size::Inline.width(window), open, window, cx))
         } else {
             let label = self.label.take().unwrap_or_else(|| self.still_label().into());
             let frame = frame(window).id(self.id.clone()).role(Role::Label).aria_label(label);
             (frame, still_icon(self.icon, window, cx))
         };
-        self.fill(frame, lead, title, &line_text, window, cx).test_support().copied_by_a_long_press(copies, window)
+        let id = self.id.clone();
+        let row =
+            self.fill(frame, lead, title, &line_text, window, cx).test_support().copied_by_a_long_press(copies, window);
+        match preview {
+            Some((preview, at)) => preview.over(id, row, at, window).into_any_element(),
+            None => row.into_any_element(),
+        }
     }
 }
 

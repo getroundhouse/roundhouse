@@ -39,8 +39,10 @@ pub(crate) fn styled(
     styles: Vec<(Range<usize>, HighlightStyle)>,
     here: Option<(usize, Reveal)>,
     area: Option<ElementId>,
-) -> AnyElement {
-    with_here(StyledText::new(text).with_highlights(styles), here, area)
+) -> (AnyElement, TextLayout) {
+    let shown = StyledText::new(text).with_highlights(styles);
+    let layout = shown.layout().clone();
+    (with_here(shown, here, area), layout)
 }
 
 fn with_here(shown: StyledText, here: Option<(usize, Reveal)>, area: Option<ElementId>) -> AnyElement {

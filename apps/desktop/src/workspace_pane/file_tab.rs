@@ -3,21 +3,15 @@
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
-use client_core::{ClientError, Reply};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{AnyElement, Context, IntoElement as _, SharedString, Window};
 use look::IconSizing as _;
-use protocol::attachment::Attachment;
-use protocol::client::ErrorCode;
-use protocol::client::files::WorkspaceFolderRead;
-use protocol::model::SessionId;
-use transcript::FileLink;
 
-use super::{PaneEvent, Showing, WorkspacePane, tab};
+use super::{Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
 use crate::file_view::{FileView, Leaving};
-use crate::review::ChangedEntry;
-use crate::sidebar_tabs::SidebarTab;
+use crate::patch::FileStatus;
+use crate::review::{ChangedEntry, Diffed};
 use crate::sides::Side;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +27,7 @@ pub(super) struct FileTab {
     pub(super) path: SharedString,
     pub(super) opened: Opened,
     pub(super) in_front: bool,
+    fall_back_to_file: bool,
 }
 
 /// Where the file tab goes, as asked.
@@ -40,137 +35,85 @@ pub(super) struct FileTab {
 pub(super) enum TabTo {
     File(SharedString, Option<NonZeroU32>),
     Diff(ChangedEntry),
+    Inspect(ChangedEntry, Option<NonZeroU32>),
+    Reverted(SharedString),
     Close,
 }
 
 impl TabTo {
     fn tab(&self) -> Option<(Opened, &SharedString)> {
         match self {
-            Self::File(path, _) => Some((Opened::File, path)),
-            Self::Diff(entry) => Some((Opened::Diff { untracked: entry.untracked }, &entry.path)),
+            Self::File(path, _) | Self::Reverted(path) => Some((Opened::File, path)),
+            Self::Diff(entry) | Self::Inspect(entry, _) => {
+                Some((Opened::Diff { untracked: entry.untracked }, &entry.path))
+            }
             Self::Close => None,
         }
     }
 }
 
 impl WorkspacePane {
-    pub(super) fn file_links(cx: &Context<Self>) -> transcript::FileLinks {
-        let pane = cx.weak_entity();
-        transcript::FileLinks::new(move |link, folder, cx| {
-            let _ = pane.update(cx, |pane, cx| pane.follow_link(link, folder, cx));
-        })
-    }
-
-    fn prepare_file_tab(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.worktree_readable() {
-            cx.emit(PaneEvent::Error("This workspace's files aren't available".into()));
-            return false;
-        }
-        if self.diff.is_none() {
-            self.make_diff(cx);
-        }
-        true
-    }
-
-    /// Two attachments with the same name can have different paths, since the worker numbers them as it writes them.
-    pub(super) fn open_attachment(&mut self, chat: &SessionId, file: &Attachment, cx: &mut Context<Self>) {
-        if !self.prepare_file_tab(cx) {
-            return;
-        }
-        let (name, round) = (file.name.clone(), self.linked.round());
-        let locate = self.linked.attachment_location(chat.clone(), file.id.clone());
-        self.follow(locate, cx, move |pane, result, cx| {
-            let path = match result {
-                Ok(Some(path)) => path,
-                Ok(None) => {
-                    return cx.emit(PaneEvent::Error(format!("{name} hasn't been saved in this workspace")));
-                }
-                Err(e) => {
-                    if e.is_unsupported() && pane.linked.round() == round {
-                        pane.attachment_links_unsupported = Some(round);
-                        pane.refresh_chat_file_links(cx);
-                    }
-                    return cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {name}"), &e)));
-                }
-            };
-            let link = FileLink::from_worker(&path, None);
-            let Some(path) = link.in_worktree(pane.workspace().path.as_deref(), None) else {
-                return cx.emit(PaneEvent::Error(format!("{name} isn't in this worktree")));
-            };
-            pane.open_file(path.into(), cx);
-        });
-    }
-
-    /// A link doesn't say whether it names a file or a folder, so one without a line is read as a folder first, and
-    /// opened as a file where the worker says it isn't one. A path ending in a slash is only ever a folder.
-    fn follow_link(&mut self, link: &FileLink, folder: Option<&str>, cx: &mut Context<Self>) {
-        if !self.prepare_file_tab(cx) {
-            return;
-        }
-        let Some(path) = link.in_worktree(self.workspace().path.as_deref(), folder) else {
-            return cx.emit(PaneEvent::Error(format!("{} isn't in this worktree", link.path)));
-        };
-        if link.line.is_some() {
-            return self.go(TabTo::File(path.into(), link.line), cx);
-        }
-        // The worker reads no folder by an empty path, and the top is always one.
-        if path.is_empty() {
-            return self.reveal_folder(&path, cx);
-        }
-        let folder = WorkspaceFolderRead { id: self.workspace().id.clone(), path: path.clone() };
-        let (named, only_a_folder) = (link.path.clone(), link.path.ends_with('/'));
-        self.follow(self.linked.ask(folder), cx, move |pane, read, cx| match read {
-            Ok(_) => pane.reveal_folder(&path, cx),
-            Err(ClientError::Api(e)) if matches!(e.code, ErrorCode::NotFound | ErrorCode::InvalidRequest) => {
-                if only_a_folder {
-                    cx.emit(PaneEvent::Error(format!("{named} isn't a folder in this worktree")));
-                } else {
-                    pane.open_file(path.into(), cx);
-                }
-            }
-            Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {named}"), &e))),
-        });
-    }
-
-    fn follow<T: 'static>(
-        &mut self,
-        reply: Reply<T>,
-        cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, Result<T, ClientError>, &mut Context<Self>) + 'static,
-    ) {
-        let Some(diff) = &mut self.diff else { return };
-        diff.drop_pending_link();
-        let ask = diff.following;
-        cx.spawn(async move |this, cx| {
-            let read = reply.recv().await;
-            let _ = this.update(cx, |pane, cx| {
-                if pane.diff.as_ref().is_some_and(|diff| diff.following == ask) {
-                    then(pane, read, cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    /// A save the tab was waiting on no longer moves it, as going anywhere else drops that.
-    fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) {
-        let Some(diff) = &mut self.diff else { return };
-        diff.leaving_for = None;
-        diff.drop_pending_link();
-        diff.all_files.update(cx, |all, cx| all.reveal_folder(path, cx));
-        // Whether the sidebar shows is the app's, so it's opened only for the workspace on screen.
-        if self.drawn() && !self.changes_open(cx) {
-            Side::Right.toggle(cx);
-        }
-        self.show_sidebar_tab(SidebarTab::AllFiles, cx);
-    }
-
     pub fn file_tab(&self) -> Option<SharedString> {
         self.diff.as_ref()?.tab.as_ref().map(|tab| tab.path.clone())
     }
 
     pub fn file_tab_opened(&self) -> Option<Opened> {
         self.diff.as_ref()?.tab.as_ref().map(|tab| tab.opened)
+    }
+
+    pub(super) fn inspect(
+        &mut self,
+        path: SharedString,
+        line: Option<NonZeroU32>,
+        deletion: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(diff) = &self.diff else { return };
+        let entry = diff
+            .review
+            .read(cx)
+            .listing()
+            .and_then(|list| {
+                list.rows
+                    .iter()
+                    .filter(|r| r.path == path)
+                    .min_by_key(|r| (r.status == FileStatus::Removed) != deletion)
+            })
+            .map_or(ChangedEntry { path, untracked: false }, crate::review::ChangedRow::entry);
+        self.go(TabTo::Inspect(entry, line), cx);
+    }
+
+    pub(super) fn switch_to_diff(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.file_tab() else { return };
+        let line = self
+            .diff
+            .as_ref()
+            .and_then(|d| d.viewer.read(cx).lines_shown(cx))
+            .and_then(|lines| NonZeroU32::new(u32::try_from(lines.read(cx).place(cx) + 1).ok()?));
+        self.inspect(path, line, false, cx);
+    }
+
+    pub(super) fn switch_to_file(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.file_tab() else { return };
+        let Some(diff) = &self.diff else { return };
+        let line = diff.file.read(cx).current_line(cx).filter(|line| {
+            diff.viewer.read(cx).lines_shown(cx).is_none_or(|lines| lines.read(cx).place(cx) + 1 != line.get() as usize)
+        });
+        self.go(TabTo::File(path, line), cx);
+    }
+
+    pub(super) fn inspected(&mut self, cx: &mut Context<Self>) {
+        let Some(diff) = &mut self.diff else { return };
+        let Some(tab) = diff.tab.as_mut().filter(|t| t.fall_back_to_file) else { return };
+        let result = diff.review.read(cx).diffed();
+        if matches!(result, Diffed::Loading) {
+            return;
+        }
+        tab.fall_back_to_file = false;
+        if matches!(result, Diffed::Unchanged) {
+            let path = tab.path.clone();
+            self.move_file_tab(&TabTo::Reverted(path), cx);
+        }
     }
 
     pub fn open_diff(&mut self, entry: ChangedEntry, cx: &mut Context<Self>) {
@@ -192,7 +135,7 @@ impl WorkspacePane {
     /// Asks the file the tab shows whether it can be left, and goes where `to` says once it can. Until then the tab,
     /// the sidebar's marked row and what's in front stay as they are, and while what's typed can't be saved, the file
     /// stays shown.
-    fn go(&mut self, to: TabTo, cx: &mut Context<Self>) {
+    pub(super) fn go(&mut self, to: TabTo, cx: &mut Context<Self>) {
         if self.drawn() && Side::Right.over(cx) {
             crate::sides::dismiss(cx);
         }
@@ -202,10 +145,22 @@ impl WorkspacePane {
         diff.drop_pending_link();
         let here = diff.tab.as_ref().map(|tab| (tab.opened, &tab.path));
         if here == to.tab() && here.is_some() {
-            if let TabTo::File(_, Some(line)) = to {
-                diff.viewer.update(cx, |viewer, cx| viewer.show_linked_line(line, cx));
+            if let Some(tab) = &mut diff.tab {
+                tab.fall_back_to_file = matches!(to, TabTo::Inspect(..));
             }
-            return self.bring_to_front(Showing::File, cx);
+            match to {
+                TabTo::File(_, line) => diff.viewer.update(cx, |viewer, cx| {
+                    viewer.reverted = false;
+                    if let Some(line) = line {
+                        viewer.show_linked_line(line, cx);
+                    }
+                    cx.notify();
+                }),
+                TabTo::Inspect(_, Some(line)) => diff.file.update(cx, |file, cx| file.near(line, cx)),
+                _ => {}
+            }
+            self.bring_to_front(Showing::File, cx);
+            return self.inspected(cx);
         }
         let leaving = match here {
             Some((Opened::File, _)) => diff.viewer.update(cx, FileView::leave),
@@ -247,7 +202,8 @@ impl WorkspacePane {
             if !available {
                 diff.drop_pending_link();
             }
-            diff.viewer.update(cx, |v, cx| v.set_in_front(in_front, cx));
+            let viewing = in_front && diff.tab.as_ref().is_some_and(|tab| tab.opened == Opened::File);
+            diff.viewer.update(cx, |v, cx| v.set_in_front(viewing, cx));
         }
     }
 
@@ -267,7 +223,12 @@ impl WorkspacePane {
         let Some(diff) = &mut self.diff else { return };
         let in_front = diff.tab.as_ref().is_some_and(|tab| tab.in_front);
         let tab = to.tab().map(|(opened, path)| (opened, path.clone()));
-        diff.tab = tab.clone().map(|(opened, path)| FileTab { path, opened, in_front });
+        diff.tab = tab.clone().map(|(opened, path)| FileTab {
+            path,
+            opened,
+            in_front,
+            fall_back_to_file: matches!(to, TabTo::Inspect(..)),
+        });
         let (diffed, viewed) = match tab {
             Some((Opened::Diff { untracked }, path)) => (Some(ChangedEntry { path, untracked }), None),
             Some((Opened::File, path)) => (None, Some(path)),
@@ -275,17 +236,26 @@ impl WorkspacePane {
         };
         diff.review.update(cx, |r, cx| r.show_diff_of(diffed.clone(), cx));
         diff.file.update(cx, |f, cx| f.show(diffed.as_ref().map(|entry| entry.path.clone()), cx));
-        diff.changes.update(cx, |c, cx| c.set_showing(diffed, cx));
+        if let TabTo::Inspect(_, Some(line)) = to {
+            diff.file.update(cx, |f, cx| f.near(*line, cx));
+        }
+        diff.changes.update(cx, |c, cx| c.set_showing(diffed.clone(), cx));
         diff.viewer.update(cx, |v, cx| {
             v.set_worktree_here(worktree_here);
-            v.show(viewed.clone(), changes, cx);
+            v.reverted = matches!(to, TabTo::Reverted(_));
+            if diffed.as_ref().is_none_or(|entry| Some(&entry.path) != v.path.as_ref()) {
+                v.show(viewed.clone(), changes, cx);
+            }
             if let TabTo::File(_, Some(line)) = to {
                 v.show_linked_line(*line, cx);
             }
         });
         diff.all_files.update(cx, |a, cx| a.set_showing(viewed, cx));
         match to {
-            TabTo::File(..) | TabTo::Diff(_) => self.bring_to_front(Showing::File, cx),
+            TabTo::Reverted(_) if !in_front => cx.notify(),
+            TabTo::Reverted(_) | TabTo::File(..) | TabTo::Diff(_) | TabTo::Inspect(..) => {
+                self.bring_to_front(Showing::File, cx);
+            }
             TabTo::Close => {
                 diff.file.update(cx, FileDiff::fold_all);
                 self.bring_to_front(Showing::Chat, cx);

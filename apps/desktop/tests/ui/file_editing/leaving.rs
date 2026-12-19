@@ -360,3 +360,17 @@ fn quitting_with_a_save_that_failed_loses_it_without_asking(cx: &mut TestAppCont
 
     assert_eq!((e.saves(), e.saved()), (1, numbered(3)));
 }
+
+#[gpui_kit::test]
+fn switching_to_diff_keeps_the_editor_on_a_failed_save(cx: &mut TestAppContext) {
+    let mut e = editing(cx, &numbered(3));
+    assert!(!e.ui.has("show-workspace-diff"));
+    e.summarized(&[(PATH, &numbered(3))]);
+    e.ui.wait("a diff available", |ui| ui.has("show-workspace-diff"));
+    e.texts.make_read_only(PATH);
+    e.type_at_the_end_of(2, "x");
+    e.ui.click("show-workspace-diff");
+    e.ui.wait("the refusal", |ui| blocked_says(ui).is_some());
+    assert_eq!(e.shown(), "line 1\nline 2x\nline 3\n");
+    assert_eq!(where_it_is(&e.ui), at(PATH));
+}

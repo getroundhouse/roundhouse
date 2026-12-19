@@ -6,15 +6,17 @@ use std::rc::Rc;
 use client_core::calls::files::file_name;
 use client_core::calls::{count, typed};
 use gpui_kit::assets::IconName;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Window};
 use look::language;
 use protocol::capability::calls::call::{FilePatch, Patch, PatchChange};
 use protocol::capability::calls::output::FileOutcome;
 use protocol::event::FileChange;
 
-use super::files::{chip, edit_line, whole, write_line};
+use super::files::{self, Change, whole};
 use super::line::{CallLine, call_line};
 use super::{Answer, Toggle, block, line, marks, numbered};
+use crate::FileTarget;
 use crate::calls::diff;
 use crate::calls::lines::{Counts, Section};
 use crate::find::Part as Text;
@@ -25,7 +27,7 @@ use crate::rows::shown::Gather;
 pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, window: &Window, cx: &App) -> AnyElement {
     let files = patched(patch, answer);
     let line = if let [file] = files.as_slice() {
-        file.line(toggle)
+        file.line(toggle, answer)
     } else {
         let Counts { added, removed } = files.iter().map(|file| diff::counts(&file.sections)).sum();
         call_line(toggle.line_id(), IconName::Files, format!("Edit {}", count(files.len(), "file", "files")))
@@ -36,14 +38,32 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, wind
     .opens(!files.is_empty());
     let opened = || {
         let parts = files.iter().enumerate().flat_map(|(i, file)| {
-            let label =
-                block::found_label(toggle, Text::nth(Text::FoundPath, i), &file.label(), window, cx).into_any_element();
+            let part = Text::nth(Text::FoundPath, i);
+            let label = if files.len() > 1 {
+                let change = file.change(answer);
+                let name = file.label();
+                let marks = toggle.marks(part, &name);
+                change
+                    .chip(toggle, part.element(toggle.key), change.counts())
+                    .label(name.clone())
+                    .when(!marks.is_empty(), |chip| {
+                        chip.marked_label(crate::find::marked(name.into(), &marks, &[], None))
+                    })
+                    .gone(file.does == Does::Deletes)
+                    .gives_way()
+                    .into_any_element()
+            } else {
+                files::label(toggle, part, &file.label(), window, cx).into_any_element()
+            };
+            let copy = (part.element(toggle.key), "copy-added");
+            let label = files::heading(copy, label, &file.sections, window, cx).into_any_element();
+            let separator = (i > 0).then(|| block::separator().into_any_element());
             let lines = (!file.sections.is_empty()).then(|| {
                 let sections = marks::marked(&file.sections);
                 numbered::lines(toggle, Text::nth(Text::FoundLines, i), language(file.path), &sections, window, cx)
             });
             let deleted = (file.does == Does::Deletes).then(|| block::label("Deleted", window, cx).into_any_element());
-            [Some(label), lines, deleted].into_iter().flatten()
+            [separator, Some(label), lines, deleted].into_iter().flatten()
         });
         (!files.is_empty()).then(|| block::frame(cx).children(parts).into_any_element())
     };
@@ -85,17 +105,30 @@ enum Does {
 }
 
 impl Patched<'_> {
-    fn line(&self, toggle: &Toggle) -> CallLine {
+    fn change(&self, answer: Option<&Answer>) -> Change<'_> {
+        let mut change = Change::new(self.path, &self.sections, answer);
+        if change.target == FileTarget::Change {
+            if self.does == Does::Deletes {
+                change.target = FileTarget::Deletion;
+            } else if let Some(to) = self.moved_to {
+                return Change::new(to, &self.sections, answer);
+            }
+        }
+        change
+    }
+
+    fn line(&self, toggle: &Toggle, answer: Option<&Answer>) -> CallLine {
+        let change = self.change(answer);
         match self.does {
             Does::Adds { lines, replaced } => {
-                write_line(toggle, self.path, lines, replaced.then(|| diff::counts(&self.sections)))
+                change.write_line(toggle, lines, replaced.then(|| diff::counts(&self.sections)))
             }
             Does::Deletes => call_line(toggle.line_id(), IconName::Trash, "Delete")
                 .copies(self.path.to_string())
-                .chip(chip(toggle, self.path).gone(true)),
+                .chip(change.chip(toggle, toggle.key.element("call-file"), None).gone(true)),
             Does::Changes => {
                 let title = if self.moved_to.is_some() { "Move" } else { "Edit" };
-                edit_line(toggle, title, self.path, self.moved_to.unwrap_or(self.path), &self.sections)
+                change.edit_line(toggle, title)
             }
         }
     }
