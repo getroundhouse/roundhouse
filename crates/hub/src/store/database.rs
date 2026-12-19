@@ -7,7 +7,7 @@ use parking_lot::{Mutex, MutexGuard};
 use protocol::event::SessionEvent;
 use protocol::model::{Account, AgentSessionId, OpenApproval, Place, Rev, RunId, Seq, Session, SubagentId};
 use rusqlite::{Connection, Row, Transaction};
-use schema::{migrate, open_connection};
+use schema::{Database, migrate, open_connection};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -15,6 +15,7 @@ use tracing::warn;
 
 use super::columns::{At, ByColumn, Column, OneValue};
 use super::follows::Judged;
+use super::search::Finder;
 use super::{error, schema};
 use crate::clock::Clock;
 use crate::error::JsonProblem;
@@ -25,7 +26,8 @@ pub struct Store {
     /// A separate connection, so a large read doesn't delay an agent's events. WAL allows this.
     pub(super) reader: Mutex<Connection>,
     /// Transcript searches can read a whole chat. Keep the other reads moving meanwhile.
-    pub(super) finder: Mutex<Connection>,
+    pub(super) finder: Mutex<Finder>,
+    pub(super) database: Database,
     pub(super) clock: Clock,
     pub(super) project_changes: tokio::sync::watch::Sender<()>,
     /// `false` for in-memory (`vfs=memdb`) stores, where `fullfsync` pragmas are unnecessary.
@@ -96,7 +98,7 @@ pub(crate) fn later_ms(at_ms: i64, by: std::time::Duration) -> i64 {
     at_ms.saturating_add(i64::try_from(by.as_millis()).unwrap_or(i64::MAX))
 }
 
-pub(super) fn lock(conn: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
+pub(super) fn lock<T>(conn: &Mutex<T>) -> MutexGuard<'_, T> {
     conn.lock()
 }
 
@@ -259,7 +261,8 @@ impl Store {
         Ok(Self {
             writer: Mutex::new(writer),
             reader: Mutex::new(reader),
-            finder: Mutex::new(finder),
+            finder: Mutex::new(Finder::new(finder)),
+            database: Database::File(path.to_path_buf()),
             clock: Clock::system(),
             project_changes: tokio::sync::watch::Sender::new(()),
             durable: true,

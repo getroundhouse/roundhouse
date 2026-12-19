@@ -333,6 +333,7 @@ fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet
     }
     serving.spawn(Arc::clone(hub).look_for_updates());
     serving.spawn(Arc::clone(hub).update_by_itself());
+    serving.spawn(Arc::clone(hub).keep_search_warm());
 }
 
 async fn stop_github_logins(hub: &Hub, watching: Option<tokio::task::JoinHandle<()>>) {

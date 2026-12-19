@@ -15,7 +15,12 @@ pub struct Needle {
     pub(super) query: String,
     pub(super) folded: Vec<char>,
     pub(super) loose: Loose,
+    /// Which byte of an ASCII query is rarest in English, so a scan for it stops least often.
+    rarest: usize,
 }
+
+/// Commonest first. Any other byte counts as rarer than all of them.
+const BY_FREQUENCY: &[u8] = b" etaoinshrdlcumwfgypbvkjxqz";
 
 /// What Markdown marks text with that renders as nothing in the right places: emphasis, code, strikethrough and
 /// escapes.
@@ -55,7 +60,9 @@ impl Needle {
             return Err(NeedleError::TooLong);
         }
         let folded = query.chars().flat_map(char::to_lowercase).collect();
-        Ok(Self { query: query.to_string(), folded, loose: Loose::of(query) })
+        let rarity = |byte: u8| BY_FREQUENCY.iter().position(|b| *b == byte.to_ascii_lowercase());
+        let rarest = query.bytes().enumerate().max_by_key(|(_, byte)| rarity(*byte).unwrap_or(BY_FREQUENCY.len()));
+        Ok(Self { query: query.to_string(), folded, loose: Loose::of(query), rarest: rarest.map_or(0, |(at, _)| at) })
     }
 
     pub fn query(&self) -> &str {
@@ -112,7 +119,18 @@ impl Needle {
     pub(super) fn next_ascii(&self, text: &[u8], from: usize) -> Option<Range<usize>> {
         let query = self.query.as_bytes();
         let last = text.len().checked_sub(query.len())?;
-        (from..=last).find(|&at| text[at..at + query.len()].eq_ignore_ascii_case(query)).map(|at| at..at + query.len())
+        // Each place the rarest byte could sit in a match that starts at or after `from`.
+        let byte = *query.get(self.rarest)?;
+        let window = text.get(from + self.rarest..=last + self.rarest)?;
+        let whole = |at: usize| {
+            let range = from + at..from + at + query.len();
+            text[range.clone()].eq_ignore_ascii_case(query).then_some(range)
+        };
+        if byte.is_ascii_alphabetic() {
+            memchr::memchr2_iter(byte.to_ascii_lowercase(), byte.to_ascii_uppercase(), window).find_map(whole)
+        } else {
+            memchr::memchr_iter(byte, window).find_map(whole)
+        }
     }
 
     /// `from` is between characters.

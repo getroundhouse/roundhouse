@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 
 use client_core::ClientError;
-use client_core::transcripts::Matches;
+use client_core::transcripts::{Matches, Previewed};
 use gpui_kit::{Context, Window};
 use protocol::client::log::{Exchange, TranscriptGroup, TranscriptScope};
 use protocol::client::transcripts::Search as Lookup;
@@ -37,7 +37,18 @@ pub(super) enum Pending {
 
 enum Answer {
     Groups(Matches),
-    Preview(Option<Exchange>),
+    Preview(Previewed),
+}
+
+/// Wraps at either end. A match that went since the last preview can have left `offset` past the last one.
+pub(super) fn step(offset: u64, count: u64, forward: bool) -> Option<u64> {
+    let last = count.checked_sub(1)?;
+    let next = if forward {
+        if offset < last { offset + 1 } else { 0 }
+    } else {
+        offset.min(count).checked_sub(1).unwrap_or(last)
+    };
+    (next != offset).then_some(next)
 }
 
 impl Search {
@@ -91,15 +102,9 @@ impl Palette {
     pub(super) fn next_match(&mut self, forward: bool, window: &Window, cx: &mut Context<Self>) {
         self.show_preview(window, cx);
         let (Some(group), Some(search)) = (self.group(self.at), &self.search) else { return };
-        if group.count <= 1 {
-            return;
+        if let Some(offset) = step(search.offset, group.count, forward) {
+            self.preview(offset, cx);
         }
-        let offset = if forward {
-            (search.offset + 1) % group.count
-        } else {
-            search.offset.checked_sub(1).unwrap_or(group.count - 1)
-        };
-        self.preview(offset, cx);
     }
 
     pub(super) fn request(&mut self, cx: &mut Context<Self>) {
@@ -165,13 +170,19 @@ impl Palette {
                 let keep = search.keep.take();
                 self.rebuild(keep.as_ref(), cx);
             }
-            Ok(Answer::Preview(Some(exchange))) => {
-                search.exchange = Some(exchange);
-                if search.open_when_ready {
-                    self.open_match(cx);
+            Ok(Answer::Preview(shown)) => {
+                if let Some(found) = &mut search.matches {
+                    found.count_as(&shown);
+                }
+                if let Some(exchange) = shown.exchange {
+                    search.exchange = Some(exchange);
+                    if search.open_when_ready {
+                        self.open_match(cx);
+                    }
+                } else {
+                    search.error = Some(UNAVAILABLE.into());
                 }
             }
-            Ok(Answer::Preview(None)) => search.error = Some(UNAVAILABLE.into()),
             Err(error) => search.error = Some(error),
         }
         cx.notify();

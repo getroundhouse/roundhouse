@@ -4,12 +4,12 @@ use protocol::model::{
     WorkspaceStatus,
 };
 use protocol::worker::RemoveProjectClones;
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction};
 
 use super::archive::{checked, inactive};
 use super::rows::project_repositories;
 use crate::store::workspaces::workspace_on;
-use crate::store::{OneValue, Store, StoreError, current_rev};
+use crate::store::{OneValue, Store, StoreError, current_rev, lock};
 
 #[derive(Default)]
 pub(crate) struct Deleted {
@@ -23,7 +23,7 @@ pub(crate) struct Deleted {
 
 impl Store {
     pub(crate) fn delete_project(&self, id: &ProjectId, expected: Rev) -> Result<(Project, Deleted, Rev), StoreError> {
-        let deleted = self.lasting_checked(|tx| {
+        let deleted = self.deleting_events(|tx| {
             let project = checked(tx, id, expected, true)?;
             inactive(tx, id, None)?;
             if tx
@@ -68,7 +68,7 @@ impl Store {
         id: &WorkspaceId,
         expected: Rev,
     ) -> Result<(Workspace, Deleted, Rev), StoreError> {
-        self.lasting_checked(|tx| {
+        self.deleting_events(|tx| {
             let workspace = workspace_on(tx, id)?;
             if workspace.status != WorkspaceStatus::Archived || workspace.rev != expected {
                 return Err(StoreError::ArchiveBlocked("Only an archived workspace can be deleted."));
@@ -78,6 +78,21 @@ impl Store {
             let rev = current_rev(tx)?;
             Ok((workspace, gone, rev))
         })
+    }
+}
+
+impl Store {
+    /// A deleted event's row in the transcript index can go to the next message recorded. Searches wait from before
+    /// the commit until what they had read is forgotten, so none finds the old text under a row's new owner.
+    fn deleting_events<T>(
+        &self,
+        delete: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let mut finder = lock(&self.finder);
+        let deleted = self.lasting_checked(delete);
+        // Whether or not it says it deleted, since a commit that fails can still have been written.
+        finder.forget();
+        deleted
     }
 }
 

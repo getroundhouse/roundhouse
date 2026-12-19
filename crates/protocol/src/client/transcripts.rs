@@ -6,7 +6,7 @@ use super::log::{Exchange, TranscriptGroup, TranscriptScope};
 use crate::client_to_hub::RPC_TIMEOUT;
 use crate::find::NeedleError;
 use crate::find::transcript::TranscriptMode;
-use crate::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq, SessionId};
+use crate::model::{CompactionLine, Place, PromptFrom, PromptLine, Seq, SessionId, WorkspaceId};
 
 /// Both lists are in recording order at one log boundary. A prompt keeps its original sequence
 /// when its settlement moves it among the main conversation's rows.
@@ -102,14 +102,6 @@ impl From<Spelling> for TranscriptMode {
     }
 }
 
-#[rrpc::message(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MatchRef(pub [u8; 32]);
-
-#[rrpc::message(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Boundary(pub [u8; 32]);
-
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Search {
@@ -117,25 +109,6 @@ pub struct Search {
     pub query: String,
     #[n(2)]
     pub scope: TranscriptScope,
-}
-
-#[rrpc::message]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Group {
-    #[n(1)]
-    pub summary: TranscriptGroup,
-    /// Valid only for the same caller, search, spelling mode and ordered messages.
-    #[n(2)]
-    pub matches: MatchRef,
-}
-
-#[rrpc::message]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Cursor {
-    #[n(1)]
-    pub start: u32,
-    #[n(2)]
-    pub boundary: Boundary,
 }
 
 #[must_use]
@@ -146,28 +119,33 @@ pub enum SearchOutcome {
     Found {
         #[n(1)]
         mode: Spelling,
+        /// Every matching workspace, best first. Each `newest_ms` bounds that workspace's previews.
         #[n(2)]
-        groups: Vec<Group>,
-        #[n(3)]
-        next: Option<Cursor>,
+        groups: Vec<TranscriptGroup>,
     },
     #[n(2)]
     Invalid(#[n(1)] NeedleError),
-    #[n(3)]
-    CursorExpired,
 }
 
+/// Both count the workspace's matches up to the search's newest, as they are now. A match that has gone since the
+/// search moves the ones after it up.
 #[must_use]
 #[rrpc::message]
 #[derive(Debug, PartialEq, Eq)]
 pub enum PreviewOutcome {
     #[n(1)]
-    Found(#[n(1)] Exchange),
+    Found {
+        #[n(1)]
+        exchange: Exchange,
+        #[n(2)]
+        count: u64,
+    },
     #[n(2)]
-    MatchesExpired,
+    OutOfRange {
+        #[n(1)]
+        count: u64,
+    },
     #[n(3)]
-    OutOfRange,
-    #[n(4)]
     Invalid(#[n(1)] NeedleError),
 }
 
@@ -177,13 +155,20 @@ pub trait Transcripts {
     #[subscription]
     fn outline(session: SessionId, cursor: Option<OutlineCursor>) -> Snapshot<OutlineOutcome>;
 
-    /// Keep all pages at one boundary, including the decision to check spelling.
+    /// One reply holds every workspace or the search fails.
     #[rpc(timeout = SEARCH_TIMEOUT)]
-    fn search(search: Search, cursor: Option<Cursor>) -> Query<SearchOutcome>;
+    fn search(search: Search) -> Query<SearchOutcome>;
 
-    /// Zero selects the best match. Newer messages win ties, then higher chat IDs and sequences.
+    /// Zero selects the best match at or before `newest_ms`. Newer messages win ties, then higher chat IDs and
+    /// sequences.
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn preview(search: Search, mode: Spelling, group: Group, offset: u64) -> Query<PreviewOutcome>;
+    fn preview(
+        search: Search,
+        mode: Spelling,
+        workspace: WorkspaceId,
+        newest_ms: i64,
+        offset: u64,
+    ) -> Query<PreviewOutcome>;
 }
 
 #[cfg(test)]

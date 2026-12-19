@@ -1,9 +1,9 @@
 use std::time::Instant;
 
 use protocol::client::transcripts::{
-    Cursor, Group, OutlineCursor, OutlineOutcome, PreviewOutcome, Search, SearchOutcome, Spelling, Transcripts,
+    OutlineCursor, OutlineOutcome, PreviewOutcome, Search, SearchOutcome, Spelling, Transcripts,
 };
-use protocol::model::{DeviceId, SessionId};
+use protocol::model::{SessionId, WorkspaceId};
 use rrpc::{Context, Error, Feed, HandlerResult};
 
 use super::lists::failure;
@@ -28,12 +28,9 @@ impl Transcripts for Service {
         ))
     }
 
-    async fn search(&self, cx: Context, search: Search, cursor: Option<Cursor>) -> HandlerResult<SearchOutcome> {
+    async fn search(&self, cx: Context, search: Search) -> HandlerResult<SearchOutcome> {
         let frame = self.limits.frame_bytes;
-        self.transcript_read(cx, move |store, caller, deadline| {
-            store.search_page(caller, &search, cursor, deadline, frame)
-        })
-        .await
+        self.transcript_read(cx, move |store, deadline| store.search_groups(&search, deadline, frame)).await
     }
 
     async fn preview(
@@ -41,11 +38,12 @@ impl Transcripts for Service {
         cx: Context,
         search: Search,
         mode: Spelling,
-        group: Group,
+        workspace: WorkspaceId,
+        newest_ms: i64,
         offset: u64,
     ) -> HandlerResult<PreviewOutcome> {
-        self.transcript_read(cx, move |store, caller, deadline| {
-            store.preview_match(caller, &search, mode, &group, offset, deadline)
+        self.transcript_read(cx, move |store, deadline| {
+            store.preview_match(&search, mode, (&workspace, newest_ms), offset, deadline)
         })
         .await
     }
@@ -55,7 +53,7 @@ impl Service {
     async fn transcript_read<T: Send + 'static>(
         &self,
         cx: Context,
-        read: impl FnOnce(&Store, &DeviceId, Instant) -> Result<T, StoreError> + Send + 'static,
+        read: impl FnOnce(&Store, Instant) -> Result<T, StoreError> + Send + 'static,
     ) -> HandlerResult<T> {
         let _count = Counted::request(&self.hub);
         let check = || {
@@ -66,9 +64,8 @@ impl Service {
             Ok(())
         };
         check()?;
-        let caller = self.access.key.clone();
         let deadline = cx.deadline();
-        let result = self.hub.blocking(move |store| read(store, &caller, deadline)).await;
+        let result = self.hub.blocking(move |store| read(store, deadline)).await;
         check()?;
         cx.reply(result.map_err(|e| failure(e.code))?)
     }
@@ -90,7 +87,7 @@ mod tests {
     use super::*;
     use crate::hub::tests::hub_in;
     use crate::server::tests::{Pause, WAIT, application_client, revocable_service};
-    use crate::store::tests::hold_reader;
+    use crate::store::tests::{another_workspace, hold_reader, idle_session};
 
     fn context(name: &str, deadline: Instant) -> Context {
         let method = ClientToHub::spec().method(name).unwrap();
@@ -203,28 +200,54 @@ mod tests {
         let cx = || context("Transcripts.search", Instant::now() + WAIT);
         let search =
             |text: &str| Search { query: text.into(), scope: protocol::client::log::TranscriptScope::default() };
-        let invalid = service.search(cx(), search(""), None).await.unwrap().into_reply().unwrap();
+        let invalid = service.search(cx(), search("")).await.unwrap().into_reply().unwrap();
         assert_eq!(invalid, SearchOutcome::Invalid(NeedleError::Empty));
         let expired = context("Transcripts.search", Instant::now());
-        assert_eq!(service.search(expired, search("plan"), None).await.err(), Some(Error::Timeout));
+        assert_eq!(service.search(expired, search("plan")).await.err(), Some(Error::Timeout));
 
-        let found = service.search(cx(), search("plan"), None).await.unwrap().into_reply().unwrap();
-        let SearchOutcome::Found { mode, groups, .. } = found else { panic!() };
-        let group = groups[0].clone();
+        let found = service.search(cx(), search("plan")).await.unwrap().into_reply().unwrap();
+        let SearchOutcome::Found { mode, groups } = found else { panic!() };
+        let (workspace, newest_ms) = (groups[0].workspace.clone(), groups[0].newest_ms);
         let preview = || context("Transcripts.preview", Instant::now() + WAIT);
+        let target = workspace.clone();
         let result = service
-            .transcript_read(preview(), move |store, key, deadline| {
-                let hit = store.preview_match(key, &search("plan"), mode, &group, 0, deadline)?;
-                assert!(matches!(hit, PreviewOutcome::Found(_)));
+            .transcript_read(preview(), move |store, deadline| {
+                let hit = store.preview_match(&search("plan"), mode, (&target, newest_ms), 0, deadline)?;
+                assert!(matches!(hit, PreviewOutcome::Found { count: 1, .. }));
                 revoke.send_replace(true);
                 Ok(hit)
             })
             .await;
         assert_eq!(result.err(), Some(Error::Unauthorized));
         assert_eq!(
-            service.preview(preview(), search("plan"), mode, groups[0].clone(), 0).await.err(),
+            service.preview(preview(), search("plan"), mode, workspace, newest_ms, 0).await.err(),
             Some(Error::Unauthorized)
         );
-        assert_eq!(service.search(cx(), search(""), None).await.err(), Some(Error::Unauthorized));
+        assert_eq!(service.search(cx(), search("")).await.err(), Some(Error::Unauthorized));
+    }
+
+    #[tokio::test]
+    async fn workspaces_that_overflow_one_reply_fail_the_search_instead_of_arriving_short() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let names: Vec<_> = (0..24).map(|i| format!("workspace-{i:02}")).collect();
+        for name in &names {
+            another_workspace(hub.store(), name);
+            let mut chat = idle_session(1);
+            chat.session.id = name.as_str().into();
+            chat.session.workspace_id = name.as_str().into();
+            hub.store().insert_session(&chat, None).unwrap();
+            hub.store().seed_events(&chat.session.id, &[(2, user_prompt("plan"))]).unwrap();
+        }
+        let client = hub.updates.clients.connection();
+        let (mut service, _revoke) = revocable_service(hub, &client);
+        let search = Search { query: "plan".into(), scope: protocol::client::log::TranscriptScope::default() };
+        let whole = TranscriptsClient::new(application_client(service.clone(), None));
+        let SearchOutcome::Found { groups, .. } = whole.search(search.clone()).await.unwrap() else { panic!() };
+        assert_eq!(groups.len(), names.len());
+
+        service.limits = Limits { frame_bytes: 256, ..Limits::default() };
+        let narrow = TranscriptsClient::new(application_client(service, None));
+        assert_eq!(narrow.search(search).await, Err(Error::Unavailable));
     }
 }

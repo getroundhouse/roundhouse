@@ -1,62 +1,25 @@
-use std::cmp::Reverse;
-use std::collections::BTreeMap;
 use std::time::Instant;
 
 use protocol::client::log::{Preview, TranscriptGroup, TranscriptGroups, TranscriptPreview, TranscriptScope};
-use protocol::client::transcripts::{
-    Boundary, Cursor, Group, MatchRef, PreviewOutcome, Search, SearchOutcome, Spelling,
-};
-use protocol::find::transcript::{Rank, TranscriptMode, TranscriptQuery};
-use protocol::model::{ArchiveFilter, DeviceId, WorkspaceId};
-use protocol::worker::reads::{MessageKind, SearchPosition};
-use ring::digest::{Context, SHA256};
+use protocol::client::transcripts::{PreviewOutcome, Search, SearchOutcome, Spelling};
+use protocol::find::transcript::{TranscriptMode, TranscriptQuery};
+use protocol::model::WorkspaceId;
 use rusqlite::Connection;
 
+use super::corpus::{Corpus, Kept};
 use super::desktop::exchange;
 use super::index::candidates;
-use super::query::{dropped, messages};
-use crate::store::{Store, StoreError, lock};
+use super::loading::{BATCH, Finder};
+use super::tally::{Ranked, Read, Tally, Target};
+use crate::store::{OneValue, Store, StoreError, lock};
 
 type Result<T> = std::result::Result<T, StoreError>;
 
-type Hit = (Rank, Reverse<SearchPosition>);
-
-#[derive(Clone, Copy)]
-enum Read {
-    // Goes at client protocol 8. Six gathers positions only when previewing.
-    Counts,
-    Positions,
-    Verified { deadline: Instant, remaining: usize },
-}
-
-impl Read {
-    fn verified(deadline: Instant) -> Self {
-        Self::Verified { deadline, remaining: 64 << 20 }
-    }
-
-    fn check(self) -> Result<()> {
-        if let Self::Verified { deadline, .. } = self
-            && Instant::now() >= deadline
-        {
-            return Err(StoreError::SearchLimit);
-        }
-        Ok(())
-    }
-}
-
-struct Ranked {
-    archived: bool,
-    best: Rank,
-    summary: TranscriptGroup,
-    hits: Vec<Hit>,
-}
-
 impl Store {
-    pub(crate) fn search_page(
+    /// Every matching workspace in one reply of at most `frame_bytes`, or none.
+    pub(crate) fn search_groups(
         &self,
-        caller: &DeviceId,
         search: &Search,
-        cursor: Option<Cursor>,
         deadline: Instant,
         frame_bytes: usize,
     ) -> Result<SearchOutcome> {
@@ -64,23 +27,22 @@ impl Store {
             Ok(query) => query,
             Err(error) => return Ok(SearchOutcome::Invalid(error)),
         };
-        let read = Read::verified(deadline);
-        let (mode, groups) = {
-            let mut conn = self.finder.try_lock_until(deadline).ok_or(StoreError::SearchLimit)?;
-            let tx = conn.transaction()?;
-            groups(&tx, &query, &search.scope, read)?
-        };
-        let base = reference_base(caller, search, mode)?;
-        let ranked = groups.into_iter().map(|g| g.identify(&base, read)).collect::<Result<Vec<_>>>()?;
-        page(ranked, mode, cursor, frame_bytes)
+        let mut finder = self.finder.try_lock_until(deadline).ok_or(StoreError::SearchLimit)?;
+        let Finder { conn, corpus, .. } = &mut *finder;
+        let tx = conn.transaction()?;
+        let (mode, groups) = groups(&tx, corpus, &query, &search.scope, Read::until(deadline))?;
+        let groups: Vec<_> = groups.into_iter().map(|g| g.summary).collect();
+        if most_encoded(&groups) > frame_bytes {
+            return Err(StoreError::SearchLimit);
+        }
+        Ok(SearchOutcome::Found { mode, groups })
     }
 
     pub(crate) fn preview_match(
         &self,
-        caller: &DeviceId,
         search: &Search,
         mode: Spelling,
-        group: &Group,
+        target: (&WorkspaceId, i64),
         offset: u64,
         deadline: Instant,
     ) -> Result<PreviewOutcome> {
@@ -88,186 +50,104 @@ impl Store {
             Ok(query) => query,
             Err(error) => return Ok(PreviewOutcome::Invalid(error)),
         };
-        let mut conn = self.finder.try_lock_until(deadline).ok_or(StoreError::SearchLimit)?;
+        let mut finder = self.finder.try_lock_until(deadline).ok_or(StoreError::SearchLimit)?;
+        let Finder { conn, corpus, .. } = &mut *finder;
         let tx = conn.transaction()?;
-        let target = (&group.summary.workspace, group.summary.newest_ms);
-        let read = Read::verified(deadline);
-        let Some(current) = ranked(&tx, &query, Some(&search.scope), Some(target), read)?.pop() else {
-            return Ok(PreviewOutcome::MatchesExpired);
+        let target = Target { workspace: target.0, newest_ms: target.1 };
+        let group = ranked(&tx, corpus, &query, Some(&search.scope), Some(target), Read::until(deadline))?.pop();
+        let count = group.as_ref().map_or(0, |g| g.summary.count);
+        let Some(hit) = group.as_ref().and_then(|g| g.position(offset)) else {
+            return Ok(PreviewOutcome::OutOfRange { count });
         };
-        let base = reference_base(caller, search, mode)?;
-        if current.reference(&base, read)? != group.matches || current.summary != group.summary {
-            return Ok(PreviewOutcome::MatchesExpired);
-        }
-        let Some(hit) = current.position(offset) else {
-            return Ok(PreviewOutcome::OutOfRange);
-        };
-        Ok(PreviewOutcome::Found(exchange(&tx, &query, hit)?))
+        Ok(PreviewOutcome::Found { exchange: exchange(&tx, &query, hit)?, count })
     }
 
-    // Goes at client protocol 8. Six has no group references and carries only the newest timestamp.
+    // Goes at client protocol 8. Six carries the spelling mode as text and has no deadline.
     pub(crate) fn transcript_groups(
         &self,
         query: &TranscriptQuery,
         scope: &TranscriptScope,
     ) -> Result<TranscriptGroups> {
-        let mut conn = lock(&self.finder);
+        let mut finder = lock(&self.finder);
+        let Finder { conn, corpus, .. } = &mut *finder;
         let tx = conn.transaction()?;
-        let (mode, groups) = groups(&tx, query, scope, Read::Counts)?;
+        let (mode, groups) = groups(&tx, corpus, query, scope, Read::Unbounded)?;
         Ok(TranscriptGroups { groups: groups.into_iter().map(|g| g.summary).collect(), mode: mode.into() })
     }
 
+    // Goes at client protocol 8. Six previews without the search's filters or the current count.
     pub(crate) fn transcript_preview(&self, ask: &TranscriptPreview, query: &TranscriptQuery) -> Result<Preview> {
-        let mut conn = lock(&self.finder);
+        let mut finder = lock(&self.finder);
+        let Finder { conn, corpus, .. } = &mut *finder;
         let tx = conn.transaction()?;
-        let target = (&ask.workspace, ask.newest_ms);
-        let group = ranked(&tx, query, None, Some(target), Read::Positions)?.pop();
+        let target = Target { workspace: &ask.workspace, newest_ms: ask.newest_ms };
+        let group = ranked(&tx, corpus, query, None, Some(target), Read::Unbounded)?.pop();
         let hit = group.as_ref().and_then(|g| g.position(ask.offset));
         Ok(Preview { exchange: hit.map(|p| exchange(&tx, query, p)).transpose()? })
     }
 }
 
+/// No less than the reply takes encoded: its envelope fits in 64 bytes, and a group in 32 and its workspace ID.
+fn most_encoded(groups: &[TranscriptGroup]) -> usize {
+    64 + groups.iter().map(|group| 32 + group.workspace.as_str().len()).sum::<usize>()
+}
+
 fn groups(
     conn: &Connection,
+    corpus: &mut Corpus,
     query: &TranscriptQuery,
     scope: &TranscriptScope,
     read: Read,
 ) -> Result<(Spelling, Vec<Ranked>)> {
     // One or two incidental matches shouldn't hide the intended spelling.
-    let typed = ranked(conn, &query.clone().without_typos(), Some(scope), None, read)?;
+    let typed = ranked(conn, corpus, &query.clone().without_typos(), Some(scope), None, read)?;
     if typed.len() < 3 && query.can_correct() {
         drop(typed);
-        return Ok((Spelling::AllowTypos, ranked(conn, query, Some(scope), None, read)?));
+        return Ok((Spelling::AllowTypos, ranked(conn, corpus, query, Some(scope), None, read)?));
     }
     Ok((Spelling::AsTyped, typed))
 }
 
+/// Read one workspace directly on each arrow press, without walking the hub’s posting list.
+const IN_WORKSPACE: &str =
+    "SELECT m.id FROM sessions s JOIN transcript_messages m ON m.chat=s.id WHERE s.workspace_id=?1";
+const WITH_TRIGRAMS: &str = "SELECT rowid FROM transcript_grams WHERE transcript_grams MATCH ?1";
+/// A query shorter than a trigram reads every message.
+const EVERY_MESSAGE: &str = "SELECT id FROM transcript_messages WHERE ?1 IS NULL";
+
+/// The transaction says which messages exist and which the search may show. Their text comes from the corpus, which
+/// reads what it lacks through the same transaction.
 fn ranked(
     conn: &Connection,
+    corpus: &mut Corpus,
     query: &TranscriptQuery,
     scope: Option<&TranscriptScope>,
-    target: Option<(&WorkspaceId, i64)>,
-    mut read: Read,
+    target: Option<Target<'_>>,
+    read: Read,
 ) -> Result<Vec<Ranked>> {
-    // Read one workspace directly on each arrow press, without walking the hub’s posting list.
-    let indexed = if target.is_none() { candidates(query) } else { None };
-    let mut groups = BTreeMap::new();
-    let limits = read;
-    messages(
-        conn,
-        scope.and_then(|s| s.project_id.as_ref()),
-        target.map(|(id, _)| id),
-        None,
-        indexed.as_deref(),
-        |status| {
-            limits.check()?;
-            Ok(scope.is_none_or(|s| s.archive.lists(status)))
-        },
-        |id, status, chat, message| {
-            // Later arrivals leave the search intact. An equal-time insertion can shift an offset.
-            if target.is_some_and(|(_, newest)| message.at_ms > newest) {
-                return Ok(());
-            }
-            let Some(found) = query.in_message(&message.text) else { return Ok(()) };
-            let hit = SearchPosition { chat, at_ms: message.at_ms, seq: message.seq };
-            if message.kind != MessageKind::Reply && dropped(conn, &hit, &message)? {
-                return Ok(());
-            }
-            let rank = found.rank;
-            let group = groups.entry(id.clone()).or_insert_with(|| Ranked {
-                archived: ArchiveFilter::Only.lists(status),
-                best: rank,
-                summary: TranscriptGroup { workspace: id, count: 0, newest_ms: hit.at_ms },
-                hits: Vec::new(),
-            });
-            group.best = group.best.min(rank);
-            group.summary.count += 1;
-            group.summary.newest_ms = group.summary.newest_ms.max(hit.at_ms);
-            if let Read::Verified { remaining, .. } = &mut read {
-                // Include spare vector capacity and the map entry for each new workspace.
-                let mut bytes = 2 * size_of::<Hit>() + hit.chat.as_str().len();
-                if group.summary.count == 1 {
-                    bytes += 2 * group.summary.workspace.as_str().len() + size_of::<Ranked>() + 256;
-                }
-                *remaining = remaining.checked_sub(bytes).ok_or(StoreError::SearchLimit)?;
-            }
-            if !matches!(read, Read::Counts) {
-                group.hits.push((rank, Reverse(hit)));
-            }
-            Ok::<_, StoreError>(())
-        },
-    )?;
-    let mut groups: Vec<_> = groups.into_values().collect();
-    groups.sort_by_key(|g| (g.archived, g.best, Reverse(g.summary.newest_ms)));
-    for group in &mut groups {
-        read.check()?;
-        group.hits.sort_unstable();
-    }
-    Ok(groups)
-}
-
-fn reference_base(caller: &DeviceId, search: &Search, mode: Spelling) -> Result<Context> {
-    let mut hash = Context::new(&SHA256);
-    hash.update(&serde_json::to_vec(&(caller, &search.query, &search.scope, TranscriptMode::from(mode)))?);
-    Ok(hash)
-}
-
-impl Ranked {
-    fn position(&self, offset: u64) -> Option<&SearchPosition> {
-        let (_, Reverse(hit)) = self.hits.get(usize::try_from(offset).ok()?)?;
-        Some(hit)
-    }
-
-    fn identify(self, base: &Context, read: Read) -> Result<Group> {
-        let matches = self.reference(base, read)?;
-        Ok(Group { summary: self.summary, matches })
-    }
-
-    fn reference(&self, base: &Context, read: Read) -> Result<MatchRef> {
-        let mut hash = base.clone();
-        hash.update(&serde_json::to_vec(&self.summary)?);
-        // Events are immutable. Hash their positions in preview order, independent of SQLite's scan order.
-        for (_, Reverse(hit)) in &self.hits {
-            read.check()?;
-            hash.update(&serde_json::to_vec(hit)?);
+    let trigrams = if target.is_none() { candidates(query) } else { None };
+    let (sql, param) = match (target, &trigrams) {
+        (Some(target), _) => (IN_WORKSPACE, Some(target.workspace.as_str())),
+        (None, Some(terms)) => (WITH_TRIGRAMS, Some(terms.as_str())),
+        (None, None) => (EVERY_MESSAGE, None),
+    };
+    let mut tally = Tally::new(conn, query, scope, target, read);
+    let mut stmt = conn.prepare_cached(sql)?;
+    let mut rows = stmt.query([param])?;
+    let mut missing = Vec::with_capacity(BATCH);
+    while let Some(row) = rows.next()? {
+        let id = OneValue::read(row)?;
+        match corpus.get(id) {
+            Kept::Message(entry) => tally.consider(entry)?,
+            Kept::NotAMessage => {}
+            Kept::Unread => missing.push(id),
         }
-        Ok(MatchRef(finish(hash)))
+        if missing.len() == BATCH {
+            tally.read(corpus, &mut missing)?;
+        }
     }
-}
-
-fn finish(hash: Context) -> [u8; 32] {
-    let mut bytes = [0; 32];
-    bytes.copy_from_slice(hash.finish().as_ref());
-    bytes
-}
-
-fn page(groups: Vec<Group>, mode: Spelling, cursor: Option<Cursor>, frame_bytes: usize) -> Result<SearchOutcome> {
-    let start = usize::try_from(cursor.map_or(0, |c| c.start)).map_err(|_| StoreError::SearchLimit)?;
-    if cursor.is_some() && (start == 0 || start >= groups.len()) {
-        return Ok(SearchOutcome::CursorExpired);
-    }
-    // The envelope and cursor fit in 256 bytes. A numbered group needs at most 128 plus its workspace ID.
-    let mut left = frame_bytes.saturating_sub(256);
-    let mut end = start;
-    for group in &groups[start..] {
-        let Some(rest) = left.checked_sub(128 + group.summary.workspace.as_str().len()) else { break };
-        left = rest;
-        end += 1;
-    }
-    if end == start && start < groups.len() {
-        return Err(StoreError::SearchLimit);
-    }
-    let mut hash = Context::new(&SHA256);
-    for group in &groups {
-        hash.update(&group.matches.0);
-    }
-    let boundary = Boundary(finish(hash));
-    if cursor.is_some_and(|c| c.boundary != boundary) {
-        return Ok(SearchOutcome::CursorExpired);
-    }
-    let next = (end < groups.len())
-        .then_some(Cursor { start: u32::try_from(end).map_err(|_| StoreError::SearchLimit)?, boundary });
-    Ok(SearchOutcome::Found { mode, groups: groups.into_iter().skip(start).take(end - start).collect(), next })
+    tally.read(corpus, &mut missing)?;
+    tally.finish()
 }
 
 #[cfg(test)]
@@ -280,31 +160,53 @@ mod tests {
     use crate::store::tests::store_with_session;
 
     #[test]
+    fn a_reply_is_never_larger_encoded_than_the_search_takes_it_to_be() {
+        let group = |id: String| TranscriptGroup { workspace: id.into(), count: u64::MAX, newest_ms: i64::MIN };
+        let lists =
+            [Vec::new(), vec![String::new()], vec!["w".repeat(70_000), "x".into()], vec!["y".repeat(30); 70_000]];
+        for ids in lists {
+            let groups: Vec<_> = ids.into_iter().map(group).collect();
+            let most = most_encoded(&groups);
+            let reply = SearchOutcome::Found { mode: Spelling::AllowTypos, groups };
+            assert!(rrpc::encode(&reply).unwrap().len() <= most);
+        }
+    }
+
+    #[test]
     fn a_busy_reader_or_an_exhausted_scan_cannot_answer_with_partial_results() {
         let dir = tempfile::tempdir().unwrap();
         let store = store_with_session(dir.path());
         store.seed_events(&"s".into(), &[(1, user_prompt("plan"))]).unwrap();
         let scope = TranscriptScope::default();
         let search = Search { query: "plan".into(), scope: scope.clone() };
-        let caller = "phone".into();
         let (send, recv) = std::sync::mpsc::channel();
         std::thread::scope(|threads| {
             let held = lock(&store.finder);
             threads.spawn(|| {
                 let deadline = Instant::now() + Duration::from_millis(50);
-                let result = store.search_page(&caller, &search, None, deadline, 4096);
-                send.send(result).unwrap();
+                let listed = store.search_groups(&search, deadline, 4096).map(|_| ());
+                let target = (&"w".into(), 1);
+                let shown = store.preview_match(&search, Spelling::AsTyped, target, 0, deadline).map(|_| ());
+                send.send([listed, shown]).unwrap();
             });
-            let result = recv.recv_timeout(Duration::from_secs(5));
+            let results = recv.recv_timeout(Duration::from_secs(5));
             drop(held);
-            assert!(matches!(result, Ok(Err(StoreError::SearchLimit))));
+            assert!(matches!(results, Ok([Err(StoreError::SearchLimit), Err(StoreError::SearchLimit)])));
         });
 
         let query = TranscriptQuery::new("plan").unwrap();
-        let conn = lock(&store.finder);
-        let exhausted = Read::Verified { deadline: Instant::now() + Duration::from_secs(5), remaining: 1 };
-        for read in [Read::verified(Instant::now()), exhausted] {
-            assert!(matches!(groups(&conn, &query, &scope, read), Err(StoreError::SearchLimit)));
+        let mut finder = lock(&store.finder);
+        let Finder { conn, corpus, .. } = &mut *finder;
+        let later = Instant::now() + Duration::from_secs(5);
+        let exhausted = Read::Bounded { deadline: later, remaining: 1 };
+        for read in [Read::until(Instant::now()), exhausted] {
+            assert!(matches!(groups(conn, corpus, &query, &scope, read), Err(StoreError::SearchLimit)));
         }
+        // A preview keeps positions, which a list of counts doesn't pay for.
+        let one_workspace = Read::Bounded { deadline: later, remaining: 2 + size_of::<Ranked>() + 256 };
+        assert_eq!(groups(conn, corpus, &query, &scope, one_workspace).unwrap().1.len(), 1);
+        let target = Some(Target { workspace: &"w".into(), newest_ms: 1 });
+        let kept = ranked(conn, corpus, &query, Some(&scope), target, one_workspace);
+        assert!(matches!(kept, Err(StoreError::SearchLimit)));
     }
 }

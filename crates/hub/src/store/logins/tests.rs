@@ -1,5 +1,3 @@
-use parking_lot::Mutex;
-
 use super::*;
 use crate::store::OneValue;
 use crate::store::tests::open_in;
@@ -62,11 +60,11 @@ fn a_row_naming_a_file_the_hub_doesnt_make_or_with_no_connect_time_holds_no_logi
 fn every_connection_keeps_its_checkpoints_in_order_on_the_disk() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_in(dir.path());
-    let checkpoint_fullfsync = |conn: &Mutex<rusqlite::Connection>| -> i64 {
-        lock(conn).pragma_query_value(None, "checkpoint_fullfsync", OneValue::read).unwrap()
+    let checkpoint_fullfsync = |conn: &rusqlite::Connection| -> i64 {
+        conn.pragma_query_value(None, "checkpoint_fullfsync", OneValue::read).unwrap()
     };
 
-    let set = [&store.writer, &store.reader, &store.finder].map(checkpoint_fullfsync);
+    let set = [&*lock(&store.writer), &*lock(&store.reader), &lock(&store.finder).conn].map(checkpoint_fullfsync);
 
     assert_eq!(set, [1, 1, 1], "whichever connection closes last checkpoints");
 }

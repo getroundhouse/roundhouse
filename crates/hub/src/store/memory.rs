@@ -8,7 +8,8 @@ use parking_lot::Mutex;
 use rusqlite::backup::Backup;
 use rusqlite::{Connection, OpenFlags};
 
-use super::schema::{migrate, open_memdb_connection};
+use super::schema::{Database, migrate, open_memdb_connection};
+use super::search::Finder;
 use super::{Store, StoreError};
 use crate::clock::Clock;
 
@@ -46,7 +47,8 @@ fn open_rest(uri: &str, writer: Connection, clock: Clock) -> Result<Store, Store
     Ok(Store {
         writer: Mutex::new(writer),
         reader: Mutex::new(reader),
-        finder: Mutex::new(finder),
+        finder: Mutex::new(Finder::new(finder)),
+        database: Database::Memory(uri.to_owned()),
         clock,
         project_changes: tokio::sync::watch::Sender::new(()),
         durable: false,

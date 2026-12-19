@@ -11,6 +11,7 @@ use protocol::find::transcript::TranscriptQuery;
 use protocol::model::Workspace;
 
 use super::controls::{detail, highlighted, icon};
+use super::search::step;
 use super::{Palette, Search, choices};
 
 pub(super) const GO_TO_MESSAGE: &str = "Go to message";
@@ -135,15 +136,18 @@ impl Palette {
 
     pub(super) fn match_controls(&self, row: Div, window: &Window, cx: &Context<Self>) -> Div {
         let (Some(group), Some(search)) = (self.group(self.at), &self.search) else { return row };
-        let step = |id: &'static str, symbol, label: &'static str, forward| {
+        let button = |id: &'static str, symbol, label: &'static str, forward| {
             look::icon_button(id, ButtonKind::Quiet, ControlSize::Small, symbol)
-                .off(group.count < 2)
+                .off(step(search.offset, group.count, forward).is_none())
                 .accessibility_label(label)
                 .on_click(cx.listener(move |p, _, window, cx| p.next_match(forward, window, cx)))
         };
-        row.child(detail(window, cx).child(format!("{} of {}", search.offset + 1, group.count)))
-            .child(step("prev-match", Lucide::ChevronUp, "Previous match", false))
-            .child(step("next-match", Lucide::ChevronDown, NEXT_MATCH, true))
+        // Past the last match there's no position to give, and the preview says the match has gone.
+        row.when(search.offset < group.count, |row| {
+            row.child(detail(window, cx).child(format!("{} of {}", search.offset + 1, group.count)))
+        })
+        .child(button("prev-match", Lucide::ChevronUp, "Previous match", false))
+        .child(button("next-match", Lucide::ChevronDown, NEXT_MATCH, true))
     }
 }
 

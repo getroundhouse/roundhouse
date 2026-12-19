@@ -30,6 +30,6 @@ mod tests;
 mod migration;
 #[cfg(test)]
 pub(crate) use migration::migrate_to;
+pub(crate) use migration::{Database, migrate, open_connection, open_memdb_connection};
 #[cfg(test)]
 use migration::{KNOWN, STARTS_AT, migrate_through, schema_version};
-pub(crate) use migration::{migrate, open_connection, open_memdb_connection};
