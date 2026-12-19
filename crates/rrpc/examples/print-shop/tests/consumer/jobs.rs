@@ -188,12 +188,13 @@ fn print_desk() -> (Desk, Identity) {
 
 #[tokio::test]
 async fn joining_returns_the_active_run_and_only_a_controller_can_request_cancellation() {
-    let (desk, _) = print_desk();
-    let client = desk.connect(Access::Controller);
-    let printing = PrintingClient::new(client.clone());
     fn new_job() -> Job<Print> {
         Job::from_id(*uuid::Uuid::new_v4().as_bytes())
     }
+
+    let (desk, _) = print_desk();
+    let client = desk.connect(Access::Controller);
+    let printing = PrintingClient::new(client.clone());
 
     let order = OrderId::new();
     let proposed = new_job();
