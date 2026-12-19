@@ -8,7 +8,7 @@ use protocol::client::admin::ClientInUse;
 use protocol::client::connection::{Activity, ConnectionClient, RPC_TIMEOUT};
 use rrpc::{Error, Pending};
 
-use crate::Connection;
+use crate::{Connection, Reply};
 
 pub(crate) struct InUse(Arc<Shared>);
 
@@ -36,7 +36,7 @@ impl InUse {
         now.current = None;
         now.connection = Some(connection.clone());
         if !now.in_use {
-            self.send(&mut now);
+            drop(self.send(&mut now));
         }
     }
 
@@ -46,18 +46,20 @@ impl InUse {
         now.connection = None;
     }
 
-    pub(crate) fn set(&self, in_use: bool) {
+    pub(crate) fn set(&self, in_use: bool) -> Option<Reply<()>> {
         let mut now = self.0.now.lock();
         if std::mem::replace(&mut now.in_use, in_use) != in_use {
-            self.send(&mut now);
+            return self.send(&mut now);
         }
+        None
     }
 
-    fn send(&self, now: &mut Now) {
-        let Some(connection) = now.connection.as_ref().filter(|c| !c.is_disconnected()) else { return };
+    // Activity belongs to the connection, which the hub retires on disconnect. Quit can leave a report pending.
+    fn send(&self, now: &mut Now) -> Option<Reply<()>> {
+        let connection = now.connection.as_ref().filter(|c| !c.is_disconnected())?;
         // A pipe can serve generated calls in tests while its activity still belongs to the control connection.
         let Some(client) = connection.application_client().filter(|_| connection.application_closed().is_some()) else {
-            return self.send_json(connection);
+            return Some(self.send_json(connection));
         };
         let activity = if now.in_use { Activity::InUse } else { Activity::Idle };
         let deadline = Instant::now() + RPC_TIMEOUT;
@@ -68,46 +70,47 @@ impl InUse {
         now.current = Some(current);
         let shared = Arc::downgrade(&self.0);
         let ended = connection.application_ended();
-        drop(connection.commands().start(move || {
+        Some(Reply::without_exit_wait(move || {
             // Only overload proves there was no effect. Give unrelated calls time to release capacity.
             let mut pause = Duration::from_millis(25);
             while let Err(error) = sent.and_then(Pending::wait) {
                 if error == Error::Unsupported {
                     // A hub without this method counts the connection as in use throughout.
-                    break;
+                    return Err(error.into());
                 }
                 if error == Error::Overloaded && superseded.is_disconnected() {
-                    break;
+                    return Err(error.into());
                 }
                 let left = deadline.saturating_duration_since(Instant::now());
                 if error != Error::Overloaded || left <= pause {
                     // Unauthorized proves revocation on this method. Losing an ordered reply
                     // can fence the key. Redial reports the current value without replay.
                     ended(error);
-                    break;
+                    return Err(error.into());
                 }
                 if superseded.recv_timeout(pause) != Err(flume::RecvTimeoutError::Timeout) {
-                    break;
+                    return Err(error.into());
                 }
-                let Some(shared) = shared.upgrade() else { break };
+                let Some(shared) = shared.upgrade() else { return Err(error.into()) };
                 let _now = shared.now.lock();
                 if superseded.is_disconnected() {
-                    break;
+                    return Err(error.into());
                 }
                 sent = client.set_activity(activity).enqueue();
                 pause *= 2;
             }
             Ok(())
-        }));
+        }))
     }
 
     // Goes at client protocol 7. On 6 send whatever is newest once the preceding JSON call finishes.
-    fn send_json(&self, connection: &Connection) {
+    fn send_json(&self, connection: &Connection) -> Reply<()> {
+        let connection = connection.clone();
         let shared = self.0.clone();
-        drop(connection.start(move |connection| {
+        Reply::without_exit_wait(move || {
             let _in_turn = shared.sending.lock();
             let in_use = shared.now.lock().in_use;
             connection.call(ClientInUse { in_use })
-        }));
+        })
     }
 }

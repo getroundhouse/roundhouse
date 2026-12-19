@@ -209,7 +209,7 @@ impl Hub {
     /// Whether someone could be working in this client, said on each connection from now on, since a hub that updates
     /// itself waits until nobody is. A client is in use until it says otherwise.
     pub fn set_in_use(&self, in_use: bool) {
-        self.kept.in_use().set(in_use);
+        drop(self.kept.in_use().set(in_use));
     }
 
     /// Hears each time a new connection catches up, while it's held.
@@ -310,6 +310,11 @@ impl Drop for LinkHeld {
 
 #[cfg(any(test, feature = "testing"))]
 impl Hub {
+    /// Gives tests the reply to a change, so they can tell when each report in a burst has finished.
+    pub fn report_in_use(&self, in_use: bool) -> Option<Reply<()>> {
+        self.kept.in_use().set(in_use)
+    }
+
     /// Carries on to `connection` as a link does to a new one, taking it to have caught up at once.
     pub fn carry_on_to(&self, connection: &Connection) {
         self.kept.set_ready(None);

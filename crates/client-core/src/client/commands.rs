@@ -88,15 +88,15 @@ impl Hub {
         let (round, Some(connection)) = self.connection_round() else {
             return Reply::now(Err(ClientError::Disconnected));
         };
-        let mut reply = Reply::read(move || read(&connection));
+        let mut reply = Reply::without_exit_wait(move || read(&connection));
         reply.source = Some((self.clone(), round));
         reply
     }
 }
 
 impl<T> Reply<T> {
-    /// A disposable read can run on its own thread without delaying exit.
-    pub(super) fn read(call: impl FnOnce() -> Result<T> + Send + 'static) -> Self
+    /// Runs on a client thread. Quit can finish while the call is pending.
+    pub(crate) fn without_exit_wait(call: impl FnOnce() -> Result<T> + Send + 'static) -> Self
     where
         T: Send + 'static,
     {
