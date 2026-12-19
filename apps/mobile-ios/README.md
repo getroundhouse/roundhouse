@@ -17,6 +17,8 @@ The Mac tests start with an image on GPUI's clipboard. To check the iOS pasteboa
 
 The gallery draws scenes from `tools/scenes/src/phone/` with the device's size and safe area. It compares those drawings and the component sheets with approved pictures in `docs/spec/screens/phone/`. See `.context/gallery/phone/` for the latest drawings.
 
+On an iPhone Duo the status bar can run down one side. With the phone closed and upright, the iOS 27.2 Simulator gives the app 466 by 678 points and reserves 84 on the right, 34 at the bottom and none at the top. Use the window's current safe area for layout. A swipe back still starts at the edge of the display.
+
 ## Running it on a phone
 
 It needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), the iOS target (`rustup target add aarch64-apple-ios`), and a phone with Developer Mode on, connected to this Mac by cable or on its network. `tools/iphone` builds, signs, installs and uploads the app, and `--help` lists what each of its commands takes.
@@ -54,6 +56,7 @@ What differs there:
 - **The Keychain refuses the token** of a build signed with `-`, which has no entitlements, and the Simulator won't open one that has any. The app says it couldn't keep the token, and pairs again the next time it opens.
 - **iOS asks before opening a link** that `xcrun simctl openurl` sends, and `simctl` can't tap, so pairing from a link needs the Simulator's window or an XCUITest driver.
 - **The Simulator listens on the Mac's own network,** so a hub listening on loopback, as the UI tests' does, is reachable from it.
+- **The Duo has two displays.** Find the active one with `xcrun devicectl device info displays --device <udid>`. Pass its ID to `xcrun simctl io <udid> screenshot --display=<id> --mask=black <file.png>` to see where the camera cuts into the screen.
 
 ## Pairing with a hub
 

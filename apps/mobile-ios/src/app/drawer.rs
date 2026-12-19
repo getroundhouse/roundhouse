@@ -7,6 +7,7 @@ use gpui_kit::{
 use look::motion::Sliding;
 
 use super::{Followed, MobileApp, Open};
+use crate::safe_area;
 
 const TOP_GAP: Pixels = px(54.0);
 const BOTTOM_GAP: Pixels = px(40.0);
@@ -23,16 +24,11 @@ pub(super) struct Drawer {
     slide: Sliding,
 }
 
-fn strip(window: &Window) -> Pixels {
-    (window.viewport_size().width * 0.185).clamp(px(44.0), px(74.0))
-}
-
 impl Place {
-    fn offset(self, window: &Window) -> Pixels {
-        let width = window.viewport_size().width;
+    fn offset(self, width: Pixels) -> Pixels {
         match self {
             Self::Chat => px(0.0),
-            Self::Drawer => width - strip(window),
+            Self::Drawer => width - (width * 0.185).clamp(px(44.0), px(74.0)),
             Self::Home => width,
         }
     }
@@ -42,13 +38,13 @@ impl Drawer {
     pub(super) fn opening(open: &Open, window: &Window, cx: &App) -> Self {
         let from =
             if open.searching { Place::Home } else { open.chat.as_ref().map_or(Place::Home, |open| open.drawer.place) };
-        let mut slide = Sliding::at(f32::from(from.offset(window)));
+        let mut slide = Sliding::at(f32::from(from.offset(safe_area::width(window, cx))));
         slide.go(0.0, cx);
         Self { place: Place::Chat, slide }
     }
 
-    fn offset(&self, window: &mut Window, cx: &App, dragging: bool) -> Pixels {
-        if self.slide.moving(cx) || dragging { px(self.slide.draw(window, cx)) } else { self.place.offset(window) }
+    fn offset(&self, width: Pixels, dragging: bool, window: &mut Window, cx: &App) -> Pixels {
+        if self.slide.moving(cx) || dragging { px(self.slide.draw(window, cx)) } else { self.place.offset(width) }
     }
 }
 
@@ -87,7 +83,7 @@ impl MobileApp {
             open.chat.update(cx, |chat, cx| chat.behind_drawer(place != Place::Chat, cx));
             drawer.place = place;
         }
-        drawer.slide.go(f32::from(place.offset(window)), cx);
+        drawer.slide.go(f32::from(place.offset(safe_area::width(window, cx))), cx);
         if place == Place::Home {
             self.left_on(None);
         }
@@ -107,7 +103,8 @@ impl MobileApp {
         match e.phase {
             BackGesturePhase::Started => self.open.pan = Some(Pan::Across { to: Place::Drawer, distance: px(0.0) }),
             BackGesturePhase::Progressed => {
-                self.drag((window.viewport_size().width * e.progress).min(Place::Drawer.offset(window)), cx);
+                let width = safe_area::width(window, cx);
+                self.drag((window.viewport_size().width * e.progress).min(Place::Drawer.offset(width)), cx);
             }
             BackGesturePhase::Committed => self.settle(Place::Drawer, window, cx),
             BackGesturePhase::Cancelled => self.settle(Place::Chat, window, cx),
@@ -117,13 +114,17 @@ impl MobileApp {
     fn start_pan(&self, e: &ScrollEvent, window: &Window, cx: &App) -> Option<Pan> {
         let delta = e.delta.pixel_delta(window.line_height());
         let drawer = self.drawer_open();
-        if self.open.searching || self.open.chat.as_ref().is_some_and(|o| !o.chat.read(cx).can_reveal_drawer()) {
+        if self.open.searching || self.open.chat.as_ref().is_some_and(|o| o.chat.read(cx).has_dictation_sheet(cx)) {
             return None;
         }
         if delta.x == px(0.0) && delta.y == px(0.0) {
             return Some(Pan::Waiting);
         }
-        let strip = drawer && e.position.x >= Place::Drawer.offset(window);
+        let strip = drawer && {
+            let x = e.position.x - safe_area::insets(window, cx).safe_area.left;
+            let width = safe_area::width(window, cx);
+            (Place::Drawer.offset(width)..width).contains(&x)
+        };
         if strip && !(TOP_GAP..window.viewport_size().height - BOTTOM_GAP).contains(&e.position.y) {
             return None;
         }
@@ -170,8 +171,9 @@ impl MobileApp {
             Pan::Across { to, distance } => {
                 let Some(open) = &self.open.chat else { return };
                 let from = open.drawer.place;
-                let start = from.offset(window);
-                let end = to.offset(window);
+                let width = safe_area::width(window, cx);
+                let start = from.offset(width);
+                let end = to.offset(width);
                 let distance = distance + delta.x;
                 let x = (start + distance).clamp(start.min(end), start.max(end));
                 if ends {
@@ -216,27 +218,32 @@ impl MobileApp {
     }
 
     pub(super) fn navigation(&self, followed: &Followed, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let base = div().size_full().relative().overflow_hidden().on_scroll(cx.listener(Self::pan));
+        let base = safe_area::screen(window, cx).on_scroll(cx.listener(Self::pan));
         let Some(open) = self.open.chat.as_ref().filter(|_| !self.open.searching) else {
             return base.child(self.workspaces_screen(followed, window, cx)).into_any_element();
         };
-        let width = window.viewport_size().width;
+        // A screen above the chat takes the whole window and handles its own edge swipe.
+        if !open.chat.read(cx).can_reveal_drawer() {
+            return open.chat.clone().into_any_element();
+        }
+        let width = safe_area::width(window, cx);
         let drawer = &open.drawer;
-        let offset = drawer.offset(window, cx, matches!(self.open.pan, Some(Pan::Across { .. })));
+        let dragging = matches!(self.open.pan, Some(Pan::Across { .. }));
+        let offset = drawer.offset(width, dragging, window, cx);
         let list = (offset > px(0.0) || self.drawer_open()).then(|| {
-            let room = offset.max(Place::Drawer.offset(window)).min(width);
+            let room = offset.max(Place::Drawer.offset(width)).min(width);
             div().absolute().top_0().left_0().w(room).h_full().child(self.workspaces_screen(followed, window, cx))
         });
-        let cover = drawer.place != Place::Chat;
+        let swipe = drawer.place == Place::Chat && !open.chat.read(cx).has_dictation_sheet(cx);
         // Keep the card raised all the way off screen during the second swipe.
-        let progress = (offset / Place::Drawer.offset(window)).clamp(0.0, 1.0);
+        let progress = (offset / Place::Drawer.offset(width)).clamp(0.0, 1.0);
         let depth = progress * progress * (3.0 - 2.0 * progress);
         let top = TOP_GAP * depth;
         let bottom = BOTTOM_GAP * depth;
         let radius = (px(54.0) - top * 0.4).min(offset);
         // Part of the gap above the card already clears the status bar. Take it out of
         // the header's empty space, keeping the controls below the rounded corner.
-        let clear = crate::safe_area::insets(window, cx).safe_area.top;
+        let clear = safe_area::insets(window, cx).safe_area.top;
         let consumed = bottom.min(clear);
         let content = div().absolute().top(-consumed).bottom_0().w_full().child(open.chat.clone());
         let chat =
@@ -256,13 +263,10 @@ impl MobileApp {
                 .on_scroll(cx.listener(Self::pan))
                 .on_click(cx.listener(|app, _, window, cx| app.settle(Place::Chat, window, cx)))
         });
-        base.when(!cover && open.chat.read(cx).can_reveal_drawer(), |root| {
-            root.on_back_gesture(cx.listener(Self::edge))
-        })
-        .child(Self::boundaries(cx))
-        .children(list)
-        .child(chat)
-        .children(strip)
-        .into_any_element()
+        let panels = div().relative().size_full().overflow_hidden().children(list).child(chat).children(strip);
+        base.when(swipe, |root| root.on_back_gesture(cx.listener(Self::edge)))
+            .child(Self::boundaries(cx))
+            .child(panels)
+            .into_any_element()
     }
 }

@@ -6,8 +6,8 @@ use client_core::this_device::Preferences;
 use client_dial::PairedHub;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, Subscription, Task, Window, WindowOptions, div,
+    AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, Subscription, Task, Window, WindowOptions, div,
 };
 use protocol::model::{HubKey, ProjectId, WorkspaceId};
 
@@ -356,13 +356,14 @@ impl Render for MobileApp {
             (hub, destination)
         });
         let stats = client_ui::performance::panel(target, location, window, cx);
-        div()
-            .relative()
-            .size_full()
-            .bg(pane)
-            .text_color(text)
-            .child(screen)
-            .children(stats)
-            .children(over.into_iter().flatten())
+        let sheets = over.into_iter().flatten().map(|sheet| {
+            // Block swipes from the edge too, outside the sheet's controls.
+            crate::safe_area::screen(window, cx)
+                .absolute()
+                .inset_0()
+                .occlude()
+                .child(div().relative().size_full().child(sheet))
+        });
+        div().relative().size_full().bg(pane).text_color(text).child(screen).children(stats).children(sheets)
     }
 }

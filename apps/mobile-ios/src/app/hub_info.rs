@@ -44,6 +44,10 @@ impl MobileApp {
             ))
             .child(div().flex_1())
             .child(forget);
-        back.by_swiping(v_flex().size_full()).child(header).children(error).child(body).into_any_element()
+        back.by_swiping(crate::safe_area::screen(window, cx))
+            .child(header)
+            .children(error)
+            .child(body)
+            .into_any_element()
     }
 }
