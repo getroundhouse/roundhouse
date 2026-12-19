@@ -1509,6 +1509,7 @@ dependencies = [
  "gpui_platform_apple",
  "headless",
  "image",
+ "image-view",
  "look",
  "proc-macro2",
  "scenes",

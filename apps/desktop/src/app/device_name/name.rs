@@ -5,21 +5,29 @@ use crate::machine::Machine;
 
 const FALLBACK: &str = "Roundhouse desktop";
 
+/// The link reads the system name on each connection, so it picks up a rename while the app is open.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DeviceName {
+    given: Option<String>,
+}
+
+impl DeviceName {
+    /// Read off the main thread, since on a Mac this can run `scutil`.
+    pub(crate) fn read(&self) -> String {
+        let name = self.given.clone().unwrap_or_else(super::system::computer_name);
+        clean_device_name(&name, FALLBACK)
+    }
+}
+
 /// Sets the name the app gives this device, so no machine's own name enters a screenshot or fixture.
 #[cfg(any(test, feature = "testing"))]
 pub fn the_device_name_is(name: impl Into<String>, cx: &mut App) {
-    let name = name.into();
-    crate::machine::given(cx).name = std::sync::Arc::new(move || name.clone());
-}
-
-/// On a Mac `scutil` runs a child process, so it's called off the main thread.
-pub(crate) fn read_now() -> String {
-    clean_device_name(&super::system::computer_name(), FALLBACK)
+    crate::machine::given(cx).name = DeviceName { given: Some(name.into()) };
 }
 
 pub(crate) fn read_in_background(cx: &App) -> Task<String> {
     let name = Machine::of(cx).name;
-    cx.background_spawn(async move { clean_device_name(&name(), FALLBACK) })
+    cx.background_spawn(async move { name.read() })
 }
 
 #[cfg(test)]
@@ -39,7 +47,7 @@ mod tests {
 
     #[test]
     fn this_machines_own_name_cleans_to_one_a_hub_accepts() {
-        let cleaned = clean_device_name(&super::super::system::computer_name(), FALLBACK);
+        let cleaned = DeviceName::default().read();
         assert!(device_name_from(&cleaned).is_ok(), "{cleaned:?}");
     }
 

@@ -17,4 +17,4 @@ pub use gallery::{clips, fixtures, to_pixels};
 #[cfg(target_os = "macos")]
 pub use phone::microphones;
 #[cfg(target_os = "macos")]
-pub use scene::{Capture, Scene, desktop, find, mobile, names};
+pub use scene::{Capture, Scene, SceneWindow, desktop, find, mobile, names};

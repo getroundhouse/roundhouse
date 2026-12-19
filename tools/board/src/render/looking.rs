@@ -3,12 +3,13 @@
 
 use gpui_kit::{Bounds, HeadlessAppContext, Pixels, point, px, size};
 use image::{DynamicImage, RgbaImage};
+use image_view::from_rgba;
 
 use super::drawing::{PIECE, Rendered, SCALE, address, in_pieces, lay_out, whole};
 use super::error::RenderError;
 use super::laid::{Laid, measured_elements};
-use super::placed::placed;
-use super::sheet::{Mark, Sheet, Shown, picture};
+use super::placed::{PixelBox, placed};
+use super::sheet::{Mark, Sheet, Shown};
 use super::warnings::warnings;
 use crate::id::Id;
 use crate::model::{Address, Board, DrawnAt, Element, Node, drawn_at, elements};
@@ -21,6 +22,9 @@ const AROUND: f32 = 32.0;
 pub const READ_WHOLE: u16 = 2000;
 /// A sheet is fitted to [`READ_WHOLE`] within this many layouts, since only its pictures shrink, not its words.
 const FITTINGS: usize = 4;
+/// At two pixels per point a shared image fits in 4 MiB before margins. Sharing a larger window can change
+/// individual pixels in graphs and dialogs.
+const GROUP_SIDE: Pixels = px(512.0);
 
 /// The element with the ID `id` at its true size, where it is on the board, with a margin of what's round it.
 pub fn look(board: &Checked, id: &Id) -> Result<Rendered, RenderError> {
@@ -91,25 +95,58 @@ pub struct Framed {
 pub fn frames(board: &Checked) -> Result<Vec<Framed>, RenderError> {
     let (mut cx, laid) = lay_out(board, None)?;
     let made = board.board();
-    let walked = elements(&made);
-    let framed: Vec<(&Id, &Address)> = walked
-        .iter()
-        .filter_map(|each| {
-            if let Element::Node(Node::Component(component)) = each.element {
-                Some((&component.id, &each.address))
-            } else {
-                None
+    let mut cuts: Vec<Cut> = Vec::new();
+    for each in elements(&made) {
+        let Element::Node(Node::Component(component)) = each.element else { continue };
+        // Each component comes just before everything it holds, so only the last cut can contain this one.
+        if cuts.last().is_some_and(|cut| cut.at.holds(&each.address)) {
+            continue;
+        }
+        let bounds = region(&made, &laid, &each.address, &component.id, 0.0)?;
+        cuts.push(Cut { id: &component.id, at: each.address, bounds });
+    }
+
+    // Each window lays out the whole board again. Share it among consecutive components that fit.
+    let mut drawn = Vec::with_capacity(cuts.len());
+    let mut pending = cuts.as_slice();
+    while let [first, rest @ ..] = pending {
+        let mut area = first.bounds;
+        let mut count = 1;
+        for next in rest {
+            let both = area.union(&next.bounds);
+            if both.size.width > GROUP_SIDE || both.size.height > GROUP_SIDE {
+                break;
             }
-        })
-        .collect();
-    let outermost = framed.iter().filter(|(_, at)| !framed.iter().any(|(_, other)| other != at && other.holds(at)));
-    let mut drawn = Vec::new();
-    for &(id, at) in outermost {
-        let region = region(&made, &laid, at, id, 0.0)?;
-        let image = in_pieces(&mut cx, board, &laid, None, region, PIECE)?;
-        drawn.push(Framed { id: id.clone(), drawn_at: drawn_at(&made, at), image });
+            area = both;
+            count += 1;
+        }
+        let (group, remaining) = pending.split_at(count);
+        pending = remaining;
+        let image = in_pieces(&mut cx, board, &laid, None, area, PIECE)?;
+        if count == 1 {
+            drawn.push(first.framed(&made, image));
+            continue;
+        }
+        let image = DynamicImage::ImageRgba8(image);
+        for cut in group {
+            let PixelBox { left, top, width, height } = PixelBox::shown(cut.bounds, area);
+            let image = image.crop_imm(left, top, width, height).into_rgba8();
+            drawn.push(cut.framed(&made, image));
+        }
     }
     Ok(drawn)
+}
+
+struct Cut<'a> {
+    id: &'a Id,
+    at: Address,
+    bounds: Bounds<Pixels>,
+}
+
+impl Cut<'_> {
+    fn framed(&self, board: &Board, image: RgbaImage) -> Framed {
+        Framed { id: self.id.clone(), drawn_at: drawn_at(board, &self.at), image }
+    }
 }
 
 /// The element's box and `around` more on every side, in whole pixels of the picture, as far as the board goes. So an
@@ -150,7 +187,7 @@ fn fitted(cx: &mut HeadlessAppContext, parts: Vec<Part>) -> Result<(RgbaImage, f
     }
     // Nothing is shrunk, so each picture is drawn from its pixels as they are.
     let shown = measured_sheet(&parts, 1.0, down).shown.into_iter().zip(parts);
-    let shown = shown.map(|(shown, part)| Shown { picture: Some(picture(part.image)), ..shown }).collect();
+    let shown = shown.map(|(shown, part)| Shown { picture: Some(from_rgba(part.image)), ..shown }).collect();
     Ok((Sheet { shown, down }.drawn(cx)?, 1.0))
 }
 
@@ -198,7 +235,7 @@ fn drawn_sheet(parts: Vec<Part>, scale: f32, down: bool) -> Sheet {
             let scaled = |bounds: Bounds<Pixels>| bounds.map(|value| value * scale);
             Shown {
                 label: part.label,
-                picture: Some(picture(resized)),
+                picture: Some(from_rgba(resized)),
                 size: size(points(width), points(height)),
                 marks: part.marks.into_iter().map(|mark| Mark { bounds: scaled(mark.bounds), ..mark }).collect(),
             }

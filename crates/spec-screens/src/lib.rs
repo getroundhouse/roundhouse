@@ -151,7 +151,7 @@ pub fn compare_file(path: &Path, drawn: &RgbaImage) -> Verdict {
          then run `git lfs install` and `git lfs pull`",
         path.display()
     );
-    if image::load_from_memory(&bytes).unwrap().to_rgba8() == *drawn { Verdict::Matches } else { Verdict::Differs }
+    if image::load_from_memory(&bytes).unwrap().into_rgba8() == *drawn { Verdict::Matches } else { Verdict::Differs }
 }
 
 const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/v1";

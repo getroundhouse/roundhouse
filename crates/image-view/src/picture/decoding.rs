@@ -5,7 +5,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use gpui_kit::RenderImage;
-use image::{DynamicImage, Frame, ImageDecoder as _, ImageFormat, ImageReader};
+use image::{DynamicImage, Frame, ImageDecoder as _, ImageFormat, ImageReader, RgbaImage};
 
 use super::size::PixelSize;
 use super::tiled::swap_red_and_blue;
@@ -37,7 +37,11 @@ pub fn one_picture(image: &DynamicImage) -> Arc<RenderImage> {
 
 /// A single frame small enough for a slot whose longer side is `edge` device pixels.
 pub fn thumbnail(image: &DynamicImage, edge: u32) -> Arc<RenderImage> {
-    let mut pixels = image.thumbnail(edge, edge).into_rgba8();
+    from_rgba(image.thumbnail(edge, edge).into_rgba8())
+}
+
+/// Reorders the channels in place for GPUI and keeps the frame at its original size.
+pub fn from_rgba(mut pixels: RgbaImage) -> Arc<RenderImage> {
     swap_red_and_blue(&mut pixels);
     Arc::new(RenderImage::new(vec![Frame::new(pixels)]))
 }

@@ -12,8 +12,8 @@ impl Driver {
     pub(super) fn conversation_ready(&mut self) {
         self.cx.update(|cx| desktop::dictating::use_engine(FakeEngine::new(&[]), cx));
         self.cx.update(|cx| desktop::conversing::set_speech_on(true, cx));
-        self.until("dictation and speech to be ready", |d| {
-            d.cx.update(|cx| desktop::dictating::is_ready(cx) && desktop::conversing::speech(cx) == Readiness::Ready)
+        self.until("dictation and speech to be ready", |_, cx| {
+            desktop::dictating::is_ready(cx) && desktop::conversing::speech(cx) == Readiness::Ready
         });
     }
 
@@ -22,7 +22,7 @@ impl Driver {
             desktop::conversing::use_a_silent_voice(cx);
             desktop::conversing::set_speech_on(true, cx);
         });
-        self.until("speech to be ready", |d| d.cx.update(|cx| desktop::conversing::speech(cx)) == Readiness::Ready);
+        self.until("speech to be ready", |_, cx| desktop::conversing::speech(cx) == Readiness::Ready);
     }
 
     /// The server sends enough for 40% of the files and then nothing more until the gallery ends.
@@ -43,10 +43,10 @@ impl Driver {
             std::fs::File::create(here.join(file.path)).unwrap().set_len(file.size_bytes).unwrap();
         }
         self.cx.update(|cx| desktop::conversing::fetch_the_voice_from(&model_dir, server.base, cx));
-        self.until("the voice's files to be 40% fetched", |d| {
-            let ready = d.cx.update(|cx| desktop::conversing::speech(cx));
-            matches!(ready, Readiness::Downloading(Some(done)) if done > 0.399)
-        });
+        self.until(
+            "the voice's files to be 40% fetched",
+            |_, cx| matches!(desktop::conversing::speech(cx), Readiness::Downloading(Some(done)) if done > 0.399),
+        );
     }
 
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
@@ -54,8 +54,8 @@ impl Driver {
         let server = serve(Vec::new()).unwrap();
         let model_dir = self.dir.join("voice");
         self.cx.update(|cx| desktop::conversing::fetch_the_voice_from(&model_dir, server.base, cx));
-        self.until("getting the voice ready to fail", |d| {
-            matches!(d.cx.update(|cx| desktop::conversing::speech(cx)), Readiness::Failed(_))
+        self.until("getting the voice ready to fail", |_, cx| {
+            matches!(desktop::conversing::speech(cx), Readiness::Failed(_))
         });
     }
 }

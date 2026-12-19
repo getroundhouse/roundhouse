@@ -37,8 +37,16 @@ pub(super) fn images(board: &Board, alone: Option<&Address>) -> Result<SceneImag
 /// Capture each state once, even when a board shows both its window and several crops of it.
 #[cfg(target_os = "macos")]
 fn draw_scenes(wanted: BTreeMap<&str, Views>, images: &mut SceneImages) -> Result<(), RenderError> {
+    use std::cell::LazyCell;
+
+    use scenes::SceneWindow;
+
     use crate::view::SceneImage;
 
+    let picture = |image: image::RgbaImage| {
+        let pixels = image.dimensions();
+        SceneImage { source: image_view::from_rgba(image).into(), pixels }
+    };
     let text = super::text_system::text_system()?;
     for (name, views) in wanted {
         let failed = |why| RenderError::Scene { name: name.to_owned(), why };
@@ -50,16 +58,18 @@ fn draw_scenes(wanted: BTreeMap<&str, Views>, images: &mut SceneImages) -> Resul
         if !capture.picture.settled {
             return Err(failed("the picture keeps changing".into()));
         }
-        let mut keep = |window, image: image::RgbaImage| {
-            let pixels = image.dimensions();
-            let source = super::sheet::picture(image).into();
-            images.0.insert((name.to_owned(), window), SceneImage { source, pixels });
-        };
+        // Convert the frame once if either view needs it. Cloning a SceneImage shares its pixels.
+        let frame = LazyCell::new(|| picture(capture.picture.image));
         if views.frame {
-            keep(false, capture.picture.image);
+            images.0.insert((name.to_owned(), false), frame.clone());
         }
         if views.window {
-            keep(true, capture.window.ok_or_else(|| failed("this scene has no desktop window".into()))?);
+            let window = match capture.window {
+                SceneWindow::Unavailable => return Err(failed("this scene has no desktop window".into())),
+                SceneWindow::SameAsPicture => frame.clone(),
+                SceneWindow::CroppedFrom(window) => picture(window),
+            };
+            images.0.insert((name.to_owned(), true), window);
         }
     }
     Ok(())
@@ -113,4 +123,24 @@ fn shown_in<'a>(board: &'a Board, within: Option<&Address>) -> impl Iterator<Ite
         | Element::Arranged(_)
         | Element::Node(_) => None,
     })
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn a_frame_showing_the_whole_window_shares_its_pixels_with_the_window() {
+    use std::sync::Arc;
+
+    use gpui_kit::ImageSource;
+
+    let name = "changes-hidden";
+    let wanted = BTreeMap::from([(name, Views { frame: true, window: true })]);
+    let mut images = SceneImages::default();
+
+    draw_scenes(wanted, &mut images).unwrap();
+
+    let source = |window| &images.0[&(name.to_owned(), window)].source;
+    let (ImageSource::Render(frame), ImageSource::Render(window)) = (source(false), source(true)) else {
+        panic!("both views should use the rendered scene");
+    };
+    assert!(Arc::ptr_eq(frame, window));
 }

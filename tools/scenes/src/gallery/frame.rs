@@ -141,9 +141,13 @@ fn region_in_the_column(region: Region) -> bool {
     }
 }
 
-/// Crops the window's picture to the screen's frame, and says what's wrong with the frame. A frame that can't be
-/// worked out shows the whole window, so the rest of what's wrong can still be found.
-pub(crate) fn crop(screen: &Screen, window: &mut Window, image: &RgbaImage, cx: &mut App) -> (RgbaImage, Vec<String>) {
+/// The crop and any problems with the frame. `None` keeps the whole window, including when the frame can't be found.
+pub(crate) fn crop(
+    screen: &Screen,
+    window: &mut Window,
+    image: &RgbaImage,
+    cx: &mut App,
+) -> (Option<RgbaImage>, Vec<String>) {
     let scale = window.scale_factor();
     let whole = Area { left: 0, top: 0, right: image.width(), bottom: image.height() };
     let mut problems = dialog_problem(&screen.frame, look::dialog_open(window, cx)).into_iter().collect::<Vec<_>>();
@@ -164,16 +168,12 @@ pub(crate) fn crop(screen: &Screen, window: &mut Window, image: &RgbaImage, cx: 
             problems.push(format!("its frame cuts off {open:?}, which is open, so its frame has to name it too"));
         }
     }
-    (crop_area(image, area), problems)
+    ((area != whole).then(|| crop_area(image, area)), problems)
 }
 
 #[expect(clippy::expect_used, reason = "a broken fixture must stop the capture")]
 fn crop_area(image: &RgbaImage, area: Area) -> RgbaImage {
-    let width = area.right - area.left;
-    let height = area.bottom - area.top;
-    if area.left == 0 && area.top == 0 && width == image.width() && height == image.height() {
-        return image.clone();
-    }
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
     let src = image.as_raw();
     let src_stride = image.width() as usize * 4;
     let dst_stride = width as usize * 4;

@@ -22,6 +22,7 @@ cargo test --locked -p scenes                        # On a Mac, check that extr
 
 # Galleries run on a Mac, outside CI. See docs/spec/README.md for the approved pictures.
 # Prefix a gallery test with ROUNDHOUSE_UPDATE_SCREENS=1 to update pictures. Changing a confirmed picture needs the owner.
+# Each desktop gallery run draws up to 12 scenes at once, independently of --test-threads.
 cargo test --locked -p desktop --test ui gallery     # Desktop scenes, component sheets and icons
 cargo test --locked -p mobile-ios --test ui gallery  # Mobile scenes and component sheets
 cargo test --locked -p boards gallery                # Components framed on ready boards

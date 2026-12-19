@@ -12,6 +12,9 @@ use super::{
     tab_widths, toggle_states, tooltips,
 };
 
+// On a 16-core Mac, 12 workers checked the screens as fast as 16 with a quarter less CPU time.
+const MAX_SCREEN_WORKERS: usize = 12;
+
 #[test]
 fn every_state_of_a_pull_request_looks_as_approved() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
@@ -63,7 +66,8 @@ fn check_all_screens() -> Vec<String> {
     look::preload_highlighting();
     let all: Vec<Scene> = screens().collect();
     let next = AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get).min(all.len().max(1));
+    let available = std::thread::available_parallelism().map_or(4, usize::from);
+    let workers = available.min(MAX_SCREEN_WORKERS).min(all.len().max(1));
     let mut per_screen: Vec<Vec<String>> = vec![Vec::new(); all.len()];
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
