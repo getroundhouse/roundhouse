@@ -5,6 +5,7 @@ extern crate gpui_kit as gpui;
 
 mod app;
 mod assets;
+mod background;
 mod chat;
 mod chrome;
 mod dictating;
