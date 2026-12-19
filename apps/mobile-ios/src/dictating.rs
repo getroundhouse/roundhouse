@@ -140,7 +140,20 @@ pub(crate) fn in_front(in_front: bool, cx: &mut App) {
         return;
     }
     cx.global_mut::<Following>().in_front = in_front;
-    follow(cx);
+    let Some(heard) = (!in_front).then(|| dictation_ui::finish(cx)).flatten() else { return follow(cx) };
+    finish_then_follow(heard, background::keep_running("Finishing what was dictated"), cx);
+}
+
+/// What's being dictated as the app leaves is heard to its last words before the model it's heard with goes, in the
+/// time iOS gives.
+fn finish_then_follow<Running: 'static>(heard: Task<()>, keep_running: impl Fn() -> Running, cx: &mut App) {
+    let running = keep_running();
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        heard.await;
+        cx.update(follow);
+        drop(running);
+    })
+    .detach();
 }
 
 pub(crate) fn choose(choice: Choice, cx: &mut App) {

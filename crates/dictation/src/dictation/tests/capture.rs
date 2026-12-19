@@ -56,6 +56,26 @@ fn a_recording_says_which_device_it_hears_first() {
 }
 
 #[test]
+fn a_microphone_that_stops_by_itself_has_what_was_said_into_it_heard_before_the_recording_fails() {
+    let engine = FakeEngine::new(SCRIPT);
+    let words = engine.saying("fix the test. / run it");
+    let (capture, audio, gone) = capture();
+    let dictation =
+        Dictation::with_capture(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP, capture).unwrap();
+    let (_recording, updates) = dictation.record(default_microphone(), Hints::default(), crate::Language::Auto);
+    let audio = audio.recv_timeout(TIMEOUT).unwrap();
+    audio.audio(words.clone());
+
+    audio.end(Input::Lost(MicrophoneError::Interrupted));
+    audio.audio(words);
+
+    let updates = the_rest(&updates);
+    assert_eq!(finals(&updates), ["Fix the test.", "Run it."]);
+    assert_eq!(updates.last(), Some(&Update::Failed(DictationError::Microphone(MicrophoneError::Interrupted))));
+    gone.recv_timeout(TIMEOUT).expect("a microphone that stopped is let go of");
+}
+
+#[test]
 fn stop_and_drop_release_capture_while_the_model_is_loading() {
     for stop in [true, false] {
         let engine = FakeEngine::new(SCRIPT);
@@ -161,7 +181,7 @@ fn overflow_and_device_failure_release_capture_while_the_model_is_blocked() {
             audio.audio(vec![0.1]);
             DictationError::AudioBacklog
         } else {
-            audio.end(Input::Failed(DictationError::Microphone(MicrophoneError::Missing)));
+            audio.end(Input::Lost(MicrophoneError::Missing));
             DictationError::Microphone(MicrophoneError::Missing)
         };
 

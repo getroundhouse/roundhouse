@@ -15,6 +15,8 @@ pub(crate) struct Underway {
     pub(crate) dictating: Dictating,
     before: Before,
     pub(crate) submit: bool,
+    /// Each disconnects as this is dropped, which is however the recording ends.
+    over: Vec<flume::Sender<()>>,
     _hearing: Task<()>,
 }
 
@@ -80,7 +82,8 @@ impl Field {
         if !dictating.recording.opens_a_microphone() {
             self.line.update(cx, |line, cx| line.listen(dictating.recording.levels(), cx));
         }
-        self.underway = Some(Underway { started, dictating, before, submit: false, _hearing: hearing });
+        self.underway =
+            Some(Underway { started, dictating, before, submit: false, over: Vec::new(), _hearing: hearing });
         cx.notify();
     }
 
@@ -89,6 +92,15 @@ impl Field {
             self.line.update(cx, FineLine::settle);
             cx.notify();
         }
+    }
+
+    /// Stops it as letting go does, so what was said goes in. What this gives disconnects once the recording is over,
+    /// and it's `None` with nothing being dictated.
+    pub(crate) fn finish(&mut self, cx: &mut Context<Self>) -> Option<flume::Receiver<()>> {
+        let (over, ended) = flume::bounded(0);
+        self.underway.as_mut()?.over.push(over);
+        self.stop(cx);
+        Some(ended)
     }
 
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {

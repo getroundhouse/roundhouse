@@ -7,7 +7,6 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use super::recording::Input;
-use crate::DictationError;
 use crate::level::Meter;
 
 /// Thirty seconds leaves room for model startup without letting a stuck recognizer accumulate audio indefinitely.
@@ -49,7 +48,7 @@ impl Buffer {
             let _ = copy.send(audio.clone());
         }
         if audio.len() > MAX_SAMPLES - state.samples {
-            self.finish(&mut state, Input::Failed(DictationError::AudioBacklog));
+            self.finish(&mut state, Input::Backlog);
             return;
         }
         self.meter.hear(&audio);
@@ -58,8 +57,9 @@ impl Buffer {
         let _ = self.wake.try_send(());
     }
 
-    /// Stop keeps all accepted audio in order. Failure and cancellation discard it, keeping only text already final.
-    /// The terminal event has its own slot, so a full audio buffer cannot lose a stop or block its caller.
+    /// Stop keeps all accepted audio in order, and so does a microphone that stops by itself, so what was said into
+    /// it isn't lost. A backlog and cancellation discard it, keeping only text already final. The terminal event has
+    /// its own slot, so a full audio buffer cannot lose a stop or block its caller.
     pub(super) fn end(&self, ending: Input) {
         self.finish(&mut self.state.lock(), ending);
     }
@@ -70,7 +70,7 @@ impl Buffer {
         }
         state.accepting = false;
         state.copy = None;
-        if !matches!(ending, Input::Stop) {
+        if matches!(ending, Input::Backlog | Input::Cancel) {
             state.audio.clear();
             state.samples = 0;
         }

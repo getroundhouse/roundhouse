@@ -1,5 +1,5 @@
 use dictation::{Hints, Recording, Update};
-use gpui_kit::{App, Context, Global, WeakEntity};
+use gpui_kit::{App, AppContext as _, Context, Global, Task, WeakEntity};
 use sound::Quieting;
 
 use crate::{About, Field, Keeping, Sent, Taken};
@@ -105,6 +105,15 @@ pub(crate) fn end_fields(cx: &mut App) {
 pub fn unavailable(cx: &mut App) {
     crate::elsewhere::end(cx);
     end_fields(cx);
+}
+
+/// Stops what's being dictated in one of the app's fields as letting go does, so what was said goes in. The task ends
+/// once the recording is over, and it's `None` with nothing being dictated there.
+pub fn finish(cx: &mut App) -> Option<Task<()>> {
+    let over = active(cx)?.update(cx, Field::finish).ok()??;
+    Some(cx.background_spawn(async move {
+        let _ = over.recv_async().await;
+    }))
 }
 
 #[cfg(any(test, feature = "testing"))]

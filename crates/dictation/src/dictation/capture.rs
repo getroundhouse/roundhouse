@@ -74,7 +74,7 @@ pub(super) fn microphone(buffer: Buffer, options: MicrophoneOptions) -> Result<O
         options,
         &closed,
         move |audio| buffer.audio(audio),
-        move |error| failed.end(Input::Failed(error.into())),
+        move |error| failed.end(Input::Lost(error)),
     )?;
     let device = microphone.device().clone();
     Ok(Opened { resource: Box::new(microphone), device })
