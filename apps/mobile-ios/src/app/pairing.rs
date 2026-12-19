@@ -101,7 +101,7 @@ impl MobileApp {
             .child(div().flex().justify_center().child(look::app_icon(AppIconStyle::Idle, AppIconSize::Px128, cx)))
             .child(self.instructions(window, cx));
         let body = div().id("pairing").flex_1().min_h_0().overflow_y_scroll().child(body);
-        let screen = back.iter().fold(v_flex().size_full(), |screen, back| back.by_swiping(screen));
+        let screen = back.iter().fold(crate::safe_area::screen(window, cx), |screen, back| back.by_swiping(screen));
         screen.child(header).child(body).into_any_element()
     }
 

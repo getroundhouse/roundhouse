@@ -5,7 +5,7 @@ use std::sync::Arc;
 use dictation::empty_model::{self, MODEL};
 use dictation::fake::FakeEngine;
 use dictation::{Readiness, Setup};
-use gpui_kit::TestAppContext;
+use gpui_kit::{BackGesturePhase, Edges, TestAppContext, px};
 use protocol::model::Workspace;
 use test_hub::TestHub;
 
@@ -77,10 +77,12 @@ fn the_microphone_offers_dictation_then_dictates_a_prompt_that_send_sends_once_i
 fn hide_the_microphone_turns_dictation_off(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let (workspace, mut phone, _dir) = on_a_hub(cx, &hub, &FakeEngine::new(SCRIPT));
+    phone.cx.update(|cx| mobile::the_safe_area_is(Edges { left: px(52.0), ..Edges::default() }, cx));
     phone.open_chat(&workspace);
 
     phone.tap(id(mobile::MICROPHONE));
     phone.wait("the offer", |phone| phone.has(id(mobile::HIDE)));
+    assert!(!phone.swipe_back(BackGesturePhase::Committed), "a swipe beside the sheet leaves the chat in place");
     phone.tap(id(mobile::HIDE));
 
     assert!(!phone.has(id(mobile::MICROPHONE)));

@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use gpui_kit::{ElementId, TestAppContext};
+use gpui_kit::{BackGesturePhase, Edges, ElementId, TestAppContext, px};
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::model::AgentKind;
 use test_hub::TestHub;
@@ -53,14 +53,21 @@ fn a_hub_with_several_agents_asks_which_a_new_workspace_starts_with(cx: &mut Tes
     offer_codex_models(&hub);
     let mut phone = Phone::open_on(cx, &hub);
     phone.wait("the connection", |phone| phone.is_connected());
+    let safe = Edges { left: px(52.0), right: px(18.0), ..Edges::default() };
+    phone.cx.update(|cx| mobile::the_safe_area_is(safe, cx));
     phone.tap("new-workspace");
     let row = ElementId::Name(format!("repo-{project}").into());
     phone.wait("the repository", |phone| phone.has(row.clone()));
 
     phone.tap(row.clone());
     assert!(phone.has("action-sheet"), "it asks which agent");
+    let sheet = phone.bounds("action-sheet");
+    assert_eq!(sheet.left(), safe.left);
+    assert_eq!(sheet.right(), px(402.0) - safe.right);
+    assert!(!phone.swipe_back(BackGesturePhase::Committed), "the sheet covers the screen's edge");
     phone.tap("action-sheet-cancel");
     assert!(!phone.has("action-sheet") && hub.workspaces().is_empty(), "cancelling makes nothing");
+    assert!(phone.swipe_back(BackGesturePhase::Cancelled));
 
     phone.tap(row);
     phone.tap("agent-codex");

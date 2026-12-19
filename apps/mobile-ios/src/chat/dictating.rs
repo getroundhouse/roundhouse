@@ -171,6 +171,10 @@ impl ChatView {
         self.composer.dictation.read(cx).is_dictating()
     }
 
+    pub(crate) fn has_dictation_sheet(&self, cx: &App) -> bool {
+        self.dictation.sheet || self.composer.dictation.read(cx).missing_microphone().is_some()
+    }
+
     pub(super) fn dictation_sheet(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if let Some(name) = self.composer.dictation.read(cx).missing_microphone().map(str::to_owned) {
             return Some(self.replacement(&name, window, cx));

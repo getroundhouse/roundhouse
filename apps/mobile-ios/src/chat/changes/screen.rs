@@ -2,8 +2,8 @@ use client_core::records::Snapshot;
 use client_core::{FollowedWorkspace, Hub, RecordsFeed};
 use client_ui::review::Review;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::Icon;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::{
     AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement as _, Render, ScrollStrategy,
     Styled as _, Subscription, UniformListScrollHandle, Window, div,
@@ -221,7 +221,7 @@ impl Changes {
 impl Render for Changes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let insets = crate::safe_area::insets(window, cx);
-        let screen = v_flex().size_full().pt(insets.safe_area.top);
+        let screen = crate::safe_area::screen(window, cx).pt(insets.safe_area.top);
         if self.reader.is_some() {
             let back = chrome::back(cx, |view: &mut Self, _, cx| {
                 view.close_file(cx);

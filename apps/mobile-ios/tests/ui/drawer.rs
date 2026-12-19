@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use gpui_kit::{ElementId, TestAppContext, TouchPhase, point, px};
+use gpui_kit::{BackGesturePhase, Edges, ElementId, TestAppContext, TouchPhase, point, px, size};
 use protocol::model::SessionStatus;
 use test_hub::TestHub;
 
@@ -39,6 +39,47 @@ fn a_single_swipe_stops_at_the_drawer_and_the_strip_keeps_the_chat(cx: &mut Test
     swipe(&mut phone, (340.0, 365.0), (399.0, 365.0));
     assert!(phone.has("workspaces"));
     assert!(!phone.has("composer"));
+}
+
+#[gpui_kit::test]
+fn the_chat_and_drawer_follow_the_safe_area_when_the_status_bar_moves(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.wait("a connection", |p| p.is_connected());
+
+    let closed = Edges { right: px(84.0), bottom: px(34.0), ..Edges::default() };
+    phone.cx.update(|cx| mobile::the_safe_area_is(closed, cx));
+    phone.cx.simulate_window_resize(phone.handle, size(px(466.0), px(678.0)));
+    let right = px(466.0) - closed.right;
+    assert!(phone.bounds("new-workspace").right() <= right);
+    assert!(phone.bounds("workspace-search").right() <= right);
+    phone.open_chat(&workspace);
+    phone.type_into("composer", "still writing");
+    assert!(phone.bounds("send").right() <= right);
+    phone.tap("back");
+    let strip = phone.bounds("return-to-chat");
+    assert_eq!(strip.right(), right);
+    assert!(strip.size.width >= px(44.0));
+    assert!(phone.bounds("new-workspace").right() <= strip.left());
+
+    let turned = Edges { left: px(84.0), bottom: px(34.0), ..Edges::default() };
+    phone.cx.update(|cx| mobile::the_safe_area_is(turned, cx));
+    phone.cx.simulate_window_resize(phone.handle, size(px(951.0), px(669.0)));
+    assert!(phone.bounds("drawer-back").left() >= turned.left);
+    assert_eq!(phone.bounds("return-to-chat").right(), px(951.0));
+    phone.tap("return-to-chat");
+    assert!(phone.bounds("back").left() >= turned.left);
+    assert!(phone.bounds("composer-menu").left() >= turned.left);
+    assert_eq!(phone.typed(), "still writing");
+    assert!(phone.swipe_back(BackGesturePhase::Committed));
+    assert!(phone.has("drawer-back"));
+
+    phone.cx.update(|cx| mobile::the_safe_area_is(closed, cx));
+    phone.cx.simulate_window_resize(phone.handle, size(px(466.0), px(678.0)));
+    assert_eq!(phone.bounds("return-to-chat"), strip);
+    swipe(&mut phone, (330.0, 365.0), (378.0, 365.0));
+    assert!(!phone.has("composer"), "a swipe on the visible strip closes the chat");
 }
 
 #[gpui_kit::test]

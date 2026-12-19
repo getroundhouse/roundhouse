@@ -41,7 +41,7 @@ impl MobileApp {
                     client_ui::performance::show(window);
                 }),
             ));
-        back.by_swiping(v_flex().size_full()).child(header).child(body).into_any_element()
+        back.by_swiping(crate::safe_area::screen(window, cx)).child(header).child(body).into_any_element()
     }
 
     /// The sheet asking to download dictation's model, over whatever screen is in front, since the composer's sheet

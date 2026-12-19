@@ -2,7 +2,6 @@
 
 use client_core::records::{Snapshot, subagent_named};
 use client_ui::LinkedProposal;
-use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, IntoElement as _, ParentElement as _, SharedString, Styled as _,
@@ -222,7 +221,7 @@ impl ChatView {
         let bottom = crate::safe_area::insets(window, cx).effective().bottom;
         let header = chrome::header(title.into(), under.map(SharedString::from), Some(&back), Vec::new(), window, cx);
         let screen = back
-            .by_swiping(v_flex().size_full())
+            .by_swiping(crate::safe_area::screen(window, cx))
             .pb(bottom)
             .child(header)
             .when_some(self.error.clone(), |d, error| d.child(chrome::error(error)))

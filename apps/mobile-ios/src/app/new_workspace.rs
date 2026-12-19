@@ -64,7 +64,7 @@ impl MobileApp {
             chrome::empty("No repositories", "Add a project in the desktop app.")
         };
         let error = self.error.clone().map(chrome::error);
-        back.by_swiping(v_flex().size_full())
+        back.by_swiping(safe_area::screen(window, cx))
             .child(chrome::header("New workspace".into(), None, Some(&back), Vec::new(), window, cx))
             .children(error)
             .child(body)
