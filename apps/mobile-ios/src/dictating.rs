@@ -8,13 +8,13 @@ use client_core::this_device::Choice;
 use client_ui::dictation_model::{self, dictating};
 use client_ui::dictation_status::{self, Here, STATUS, gigabytes};
 use client_ui::{Action, StatusBox, Tone};
-use dictation::{Model, Setup};
+use dictation::{Load, Model, Setup};
 use dictation_ui::inputs::AudioSource;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Context, Global, SharedString, Subscription, Task};
 
 use crate::network::Network;
-use crate::settings;
+use crate::{background, settings};
 
 pub(crate) const HERE: &str = "this iPhone";
 
@@ -41,8 +41,19 @@ enum MobileData {
 
 /// Call once, as the app starts.
 pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
-    let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron")));
-    begin(model, AudioSource::Microphone, network, cx);
+    let mut setup = Setup::nemotron(data_dir.join("dictation").join("model-asr-nemotron"));
+    setup.load = finishing(setup.load, background::keep_running("Loading dictation's model"));
+    begin(Model::new(setup), AudioSource::Microphone, network, cx);
+}
+
+/// A load keeps the app running until it ends, even once the person leaves, so iOS doesn't suspend it halfway. The
+/// first load compiles the model for the Neural Engine, which takes a while, and iOS keeps what it compiled, so the
+/// next is quick.
+fn finishing<Running>(load: Load, keep_running: impl Fn() -> Running + Send + Sync + 'static) -> Load {
+    Arc::new(move |dir| {
+        let _running = keep_running();
+        load(dir)
+    })
 }
 
 fn begin(model: Model, audio: AudioSource, network: Arc<dyn Network>, cx: &mut App) {
@@ -254,20 +265,29 @@ pub fn is_waiting(cx: &App) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use dictation::Readiness;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
     use dictation::fake::FakeEngine;
+    use dictation::{Engine, EngineError, Readiness};
     use gpui_kit::TestAppContext;
 
     use super::*;
     use crate::network::Told;
 
+    /// Long enough for a thread to load a stand-in engine.
+    const LIMIT: Duration = Duration::from_secs(10);
+
     fn on(cx: &mut TestAppContext) {
+        on_loading(cx, Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn Engine>)));
+    }
+
+    fn on_loading(cx: &mut TestAppContext, load: Load) {
         // The model loads on a separate thread.
         cx.executor().allow_parking();
         cx.update(|cx| {
             settings::hold(settings::Settings::in_memory(), cx);
             let files = models::ModelFiles { repository: "none", revision: "none", files: &[] };
-            let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn dictation::Engine>));
             let dir = std::env::temp_dir().join("phone-dictating-unused");
             let runs_here = dictation::RunsHere::Known(Ok(()));
             let setup = Setup { files, dir, from: String::new(), load, runs_here };
@@ -290,5 +310,40 @@ mod tests {
 
         cx.update(|cx| in_front(true, cx));
         assert!(!matches!(readiness(cx), Readiness::Off), "on again in front");
+    }
+
+    /// Time to run in the background, as iOS gives, counted while it's held.
+    struct Running(Arc<AtomicUsize>);
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_load_under_way_as_the_app_goes_to_the_background_keeps_it_running_until_the_load_ends(
+        cx: &mut TestAppContext,
+    ) {
+        let (open, gate) = flume::unbounded::<()>();
+        let load: Load = Arc::new(move |_| {
+            gate.recv_timeout(LIMIT).map_err(|_| EngineError("nothing opened the gate".to_string()))?;
+            Ok(Box::new(FakeEngine::new(&[])) as Box<dyn Engine>)
+        });
+        let running = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&running);
+        let keep_running = move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Running(Arc::clone(&counted))
+        };
+        on_loading(cx, finishing(load, keep_running));
+        waiting::thread::until(LIMIT, "it to keep running while it loads", || running.load(Ordering::SeqCst) == 1);
+
+        cx.update(|cx| in_front(false, cx));
+        assert!(matches!(readiness(cx), Readiness::Off), "let go of in the background");
+        assert_eq!(running.load(Ordering::SeqCst), 1, "it keeps running until the load ends");
+
+        open.send(()).unwrap();
+        waiting::thread::until(LIMIT, "the load to end, and with it the time", || running.load(Ordering::SeqCst) == 0);
     }
 }

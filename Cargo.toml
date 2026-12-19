@@ -399,7 +399,7 @@ objc2-core-ml = { version = "0.3.2", default-features = false, features = ["std"
 objc2-core-video = { version = "0.3.2", default-features = false, features = ["std", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSEnumerator", "NSError", "NSPathUtilities", "NSString", "NSTimeZone"] }
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "hidsystem"] }
-objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIDevice"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "UIApplication", "UIDevice", "UIResponder"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
 object_store = { version = "0.14.3", default-features = false, features = ["aws"] }
 # Without its timeouts, which the hub's own limit on each call covers, or its tracing, which would turn on tracing's
