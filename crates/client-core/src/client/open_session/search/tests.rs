@@ -158,7 +158,7 @@ fn a_chat_has_one_search_at_the_hub_at_a_time_and_one_typed_over_isn_t_asked() {
     answer.send(()).unwrap();
     until("both are done", || first.searched() == Searched::Done && third.searched() == Searched::Done);
     drop(open);
-    heard.extend(requests_until_unsubscribed(&requests, 1));
+    let heard = requests_until_unsubscribed(&requests, heard);
     assert_eq!(queries_asked(&heard), [("pa", None), ("pars", None)], "not the one typed over");
 }
 
@@ -184,7 +184,7 @@ fn a_query_too_short_isn_t_asked_and_a_failure_says_why_once() {
     assert!(matches!(failing.take_error(), Some(ClientError::Api(e)) if e.message == "the disk is full"));
     assert!(failing.take_error().is_none());
     drop(open);
-    let requests = requests_until_unsubscribed(&requests, 1);
+    let requests = requests_until_unsubscribed(&requests, Vec::new());
     assert_eq!(queries_asked(&requests), [("parser", None)]);
 }
 
@@ -217,7 +217,7 @@ fn a_log_that_holds_every_event_needs_no_hub_once_it_knows_how_far_they_go() {
     assert_eq!(open.search(needle("parser"), 64).searched(), Searched::Done);
     until("the first search is answered", || before.searched() == Searched::Done);
     drop(open);
-    let requests = requests_until_unsubscribed(&requests, 1);
+    let requests = requests_until_unsubscribed(&requests, Vec::new());
     assert_eq!(queries_asked(&requests), [("parser", None)], "only before it knew: {requests:?}");
 }
 

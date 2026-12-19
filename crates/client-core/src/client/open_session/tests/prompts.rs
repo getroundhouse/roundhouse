@@ -1,33 +1,24 @@
-use std::collections::VecDeque;
-use std::path::Path;
 use std::time::Duration;
 
-use parking_lot::Mutex;
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log, subscriptions};
+use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, log, subscriptions};
 use protocol::model::{PromptLine, Seq, Session};
 
 use super::super::{FollowError, OpenSession, View};
-use super::{
-    answered_simply, follows_session, refused, requests_until_unsubscribed, session, start_hub_answering, until,
-};
+use super::{answered_simply, answers, follows_session, refused, requests_until_unsubscribed, session, until};
 use crate::stand_in_hub::refusing_every_start;
-use crate::{ClientError, Hub, stand_in_hub};
+use crate::{ClientError, Connection, Hub, stand_in_hub};
 
 const GONE: &str = "gone";
 
-/// Answers each ask for the list of prompts with the next of `lists`, and following [`GONE`] with `NotFound`.
-fn start_hub(socket: &Path, lists: Vec<ReplyOutcome>) -> flume::Receiver<ClientRequest> {
-    let lists = Mutex::new(VecDeque::from(lists));
-    start_hub_answering(socket, move |request| {
-        if matches!(request, ClientRequest::SessionPromptList(_)) {
-            Some(lists.lock().pop_front().unwrap_or_else(|| {
-                ReplyOutcome::Error(ApiError::new(ErrorCode::Internal, "asked for more lists than the test expects"))
-            }))
-        } else if follows(request, GONE) {
-            Some(refusing_every_start(request, ErrorCode::NotFound, "no such session"))
+fn connect(list: ReplyOutcome) -> (Connection, flume::Receiver<ClientRequest>) {
+    stand_in_hub::pipe(move |request| {
+        answers(if matches!(request, ClientRequest::SessionPromptList(_)) {
+            Some(list.clone())
+        } else if follows(&request, GONE) {
+            Some(refusing_every_start(&request, ErrorCode::NotFound, "no such session"))
         } else {
-            answered_simply(request)
-        }
+            answered_simply(&request)
+        })
     })
 }
 
@@ -51,10 +42,7 @@ fn lists_asked(requests: &[ClientRequest]) -> usize {
 
 #[test]
 fn the_hubs_prompts_are_listed_once_its_subscription_has_started() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub.sock");
-    let heard = start_hub(&socket, vec![listed(vec![PromptLine::new(Seq::new(3), "far back", 0)])]);
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (client, heard) = connect(listed(vec![PromptLine::new(Seq::new(3), "far back", 0)]));
 
     let hub = Hub::caught_up_on(&client);
     let open = hub.open_session(&session(), View::Own);
@@ -63,7 +51,7 @@ fn the_hubs_prompts_are_listed_once_its_subscription_has_started() {
     drop(open);
 
     assert!(errors.is_empty(), "{errors:?}");
-    let requests = requests_until_unsubscribed(&heard, 1);
+    let requests = requests_until_unsubscribed(&heard, Vec::new());
     assert_eq!(lists_asked(&requests), 1, "{requests:?}");
     let subscribed = requests.iter().position(|r| follows_session(r).is_some());
     let listed = requests.iter().position(|r| matches!(r, ClientRequest::SessionPromptList(_)));
@@ -72,14 +60,7 @@ fn the_hubs_prompts_are_listed_once_its_subscription_has_started() {
 
 #[test]
 fn a_hub_that_fails_to_list_prompts_goes_on_being_followed_and_is_asked_again_on_a_new_connection() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub.sock");
-    let lists = vec![
-        refused(ErrorCode::Internal, "the disk is full"),
-        listed(vec![PromptLine::new(Seq::new(3), "far back", 0)]),
-    ];
-    let heard = start_hub(&socket, lists);
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (client, heard) = connect(refused(ErrorCode::Internal, "the disk is full"));
     let hub = Hub::caught_up_on(&client);
     let open = hub.open_session(&session(), View::Own);
     let mut errors = Vec::new();
@@ -97,22 +78,21 @@ fn a_hub_that_fails_to_list_prompts_goes_on_being_followed_and_is_asked_again_on
     assert!(seqs(&open).is_empty());
 
     // Kept here too, so the connection is still open for the follower to let go of its subscription on.
-    let again = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (again, heard_again) = connect(listed(vec![PromptLine::new(Seq::new(3), "far back", 0)]));
     hub.carry_on_to(&again);
     until("listed on the new connection", || seqs(&open) == [Seq::new(3)]);
 
     assert!(open.take_errors().is_empty());
     drop(open);
-    let requests = requests_until_unsubscribed(&heard, 2);
-    assert_eq!(lists_asked(&requests), 2, "once on each connection: {requests:?}");
+    for connection in [heard, heard_again] {
+        let requests = requests_until_unsubscribed(&connection, Vec::new());
+        assert_eq!(lists_asked(&requests), 1, "once on each connection: {requests:?}");
+    }
 }
 
 #[test]
 fn a_session_thats_been_deleted_is_let_go_of_rather_than_reported() {
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("hub.sock");
-    let heard = start_hub(&socket, Vec::new());
-    let client = stand_in_hub::connect_at(&socket, "test").unwrap();
+    let (client, heard) = connect(listed(Vec::new()));
 
     let hub = Hub::caught_up_on(&client);
     let open = hub.open_session(&Session { id: GONE.into(), ..session() }, View::Own);
