@@ -16,7 +16,7 @@ use crate::find::Found;
 use crate::model::{
     Account, DiffComment, FileContents, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GhLogin,
     GithubAccount, GithubApp, GithubSignIn, HubSettings, MachineLogins, NewWorkspaceDraft, OpenQuestion, Project,
-    Proposal, Session, Terminal, Workspace, WorktreeFiles,
+    Proposal, Session, Terminal, Workspace, WorktreeFile, WorktreeFiles,
 };
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 
@@ -330,7 +330,7 @@ pub trait Client {
     fn attachment_read_range(request: attachments::AttachmentReadRange) -> FileRange;
 
     #[call(stream = transfer, retry = safe)]
-    fn workspace_file_read(request: files::WorkspaceFileRead) -> FileContents;
+    fn workspace_file_read(request: files::WorkspaceFileRead) -> WorktreeFile;
     #[call(stream = transfer, retry = safe)]
     fn workspace_file_read_at(request: files::WorkspaceFileReadAt) -> FileContents;
     #[call(stream = transfer, retry = safe)]

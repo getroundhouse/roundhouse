@@ -33,7 +33,7 @@ use super::{
 };
 use crate::client::Outcome;
 use crate::model;
-use crate::model::{AgentAccount, FileContents, FileOpened, FilePatched, WorktreeFiles};
+use crate::model::{AgentAccount, FileContents, FileOpened, FilePatched, WorktreeFile, WorktreeFiles};
 use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
 use crate::versions::Versions;
 
@@ -195,7 +195,7 @@ pub trait Worker {
     #[call(stream = transfer, retry = never)]
     fn attachment_write(request: AttachmentWrite) -> AttachmentWritten;
     #[call(stream = transfer, retry = safe)]
-    fn file_read(request: FileRead) -> FileContents;
+    fn file_read(request: FileRead) -> WorktreeFile;
     #[call(stream = transfer, retry = safe)]
     fn file_read_range(request: FileReadRange) -> model::FileRange;
     #[call(stream = transfer, retry = safe)]
@@ -226,7 +226,7 @@ crate::rpc::shared_responses! {
     BaseImagePrepared(BaseImagePrepared),
     AttachmentWritten(AttachmentWritten),
     Files(WorktreeFiles),
-    FileContents(FileContents),
+    FileContents(WorktreeFile),
     FileOpened(FileOpened),
     FilePages(model::FilePages),
     FileRange(model::FileRange),

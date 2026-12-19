@@ -15,7 +15,7 @@ use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
 use crate::support::{BASE_COMMIT, Ui, one_chat, open_on_the_chat};
 
 pub(super) const PATH: &str = "client.txt";
-const CHANGE: &str = "diff --git a/client.txt b/client.txt
+pub(super) const CHANGE: &str = "diff --git a/client.txt b/client.txt
 --- a/client.txt
 +++ b/client.txt
 @@ -1,3 +1,3 @@

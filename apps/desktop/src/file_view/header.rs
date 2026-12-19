@@ -41,6 +41,18 @@ impl FileView {
                 let _ = view.update(cx, |_, cx| cx.emit(FileViewEvent::Diff));
             }));
         }
-        Some(file_header::header(path, None, None, tools.children(options), window, cx).into_any_element())
+        // A file the changes list is one git doesn't ignore, as one added by force, which no read has said since.
+        let ignored = self.ignored && !self.following.changed();
+        let named = file_header::Named { path, ignored, note: None };
+        Some(file_header::header(named, None, tools.children(options), window, cx).into_any_element())
+    }
+
+    /// What the read numbered `read` says of whether git ignores the file, if it's the newest, whether or not what
+    /// it read shows.
+    pub(super) fn said_ignored(&mut self, read: u64, ignored: bool, cx: &mut Context<Self>) {
+        if read == self.reads && self.ignored != ignored {
+            self.ignored = ignored;
+            cx.notify();
+        }
     }
 }

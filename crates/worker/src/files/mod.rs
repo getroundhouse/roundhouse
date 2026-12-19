@@ -8,12 +8,16 @@ pub(crate) use patch::patch;
 mod tests;
 
 mod contents;
+mod ignored;
 mod range;
 
-use contents::SNIFF_BYTES;
 #[cfg(test)]
 use contents::{MAX_IMAGE_BYTES, bounded};
-pub(crate) use contents::{list, read, read_at, read_folder};
+use contents::{SNIFF_BYTES, read};
+pub(crate) use contents::{list, read_at, read_folder};
+#[cfg(test)]
+use ignored::ignored;
+pub(crate) use ignored::worktree_file;
 use protocol::model::MAX_TEXT_BYTES;
 pub(crate) use range::read_range;
 

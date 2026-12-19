@@ -6,7 +6,7 @@ use protocol::client::{ApiError, ErrorCode, attachments, files};
 use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{
     AttachmentId, CommitId, FileContents, FileOpened, FilePages, FilePatched, FileRange, SessionId, TextHash,
-    WorkspaceId, WorktreeFiles,
+    WorkspaceId, WorktreeFile, WorktreeFiles,
 };
 
 use super::{Connection, Reply, Result};
@@ -102,7 +102,7 @@ impl Connection {
         self.call(files::WorkspaceFileReadRange { id: id.clone(), path: path.to_string(), start, length })
     }
 
-    pub fn workspace_file_read(&self, id: &WorkspaceId, path: &str) -> Result<FileContents> {
+    pub fn workspace_file_read(&self, id: &WorkspaceId, path: &str) -> Result<WorktreeFile> {
         self.call(files::WorkspaceFileRead { id: id.clone(), path: path.to_string() })
     }
 

@@ -41,10 +41,8 @@ fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_c
         {
             assert_eq!(root, std::path::Path::new(&read.path));
             let text = std::fs::read_to_string(root.join(path)).unwrap();
-            return Some(WorkerAnswer::Now(Ok(WorkerResponse::FileContents(FileContents::Text {
-                text,
-                version: None,
-            }))));
+            let read = FileContents::Text { text, version: None };
+            return Some(WorkerAnswer::Now(Ok(WorkerResponse::FileContents(read.into()))));
         }
         let WorkerRequest::AttachmentWrite(write) = request else { return None };
         assert_eq!(root, std::path::Path::new(&write.path));

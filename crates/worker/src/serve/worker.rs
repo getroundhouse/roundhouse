@@ -328,8 +328,8 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
             Ok(reply(files))
         }
         Incoming::FileRead(FileRead { path, file }, reply) => {
-            let (root, name) = state.file_location(path, &file).await?;
-            Ok(reply(crate::files::read(&root, &name).await?))
+            let (root, name) = state.file_location(path.clone(), &file).await?;
+            Ok(reply(crate::files::worktree_file(&given, Path::new(&path), &file, (&root, &name)).await?))
         }
         Incoming::FileReadRange(FileReadRange { path, file, start, length }, reply) => {
             let range = ByteRange::new(start, length)?;

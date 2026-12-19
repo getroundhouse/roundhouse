@@ -122,7 +122,7 @@ async fn concurrent_starts_share_the_folder_and_keep_the_machine_s_runtime_direc
 async fn all_files_can_browse_read_and_edit_through_the_link() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use protocol::model::{FileContents, TextHash};
+    use protocol::model::{FileContents, TextHash, WorktreeFile};
     use protocol::worker::{FilePatch, FileRead, FileReadRange, FolderRead, ListFiles};
 
     let served = served().await;
@@ -148,10 +148,10 @@ async fn all_files_can_browse_read_and_edit_through_the_link() {
 
     let file = logs.paths[0].clone();
     let read = FileRead { path: path.clone(), file: file.clone() };
-    let WorkerResponse::FileContents(FileContents::Text { text, .. }) = ask(read.into_request()).await.unwrap() else {
-        panic!()
-    };
+    let WorkerResponse::FileContents(read) = ask(read.into_request()).await.unwrap() else { panic!() };
+    let WorktreeFile { contents: FileContents::Text { text, .. }, ignored } = read else { panic!() };
     assert_eq!(text, "hello\n");
+    assert!(ignored, "as the link is, which git doesn't look past");
     let part = FileReadRange { path: path.clone(), file: file.clone(), start: 1, length: 3 };
     let WorkerResponse::FileRange(range) = ask(part.into_request()).await.unwrap() else { panic!() };
     assert_eq!(range.data.as_slice(), b"ell");

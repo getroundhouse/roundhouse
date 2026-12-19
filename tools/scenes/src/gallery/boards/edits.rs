@@ -80,16 +80,48 @@ pub(super) const EXAMPLES: &[Screen] = &[
         &[SELECT, Step::AllFiles, Step::Click("all-folder-src"), Step::ViewFile(PATH), DESK, AWAY],
     ),
     page("edit-reverted", reverted, &[SELECT, DESK, OPEN, Step::FileShown(PATH), AWAY]),
+    page(
+        "edit-ignored",
+        ignored,
+        &[SELECT, DESK, Step::Click(NOTED), Step::FileShown(NOTES), Step::WaitFor("file-ignored"), AWAY],
+    ),
 ];
 
 const EARLY: Step = Step::Hover { on: Target::Id("call-file/event/3/0"), shows: Region::EditPreview.id() };
+const NOTES: &str = ".context/slow-uploads.txt";
+const NOTED: &str = "call-file/event/4/0";
 
 fn example() -> TestHub {
-    workspace(change_patch())
+    workspace(change_patch(), conversation())
 }
 
 fn reverted() -> TestHub {
-    workspace(String::new())
+    workspace(String::new(), conversation())
+}
+
+/// An edit to a file git ignores, which the workspace's diff never has, beside a change it does have.
+fn ignored() -> TestHub {
+    let timings = ["Slow uploads, 40 MB at 2 Mbit/s", "", "first run   19 s", "second run  21 s", "slowest     21 s"];
+    let hunk =
+        file_chats::hunk(4, 4, &[" second run  21 s", "-slowest     21 s", "+third run   24 s", "+slowest     24 s"]);
+    let reply = "The third run took 24 seconds, which is the slowest so far.";
+    let mut events = first_turn(
+        user_prompt("Run the slow upload once more and add it to your notes."),
+        [text("ran", "The third run took 24 seconds. I’ll add it to the timings.")],
+    );
+    events.extend([
+        edit("note", "note", NOTES, "slowest     21 s", "third run   24 s\nslowest     24 s"),
+        changed("note", NOTES, FileChange::Changed { hunks: vec![hunk] }),
+        text("answer", reply),
+        replied(reply, 21, 0.05),
+    ]);
+    let hub = workspace(change_patch(), events);
+    let noted = format!("{}\nthird run   24 s\nslowest     24 s\n", timings[..4].join("\n"));
+    hub.update_all_files(|files| {
+        files.worktree_texts.write(NOTES, &noted);
+        files.ignored_files.insert(NOTES.into());
+    });
+    hub
 }
 
 fn deleted() -> TestHub {
@@ -105,14 +137,14 @@ fn deleted() -> TestHub {
     hub
 }
 
-fn workspace(patch: String) -> TestHub {
+fn workspace(patch: String, did: Vec<EventBody>) -> TestHub {
     let hub = TestHub::new();
     let focus = worlds::sidebar(&hub);
     hub.update_workspace(&focus, |ws| {
         ws.title = Title::tidied("Allow slow uploads");
         ws.branch = "upload-timeout".into();
     });
-    hub.chat(&focus, SessionStatus::Idle, conversation());
+    hub.chat(&focus, SessionStatus::Idle, did);
     hub.set_worktree(WorktreeFiles {
         paths: ["src/client.rs", "src/lib.rs", "Cargo.toml", "README.md"].map(String::from).to_vec(),
         folders: vec![],

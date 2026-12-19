@@ -78,9 +78,10 @@ fn a_save_s_version_is_read_past_by_a_peer_from_before_it() {
     assert_eq!(read, Reply::FilePatched(Before::Applied));
 }
 
-/// As with a save's reply, a peer from before reads a read's reply with a version as the text it always has.
+/// As with a save's reply, a peer from before reads a read's reply with a version, or with whether git ignores the
+/// file, as the text it always has.
 #[test]
-fn a_read_s_version_is_read_past_by_a_peer_from_before_it() {
+fn what_a_read_says_beside_its_text_is_read_past_by_a_peer_from_before_it() {
     #[derive(serde::Deserialize, Debug, PartialEq)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     enum Before {
@@ -92,7 +93,7 @@ fn a_read_s_version_is_read_past_by_a_peer_from_before_it() {
         FileContents(Before),
     }
 
-    let sent = r#"{"result":"file_contents","kind":"text","text":"one","version":"43dd"}"#;
+    let sent = r#"{"result":"file_contents","kind":"text","text":"one","version":"43dd","ignored":true}"#;
     let read: Reply = serde_json::from_str(sent).unwrap();
 
     assert_eq!(read, Reply::FileContents(Before::Text { text: "one".into() }));

@@ -110,7 +110,9 @@ fn wire_holds_hub_list_records_asked_and_hangs_up_on_file_read() {
 
     // Other RPCs complete while the Hub list is held.
     let contents = client.call(WorkspaceFileRead { id: ws.clone(), path: "src/lib.rs".into() }).unwrap();
-    assert!(matches!(contents, protocol::model::FileContents::Text { ref text, .. } if text == "fn main() {}\n"));
+    assert!(
+        matches!(contents.contents, protocol::model::FileContents::Text { ref text, .. } if text == "fn main() {}\n")
+    );
     assert_eq!(asked.count("workspace_file_read"), 1);
 
     held.let_go();
@@ -334,4 +336,20 @@ fn seeded_waits_revised_proposals_and_github_sent_survive_real_hub_reads() {
         )
     });
     assert!(has_wait_read, "expected seeded WaitRead observation");
+}
+
+#[test]
+fn a_worktree_s_file_reads_as_ignored_only_where_a_test_says_git_ignores_it() {
+    let hub = TestHub::new();
+    let ws = hub.workspace(&hub.project("signals"), "ledger");
+    hub.update_all_files(|files| {
+        files.worktree_texts.write("src/lib.rs", "fn main() {}\n");
+        files.worktree_texts.write(".context/notes.md", "kept out\n");
+        files.ignored_files.insert(".context/notes.md".into());
+    });
+    let client = hub.connect("test").unwrap();
+    let ignored = |path: &str| client.call(WorkspaceFileRead { id: ws.clone(), path: path.into() }).unwrap().ignored;
+
+    assert!(ignored(".context/notes.md"));
+    assert!(!ignored("src/lib.rs"));
 }

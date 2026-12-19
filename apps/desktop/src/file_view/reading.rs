@@ -136,7 +136,12 @@ impl FileView {
         cx.spawn(async move |this, cx| {
             let file = WorkspaceFileRead { id: id.clone(), path: path.to_string() };
             let reading = hub.clone();
-            let contents = cx.background_spawn(async move { reading.call(file) }).await;
+            let read = cx.background_spawn(async move { reading.call(file) }).await;
+            if let Ok(file) = &read {
+                let ignored = file.ignored;
+                let _ = this.update(cx, |t, cx| t.said_ignored(asked.read, ignored, cx));
+            }
+            let contents = read.map(|file| file.contents);
             let version = contents.as_ref().ok().and_then(FileContents::version).cloned();
             match what_it_gives(contents) {
                 Read::Lost => {

@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use protocol::attachment::AttachmentBytes;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     ByteRange, ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff, FileDiffBody,
     FileOpened, FilePage, FilePages, FilePatched, FileRange, GitDiff, LineCounts, MAX_TEXT_BYTES, OpenedText, PageLine,
-    TextHash, WorktreeFiles,
+    TextHash, WorktreeFile, WorktreeFiles,
 };
 
 use crate::{WorkerReads, WorktreeTexts};
@@ -18,6 +18,8 @@ pub struct WorktreeFilesState {
     pub worktree_folders: HashMap<String, WorktreeFiles>,
     pub worktree_files: HashMap<String, FileContents>,
     pub worktree_texts: WorktreeTexts,
+    /// The worktree's files a read says git ignores.
+    pub ignored_files: HashSet<String>,
     pub worktree_videos: HashMap<String, Vec<u8>>,
     pub base_files: HashMap<String, FileContents>,
     pub diff: Option<GitDiff>,
@@ -72,12 +74,14 @@ impl WorktreeFilesState {
         Ok(WorktreeFiles { paths, folders, truncated: false })
     }
 
-    pub(crate) fn file_read(&self, path: &str) -> Result<FileContents, ApiError> {
-        if let Some(text) = self.worktree_texts.read(path)? {
-            return Ok(text);
-        }
-        let file = self.worktree_files.get(path).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such file"))?;
-        Ok(self.worktree_texts.read_from_world(file.clone()))
+    pub(crate) fn file_read(&self, path: &str) -> Result<WorktreeFile, ApiError> {
+        let contents = if let Some(text) = self.worktree_texts.read(path)? {
+            text
+        } else {
+            let missing = || ApiError::new(ErrorCode::NotFound, "no such file");
+            self.worktree_texts.read_from_world(self.worktree_files.get(path).ok_or_else(missing)?.clone())
+        };
+        Ok(WorktreeFile { contents, ignored: self.ignored_files.contains(path) })
     }
 
     pub(crate) fn file_patch(&self, path: &str, hunks: &str, made_from: &TextHash) -> Result<FilePatched, ApiError> {

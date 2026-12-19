@@ -274,8 +274,9 @@ impl ImageDiff {
                     None => Some(Side::Absent),
                     Some(path) => side(hub.call(WorkspaceFileReadAt { id: id.clone(), commit: base, path }), shown.0),
                 };
-                let after =
-                    after.map_or(Some(Side::Absent), |path| side(hub.call(WorkspaceFileRead { id, path }), shown.1));
+                let after = after.map_or(Some(Side::Absent), |path| {
+                    side(hub.call(WorkspaceFileRead { id, path }).map(|file| file.contents), shown.1)
+                });
                 (before, after)
             });
             let (before, after) = sides.await;
