@@ -19,8 +19,8 @@ impl Finder {
         Self { conn, corpus: Corpus::default(), emptied: watch::Sender::new(0) }
     }
 
-    /// Deleting an event frees its index row for another message, so whoever deletes one holds the finder from before
-    /// the commit until this returns.
+    /// Deleting an event frees its index row for another message, so whoever deletes or rewrites one calls this once
+    /// it's written.
     pub(in crate::store) fn forget(&mut self) {
         self.corpus.empty();
         self.emptied.send_modify(|emptied| *emptied += 1);
