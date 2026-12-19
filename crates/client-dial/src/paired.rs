@@ -219,15 +219,15 @@ mod tests {
                 read = read_frame(&mut recv) => read.unwrap(),
                 _ = peer.accept_bi() => panic!("client opened a stream without agreement"),
             };
-            assert_eq!(call["request"], json!({"method":"repo_list"}));
+            assert_eq!(call["request"], json!({"method":"device_list"}));
             assert!(call["id"].is_u64());
-            let reply = json!({"frame":"reply", "id":call["id"], "response":{"result":"repos", "repos":[]}});
+            let reply = json!({"frame":"reply", "id":call["id"], "response":{"result":"devices", "devices":[]}});
             write_frame(&mut send, &reply).await.unwrap();
             peer.closed().await;
         };
         let serving = tokio::spawn(tokio::time::timeout(WITHIN, exchange));
         let client = connect(&paired, &key, Route::Any, "test").unwrap();
-        assert!(client.project_list().unwrap().is_empty());
+        assert!(client.device_list().unwrap().is_empty());
         drop(client);
         serving.await.unwrap().expect("the client finished its numbered call");
     }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::{
     ApiError, ClientRequest, ErrorCode, Incoming, accounts, admin, agent, attachments, comments, conversation, drafts,
-    files, github_accounts, github_apps, log, new_workspace, queue, records, references, sessions, tool_server_saves,
+    files, github_accounts, github_apps, log, new_workspace, queue, references, sessions, tool_server_saves,
     tool_servers, tool_sign_ins, waits, workspaces,
 };
 use protocol::model::ByteRange;
@@ -117,21 +117,14 @@ async fn perform<T: protocol::client::Respond>(
         R::ReadBuildLog(asked, reply) => reply(protocol::client::machines::BuildLog {
             text: hub.blocking(move |store| store.image_log(&asked.project, &asked.image)).await?,
         }),
-        R::RepoAdd(records::RepoAdd { path }, reply) => reply(hub.repo_add(path).await?),
-        R::RepoAddLinked(records::RepoAddLinked { repository }, reply) => reply(hub.repo_add_linked(repository).await?),
         R::ListRepositoryOwners(asked, reply) => reply(if asked.include_github {
             hub.repository_owners().await?
         } else {
             protocol::client::github_repositories::RepositoryOwners { owners: vec![] }
         }),
         R::GithubRepositoryList(asked, reply) => reply(hub.github_repository_list(asked).await?),
-        R::RepoList(reply) => reply(hub.project_list().await?),
         R::ModelsFor(asked, reply) => reply(hub.models_for(asked).await?),
         R::AgentList(reply) => reply(admin::Agents { agents: hub.agent_list() }),
-        R::WorkspaceCreate(asked, reply) => reply(hub.make_workspace_on(asked, None).await?),
-        R::WorkspaceList(workspaces::WorkspaceList { include_archived }, reply) => {
-            reply(workspaces::Workspaces { workspaces: hub.workspace_list(include_archived).await? })
-        }
         R::WorkspaceArchive(workspaces::WorkspaceArchive { id, force }, reply) => {
             reply(hub.workspace_archive(id, force).await?)
         }
@@ -143,8 +136,6 @@ async fn perform<T: protocol::client::Respond>(
         R::WorkspaceRegenerateTitle(workspaces::WorkspaceRegenerateTitle { id }, reply) => {
             reply(hub.workspace_regenerate_title(id).await?)
         }
-        R::WorkspaceStatus(workspaces::WorkspaceStatus { id }, reply) => reply(hub.workspace_status(id).await?),
-        R::WorkspaceDiff(workspaces::WorkspaceDiff { id }, reply) => reply(hub.workspace_diff(id).await?),
         R::WorkspaceFileDiff(asked, reply) => reply(hub.workspace_file_diff(asked).await?),
         R::WorkspaceFiles(files::WorkspaceFiles { id }, reply) => reply(hub.workspace_files(id).await?),
         R::WorkspaceFolderRead(files::WorkspaceFolderRead { id, path }, reply) => {
@@ -170,17 +161,11 @@ async fn perform<T: protocol::client::Respond>(
         R::WorkspaceRerunSetup(workspaces::WorkspaceRerunSetup { id }, reply) => {
             reply(hub.workspace_rerun_setup(id).await?)
         }
-        R::WorkspacePullRequest(workspaces::WorkspacePullRequest { id }, reply) => {
-            reply(workspaces::PullRequestReply { pull_request: hub.workspace_pull_request(id).await? })
-        }
         R::ReferencesRead(references::ReferencesRead { workspace, references }, reply) => {
             reply(references::References { references: hub.references_read(&workspace, references).await? })
         }
         R::CommentAdd(comments::CommentAdd { workspace_id, path, side, line, text, client_request_id }, reply) => {
             reply(hub.comment_add(workspace_id, path, side, line, text, client_request_id).await?)
-        }
-        R::CommentList(comments::CommentList { workspace_id }, reply) => {
-            reply(comments::Comments { comments: hub.comment_list(workspace_id).await? })
         }
         R::CommentEdit(comments::CommentEdit { id, text }, reply) => reply(hub.comment_edit(id, text).await?),
         R::CommentDelete(comments::CommentDelete { id }, reply) => {
@@ -193,10 +178,6 @@ async fn perform<T: protocol::client::Respond>(
         R::SessionEnsure(sessions::SessionEnsure { workspace_id, agent: kind }, reply) => {
             reply(hub.session_ensure(workspace_id, kind).await?)
         }
-        R::SessionList(sessions::SessionList { workspace_id }, reply) => {
-            reply(sessions::Sessions { sessions: hub.session_list(workspace_id).await? })
-        }
-        R::SessionGet(sessions::SessionGet { id }, reply) => reply(hub.session_get(id).await?),
         R::SessionRead(log::SessionRead { id, from_seq, limit, max_bytes, include_raw }, reply) => {
             reply(hub.session_read(id, from_seq, limit, max_bytes, include_raw).await?)
         }

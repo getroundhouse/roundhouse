@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use protocol::client::records::{ProjectList, Projects};
+use protocol::client::records::{CheckProjectFolder, ProjectFolder};
 use protocol::client::subscriptions::Subject;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
 use protocol::model::{ChangedFileAt, FileDiff, FileDiffBody, FileVersion};
@@ -12,7 +12,11 @@ use crate::link::{Link, LinkState, Waits};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, DraftChange, Hub, NotTaken, Opening, View, Written};
 
-/// Lists its records once `list` is sent something, and has no repositories.
+fn folder() -> ProjectFolder {
+    ProjectFolder { path: "/r".into(), has_address: false, state: None, github: None }
+}
+
+/// Lists its records once `list` is sent something, and answers a folder check.
 fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
@@ -23,23 +27,20 @@ fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection
                 listing(subscribe)
             };
         }
-        if request != ClientRequest::RepoList {
+        if !matches!(request, ClientRequest::CheckProjectFolder(_)) {
             return doesnt_know();
         }
-        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Projects {
-            repositories: vec![],
-            projects: Vec::new(),
-        }))))
+        Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::ProjectFolder(folder()))))
     });
     (stand_in_hub::connect_at(socket, "test").unwrap(), heard)
 }
 
-/// Goes when it's asked for its repositories, which a test asks for to lose the connection.
+/// Goes when it's asked to check a folder, which a test asks for to lose the connection.
 fn hub_that_goes_when_asked(socket: &Path) -> (Connection, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
             listing(subscribe)
-        } else if request == ClientRequest::RepoList {
+        } else if matches!(request, ClientRequest::CheckProjectFolder(_)) {
             Does::HangsUp
         } else {
             doesnt_know()
@@ -75,16 +76,16 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let chat = hub.open_session(&protocol::fixtures::session("s"), View::Own);
     let round_catching_up = hub.round();
 
-    let while_catching_up = hub.ask(ProjectList).wait();
+    let while_catching_up = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
     let prompt_while_catching_up = chat.start_sending(Written::new(Prompt::new("hello"))).wait();
-    let once_kept_while_catching_up = hub.ask_once_kept(ProjectList).wait();
+    let once_kept_while_catching_up = hub.ask_once_kept(CheckProjectFolder { path: "/r".into() }).wait();
     let file = hub.open_file(&"w".into(), &"c".into(), "f");
     waiting::thread::until(TIMEOUT, "the file never failed", || {
         file.read(|opening| matches!(opening, Opening::Failed))
     });
     list.send(()).unwrap();
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
-    let once_caught_up = hub.ask(ProjectList).wait();
+    let once_caught_up = hub.ask(CheckProjectFolder { path: "/r".into() }).wait();
 
     assert!(matches!(while_catching_up, Err(ClientError::Disconnected)), "{while_catching_up:?}");
     assert!(matches!(once_kept_while_catching_up, Err(ClientError::Disconnected)), "{once_kept_while_catching_up:?}");
@@ -93,9 +94,9 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
         panic!("the prompt wasn't handed back: {prompt_while_catching_up:?}")
     };
     assert_eq!(prompt.text, "hello");
-    assert_eq!(once_caught_up.unwrap(), Projects { repositories: vec![], projects: Vec::new() });
+    assert_eq!(once_caught_up.unwrap(), folder());
     let heard: Vec<ClientRequest> = heard.try_iter().collect();
-    let asked = heard.iter().filter(|request| **request == ClientRequest::RepoList).count();
+    let asked = heard.iter().filter(|request| matches!(request, ClientRequest::CheckProjectFolder(_))).count();
     assert_eq!(asked, 1, "only what was asked once it had caught up was sent");
     assert!(!heard.iter().any(|request| matches!(request, ClientRequest::SessionPrompt(_))), "the prompt was sent");
     assert_ne!(hub.round(), round_catching_up, "a connection that has caught up is a new round");
@@ -109,11 +110,8 @@ fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
     let heard = stand_in_hub::listen(&socket, move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
             listing(subscribe)
-        } else if request == ClientRequest::RepoList {
-            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Projects {
-                repositories: vec![],
-                projects: Vec::new(),
-            }))))
+        } else if matches!(request, ClientRequest::CheckProjectFolder(_)) {
+            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::ProjectFolder(folder()))))
         } else if matches!(request, ClientRequest::WorkspaceCommentDraft(_)) {
             Does::After(kept.clone(), Box::new(doesnt_know()))
         } else {
@@ -128,13 +126,13 @@ fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
     let comment_draft = |request: &ClientRequest| matches!(request, ClientRequest::WorkspaceCommentDraft(_));
     waiting::thread::until(TIMEOUT, "what's typed never went", || heard.try_iter().any(|r| comment_draft(&r)));
 
-    let asked = hub.ask_once_kept(ProjectList);
+    let asked = hub.ask_once_kept(CheckProjectFolder { path: "/r".into() });
     waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
-    let before = heard.try_iter().filter(|request| *request == ClientRequest::RepoList).count();
+    let before = heard.try_iter().filter(|request| matches!(request, ClientRequest::CheckProjectFolder(_))).count();
     keep.send(()).unwrap();
 
     assert_eq!(before, 0, "asked before what's typed was kept");
-    assert_eq!(asked.wait().unwrap(), Projects { repositories: vec![], projects: Vec::new() });
+    assert_eq!(asked.wait().unwrap(), folder());
 }
 
 #[test]
@@ -153,7 +151,7 @@ fn what_is_opened_from_the_hub_follows_on_each_connection() {
     link.connect_now();
     followed(&first_heard, "the first connection");
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
-    drop(hub.ask(ProjectList));
+    drop(hub.ask(CheckProjectFolder { path: "/r".into() }));
 
     followed(&second_heard, "the second connection");
     waiting::thread::until(TIMEOUT, "never followed there", || open.connected());
@@ -171,7 +169,7 @@ fn a_hub_is_on_this_machine_as_its_newest_connection_said_once_that_has_gone() {
     link.connect_now();
     waiting::thread::until(TIMEOUT, "never caught up", || hub.caught_up());
 
-    drop(hub.ask(ProjectList));
+    drop(hub.ask(CheckProjectFolder { path: "/r".into() }));
 
     waiting::thread::until(TIMEOUT, "the connection never went", || !hub.caught_up());
     assert!(!before_any, "nothing says where it is before a connection");

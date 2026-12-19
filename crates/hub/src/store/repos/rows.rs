@@ -123,6 +123,7 @@ pub(crate) struct ProjectNames {
 
 impl Store {
     /// Adding one whose checkout is there already returns the first record, whose address is then to be read again.
+    #[cfg(any(test, feature = "testing"))]
     pub fn add_project(
         &self,
         id: &ProjectId,

@@ -83,7 +83,7 @@ impl Restarted {
             count(&read_all(&self.client, &self.session), taken(self.alpha)) > 0
         });
         wait_until("the chat to be idle", || {
-            self.client.session_get(&self.session).unwrap().status == SessionStatus::Idle
+            test_hub::listed_session(&self.client, &self.session).status == SessionStatus::Idle
         });
         let events = read_all(&self.client, &self.session);
         assert_eq!(count(&events, taken(self.alpha)), 1, "the agent took the prompt once: {events:#?}");
@@ -98,7 +98,7 @@ impl Restarted {
             assistant_text(&read_all(&self.client, &self.session)).ends_with("queued")
         });
         wait_until("the chat to be idle again", || {
-            self.client.session_get(&self.session).unwrap().status == SessionStatus::Idle
+            test_hub::listed_session(&self.client, &self.session).status == SessionStatus::Idle
         });
         self.client.session_compact(&self.session, None).expect("compacting works");
         let _ = &self.daemon;

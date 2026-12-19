@@ -73,7 +73,7 @@ fn an_agent_on_another_machine_runs_under_the_login_the_hub_holds_and_its_chat_n
     client.session_prompt(&session.id, "env:CLAUDE_CODE_OAUTH_TOKEN", None).unwrap();
     let text = assistant_text(&wait_for_turn_end(&client, &session.id, 1));
     wait_until("the chat to name the login's account, and the account what its agent heard of its limits", || {
-        client.session_get(&session.id).unwrap().account.as_ref() == Some(&connected.id)
+        test_hub::listed_session(&client, &session.id).account.as_ref() == Some(&connected.id)
             && !limits_of(&client, &connected.id).is_empty()
     });
 
@@ -103,7 +103,7 @@ fn an_agent_left_running_under_a_held_login_is_still_filed_under_it_once_the_hub
 
     let launches = events.iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(launches, 1, "the agent the last hub launched carried on");
-    assert_eq!(client.session_get(&session.id).unwrap().account, Some(connected.id));
+    assert_eq!(test_hub::listed_session(&client, &session.id).account, Some(connected.id));
     assert_eq!(client.records().unwrap().accounts.len(), 1, "no account but the login's");
     assert!(!asked_under_a_token(&daemon), "nothing asked the CLI whose the token is");
 }
@@ -131,7 +131,7 @@ fn a_token_connected_to_the_hub_is_in_its_file_for_it_alone_once_its_used_and_th
     let (workspace, chat) = daemon.workspace(&client);
     client.session_prompt(&chat.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &chat.id, 1);
-    let is_the_logins = || client.session_get(&chat.id).unwrap().account.as_ref() == Some(&account.id);
+    let is_the_logins = || test_hub::listed_session(&client, &chat.id).account.as_ref() == Some(&account.id);
     wait_until("the chat to name the login's account", is_the_logins);
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
     let filled = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("filled")).unwrap();

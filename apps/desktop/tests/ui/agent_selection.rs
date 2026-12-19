@@ -83,8 +83,12 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
         );
         let chosen = ui.active_chat();
         let (model, effort) = case.starts_on;
-        assert_eq!(on(&client.session_get(&chosen).unwrap()), (agent, model, effort), "{agent:?}: the new chat");
-        assert_eq!(client.session_get(&claude).unwrap().agent, AgentKind::Claude, "{agent:?}: the first chat's kept");
+        assert_eq!(on(&test_hub::listed_session(&client, &chosen)), (agent, model, effort), "{agent:?}: the new chat");
+        assert_eq!(
+            test_hub::listed_session(&client, &claude).agent,
+            AgentKind::Claude,
+            "{agent:?}: the first chat's kept"
+        );
         for picked in &case.picked {
             pick(&mut ui, picked, agent);
         }
@@ -95,7 +99,7 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
             ui.open_chats().len() == before.0 + 2 && ui.active_chat() != chosen
         });
         let (model, effort) = case.left_on;
-        let next = client.session_get(&ui.active_chat()).unwrap();
+        let next = test_hub::listed_session(&client, &ui.active_chat());
         assert_eq!(on(&next), (agent, model, effort), "{agent:?}: the keyboard's chat keeps what was picked");
     }
 }
@@ -283,7 +287,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     ui.pick_item("new-workspace-agent", "Codex");
     ui.wait("a failed model lookup", |ui| ui.texts_shown().contains("Retry"));
     assert_eq!(ui.dialog_text(), "read the project");
-    assert!(client.workspace_list(true).unwrap().is_empty());
+    assert!(client.records().unwrap().workspaces.is_empty());
     repaired.store(true, Ordering::SeqCst);
     ui.click("load-models");
     ui.wait("models from the repaired CLI", |ui| ui.has("new-workspace-model"));
@@ -296,7 +300,7 @@ fn discovery_can_be_retried_before_the_first_workspace(cx: &mut TestAppContext) 
     check.let_go();
     ui.click("new-workspace-create");
     ui.wait_for_a_new_workspace(0);
-    let session = client.session_get(&ui.active_chat()).unwrap();
+    let session = test_hub::listed_session(&client, &ui.active_chat());
     assert_eq!(session.model.as_str(), "orchard");
     assert_eq!(session.effort.as_str(), Some("deep"));
 }

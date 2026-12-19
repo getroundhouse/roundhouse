@@ -4,7 +4,7 @@
 use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientRequest, ClientResponse, HubFrame, HubNotice, Outcome, Request, comments, drafts,
-    records, sessions, workspaces,
+    sessions, workspaces,
 };
 use protocol::model::{DiffSide, GithubRepositoryName, IssueNumber, NewWorkspaceDraftToKeep, ReferenceAsk};
 
@@ -32,12 +32,7 @@ fn follows() -> Subscribe {
 fn asked() -> Vec<ClientRequest> {
     let draft = NewWorkspaceDraftToKeep { text: "Next".into(), ..NewWorkspaceDraftToKeep::default() };
     vec![
-        records::ProjectList.into_request(),
-        workspaces::WorkspaceList { include_archived: true }.into_request(),
         workspaces::WorkspaceRename { id: "w".into(), title: "Renamed".into() }.into_request(),
-        comments::CommentList { workspace_id: "w".into() }.into_request(),
-        sessions::SessionGet { id: "s".into() }.into_request(),
-        sessions::SessionList { workspace_id: "w".into() }.into_request(),
         sessions::SessionRename { id: "s".into(), title: "Named".into() }.into_request(),
         drafts::NewWorkspaceDraftKeep { draft }.into_request(),
         terminal_in_w("t2").into_request(),
@@ -81,18 +76,7 @@ async fn every_record_a_reply_or_a_frame_carries_has_a_revision() {
     };
     client.until("each change", told).await;
 
-    let carrying = [
-        "Comment",
-        "Repos",
-        "Workspaces",
-        "Workspace",
-        "Comments",
-        "Session",
-        "Sessions",
-        "Session",
-        "NewWorkspaceDraft",
-        "Terminal",
-    ];
+    let carrying = ["Comment", "Workspace", "Session", "NewWorkspaceDraft", "Terminal"];
     assert_eq!(replies, carrying, "each carries a record, or a list of them");
     let listed = client.sent.iter().filter(|frame| matches!(frame, HubFrame::Listed { .. })).count();
     assert_eq!(listed, 4, "the hub's, the workspace's, the session's and the reference's lists");

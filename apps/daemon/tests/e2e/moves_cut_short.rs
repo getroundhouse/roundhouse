@@ -63,7 +63,7 @@ fn an_archive_cut_short_with_the_worktree_still_there_leaves_the_workspace_ready
     assert_eq!(worker_of(&daemon, &client, &made.id), archiving, "settled by the worker that was archiving it");
 
     go.open();
-    let session = client.session_list(&made.id).unwrap().remove(0);
+    let session = test_hub::listed_sessions(&client, &made.id).remove(0);
     client.session_prompt(&session.id, "say:still here", None).unwrap();
     assert_eq!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)), "still here");
     assert_eq!(client.workspace_archive(&made.id, false).unwrap().status, WorkspaceStatus::Archived);

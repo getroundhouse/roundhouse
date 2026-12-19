@@ -47,7 +47,7 @@ fn answered(events: &[SessionEvent]) -> Vec<Answered> {
 fn last_active(client: &Connection, chat: &Session, events: &[SessionEvent]) -> [Option<i64>; 3] {
     let prompted = events.iter().rev().find(|event| matches!(event.body, EventBody::UserPrompt { .. }));
     [
-        client.session_get(&chat.id).unwrap().user_active_at_ms,
+        test_hub::listed_session(client, &chat.id).user_active_at_ms,
         workspace(client, &chat.workspace_id).user_active_at_ms,
         prompted.map(|event| event.ts_ms),
     ]

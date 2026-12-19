@@ -39,7 +39,7 @@ fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conver
 
     daemon.start_hub();
     let client = daemon.client();
-    let recovered = client.session_get(&session.id).unwrap();
+    let recovered = test_hub::listed_session(&client, &session.id);
     assert_eq!(recovered.status, SessionStatus::Interrupted);
     let events = read_all(&client, &session.id);
     assert_gapless(&events);
@@ -216,7 +216,7 @@ fn the_next_hub_waits_for_a_worker_the_last_one_left_still_stopping_and_recovers
     let client = daemon.client();
     assert!(is_alive(worker_pid), "the next hub ended a worker that wasn't gone");
     assert_eq!(
-        client.session_get(&session.id).unwrap().status,
+        test_hub::listed_session(&client, &session.id).status,
         SessionStatus::Running,
         "the next hub interrupted the session before its worker was gone"
     );
@@ -278,7 +278,7 @@ fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
     assert!(!events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. })));
 
     // It's in the log, but not the running agent's status or text, for a client watching or one starting now.
-    assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Running);
+    assert_eq!(test_hub::listed_session(&client, &session.id).status, SessionStatus::Running);
     assert!(is_alive(second));
     assert_eq!(follower.tail_text(), "still writing");
     let joining = client.follow_session(&session.id, Seq::new(1)).unwrap();

@@ -52,7 +52,7 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
         waiting::thread::for_what_mustnt_happen(Duration::from_millis(10));
     }
     assert_eq!(ui.open_chats().len(), 1, "a new workspace has one chat open");
-    assert_eq!(client.session_list(&workspace).unwrap().len(), 1, "and one on the hub");
+    assert_eq!(test_hub::listed_sessions(&client, &workspace).len(), 1, "and one on the hub");
     let first = ui.active_chat();
 
     ui.press("secondary-t");
@@ -161,7 +161,7 @@ fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppCo
     let replacement = ui.open_chats()[0].clone();
     ui.wait("it to show", |ui| ui.active_chat() == replacement && ui.transcript().is_some());
     assert_eq!(ui.assistant_text(), "");
-    assert!(client.session_get(&first).unwrap().closed_at_ms.is_some());
+    assert!(test_hub::listed_session(&client, &first).closed_at_ms.is_some());
 
     ui.pick("closed-chats", 0);
     ui.wait("it to come back", |ui| ui.active_chat() == first && ui.assistant_text().contains("keep this"));
@@ -169,7 +169,7 @@ fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppCo
     ui.paste_text("recall");
     ui.press("enter");
     ui.wait_idle_with("the agent to remember", |text| text.contains("I have seen: say:keep this"));
-    assert_eq!(client.session_list(&workspace).unwrap().len(), 2);
+    assert_eq!(test_hub::listed_sessions(&client, &workspace).len(), 2);
 }
 
 #[gpui_kit::test]
@@ -188,7 +188,7 @@ fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppC
     ui.wait("it to go", |ui| ui.open_chats() == [first.clone(), third.clone()]);
     ui.wait("the chat after it to show", |ui| ui.active_chat() == third);
     assert!(!ui.visible("closed-chats"), "there's nothing to reopen");
-    let listed = || client.session_list(&workspace).unwrap().into_iter().map(|s| s.id).collect::<Vec<_>>();
+    let listed = || test_hub::listed_sessions(&client, &workspace).into_iter().map(|s| s.id).collect::<Vec<_>>();
     assert_eq!(listed(), [first.clone(), third.clone()]);
 
     ui.close_from_tab(&first);

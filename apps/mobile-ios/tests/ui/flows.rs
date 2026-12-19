@@ -186,7 +186,7 @@ fn starts_a_workspace_on_the_provider_chosen_and_opens_its_chat(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut TestAppContext) {
-    use protocol::client::records::{AddTo, ProjectAdd, ProjectList, RepositoryChoice};
+    use protocol::client::records::{AddTo, ProjectAdd, RepositoryChoice};
     let hub = TestHub::scripted();
     let client = hub.connect("desktop").unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -202,7 +202,7 @@ fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut T
         clones: None,
     };
     let project = client.call(plan).unwrap().added.unwrap();
-    let listed = client.call(ProjectList).unwrap();
+    let listed = client.records().unwrap();
     let web = listed.repositories.iter().find(|r| r.name == "web").unwrap();
     let mut phone = Phone::open_on(cx, &hub);
     phone.wait("the connection", |phone| phone.is_connected());

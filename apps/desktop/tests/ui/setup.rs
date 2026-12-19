@@ -12,7 +12,7 @@ fn a_failed_setup_is_shown_with_its_log_and_can_be_run_again(cx: &mut TestAppCon
     // Fails until the file it's looking for exists.
     let flag = daemon.dir.path().join("may-succeed");
     commit_settings(&daemon, &format!("[scripts]\nsetup = \"echo from-the-script; test -f {}\"\n", flag.display()));
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();
@@ -40,7 +40,7 @@ fn a_failed_setup_is_shown_with_its_log_and_can_be_run_again(cx: &mut TestAppCon
 fn a_setup_cut_off_by_the_hub_crashing_shows_as_failed_after_it_comes_back(cx: &mut TestAppContext) {
     let daemon = TestDaemon::quick_to_find_hub_gone();
     commit_settings(&daemon, "[scripts]\nsetup = \"sleep 60\"\n");
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();
@@ -58,7 +58,7 @@ fn a_setup_cut_off_by_the_hub_crashing_shows_as_failed_after_it_comes_back(cx: &
 fn setup_can_be_stopped_from_the_app(cx: &mut TestAppContext) {
     let daemon = TestDaemon::new();
     commit_settings(&daemon, "[scripts]\nsetup = \"sleep 300\"\n");
-    daemon.client().repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, &daemon);
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();

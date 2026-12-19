@@ -17,6 +17,7 @@ mod integrations;
 mod laws;
 mod observing;
 mod pipe;
+mod project_fixtures;
 mod runtime;
 mod settings;
 mod stand_ins;
@@ -35,6 +36,9 @@ pub use hub::{
     ToolServerWants,
 };
 pub use integrations::{GhHandle, HeldWorker, PairingHandle, SshHandle};
+pub use project_fixtures::{
+    active_workspaces, add_checkout, create_workspace, listed_comments, listed_session, listed_sessions,
+};
 pub use protocol::fixtures::events;
 pub use runtime::live_tasks;
 pub use settings::{AccountsHandle, GithubHandle};

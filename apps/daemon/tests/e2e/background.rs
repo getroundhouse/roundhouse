@@ -21,7 +21,7 @@ fn work_left_in_the_background_keeps_the_agent_at_work_until_it_finishes() {
 
     // An update waits on it, what it said is a reply, and its record says what's running.
     assert_eq!(client.hub_status().unwrap().running_sessions, 1);
-    let waiting = client.session_get(&session.id).unwrap();
+    let waiting = test_hub::listed_session(&client, &session.id);
     assert!(waiting.has_reply());
     let described: Vec<_> = waiting.background_tasks.iter().map(|t| (t.description.clone(), t.kind)).collect();
     assert_eq!(described, [(Some(format!("Wait for {}", done.display())), TaskKind::Command)]);
@@ -31,7 +31,7 @@ fn work_left_in_the_background_keeps_the_agent_at_work_until_it_finishes() {
     let events = wait_for_turn_end(&client, &session.id, 2);
     assert!(assistant_text(&events).ends_with(&format!("finished {}", done.display())), "{}", assistant_text(&events));
     assert!(events.iter().any(|e| matches!(&e.body, EventBody::AgentTasks { tasks, .. } if tasks.is_empty())));
-    let finished = client.session_get(&session.id).unwrap();
+    let finished = test_hub::listed_session(&client, &session.id);
     assert!(finished.reply_seq > waiting.reply_seq, "{} after {}", finished.reply_seq, waiting.reply_seq);
     assert_eq!(finished.status, SessionStatus::Idle);
     assert!(finished.background_tasks.is_empty());
@@ -48,7 +48,7 @@ fn several_tasks_ending_together_leave_the_chat_idle_with_none_listed() {
     let (_, session) = daemon.workspace(&client);
     let files = Vec::from_fn(5, |at| daemon.path(&format!("done-{at}")));
     let each: Vec<_> = files.iter().map(|file| format!("background:{}", file.display())).collect();
-    let now = || client.session_get(&session.id).unwrap();
+    let now = || test_hub::listed_session(&client, &session.id);
     client.session_prompt(&session.id, &each.join("; "), None).unwrap();
     wait_until("the turn to end with five left going", || {
         let session = now();
@@ -80,7 +80,7 @@ fn stopping_the_hub_with_work_in_the_background_interrupts_it() {
     daemon.start_hub();
 
     // The agent said it would carry on when its work finished, and that work went with it.
-    let recovered = daemon.client().session_get(&session.id).unwrap();
+    let recovered = test_hub::listed_session(&daemon.client(), &session.id);
     assert_eq!(recovered.status, SessionStatus::Interrupted);
     assert!(recovered.background_tasks.is_empty());
 }
@@ -102,7 +102,7 @@ fn an_agent_gone_with_its_hub_with_work_in_the_background_is_interrupted() {
     wait_until("the agent to stop", || !is_alive(agent));
     daemon.start_hub();
 
-    let recovered = daemon.client().session_get(&session.id).unwrap();
+    let recovered = test_hub::listed_session(&daemon.client(), &session.id);
     assert_eq!(recovered.status, SessionStatus::Interrupted);
     assert!(recovered.background_tasks.is_empty(), "the agent took its work with it");
 }

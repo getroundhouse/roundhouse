@@ -31,18 +31,18 @@
 //! update their copies whichever way it arrived. A handler never chooses the encoding.
 //!
 //! ```
-//! use protocol::client::comments::Comments;
+//! use protocol::client::workspaces::SetupLog;
 //! use protocol::client::{ClientRequest, Incoming};
 //! use protocol::rpc::StreamReply;
 //!
 //! let request: ClientRequest =
-//!     protocol::frame::decode(br#"{"method":"comment_list","workspace_id":"w"}"#)?;
-//! let Incoming::CommentList(asked, reply) = request.dispatch::<StreamReply>() else {
+//!     protocol::frame::decode(br#"{"method":"workspace_setup_log","id":"w"}"#)?;
+//! let Incoming::WorkspaceSetupLog(asked, reply) = request.dispatch::<StreamReply>() else {
 //!     unreachable!()
 //! };
-//! assert_eq!(asked.workspace_id.as_str(), "w");
-//! let answer = reply(Comments { comments: Vec::new() });
-//! assert_eq!(StreamReply::encode(Ok(answer))?, b"{\"response\":{\"comments\":[]}}\n");
+//! assert_eq!(asked.id.as_str(), "w");
+//! let answer = reply(SetupLog { text: "ready".into() });
+//! assert_eq!(StreamReply::encode(Ok(answer))?, b"{\"response\":{\"text\":\"ready\"}}\n");
 //! # Ok::<(), serde_json::Error>(())
 //! ```
 //!
@@ -53,7 +53,7 @@
 //! use protocol::rpc::StreamReply;
 //!
 //! fn handle(request: ClientRequest) {
-//!     if let Incoming::CommentList(_, reply) = request.dispatch::<StreamReply>() {
+//!     if let Incoming::WorkspaceSetupLog(_, reply) = request.dispatch::<StreamReply>() {
 //!         reply(());
 //!     }
 //! }
@@ -186,8 +186,9 @@ pub(crate) use shared_responses;
 #[cfg(test)]
 mod tests {
     use crate::client::agent::SessionSend;
-    use crate::client::comments::{CommentAdd, CommentList};
+    use crate::client::comments::CommentAdd;
     use crate::client::subscriptions::{Subscribe, Subscribed};
+    use crate::client::workspaces::WorkspaceSetupLog;
     use crate::client::{ClientRequest, HubFrame, Request};
     use crate::model::DiffSide;
     use crate::prompt::Prompt;
@@ -205,9 +206,9 @@ mod tests {
 
     #[test]
     fn independent_calls_and_transfers_keep_their_priorities() {
-        let list = CommentList { workspace_id: "w".into() };
+        let log = WorkspaceSetupLog { id: "w".into() };
         let range = FileReadRange { path: "repo".into(), file: "file".into(), start: 0, length: 1 };
-        assert_eq!(list.into_request().route(), Route::Call);
+        assert_eq!(log.into_request().route(), Route::Call);
         assert_eq!(range.into_request().route(), Route::Transfer);
     }
 

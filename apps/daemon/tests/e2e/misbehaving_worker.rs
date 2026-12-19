@@ -56,18 +56,18 @@ fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
-    client.workspace_status(&workspace.id).unwrap();
+    client.workspace_files(&workspace.id).unwrap();
 
     let instruction = misbehave(&daemon, &workspace, "another-version");
     let client = ready_for_stand_ins(&mut daemon, client);
 
-    let err = client.workspace_status(&workspace.id).unwrap_err();
+    let err = client.workspace_files(&workspace.id).unwrap_err();
     assert!(err.to_string().contains("another version"), "{err}");
-    let err = client.workspace_status(&workspace.id).unwrap_err();
+    let err = client.workspace_files(&workspace.id).unwrap_err();
     assert!(err.to_string().contains("another version"), "the same error, not a stuck instance: {err}");
 
     std::fs::remove_file(instruction).unwrap();
-    client.workspace_status(&workspace.id).unwrap();
+    client.workspace_files(&workspace.id).unwrap();
     client.session_prompt(&session.id, "say:recovered", None).unwrap();
     assert!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)).ends_with("recovered"));
 }
@@ -84,13 +84,13 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
     misbehave(&daemon, &hung, "silent");
     misbehave(&daemon, &also_hung, "silent");
     let client = ready_for_stand_ins(&mut daemon, client);
-    client.workspace_status(&fine.id).unwrap();
+    client.workspace_files(&fine.id).unwrap();
 
     let (answered, answers) = std::sync::mpsc::channel();
     for id in [hung.id.clone(), also_hung.id.clone()] {
         let (paths, answered) = (daemon.paths(), answered.clone());
         std::thread::spawn(move || {
-            let answer = local_hub::connect_local(&paths, "test").unwrap().workspace_status(&id).map(drop);
+            let answer = local_hub::connect_local(&paths, "test").unwrap().workspace_files(&id).map(drop);
             let _ = answered.send((id, answer.map_err(|e| e.to_string())));
         });
     }
@@ -105,7 +105,7 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
     let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().hub_status().unwrap());
     assert!(status.is_some(), "hub status waited on one workspace's worker");
     let (paths, fine_id) = (daemon.paths(), fine.id.clone());
-    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_status(&fine_id).unwrap());
+    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_files(&fine_id).unwrap());
     assert!(status.is_some(), "another workspace waited on it");
     end_stand_ins(&mut daemon);
 }
@@ -121,7 +121,7 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
 
     let instruction = misbehave(&daemon, &hung, "silent");
     let (paths, hung_id) = (daemon.paths(), hung.id.clone());
-    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_status(&hung_id).map(drop));
+    let status = answer(move || local_hub::connect_local(&paths, "test").unwrap().workspace_files(&hung_id).map(drop));
 
     let err = status.expect("its start never gave up on it").unwrap_err();
     assert!(err.to_string().contains("didn't answer within"), "{err}");
@@ -129,7 +129,7 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     wait_until("the worker that never answered to be gone", || workers(&daemon).is_empty());
 
     std::fs::remove_file(instruction).unwrap();
-    client.workspace_status(&hung.id).unwrap();
+    client.workspace_files(&hung.id).unwrap();
 }
 
 /// The connection drops as the hub asks which agents the worker runs. What's checked is the hub's log until it carried
@@ -139,11 +139,11 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
     let mut daemon = TestDaemon::start_with(vec![worker::Timers::QUICK_TO_FIND_ONE_GONE.env()]);
     let client = daemon.client();
     let (workspace, _) = daemon.workspace(&client);
-    client.workspace_status(&workspace.id).unwrap();
+    client.workspace_files(&workspace.id).unwrap();
     let instruction = misbehave(&daemon, &workspace, "drops-when-asked-what-it-runs");
     let client = ready_for_stand_ins(&mut daemon, client);
     // The workspace's next worker is the stand-in, which answers as one running nothing.
-    let _ = client.workspace_status(&workspace.id);
+    let _ = client.workspace_files(&workspace.id);
     wait_until("the stand-in to be the worker", || client.hub_status().unwrap().workers == 1);
     drop(client);
 
@@ -174,11 +174,11 @@ fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() 
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, session) = daemon.workspace(&client);
-    client.workspace_status(&workspace.id).unwrap();
+    client.workspace_files(&workspace.id).unwrap();
     let instruction = misbehave(&daemon, &workspace, "older-and-quiet");
     let client = ready_for_stand_ins(&mut daemon, client);
     // The workspace's next worker is the stand-in, whose hello says nothing of what it holds.
-    let _ = client.workspace_status(&workspace.id);
+    let _ = client.workspace_files(&workspace.id);
     wait_until("the stand-in to be the worker", || client.hub_status().unwrap().workers == 1);
 
     std::fs::write(instruction.with_file_name("go-quiet"), "").unwrap();

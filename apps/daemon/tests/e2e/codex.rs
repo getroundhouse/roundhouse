@@ -38,8 +38,8 @@ fn a_codex_reroute_reaches_the_chat_and_a_client_reading_only_the_finished_turn(
     git(&daemon.repo(), &["add", "native-script.json"]);
     git(&daemon.repo(), &["commit", "-qm", "Codex script for discovery and the first request"]);
 
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
-    let workspace = client.workspace_create(&repo.id, None, None, None).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
+    let workspace = test_hub::create_workspace(&client, &repo.id).unwrap();
     let session = client.session_create(&workspace.id, AgentKind::Codex, Settings::default(), None).unwrap();
     client.session_prompt(&session.id, "read the project", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 1);

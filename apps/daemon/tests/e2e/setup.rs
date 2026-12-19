@@ -148,7 +148,7 @@ fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     daemon.start_hub();
     let client = daemon.client();
     assert_eq!(
-        client.workspace_list(false).unwrap().into_iter().find(|w| w.id == workspace.id).unwrap().setup,
+        test_hub::active_workspaces(&client).into_iter().find(|w| w.id == workspace.id).unwrap().setup,
         SetupStatus::Failed { code: None },
         "it never finished"
     );

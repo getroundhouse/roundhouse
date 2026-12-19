@@ -175,16 +175,21 @@ impl TestDaemon {
     }
 
     pub(crate) fn workspace(&self, client: &Connection) -> (Workspace, Session) {
-        self.workspace_with(client, Settings::default())
+        let repo = test_hub::add_checkout(client, &self.repo());
+        let draft = protocol::model::NewWorkspaceDraftToKeep {
+            project_id: Some(repo.id),
+            agent: Some(AgentKind::Claude),
+            ..Default::default()
+        };
+        let made = client.new_workspace_create(&draft, client_core::new_request_id()).unwrap();
+        (made.workspace, made.session)
     }
 
     pub(crate) fn workspace_planning(&self, client: &Connection) -> (Workspace, Session) {
-        self.workspace_with(client, in_mode(protocol::fixtures::plan_mode()))
-    }
-
-    pub(super) fn workspace_with(&self, client: &Connection, options: Settings) -> (Workspace, Session) {
-        let repo = client.repo_add(self.repo().to_str().unwrap()).unwrap();
-        let workspace = client.workspace_create(&repo.id, None, None, None).unwrap();
+        let (workspace, initial) = self.workspace(client);
+        // These tests start with plan mode already chosen in the chat's initial settings.
+        client.session_close(&initial.id).unwrap();
+        let options = in_mode(protocol::fixtures::plan_mode());
         let session = client.session_create(&workspace.id, AgentKind::Claude, options, None).unwrap();
         (workspace, session)
     }
@@ -272,7 +277,7 @@ pub(crate) fn read_all(client: &Connection, session_id: &SessionId) -> Vec<Sessi
 }
 
 pub(crate) fn wait_for_status(client: &Connection, session_id: &SessionId, status: SessionStatus) {
-    wait_until(&format!("session to be {status:?}"), || client.session_get(session_id).unwrap().status == status);
+    wait_until(&format!("session to be {status:?}"), || test_hub::listed_session(client, session_id).status == status);
 }
 
 pub(crate) fn wait_for_turn_end(client: &Connection, session_id: &SessionId, count: usize) -> Vec<SessionEvent> {
@@ -289,7 +294,7 @@ pub(crate) fn wait_for_turn_end_while_progressing<P: PartialEq>(
     wait_while_progressing(&format!("{count} turn(s) to end"), progress, || {
         events = read_all(client, session_id);
         let ended = events.iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
-        ended >= count && client.session_get(session_id).unwrap().status == SessionStatus::Idle
+        ended >= count && test_hub::listed_session(client, session_id).status == SessionStatus::Idle
     });
     events
 }
@@ -338,7 +343,7 @@ pub(crate) fn commit_settings(daemon: &TestDaemon, toml: &str) {
 }
 
 pub(crate) fn workspace(client: &Connection, id: &WorkspaceId) -> protocol::model::Workspace {
-    client.workspace_list(true).unwrap().into_iter().find(|w| &w.id == id).unwrap()
+    client.records().unwrap().workspaces.into_iter().find(|w| &w.id == id).unwrap()
 }
 
 /// Returns once the hub has looked for the workspace's pull request and recorded what it found, as a client sees it.

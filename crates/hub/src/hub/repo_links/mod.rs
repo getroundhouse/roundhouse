@@ -1,7 +1,7 @@
 //! Each project's link to its repository on GitHub is GitHub's ID for it, so a rename or a move to another owner
 //! changes what's read and leaves the link.
 
-mod adding;
+mod finding;
 mod linking;
 pub(crate) use linking::Passes;
 mod listing;

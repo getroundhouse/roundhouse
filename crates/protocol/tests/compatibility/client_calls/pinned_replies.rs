@@ -25,9 +25,7 @@ pinned! {
     "client_calls/projects.rs" => [ProjectFolder(_), RepositoryOwners(_), ProjectAddition(_), MachineInfo(_), BuildLog(_)],
     "client_calls/hub_settings.rs" => [HubSettings(_)],
     "client_calls/replies.rs" => [
-        Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Repos(_),
-        Agents(_), Workspace(_), Workspaces(_), GitStatus(_), GitDiff(_), SetupLog(_), PullRequest(_),
-        Comment(_), Comments(_), Session(_), Sessions(_), Events(_), PlacedEvents(_),
+        Hello(_), Ok, HubStatus(_), NewWorkspaceDraft(_), NewWorkspaceMade(_), Repo(_), Agents(_), Workspace(_), SetupLog(_), Comment(_), Session(_), Events(_), PlacedEvents(_),
         Prompts(_), Compactions(_), Found(_), PromptRecorded(_), Attachment(_), AttachmentData(_), AttachmentLocation(_),
         Account(_), GithubAccount(_), GithubSignIn(_), GhLogin(_), MachineLogins(_), GithubLoginTargets(_), WorktreeFiles(_), FileContents(_),
         FileOpened(_), FilePages(_), FileRange(_),

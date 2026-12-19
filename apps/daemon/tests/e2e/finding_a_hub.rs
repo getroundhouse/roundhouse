@@ -33,13 +33,13 @@ fn a_hub_started_with_every_signal_blocked_still_works() {
     daemon.hub = Some(command.spawn().unwrap().into());
     wait_until("the hub to accept connections", || local_hub::connect_local(&daemon.paths(), "test").is_ok());
     let client = daemon.client();
-    let repo = client.repo_add(daemon.repo().to_str().unwrap()).unwrap();
+    let repo = test_hub::add_checkout(&client, &daemon.repo());
 
     // On its own thread, because what this checks for is a hang.
     let (created, result) = std::sync::mpsc::channel();
     let creating = client.clone();
     std::thread::spawn(move || {
-        let _ = created.send(creating.workspace_create(&repo.id, None, None, None));
+        let _ = created.send(test_hub::create_workspace(&creating, &repo.id));
     });
     let workspace = result.recv_timeout(Duration::from_secs(20)).expect("creating a workspace hung").unwrap();
     assert_eq!(workspace.status, WorkspaceStatus::Ready);

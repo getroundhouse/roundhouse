@@ -72,7 +72,8 @@ impl TestHub {
         self.github().set_default(&ada.id);
         let client = self.connect("preview").unwrap();
         for name in ["birch", "maple"] {
-            client.workspace_create(project, Some(name.into()), None, None).unwrap();
+            let made = crate::create_workspace(&client, project).unwrap();
+            self.update_workspace(&made.id, |workspace| name.clone_into(&mut workspace.name));
         }
     }
 

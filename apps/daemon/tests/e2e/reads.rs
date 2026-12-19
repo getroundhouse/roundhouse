@@ -2,9 +2,8 @@
 use std::path::Path;
 
 use client_core::Connection;
-use protocol::capability::settings::Settings;
 use protocol::link::Link;
-use protocol::model::{AgentKind, Workspace};
+use protocol::model::{AgentKind, NewWorkspaceDraftToKeep, Session, Workspace};
 use serde_json::{Value, json};
 
 use crate::support::{TestDaemon, calls, wait_for_approval, wait_for_turn_end};
@@ -23,10 +22,13 @@ fn answers(results: Vec<(String, bool)>) -> Vec<Value> {
         .collect()
 }
 
-fn another_project(daemon: &TestDaemon, client: &Connection) -> Workspace {
+fn another_project(daemon: &TestDaemon, client: &Connection) -> (Workspace, Session) {
     process::testing::repository_with_a_commit(&daemon.path("site"));
-    let site = client.repo_add(daemon.path("site").to_str().unwrap()).unwrap();
-    client.workspace_create(&site.id, None, None, None).unwrap()
+    let site = test_hub::add_checkout(client, &daemon.path("site"));
+    let draft =
+        NewWorkspaceDraftToKeep { project_id: Some(site.id), agent: Some(AgentKind::Claude), ..Default::default() };
+    let made = client.new_workspace_create(&draft, client_core::new_request_id()).unwrap();
+    (made.workspace, made.session)
 }
 
 #[test]
@@ -34,8 +36,7 @@ fn an_agent_can_read_and_prompt_a_waiting_chat_in_another_project() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (home, caller) = daemon.workspace(&client);
-    let other = another_project(&daemon, &client);
-    let sibling = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap();
+    let (other, sibling) = another_project(&daemon, &client);
     let workspace = Link::Workspace(other.id.clone()).to_string();
     let chat = Link::Session(sibling.id.clone()).to_string();
     std::fs::write(Path::new(other.path.as_deref().unwrap()).join("only-there.txt"), "new data\n").unwrap();
@@ -115,8 +116,7 @@ fn an_unanswered_proposal_in_an_idle_chat_matches_both_filters_and_opens_by_link
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, author) = daemon.workspace(&client);
-    let other = another_project(&daemon, &client);
-    let caller = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap();
+    let (_, caller) = another_project(&daemon, &client);
     let proposed = calls::run(&client, &author.id, super::proposals::PROPOSE, 1);
     let [(text, false)] = proposed.as_slice() else { panic!("{proposed:?}") };
     let receipt: Value = serde_json::from_str(text).unwrap();

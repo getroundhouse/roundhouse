@@ -4,16 +4,15 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::new_workspace::UnsentPrompt;
 use protocol::client::{
-    ApiError, ClientResponse, ErrorCode, HelloReply, HubStart, HubStatus, admin, agent, attachments, comments, log,
-    new_workspace, records, sessions, workspaces,
+    ApiError, ClientResponse, ErrorCode, HelloReply, HubStart, HubStatus, admin, agent, attachments, log,
+    new_workspace, workspaces,
 };
 use protocol::event::{CompactedBy, SessionEvent};
 use protocol::find::Found;
 use protocol::model::{
     Account, CompactionLine, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion,
-    GhLogin, GhLoginWorks, GitDiff, GitStatus, GithubAccount, GithubLoginKind, GithubSignIn, HeldGithubLogin,
-    HubSettings, MachineLogins, NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq, SshLogin,
-    WorktreeFiles,
+    GhLogin, GhLoginWorks, GithubAccount, GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, MachineLogins,
+    NewWorkspaceDraft, Place, Project, PromptLine, Reserve, Rev, Seq, SshLogin, WorktreeFiles,
 };
 use protocol::{fixtures, frame};
 
@@ -131,16 +130,8 @@ fn every_reply_of_the_hub_itself_or_listing_its_records_keeps_its_form() {
     );
     let repo = Project { created_at_ms: 1, rev: Rev::new(2), ..fixtures::project("r") };
     answered(
-        ClientResponse::Repo(repo.clone()),
+        ClientResponse::Repo(repo),
         r#"{"result":"repo","id":"r","name":"r","origin":{"kind":"checkout","path":"/r"},"link":{"state":"no_address"},"created_at_ms":1,"rev":2}"#,
-    );
-    answered(
-        ClientResponse::Repos(records::Projects { repositories: vec![], projects: vec![repo] }),
-        r#"{"result":"repos","repos":[{"id":"r","name":"r","origin":{"kind":"checkout","path":"/r"},"link":{"state":"no_address"},"created_at_ms":1,"rev":2}]}"#,
-    );
-    answered(
-        ClientResponse::Sessions(sessions::Sessions { sessions: vec![] }),
-        r#"{"result":"sessions","sessions":[]}"#,
     );
 }
 
@@ -193,19 +184,9 @@ fn what_making_a_workspace_from_the_dialog_made_keeps_its_form() {
 #[test]
 fn every_reply_about_a_workspace_keeps_its_form() {
     answered(
-        ClientResponse::Workspaces(workspaces::Workspaces { workspaces: vec![] }),
-        r#"{"result":"workspaces","workspaces":[]}"#,
-    );
-    answered(
         ClientResponse::SetupLog(workspaces::SetupLog { text: "Running the setup script\n".into() }),
         r#"{"result":"setup_log","text":"Running the setup script\n"}"#,
     );
-    answered(
-        ClientResponse::PullRequest(workspaces::PullRequestReply { pull_request: None }),
-        r#"{"result":"pull_request","pull_request":null}"#,
-    );
-    let diff = GitDiff { base_commit: "c1".into(), patch: String::new(), truncated: false };
-    answered(ClientResponse::GitDiff(diff), r#"{"result":"git_diff","base_commit":"c1","patch":"","truncated":false}"#);
     let comment = DiffComment {
         id: "c".into(),
         workspace_id: "w".into(),
@@ -218,11 +199,7 @@ fn every_reply_about_a_workspace_keeps_its_form() {
     };
     let fields =
         r#""id":"c","workspace_id":"w","path":"a.rs","side":"new","line":3,"text":"why?","created_at_ms":1,"rev":2"#;
-    answered(ClientResponse::Comment(comment.clone()), &format!(r#"{{"result":"comment",{fields}}}"#));
-    answered(
-        ClientResponse::Comments(comments::Comments { comments: vec![comment] }),
-        &format!(r#"{{"result":"comments","comments":[{{{fields}}}]}}"#),
-    );
+    answered(ClientResponse::Comment(comment), &format!(r#"{{"result":"comment",{fields}}}"#));
     let files = WorktreeFiles { paths: vec!["a.rs".into()], folders: vec!["target".into()], truncated: false };
     answered(
         ClientResponse::WorktreeFiles(files),
@@ -306,7 +283,6 @@ fn every_reply_that_holds_a_model_type_keeps_its_result() {
     let replies = [
         (ClientResponse::Session(fixtures::session("s")), r#""result":"session""#),
         (ClientResponse::Workspace(fixtures::workspace("w")), r#""result":"workspace""#),
-        (ClientResponse::GitStatus(GitStatus::default()), r#""result":"git_status""#),
         (
             ClientResponse::HubSettings(HubSettings {
                 clones: None,

@@ -9,6 +9,6 @@ mod starts;
 mod tests;
 
 mod workspace_actions;
-
 #[cfg(any(test, feature = "testing"))]
 pub(super) use naming::name_taken;
+pub(in crate::hub) use workspace_actions::WorkspaceToMake;

@@ -74,7 +74,7 @@ fn a_prompts_images_go_with_it_for_its_title() {
     client.session_prompt_with(&chat.id, None, Prompt::carrying("say:how do we fix this?", carried)).unwrap();
 
     wait_until("the chat's generated title", || {
-        client.session_get(&chat.id).unwrap().title_source == TitleSource::Generated
+        test_hub::listed_session(&client, &chat.id).title_source == TitleSource::Generated
     });
     assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Fix the queue error"));
     assert_eq!(given_with(&state), "attached: image/png 300 bytes", "the image, and not the log");
@@ -137,9 +137,9 @@ async fn lost_rename_replies_do_not_overwrite_later_edits_on_restart() {
     .await
     .unwrap();
 
-    assert_eq!(client.session_get(&session.id).unwrap().title.as_deref(), Some("Alpha one"));
+    assert_eq!(test_hub::listed_session(&client, &session.id).title.as_deref(), Some("Alpha one"));
     assert_eq!(workspace(&client, &made.id).title.as_deref(), Some("Alpha two"));
-    assert_eq!(client.project_list().unwrap()[0].name, "Alpha three");
+    assert_eq!(client.records().unwrap().projects[0].name, "Alpha three");
     client.session_rename(&session.id, "Beta one").unwrap();
     client.workspace_rename(&made.id, "Beta two").unwrap();
     assert_eq!(client.send_project_rename(project("Beta three")).unwrap(), RenameOutcome::Renamed);
@@ -154,6 +154,6 @@ async fn lost_rename_replies_do_not_overwrite_later_edits_on_restart() {
     let current = workspace(&fresh, &made.id);
     assert_eq!((current.name, current.branch), (made.name, made.branch));
     assert_eq!(current.title.as_deref(), Some("Beta two"));
-    assert_eq!(fresh.session_get(&session.id).unwrap().title.as_deref(), Some("Beta one"));
-    assert_eq!(fresh.project_list().unwrap()[0].name, "Beta three");
+    assert_eq!(test_hub::listed_session(&fresh, &session.id).title.as_deref(), Some("Beta one"));
+    assert_eq!(fresh.records().unwrap().projects[0].name, "Beta three");
 }

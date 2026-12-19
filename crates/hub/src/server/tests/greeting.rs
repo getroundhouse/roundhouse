@@ -78,7 +78,7 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
     let mismatch = |says: &str| Then::Refuses(ErrorCode::VersionMismatch, says.to_string());
     let past = mismatch(&format!("protocols {} to {}", newest + 1, newest + 2));
     let unsupported = || Then::Refuses(ErrorCode::Unsupported, String::new());
-    let repos = r#"{"method":"repo_list"}"#;
+    let setup = r#"{"method":"workspace_setup_log","id":"w"}"#;
     // A request this hub knows, in a form it can't read: a decision with none.
     let undecided = r#"{"method":"session_decide","id":"s","approval_id":"a"}"#;
     let mut cases = spelled_out();
@@ -99,7 +99,7 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
         ("a hello at a version this hub doesn't speak", calls(vec![(&unspoken, mismatch("")), (STATUS, Then::Closes)])),
         // One it can't read can't be a hello it answers, so it's refused as any first request but a hello is.
         ("a hello this hub can't read", calls(vec![(&unreadable, mismatch("")), (STATUS, Then::Closes)])),
-        ("a request before a hello", calls(vec![(repos, mismatch("")), (STATUS, Then::Closes)])),
+        ("a request before a hello", calls(vec![(setup, mismatch("")), (STATUS, Then::Closes)])),
         ("status before hello", calls(vec![(STATUS, mismatch(""))])),
         ("restart before hello", calls(vec![(r#"{"method":"hub_restart"}"#, mismatch(""))])),
         ("shutdown before hello", calls(vec![(r#"{"method":"hub_shutdown"}"#, mismatch(""))])),
@@ -165,6 +165,9 @@ async fn a_request_that_needs_a_device_takes_the_one_its_key_names() {
     }
 }
 
+const RETIRED_WORKSPACE_CREATE: &str =
+    r#"{"method":"workspace_create","repo_id":"p","name":null,"base_ref":null,"client_request_id":"q"}"#;
+
 /// Spelled out, since the protocol no longer has them.
 #[tokio::test]
 async fn a_request_this_hub_no_longer_answers_is_refused_as_unsupported() {
@@ -183,6 +186,17 @@ async fn a_request_this_hub_no_longer_answers_is_refused_as_unsupported() {
         r#"{"method":"session_replies_heard","id":"s"}"#,
         r#"{"method":"session_account","id":"s"}"#,
         r#"{"method":"workspace_changed_files","id":"w","after":{"untracked":true,"path":"a.js"}}"#,
+        r#"{"method":"repo_add","path":"/r"}"#,
+        r#"{"method":"repo_list"}"#,
+        RETIRED_WORKSPACE_CREATE,
+        r#"{"method":"workspace_list","include_archived":true}"#,
+        r#"{"method":"workspace_status","id":"w"}"#,
+        r#"{"method":"workspace_diff","id":"w"}"#,
+        r#"{"method":"session_list","workspace_id":"w"}"#,
+        r#"{"method":"session_get","id":"s"}"#,
+        r#"{"method":"repo_add_linked","repository":{"by":"github","id":"R_example"}}"#,
+        r#"{"method":"comment_list","workspace_id":"w"}"#,
+        r#"{"method":"workspace_pull_request","id":"w"}"#,
     ];
 
     for version in [HUB_SPEAKS.oldest, HUB_SPEAKS.newest] {
@@ -197,4 +211,30 @@ async fn a_request_this_hub_no_longer_answers_is_refused_as_unsupported() {
             assert!(then.holds(reply.as_ref(), id), "version {version}, {line}: {reply:?}");
         }
     }
+}
+
+#[tokio::test]
+async fn a_retired_workspace_create_with_a_negotiated_operation_id_is_refused_without_disconnecting() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let version = CLIENT_PROTOCOL_VERSION;
+    let hello =
+        format!(r#"{{"method":"hello","client":"test","protocol_version":{version},"durable_retries_v1":true}}"#);
+    let old_call = format!(r#"{{"id":2,"operation_id":"q","request":{RETIRED_WORKSPACE_CREATE}}}"#);
+    let mut connection = Connection::open(&hub);
+    let greeted = connection.send(&call(1, &hello), "negotiate durable retries").await;
+    assert!(matches!(
+        greeted,
+        Some(HubFrame::Reply {
+            outcome: ReplyOutcome::Response(ClientResponse::Hello(HelloReply { durable_retries_v1: true, .. })),
+            ..
+        })
+    ));
+    let reply = connection.send(&old_call, "retired workspace creation").await;
+    assert!(
+        Then::Refuses(ErrorCode::InvalidRequest, "cannot keep an operation ID".to_owned()).holds(reply.as_ref(), 2),
+        "{reply:?}"
+    );
+    let status = connection.send(&call(3, STATUS), "status after the refusal").await;
+    assert!(Then::ShowsStatus.holds(status.as_ref(), 3), "{status:?}");
 }

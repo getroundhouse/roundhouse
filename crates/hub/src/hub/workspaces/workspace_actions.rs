@@ -3,8 +3,9 @@ use std::sync::Arc;
 use naming::{Names, name_taken, worktree_folder};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, Project, ProviderName, RecordKey,
-    Repository, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
+    AgentKind, BranchName, Branches, ClientRequestId, GithubRepositoryName, Project, ProjectId, ProviderName,
+    RecordKey, Repository, RepositoryId, Rev, SetupStatus, StartedBy, TitleSource, Workspace, WorkspaceId,
+    WorkspaceStatus,
 };
 use protocol::worker::{PrepareWorkspace, WorkspaceReady};
 use providers::Provider;
@@ -15,6 +16,15 @@ use super::super::{Hub, new_id};
 use super::naming;
 use crate::error::internal;
 use crate::store::{Made, Store, StoreError, WorkspacePlacement};
+
+pub(in crate::hub) struct WorkspaceToMake {
+    pub project_id: ProjectId,
+    pub repository_id: Option<RepositoryId>,
+    pub name: Option<String>,
+    pub base_ref: Option<String>,
+    pub client_request_id: Option<ClientRequestId>,
+    pub provider: Option<ProviderName>,
+}
 
 impl Hub {
     #[cfg(test)]
@@ -39,31 +49,18 @@ impl Hub {
         client_request_id: Option<ClientRequestId>,
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
-        let request = protocol::client::workspaces::WorkspaceCreate {
-            project_id,
-            repository_id,
-            name,
-            base_ref,
-            client_request_id,
-            provider: None,
-        };
+        let request = WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, provider: None };
         self.make_workspace_on(request, first_chat).await
     }
 
     /// The first chat runs `first_chat`, if it names one, whoever asks for that chat.
-    pub(crate) async fn make_workspace_on(
+    pub(in crate::hub) async fn make_workspace_on(
         self: &Arc<Self>,
-        request: protocol::client::workspaces::WorkspaceCreate,
+        request: WorkspaceToMake,
         first_chat: Option<AgentKind>,
     ) -> Result<Workspace, ApiError> {
-        let protocol::client::workspaces::WorkspaceCreate {
-            project_id,
-            repository_id,
-            name,
-            base_ref,
-            client_request_id,
-            provider: chosen,
-        } = request;
+        let WorkspaceToMake { project_id, repository_id, name, base_ref, client_request_id, provider: chosen } =
+            request;
         if let Some(made) = self.made_earlier(client_request_id.as_ref()).await? {
             return Ok(made);
         }

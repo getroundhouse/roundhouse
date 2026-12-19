@@ -111,7 +111,7 @@ fn its_shell_ending(ui: &mut Ui<'_>, daemon: &TestDaemon) {
     let client = daemon.client();
     ui.wait("exit: the chat in front, with no terminal", |ui| showing(ui) == Showing::Chat && ui.pane().is_some());
     crate::support::wait_until("exit: the terminal's record to go", || client.records().unwrap().terminals.is_empty());
-    ui.wait("exit: the reply to be read", |_| !client.session_get(&chat).unwrap().unread());
+    ui.wait("exit: the reply to be read", |_| !test_hub::listed_session(&client, &chat).unread());
     assert!(!ui.has(terminal_view::SHOWN_ID), "exit: the terminal is gone");
     the_composer_has_the_keys(ui, "exit");
     ui.wait("exit: the view to be let go", |_| view.upgrade().is_none());

@@ -1,6 +1,4 @@
-use protocol::client::{
-    ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, records, workspaces,
-};
+use protocol::client::{ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, workspaces};
 use protocol::frame;
 use protocol::model::{AgentKind, CommentDraft, DiffSide, GithubToken, LoginToken, Reserve};
 
@@ -45,8 +43,6 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
         }),
         r#"{"method":"models_for","agent":"codex","target":{"session":"s"},"again":true}"#,
     );
-    asked(ClientRequest::RepoAdd(records::RepoAdd { path: "/r".into() }), r#"{"method":"repo_add","path":"/r"}"#);
-    asked(ClientRequest::RepoList, r#"{"method":"repo_list"}"#);
 }
 
 #[test]
@@ -156,22 +152,6 @@ fn every_request_about_a_github_account_keeps_its_form() {
 
 #[test]
 fn every_request_about_a_workspace_keeps_its_form() {
-    let create = ClientRequest::WorkspaceCreate(workspaces::WorkspaceCreate {
-        repository_id: None,
-        project_id: "r".into(),
-        name: Some("aspen".into()),
-        base_ref: None,
-        client_request_id: Some("q".into()),
-        provider: None,
-    });
-    asked(
-        create,
-        r#"{"method":"workspace_create","repo_id":"r","name":"aspen","base_ref":null,"client_request_id":"q"}"#,
-    );
-    asked(
-        ClientRequest::WorkspaceList(workspaces::WorkspaceList { include_archived: true }),
-        r#"{"method":"workspace_list","include_archived":true}"#,
-    );
     asked(
         ClientRequest::WorkspaceArchive(workspaces::WorkspaceArchive { id: "w".into(), force: false }),
         r#"{"method":"workspace_archive","id":"w","force":false}"#,
@@ -189,24 +169,12 @@ fn every_request_about_a_workspace_keeps_its_form() {
         r#"{"method":"workspace_regenerate_title","id":"w"}"#,
     );
     asked(
-        ClientRequest::WorkspaceStatus(workspaces::WorkspaceStatus { id: "w".into() }),
-        r#"{"method":"workspace_status","id":"w"}"#,
-    );
-    asked(
-        ClientRequest::WorkspaceDiff(workspaces::WorkspaceDiff { id: "w".into() }),
-        r#"{"method":"workspace_diff","id":"w"}"#,
-    );
-    asked(
         ClientRequest::WorkspaceSetupLog(workspaces::WorkspaceSetupLog { id: "w".into() }),
         r#"{"method":"workspace_setup_log","id":"w"}"#,
     );
     asked(
         ClientRequest::WorkspaceRerunSetup(workspaces::WorkspaceRerunSetup { id: "w".into() }),
         r#"{"method":"workspace_rerun_setup","id":"w"}"#,
-    );
-    asked(
-        ClientRequest::WorkspacePullRequest(workspaces::WorkspacePullRequest { id: "w".into() }),
-        r#"{"method":"workspace_pull_request","id":"w"}"#,
     );
     let comment =
         CommentDraft { path: "a.rs".into(), side: DiffSide::New, line: 3, editing: None, text: "why?".into() };
@@ -229,10 +197,6 @@ fn every_request_about_a_comment_keeps_its_form() {
     asked(
         add,
         r#"{"method":"comment_add","workspace_id":"w","path":"a.rs","side":"old","line":3,"text":"why?","client_request_id":null}"#,
-    );
-    asked(
-        ClientRequest::CommentList(comments::CommentList { workspace_id: "w".into() }),
-        r#"{"method":"comment_list","workspace_id":"w"}"#,
     );
     asked(
         ClientRequest::CommentEdit(comments::CommentEdit { id: "c".into(), text: "why not?".into() }),
@@ -295,7 +259,6 @@ fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
     assert_eq!(read(r#"{"method":"hub_shutdown_if_idle","newer":1}"#), ClientRequest::HubShutdownIfIdle);
     assert_eq!(read(r#"{"method":"hub_restart","newer":1}"#), ClientRequest::HubRestart);
     assert_eq!(read(r#"{"method":"agent_list","newer":1}"#), ClientRequest::AgentList);
-    assert_eq!(read(r#"{"method":"repo_list","newer":1}"#), ClientRequest::RepoList);
     assert_eq!(read(r#"{"method":"pairing_start","newer":1}"#), ClientRequest::PairingStart);
     assert_eq!(read(r#"{"method":"device_list","newer":1}"#), ClientRequest::DeviceList);
 }

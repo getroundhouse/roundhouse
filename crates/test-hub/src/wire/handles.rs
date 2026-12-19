@@ -18,7 +18,7 @@ use crate::runtime;
 pub struct Asked(Arc<Mutex<Vec<Value>>>);
 
 impl Asked {
-    /// `method` as it goes on the wire, such as `workspace_diff`.
+    /// `method` as it goes on the wire, such as `workspace_file_diff`.
     pub fn count(&self, method: &str) -> usize {
         self.0.lock().iter().filter(|asked| is_of(asked, method)).count()
     }

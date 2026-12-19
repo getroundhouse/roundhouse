@@ -88,6 +88,13 @@ impl Running {
         Self { local, task: Some(task), url, paths, _relay: relay, dir }
     }
 
+    /// This hub's worker executable is a stand-in path. Give it a project for tests of the client connection.
+    pub(crate) fn seed_project(&self, path: &std::path::Path) -> protocol::model::Project {
+        process::testing::repository_with_a_commit(path);
+        let store = hub::store::Store::open(&self.paths.database, &self.paths.backups_dir).unwrap();
+        store.add_project(&"p".into(), &"r".into(), "Checkout", path.to_str().unwrap(), 0).unwrap()
+    }
+
     /// Stops the hub by what its clients can ask of it, and starts the next on the same files, as an update does.
     pub(crate) fn restart(&mut self) {
         self.local.hub_shutdown().unwrap();

@@ -34,7 +34,7 @@ fn a_reply_of_another_kind_than_its_request_names_fails_the_call() {
         Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Ok)))
     });
 
-    let got = client.session_get(&"s".into());
+    let got = client.workspace_setup_log(&"w".into());
 
     assert!(matches!(got, Err(ClientError::Unexpected(_))), "{got:?}");
     client.session_cancel(&"s".into()).unwrap();

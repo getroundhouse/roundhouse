@@ -53,7 +53,7 @@ fn the_persons_stop_ends_a_follow_and_the_agent_hears_of_it_as_its_news_line_say
 
     ui.paste_text("Follow #7 until its required checks pass");
     ui.press("enter");
-    let following = || client.session_get(&chat).unwrap().follows.into_iter().next();
+    let following = || test_hub::listed_session(&client, &chat).follows.into_iter().next();
     ui.wait("the follow to start", |_| following().is_some());
     let follow = following().unwrap();
     ui.wait("the turn to end with the follow still open", |ui| {
