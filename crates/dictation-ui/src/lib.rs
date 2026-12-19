@@ -52,7 +52,7 @@ pub use keys::{CancelDictation, HOLD_TO_DICTATE_KEY, HoldToDictate, bind_keys, w
 pub use pending::Pending;
 pub use place::Place;
 pub use sound::InputDevice;
-pub use source::{Listening, Source, install, unavailable};
+pub use source::{Listening, Source, finish, install, unavailable};
 #[cfg(any(test, feature = "testing"))]
 pub use source::{hear, quiets_while_dictating};
 pub use view::LIVE_LINE;

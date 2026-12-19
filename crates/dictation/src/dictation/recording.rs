@@ -58,8 +58,11 @@ impl Cancelled {
 
 pub(super) enum Input {
     Audio(Vec<f32>),
-    Failed(DictationError),
     Stop,
+    /// The microphone stopped by itself, as when a call takes it. What it gave before that is still heard.
+    Lost(MicrophoneError),
+    /// More audio came than there was room for.
+    Backlog,
     Cancel,
 }
 
@@ -162,7 +165,7 @@ pub enum Update {
     Transcript { final_text: Option<String>, live: String },
     /// Everything said in it is final.
     Ended(Ending),
-    /// What was final before it stays so.
+    /// What was final before it stays so. After a microphone that stopped by itself, that's everything said into it.
     Failed(DictationError),
 }
 

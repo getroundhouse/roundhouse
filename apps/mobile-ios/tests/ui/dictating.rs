@@ -122,6 +122,23 @@ fn ready_in_a_chat<'a>(
 }
 
 #[gpui_kit::test]
+fn leaving_the_app_puts_in_what_was_said_before_the_model_is_let_go_of_and_sends_nothing(cx: &mut TestAppContext) {
+    let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
+    let (mut phone, _dir) = ready_in_a_chat(cx, &hub, &engine);
+    phone.tap(id(mobile::MICROPHONE));
+    phone.wait("it to dictate", |phone| phone.has(id(dictation_ui::STOP)));
+    say(&phone, &engine, "fix the flaky test");
+
+    phone.take_off_screen();
+
+    phone.wait("what was said", |phone| phone.typed() == "Fix the flaky test.");
+    phone.wait("the model to be let go of", |phone| {
+        phone.cx.update(|cx| matches!(mobile::readiness(cx), Readiness::Off))
+    });
+    assert!(phone.prompts().is_empty());
+}
+
+#[gpui_kit::test]
 fn another_chat_in_the_composers_place_ends_the_recording(cx: &mut TestAppContext) {
     let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
     let (mut phone, _dir) = ready_in_a_chat(cx, &hub, &engine);

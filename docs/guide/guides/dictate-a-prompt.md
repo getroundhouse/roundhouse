@@ -66,7 +66,7 @@ Until you choose, tapping the microphone offers to turn dictation on, with **Tur
 
 To choose a microphone, touch and hold the mic in the composer or open **Settings › Voice › Microphone**. **System default** lets iOS choose. If a microphone you picked disconnects, Roundhouse asks you to reconnect it or choose another before dictating. If it disconnects while you're dictating, dictation carries on with the microphone iOS moves to.
 
-Tap the microphone and talk. What's heard shows under what you've typed, and Cancel and Finish dictation take the place of the row under the prompt. The arrow sends once the last of what you said has gone in. The first time, iOS asks whether Roundhouse may use the microphone. If you didn't allow it, a message says so, with **Open Settings**, where you can.
+Tap the microphone and talk. What's heard shows under what you've typed, and Cancel and Finish dictation take the place of the row under the prompt. The arrow sends once the last of what you said has gone in. Leaving Roundhouse finishes dictation, so what you said is in the composer when you come back. The first time, iOS asks whether Roundhouse may use the microphone. If you didn't allow it, a message says so, with **Open Settings**, where you can.
 
 ![Dictating into a chat's composer on an iPhone](../../spec/screens/phone/dictation.png)
 
@@ -106,4 +106,5 @@ With **Keep recordings** on, what you dictate in another app is kept too, with t
 - **Going to another app** stops it as letting go does, so what you said goes in. While you're holding Space, and Roundhouse may monitor input, it goes on until you let go, even in the other app, so the Mac showing something in front for a moment, such as while it checks an app that's opening, doesn't cut you off.
 - **The composer going,** such as for Settings, another chat, the file tab, a tool request that replaces the composer, the workspace being archived or the app losing its hub, stops it, and drops what was still showing. A hub restarting, such as to finish an update, leaves the composer where it is, so you can go on dictating.
 - **Leaving an answer or the proposal tab, hiding a comment or closing the new-workspace dialog** drops tentative words and keeps finalized text. Starting dictation in another field ends the old recording too.
+- **Losing the microphone,** as when a call or Siri takes it on an iPhone, stops it. What you'd said into one of Roundhouse's fields goes in, a message says why it stopped, and nothing is sent.
 - **Recognition falling too far behind** stops the microphone. Once the model responds, a message says it couldn't keep up; text already finalized stays in the field. Try dictating again.

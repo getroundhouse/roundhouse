@@ -62,7 +62,11 @@ impl Hearing<'_> {
                     self.schedule()?;
                 }
                 Next::Input(Input::Stop) => return self.stop().map(Some),
-                Next::Input(Input::Failed(e)) => return Err(e),
+                Next::Input(Input::Lost(error)) => {
+                    self.stop()?;
+                    return Err(error.into());
+                }
+                Next::Input(Input::Backlog) => return Err(DictationError::AudioBacklog),
                 Next::Input(Input::Cancel) => return Ok(None),
                 Next::Finished(finished) => self.publish(Some(finished), &[]),
             }
