@@ -53,8 +53,7 @@ fn worker_seven_runs_model_discovery_job_and_deduplicates_over_iroh() {
     *'"method":"initialize"'*)
       printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
     *'"method":"model/list"'*)
-      printf '{"id":2,"result":{"data":[{"model":"gpt-5.4","displayName":"GPT-5.4","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n'
-      exit 0 ;;
+      printf '{"id":2,"result":{"data":[{"model":"gpt-5.4","displayName":"GPT-5.4","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
   esac
 done"#,
     );
@@ -76,8 +75,9 @@ done"#,
         let Admission::Accepted(watch) = link.watch_models_job(accepted).await.unwrap() else {
             panic!("expected accepted status watch");
         };
-        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = wait_phase(watch).await else {
-            panic!("expected Found outcome");
+        let phase = wait_phase(watch).await;
+        let Phase::Finished(ModelDiscoveryOutcome::Found { catalog, cli_version }) = phase else {
+            panic!("expected Found outcome, got {phase:?}");
         };
         assert_eq!(cli_version, None, "system CLI does not report a managed release version");
         assert_eq!(catalog.default_model, Some(ModelName::named("gpt-5.4")));

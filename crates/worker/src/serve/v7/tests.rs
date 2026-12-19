@@ -80,8 +80,7 @@ async fn codex_preflight_runs_to_completion_and_joins_duplicate_starts() {
     *'"method":"initialize"'*)
       printf '{"id":1,"result":{"userAgent":"codex/0.1"}}\n' ;;
     *'"method":"model/list"'*)
-      printf '{"id":2,"result":{"data":[{"model":"gpt-5","displayName":"GPT-5","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n'
-      exit 0 ;;
+      printf '{"id":2,"result":{"data":[{"model":"gpt-5","displayName":"GPT-5","supportedReasoningEfforts":[{"reasoningEffort":"high"}],"defaultReasoningEffort":"high","isDefault":true,"hidden":false}],"nextCursor":null}}\n' ;;
   esac
 done"#,
     );
