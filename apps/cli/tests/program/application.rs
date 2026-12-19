@@ -115,7 +115,7 @@ fn pairing_still_uses_one_connection_when_it_has_to_start_the_hub() {
     local.hub.pairing().allow();
     local.lock.unlock().unwrap();
 
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(&[V7]).await;
         let starting = async {
             waiting::task::until(WITHIN, "the CLI never started a hub", || local.paths.log.exists()).await;
@@ -125,14 +125,13 @@ fn pairing_still_uses_one_connection_when_it_has_to_start_the_hub() {
         let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), starting);
         assert!(pair.ends_with("Paired with Phone\n"), "{pair}");
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }
 
 #[test]
 fn status_reads_the_update_on_the_same_connection_even_if_the_address_disappears() {
     let local = Local::with_daemon();
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(&[V7]).await;
         let inspect = async {
             let wire = endpoint.accept().await.unwrap().await.unwrap();
@@ -161,8 +160,7 @@ fn status_reads_the_update_on_the_same_connection_even_if_the_address_disappears
         assert!(!local.paths.log.exists());
         assert!(output.status.success(), "{output:?}");
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }
 
 #[test]
@@ -172,7 +170,7 @@ fn pairing_and_service_status_need_no_control_connection_on_seven() {
     local.hub.set_hub_update(HubUpdate { looked_at_ms: 1, problem: None, attempt: None, rev: Rev::default() });
     local.hub.pairing().allow();
 
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(&[V7]).await;
         let status = local.run(&endpoint, &["hub", "status"], &[V7]).await;
         assert!(
@@ -183,26 +181,24 @@ fn pairing_and_service_status_need_no_control_connection_on_seven() {
         let (pair, ()) = tokio::join!(local.run(&endpoint, &["device", "pair"], &[V7]), local.pair_once_waited_for());
         assert!(pair.contains("Pairing link:") && pair.ends_with("Paired with Phone\n"));
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }
 
 #[test]
 fn a_device_list_uses_the_json_companion() {
     let local = Local::new();
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
         let devices = local.run(&endpoint, &["device", "list"], &[V7, V6]).await;
         assert!(devices.starts_with("no device has paired."), "{devices}");
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }
 
 #[test]
 fn application_commands_report_a_client_six_hub_as_incompatible() {
     let local = Local::with_daemon();
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(&[V6]).await;
         for args in [["hub", "status"], ["hub", "stop"], ["hub", "update"], ["hub", "running"], ["device", "list"]] {
             let reject = async {
@@ -218,8 +214,7 @@ fn application_commands_report_a_client_six_hub_as_incompatible() {
         }
         assert!(!local.paths.log.exists(), "a replacement was attempted");
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }
 
 #[test]
@@ -227,7 +222,7 @@ fn losing_the_first_status_read_during_startup_negotiates_again_without_forcing_
     let local = Local::with_daemon();
     local.hub.pairing().allow();
     local.lock.unlock().unwrap();
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
         let serve = async {
             waiting::task::until(WITHIN, "the CLI never started a hub", || local.paths.log.exists()).await;
@@ -249,15 +244,14 @@ fn losing_the_first_status_read_during_startup_negotiates_again_without_forcing_
         assert!(output.status.success());
         assert!(String::from_utf8(output.stdout).unwrap().ends_with("Paired with Phone\n"));
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }
 
 #[test]
 fn pairing_never_redials_on_refusal_or_on_losing_the_wait_after_issuing_a_link() {
     let local = Local::new();
     local.hub.pairing().allow();
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
         for admitted in [false, true] {
             let mut command = local.command(&["device", "pair"]);
@@ -293,6 +287,5 @@ fn pairing_never_redials_on_refusal_or_on_losing_the_wait_after_issuing_a_link()
             timeout(WITHIN, serving).await.unwrap().unwrap();
         }
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }

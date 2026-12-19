@@ -13,7 +13,7 @@ fn auto_update_prints_the_saved_value_and_null_without_a_feed() {
     let local = Local::new();
     let mut manual = Local::new();
     manual.hub = TestHub::builder().runs_no_browser().build();
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(&[V7]).await;
         for value in ["false", "true"] {
             let printed = local.run(&endpoint, &["hub", "auto-update", value], &[V7]).await;
@@ -27,14 +27,13 @@ fn auto_update_prints_the_saved_value_and_null_without_a_feed() {
         assert_eq!(printed, "null\n");
         assert_eq!(manual.hub.hub_settings().auto_update, Some(true));
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }
 
 #[test]
 fn losing_the_auto_update_reply_after_commit_does_not_redial() {
     let local = Local::new();
-    client_dial::block_on(async {
+    test_hub::block_on(async {
         let endpoint = local.bind(ClientProtocol::SUPPORTED).await;
         let mut command = local.command(&["hub", "auto-update", "false"]);
         let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
@@ -69,6 +68,5 @@ fn losing_the_auto_update_reply_after_commit_does_not_redial() {
         assert!(error.contains("changing whether the hub updates itself"), "{error}");
         timeout(WITHIN, serving).await.unwrap().unwrap();
         endpoint.close().await;
-    })
-    .unwrap();
+    });
 }

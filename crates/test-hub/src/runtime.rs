@@ -19,8 +19,8 @@ pub(crate) fn handle() -> Handle {
     RUNTIME.handle().clone()
 }
 
-/// Runs `future` to completion on the shared runtime, safe to call from non-Tokio test threads.
-pub(crate) fn block_on<F: std::future::Future>(future: F) -> F::Output {
+/// Runs a test's future on the hub's runtime from a synchronous test thread. Build and drop the hub outside it.
+pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
     RUNTIME.block_on(future)
 }
 

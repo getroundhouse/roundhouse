@@ -40,7 +40,7 @@ pub use project_fixtures::{
     active_workspaces, add_checkout, create_workspace, listed_comments, listed_session, listed_sessions,
 };
 pub use protocol::fixtures::events;
-pub use runtime::live_tasks;
+pub use runtime::{block_on, live_tasks};
 pub use settings::{AccountsHandle, GithubHandle};
 pub use stand_ins::{GhStandIn, PAIRING_CODE};
 pub use test_worker::{
