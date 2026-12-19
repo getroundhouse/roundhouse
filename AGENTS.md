@@ -30,6 +30,8 @@ An open source app for running coding agents in parallel, each in its own worksp
 
 **Run `cargo test --locked -p policy` locally, even for docs.** Also run the narrowest tests that cover the change, such as `cargo test --locked -p tool-sign-in chatgpt`. On a Mac, run the galleries the change could affect. Reuse passing results until inputs change, even before pushing. Leave broad checks to CI.
 
+On a Mac, when only board files change, run `cargo run --locked -p boards -- gallery AREA/NAME ...` for the changed boards. For a deleted or renamed board, run `cargo test --locked -p boards gallery`. Shared drawing code needs all three galleries.
+
 Building needs Zig 0.17 on the PATH. See `docs/reference/commands.md` for commands and prerequisites.
 
 - **Say why with `--note` whenever you open the app** so people can tell copies apart. If stderr says "Quit by whoever had it open", don't investigate or reopen unless asked.

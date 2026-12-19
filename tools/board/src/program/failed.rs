@@ -11,6 +11,9 @@ pub(super) enum Failed {
     /// The board is refused, for each of these.
     #[error("the board is refused")]
     Refused { file: PathBuf, refusals: Vec<Refusal> },
+    #[cfg(target_os = "macos")]
+    #[error("{}\n\nSee the drawn pictures in .context/gallery/boards/.", .0.join("\n"))]
+    Gallery(Vec<String>),
     #[error(transparent)]
     Render(RenderError),
     #[error("couldn't write {}", .out.display())]

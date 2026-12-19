@@ -145,10 +145,13 @@ cargo run -p boards -- render AREA/NAME OUT.png          # The whole board at it
 
 ## A ready board's pictures
 
+On a Mac, run `cargo run --locked -p boards -- gallery components/cards` to check one board. Give more names after the first to check several together. The command checks the source and scene names of each named board before drawing any of them.
+
 The board gallery checks each outermost `frame` or `holder` on a ready board against `docs/spec/screens/boards/AREA/NAME/REACH.INPUT.WIDTH/ID.png`. It takes the picture in place so the component keeps the size its surroundings give it.
 
 - The folder names the reach, input and width, such as `handheld.touch.compact`. Outside `each`, the default is `desk.pointer.wide`.
-- The test leaves an empty box for each `.window()` so unrelated changes elsewhere in the window don't affect the comparison. The board itself shows the window.
-- Delete a picture when no ready board frames its component. The test rejects unused pictures.
+- The gallery leaves an empty box for each `.window()` so unrelated changes elsewhere in the window don't affect the comparison. The board itself shows the window.
+- A ready board with no frames still has its scenes and crops checked. A board that isn't ready should have no approved pictures.
+- The command checks for unused pictures only in the named boards' folders. With `ROUNDHOUSE_UPDATE_SCREENS=1`, it updates pictures only in those folders.
 
-See `docs/reference/commands.md` for running the gallery and updating pictures.
+After deleting or renaming a board, run `cargo test --locked -p boards gallery` to find pictures left under the old name. Run the full board gallery for shared components too. See `docs/reference/commands.md` for the other galleries and how to update pictures.

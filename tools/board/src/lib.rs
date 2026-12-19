@@ -10,6 +10,8 @@
 // GPUI's macros write their paths from `::gpui`, which is the kit until #3562.
 extern crate gpui_kit as gpui;
 
+#[cfg(target_os = "macos")]
+mod gallery;
 mod id;
 mod listed;
 mod model;
@@ -22,6 +24,8 @@ mod render;
 pub mod values;
 mod view;
 
+#[cfg(target_os = "macos")]
+pub use gallery::Gallery;
 pub use id::{BadId, Id};
 pub use listed::Listed;
 pub use model::DrawnAt;

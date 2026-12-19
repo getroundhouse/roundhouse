@@ -1513,6 +1513,7 @@ dependencies = [
  "look",
  "proc-macro2",
  "scenes",
+ "spec-screens",
  "strsim",
  "syn 3.0.10",
  "thiserror 2.0.21",
