@@ -13,6 +13,7 @@ mod reading;
 mod reading_out;
 mod restarting;
 mod retry_fresh;
+mod search;
 mod settings;
 mod subagents;
 mod switching;

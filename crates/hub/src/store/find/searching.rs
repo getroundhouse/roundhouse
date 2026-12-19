@@ -14,7 +14,8 @@ impl Store {
         subagent: Option<&SubagentId>,
         needle: &Needle,
     ) -> Result<Found, StoreError> {
-        let conn = lock(&self.finder);
+        let finder = lock(&self.finder);
+        let conn = &finder.conn;
         columns! {
             struct FindColumns { place, body }
         }

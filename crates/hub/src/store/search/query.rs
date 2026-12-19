@@ -20,7 +20,7 @@ impl Store {
     ) -> Result<TranscriptMatches, StoreError> {
         let search = Search { ask, needle };
         let terms = if ask.chat.is_none() { terms(needle.query()) } else { None };
-        Ok(search.read(&mut lock(&self.finder), terms.as_deref())?)
+        Ok(search.read(&mut lock(&self.finder).conn, terms.as_deref())?)
     }
 }
 
@@ -102,7 +102,7 @@ impl Search<'_> {
         }
         let Some(range) = self.needle.ranges(&message.text).next() else { return Ok(()) };
         // A prompt can be dropped after it has been indexed.
-        if message.kind != MessageKind::Reply && dropped(conn, &position, message)? {
+        if message.kind != MessageKind::Reply && dropped(conn, chat, message.seq, message.question.is_some())? {
             return Ok(());
         }
         hits.insert(
@@ -155,20 +155,21 @@ pub(super) fn messages<E: From<rusqlite::Error>>(
     Ok(())
 }
 
-pub(super) fn dropped(conn: &Connection, p: &SearchPosition, message: &Message) -> rusqlite::Result<bool> {
-    if message.question.is_some() {
+/// Whether the chat no longer shows this prompt. `question` says it answered one, which only the current answer does.
+pub(super) fn dropped(conn: &Connection, chat: &SessionId, seq: Seq, question: bool) -> rusqlite::Result<bool> {
+    if question {
         // Only the current answer appears on the card, even if an older attempt was taken late.
         return conn
             .prepare_cached(
                 "SELECT NOT EXISTS(SELECT 1 FROM chat_questions WHERE session_id=?1 AND replied=?2 AND NOT dropped)",
             )?
-            .query_row(params![p.chat.as_str(), seq_column(p.seq)], OneValue::read);
+            .query_row(params![chat.as_str(), seq_column(seq)], OneValue::read);
     }
     conn.prepare_cached(
         "SELECT EXISTS(SELECT 1 FROM events WHERE session_id=?1 AND kind='prompt_dropped'
                        AND seq>?2 AND json_extract(body,'$.prompt')=?2)",
     )?
-    .query_row(params![p.chat.as_str(), seq_column(p.seq)], OneValue::read)
+    .query_row(params![chat.as_str(), seq_column(seq)], OneValue::read)
 }
 
 fn context(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<(Seq, ProjectSummary)> {

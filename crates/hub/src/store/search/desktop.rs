@@ -131,7 +131,7 @@ fn previous_prompt(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<
         if kind == "user_prompt" && (waiting(conn, &prompt)? || taken(conn, &prompt)?.is_some()) {
             continue;
         }
-        if !dropped(conn, &prompt, &message)? {
+        if !dropped(conn, &prompt.chat, prompt.seq, message.question.is_some())? {
             return Ok(Some(message));
         }
     }

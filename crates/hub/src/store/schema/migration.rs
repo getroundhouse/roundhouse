@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use migrations::{AT_FLOOR, MIGRATIONS};
 use rusqlite::Connection;
@@ -37,6 +37,25 @@ pub(crate) fn open_memdb_connection(uri: &str) -> rusqlite::Result<Connection> {
         | rusqlite::OpenFlags::SQLITE_OPEN_URI;
     let conn = Connection::open_with_flags(uri, flags)?;
     configure(conn)
+}
+
+/// Where a store's database is, for work that opens a separate connection to it.
+pub(crate) enum Database {
+    File(PathBuf),
+    Memory(String),
+}
+
+impl Database {
+    /// It never writes or checkpoints, so it takes none of what [`open_connection`] sets for those.
+    pub(crate) fn read_only(&self) -> rusqlite::Result<Connection> {
+        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = match self {
+            Self::File(path) => Connection::open_with_flags(path, flags),
+            Self::Memory(uri) => Connection::open_with_flags(uri, flags | rusqlite::OpenFlags::SQLITE_OPEN_URI),
+        }?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        Ok(conn)
+    }
 }
 
 fn configure(conn: Connection) -> rusqlite::Result<Connection> {

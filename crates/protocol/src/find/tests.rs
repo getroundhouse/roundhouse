@@ -171,6 +171,26 @@ proptest! {
     }
 
     #[test]
+    fn plain_text_is_scanned_by_its_rarest_byte_to_the_same_matches(
+        text in "[aAeEzZ0 .]{0,40}",
+        query in "[aAeEzZ0 .]{1,4}",
+    ) {
+        let needle = needle(&query);
+        let (text, query) = (text.as_bytes(), query.as_bytes());
+        let mut expected = Vec::new();
+        let mut from = 0;
+        while let Some(at) = (from..text.len()).find(|&at| {
+            text.get(at..at + query.len()).is_some_and(|part| part.eq_ignore_ascii_case(query))
+        }) {
+            expected.push(at..at + query.len());
+            from = at + query.len();
+        }
+
+        let text = std::str::from_utf8(text).unwrap();
+        prop_assert_eq!(needle.ranges(text).collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
     fn looking_past_marks_misses_nothing_that_s_there(text in text(), query in text()) {
         let Ok(needle) = Needle::new(&query) else { return Ok(()) };
 

@@ -148,10 +148,11 @@ fn a_scan_seeks_both_message_kinds_and_an_index_read_looks_up_only_candidate_pos
     use crate::store::events::tests::plans::plan;
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let conn = lock(&store.finder);
-    let scan = plan(&conn, &super::super::query::scan_sql());
+    let finder = lock(&store.finder);
+    let conn = &finder.conn;
+    let scan = plan(conn, &super::super::query::scan_sql());
     assert!(scan.iter().any(|s| s.contains("events_by_kind (session_id=? AND kind=?)")), "{scan:?}");
-    let indexed = plan(&conn, &super::super::query::candidates_sql());
+    let indexed = plan(conn, &super::super::query::candidates_sql());
     assert!(indexed.iter().any(|s| s.contains("transcript_grams VIRTUAL TABLE INDEX")), "{indexed:?}");
     assert!(indexed.iter().any(|s| s.starts_with("SEARCH e ") && s.contains("session_id=? AND seq=?")), "{indexed:?}");
 }

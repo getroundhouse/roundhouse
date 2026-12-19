@@ -12015,6 +12015,7 @@ dependencies = [
  "base64 0.23.1",
  "http",
  "markdown",
+ "memchr",
  "percent-encoding",
  "proptest",
  "protocol",
