@@ -1,25 +1,21 @@
 //! Keep a hub update visible through a disconnect only once the hub confirms it.
 
+use desktop::app::Updating;
 use gpui_kit::TestAppContext;
-use protocol::client::{ClientRequest, ClientResponse};
-use protocol::model::{HubUpdate, Rev, SessionStatus, UpdateAttempt};
-use test_hub::TestHub;
+use protocol::client::updates::{Check, Reading, UpdateAttempt, UpdateOutcome};
+use protocol::model::SessionStatus;
 
 use crate::catching_up::connect_again;
 use crate::support::{one_chat, open_on_the_chat};
 
-fn offer(hub: &TestHub) {
-    hub.observe(protocol::fixtures::observed::release_offered(Some("1.2.3")));
-    hub.set_hub_update(HubUpdate { looked_at_ms: 1, problem: None, attempt: None, rev: Rev::default() });
-}
+const UPDATE: &str = "HubUpdates.update";
 
 #[gpui_kit::test]
 fn a_hub_update_from_another_device_stays_in_the_sidebar_until_caught_up(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let held = hub.wire().held_list.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    let update =
-        |attempt| hub.set_hub_update(HubUpdate { looked_at_ms: 1, problem: None, attempt, rev: Rev::default() });
+    let update = |attempt| hub.set_hub_update(Check::Checked(Reading { at_ms: 1, version: None }), attempt);
     update(Some(UpdateAttempt::UnderWay { to: "1.2.3".into() }));
     ui.wait("the hub to report its update", |ui| ui.has("update-card") && ui.has("update-details"));
     held.hold();
@@ -47,9 +43,9 @@ fn a_hub_update_from_another_device_stays_in_the_sidebar_until_caught_up(cx: &mu
 fn losing_the_reply_to_an_update_request_only_says_reconnecting(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
-    offer(&hub);
+    hub.offer_hub_update("1.2.3");
     ui.wait("the offer", |ui| ui.has("update-hub"));
-    let asked = hub.wire().hold(|request| matches!(request, ClientRequest::HubUpdateTo(_)));
+    let asked = hub.wire().hold_seven_replies(UPDATE, UpdateOutcome::Updating { to: "1.2.3".into() });
     ui.click("update-hub");
     ui.wait("the update request", |_| asked.held() > 0);
     let held = hub.wire().held_list.clone();
@@ -59,20 +55,24 @@ fn losing_the_reply_to_an_update_request_only_says_reconnecting(cx: &mut TestApp
     assert!(!ui.has("update-card"));
     assert!(ui.label("hub-switcher").unwrap().ends_with(", Reconnecting"));
     held.let_go();
-    asked.let_go();
     ui.wait("the offer to return", |ui| ui.on("update-hub"));
-    assert_eq!(hub.asked().count("hub_update_to"), 1);
+    asked.let_go();
+    ui.wait_for_commands();
+    assert!(ui.on("update-hub"));
+    assert_eq!(hub.asked().count(UPDATE), 1);
 }
 
 #[gpui_kit::test]
-fn an_accepted_update_keeps_its_card_without_waiting_for_an_update_record(cx: &mut TestAppContext) {
+fn an_accepted_update_keeps_its_card_before_the_status_watch_catches_up(cx: &mut TestAppContext) {
     let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    offer(&hub);
-    hub.wire().respond(|request| matches!(request, ClientRequest::HubUpdateTo(_)), |_| Ok(ClientResponse::Ok));
+    hub.offer_hub_update("1.2.3");
+    hub.wire().respond_seven(UPDATE, UpdateOutcome::Updating { to: "1.2.4".into() });
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the offer", |ui| ui.on("update-hub"));
     ui.click("update-hub");
-    ui.wait_for_commands();
+    ui.wait("the release the hub selected", |ui| {
+        matches!(ui.build_line().update, Some(Updating::Hub { target, updating: true, .. }) if target.version == "1.2.4")
+    });
     let held = hub.wire().held_list.clone();
     held.hold();
     connect_again(&mut ui);
@@ -83,5 +83,5 @@ fn an_accepted_update_keeps_its_card_without_waiting_for_an_update_record(cx: &m
     assert!(!ui.has("update-details"));
     held.let_go();
     ui.wait("the next hub's offer", |ui| ui.on("update-hub"));
-    assert_eq!(hub.asked().count("hub_update_to"), 1);
+    assert_eq!(hub.asked().count(UPDATE), 1);
 }

@@ -17,6 +17,7 @@ impl Hub {
     /// They're stored, so this is also how a hub that's starting picks up where the last one left off.
     pub(crate) fn carry_out(&self, settings: &HubSettings) {
         self.awake.want(settings.keep_awake);
+        self.updates.automatic(settings.auto_update == Some(true));
         let allows = settings.allow_asked_in_full_access == Some(true);
         self.allows_asked_in_full_access.store(allows, Ordering::Relaxed);
         self.browser.turn(settings.browser_on == Some(true));

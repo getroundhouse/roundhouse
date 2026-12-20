@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     AccountIdentity, ConversationCache, GithubAppSaid, GithubRepositorySaid, Observed, OtherBuild,
-    OwnPullRequestDetail, OwnPullRequestSaid, ReferenceSaid, ReleaseOffer, WaitRead,
+    OwnPullRequestDetail, OwnPullRequestSaid, ReferenceSaid, WaitRead,
 };
 use crate::capability::output::TodoList;
 use crate::capability::settings::ModelCatalog;
@@ -73,8 +73,6 @@ pub enum Observation {
     SessionCache { session_id: SessionId, cache: Observed<ConversationCache>, rev: Rev },
     /// Gone as the wait ends, when its record takes the last read. Never current.
     WaitRead { session_id: SessionId, wait: FollowId, read: Observed<WaitRead>, rev: Rev },
-    /// Current while the hub's reads of the update feed work. A hub that doesn't read the feed has none.
-    ReleaseOffered { offered: Observed<ReleaseOffer>, rev: Rev },
     #[serde(other)]
     Unknown,
 }
@@ -161,7 +159,6 @@ pub enum ObservationKey {
         session_id: SessionId,
         wait: FollowId,
     },
-    ReleaseOffered,
     #[serde(other)]
     Unknown,
 }
@@ -225,7 +222,6 @@ impl Observation {
                 ObservationKey::WaitRead { session_id: session_id.clone(), wait: wait.clone() }
             }
             Observation::ProviderDeclared { name, .. } => ObservationKey::ProviderDeclared { name: name.clone() },
-            Observation::ReleaseOffered { .. } => ObservationKey::ReleaseOffered,
             Observation::Unknown => ObservationKey::Unknown,
         }
     }
@@ -257,8 +253,7 @@ impl Observation {
             | Observation::SessionToolServers { rev, .. }
             | Observation::SessionCache { rev, .. }
             | Observation::WaitRead { rev, .. }
-            | Observation::ProviderDeclared { rev, .. }
-            | Observation::ReleaseOffered { rev, .. } => *rev,
+            | Observation::ProviderDeclared { rev, .. } => *rev,
             Observation::Unknown => Rev::default(),
         }
     }
@@ -284,8 +279,7 @@ impl ObservationKey {
             | ObservationKey::AccountIdentity { .. }
             | ObservationKey::AccountLimits { .. }
             | ObservationKey::SessionCache { .. }
-            | ObservationKey::ProviderDeclared { .. }
-            | ObservationKey::ReleaseOffered => Some(Level::Hub),
+            | ObservationKey::ProviderDeclared { .. } => Some(Level::Hub),
             ObservationKey::WorkspaceChanges { workspace_id }
             | ObservationKey::WorkspacePullRequestDetail { workspace_id }
             | ObservationKey::WorkspaceRepositoryUnseen { workspace_id }

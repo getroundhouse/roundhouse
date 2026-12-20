@@ -4,8 +4,8 @@
 use protocol::fixtures;
 use protocol::model::{
     Account, AddressForm, Follow, FollowEnd, FollowEnded, GithubAccount, GithubApp, GithubAppId, GithubInstallation,
-    GithubInstallationId, GithubRepositoryName, HubUpdate, IssueNumber, Linking, ModelList, ModelListKey, ModelLookup,
-    Project, PullRequestLink, PullRequestLinked, Records, RepoLink, RepoOrigin, RepoUrl, Rev, Session, Workspace,
+    GithubInstallationId, GithubRepositoryName, IssueNumber, Linking, ModelList, ModelListKey, ModelLookup, Project,
+    PullRequestLink, PullRequestLinked, Records, RepoLink, RepoOrigin, RepoUrl, Rev, Session, Workspace,
 };
 
 use crate::keeps_its_form;
@@ -63,8 +63,6 @@ const MODEL_LIST: &str = concat!(
     r#"{"source":"preflight","agent":"codex","provider":"local","account":null,"lookup":{"state":"answered"},"#,
     r#""rev":8}"#,
 );
-
-const HUB_UPDATE: &str = r#"{"looked_at_ms":1795230000000,"problem":null,"rev":9}"#;
 
 const RECORDS: &str = concat!(
     r#"{"repos":[],"workspaces":[{"id":"w","repo_id":"r","name":"w","branch":"w","base_ref":null,"path":null,"#,
@@ -163,8 +161,6 @@ const MODEL_LIST_FILLED: &str = concat!(
     r#""default_model":"gpt-5"},"lookup":{"state":"answered"},"rev":8}"#,
 );
 
-const HUB_UPDATE_FILLED: &str = r#"{"version":"0.1.900","looked_at_ms":1795230000000,"problem":null,"rev":9}"#;
-
 const RECORDS_FILLED: &str = concat!(
     r#"{"repos":[],"workspaces":[{"id":"w","repo_id":"r","name":"w","branch":"w","base_ref":null,"#,
     r#""path":null,"status":"ready","provider":"local","instance_id":"w","created_at_ms":0,"#,
@@ -253,10 +249,6 @@ fn model_list() -> ModelList {
     ModelList { key, lookup: ModelLookup::Answered, rev: Rev::new(8) }
 }
 
-fn hub_update() -> HubUpdate {
-    HubUpdate { looked_at_ms: 1_795_230_000_000, problem: None, attempt: None, rev: Rev::new(9) }
-}
-
 fn records() -> Records {
     Records { workspaces: vec![workspace()], rev: Rev::new(10), ..Records::default() }
 }
@@ -270,7 +262,6 @@ fn a_record_keeps_the_form_a_client_of_version_5_reads() {
     keeps_its_form(&github_account(), GITHUB_ACCOUNT);
     keeps_its_form(&github_app(), GITHUB_APP);
     keeps_its_form(&model_list(), MODEL_LIST);
-    keeps_its_form(&hub_update(), HUB_UPDATE);
     keeps_its_form(&records(), RECORDS);
 }
 
@@ -290,7 +281,6 @@ fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_field
     assert_eq!(serde_json::from_str::<GithubAccount>(GITHUB_ACCOUNT_FILLED).unwrap(), github_account());
     assert_eq!(serde_json::from_str::<GithubApp>(GITHUB_APP_FILLED).unwrap(), github_app());
     assert_eq!(serde_json::from_str::<ModelList>(MODEL_LIST_FILLED).unwrap(), model_list());
-    assert_eq!(serde_json::from_str::<HubUpdate>(HUB_UPDATE_FILLED).unwrap(), hub_update());
     assert_eq!(serde_json::from_str::<Records>(RECORDS_FILLED).unwrap(), records());
 }
 

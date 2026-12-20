@@ -74,8 +74,7 @@ fn after(kind: &ObservationKey, repo: &RepositoryId) -> Option<ObservationKey> {
         K::SessionToolServers { .. } => K::SessionCache { session_id: s() },
         K::SessionCache { .. } => K::WaitRead { session_id: s(), wait: "a".into() },
         K::WaitRead { .. } => K::ProviderDeclared { name: "local".into() },
-        K::ProviderDeclared { .. } => K::ReleaseOffered,
-        K::ReleaseOffered | K::Unknown => return None,
+        K::ProviderDeclared { .. } | K::Unknown => return None,
     })
 }
 
@@ -98,8 +97,7 @@ pub(super) fn sent_at(kind: &ObservationKey) -> Option<u64> {
         | K::AccountIdentity { .. }
         | K::AccountLimits { .. }
         | K::SessionCache { .. }
-        | K::ProviderDeclared { .. }
-        | K::ReleaseOffered => HUB,
+        | K::ProviderDeclared { .. } => HUB,
         K::WorkspaceChanges { .. }
         | K::WorkspacePullRequestDetail { .. }
         | K::WorkspaceRepositoryUnseen { .. }

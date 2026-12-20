@@ -1,8 +1,8 @@
 use client_core::Round;
 use gpui_kit::App;
-use protocol::client::updates::UpdateStatus;
+use protocol::client::updates::{UpdateAttempt, UpdateOutcome, UpdateStatus};
 use protocol::event::AgentTask;
-use protocol::model::{Rev, SessionStatus, UpdateAttempt};
+use protocol::model::{Rev, SessionStatus};
 
 use super::AppView;
 use super::updating_hub::HubUpdateAsk;
@@ -20,7 +20,7 @@ impl AppView {
         let ready = crate::updates::ready(cx);
         let restarting =
             self.preparing_restart() || matches!(self.update_question, Some(super::UpdateQuestion::Restart { .. }));
-        let status = if restarting { None } else { self.updates.updates(&self.records) };
+        let status = if restarting { None } else { self.updates.updates() };
         BuildLine::new(
             self.hub.build_version,
             hub.as_deref(),
@@ -128,11 +128,17 @@ impl BuildLine {
     }
 }
 
-/// It's updating from when the app asks, until the hub says the update it took failed, or refuses.
+/// Only the hub knows when a download starts and which release it chose.
 fn hub_update(hub: &str, (found, round): (&UpdateStatus, Round), asked: Option<&HubUpdateAsk>) -> Option<Updating> {
+    let answer = asked.filter(|ask| ask.round == round && ask.rev == found.through).and_then(|ask| ask.answer.as_ref());
+    let (confirmed, refused) = match answer {
+        Some(UpdateOutcome::Updating { to }) => (Some(to.as_str()), None),
+        Some(UpdateOutcome::Unavailable { reason }) => (None, Some(reason)),
+        Some(UpdateOutcome::Current) | None => (None, None),
+    };
     let under_way = match &found.attempt {
         Some(UpdateAttempt::UnderWay { to }) => Some(to.as_str()),
-        Some(UpdateAttempt::Failed { .. } | UpdateAttempt::Unknown) | None => None,
+        Some(UpdateAttempt::Failed { .. } | UpdateAttempt::Unknown) | None => confirmed,
     };
     let next = under_way.or(found.check.offered())?.to_string();
     let failed = match &found.attempt {
@@ -140,11 +146,7 @@ fn hub_update(hub: &str, (found, round): (&UpdateStatus, Round), asked: Option<&
         Some(_) | None => None,
     };
     let target = UpdateTarget { version: next, round };
-    let asked = asked.filter(|ask| ask.target == target);
-    let refused = asked.and_then(|ask| ask.answer.as_ref()?.as_ref().err());
-    // A failure the hub recorded before the app asked is of the update before.
-    let asking = asked.is_some_and(|ask| refused.is_none() && (failed.is_none() || found.through <= ask.rev));
-    let updating = under_way.is_some() || asking;
+    let updating = under_way.is_some();
     let problem = if updating { None } else { refused.or(failed).cloned() };
     Some(Updating::Hub { hub: hub.to_string(), target, rev: found.through, updating, problem })
 }
@@ -236,14 +238,21 @@ mod tests {
     }
 
     #[test]
-    fn a_hub_s_update_the_app_asked_for_is_updating_until_it_s_refused_or_fails() {
-        let asked = HubUpdateAsk {
-            target: UpdateTarget { round: Round::default(), version: "ghi".to_string() },
-            rev: Rev::new(2),
-            answer: None,
-        };
-        let refused = HubUpdateAsk { answer: Some(Err("busy".to_string())), ..asked.clone() };
+    fn only_the_hub_can_say_an_update_is_under_way() {
+        let asked = HubUpdateAsk { round: Round::default(), rev: Rev::new(2), answer: None };
+        let refused =
+            HubUpdateAsk { answer: Some(UpdateOutcome::Unavailable { reason: "busy".into() }), ..asked.clone() };
         let failed = || Some(UpdateAttempt::Failed { to: "ghi".to_string(), why: "offline".to_string() });
+
+        let accepted = HubUpdateAsk { answer: Some(UpdateOutcome::Updating { to: "jkl".into() }), ..asked.clone() };
+        let current = HubUpdateAsk { answer: Some(UpdateOutcome::Current), ..asked.clone() };
+        let offer = found(Some("ghi"), None, 2);
+        assert_eq!(line_with(None, &offer, Some(&accepted)), line(Some("def"), Some(hub("jkl", true, None, 2))));
+        assert_eq!(line_with(None, &offer, Some(&current)), line(Some("def"), Some(hub("ghi", false, None, 2))));
+        assert_eq!(
+            line_with(None, &found(Some("ghi"), failed(), 3), Some(&accepted)),
+            line(Some("def"), Some(hub("ghi", false, Some("offline"), 3)))
+        );
 
         let asking = line_with(None, &found(Some("ghi"), None, 2), Some(&asked));
         let failed_before = line_with(None, &found(Some("ghi"), failed(), 2), Some(&asked));
@@ -253,8 +262,8 @@ mod tests {
         let other = |attempt| line_with(None, &found(Some("jkl"), attempt, 3), Some(&refused));
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
 
-        assert_eq!(asking, line(Some("def"), Some(hub("ghi", true, None, 2))));
-        assert_eq!(failed_before, line(Some("def"), Some(hub("ghi", true, None, 2))));
+        assert_eq!(asking, line(Some("def"), Some(hub("ghi", false, None, 2))));
+        assert_eq!(failed_before, line(Some("def"), Some(hub("ghi", false, Some("offline"), 2))));
         assert_eq!(failed_since, line(Some("def"), Some(hub("ghi", false, Some("offline"), 3))));
         assert_eq!(never_asked, line(Some("def"), Some(hub("ghi", false, Some("offline"), 3))));
         assert_eq!(was_refused, line(Some("def"), Some(hub("ghi", false, Some("busy"), 2))));

@@ -34,7 +34,6 @@ mod git_credentials;
 mod github_accounts;
 mod github_reach;
 mod hellos;
-mod hub_updates;
 mod interactions;
 mod model_lists;
 mod observations;

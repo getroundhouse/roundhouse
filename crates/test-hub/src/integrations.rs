@@ -5,8 +5,9 @@ use hub::GhRead;
 use parking_lot::Mutex;
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::ApiError;
+use protocol::client::updates::{Check, Reading, UpdateAttempt};
 use protocol::model::{
-    AccountId, AgentKind, GithubToken, HubUpdate, ModelList, ModelListKey, ModelLookup, ProviderName, Rev, SshLogin,
+    AccountId, AgentKind, GithubToken, ModelList, ModelListKey, ModelLookup, ProviderName, Rev, SshLogin,
 };
 use protocol::worker::WorkerRequest;
 use test_worker::{RequestHook, WorkerAnswer};
@@ -87,8 +88,13 @@ impl TestHub {
         runtime::block_on(self.hub.seed_model_list(list, catalog)).unwrap();
     }
 
-    pub fn set_hub_update(&self, update: HubUpdate) {
-        runtime::block_on(self.hub.seed_hub_update(update)).unwrap();
+    pub fn set_hub_update(&self, check: Check, attempt: Option<UpdateAttempt>) {
+        self.hub.seed_hub_update(check, attempt);
+    }
+
+    pub fn offer_hub_update(&self, version: &str) {
+        let reading = Reading { at_ms: crate::NOW_MS, version: Some(version.to_owned()) };
+        self.set_hub_update(Check::Checked(reading), None);
     }
 
     pub fn advance_clock(&self, by_ms: i64) -> i64 {

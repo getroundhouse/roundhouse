@@ -67,6 +67,57 @@ fn renamed() -> Workspace {
 }
 
 #[test]
+fn retired_update_records_leave_startup_and_later_notices_usable() {
+    use protocol::client::HubNotice;
+    use serde_json::json;
+
+    let (client, _) = stand_in_hub::pipe(|request| {
+        let ClientRequest::Subscribe(subscribe) = request else {
+            assert_eq!(request, ClientRequest::AgentList);
+            return Does::Answers(Box::new(no_agents()));
+        };
+        stand_in_hub::subscribed(&subscribe, |subscription_id, _| {
+            let decode = |frame: serde_json::Value| {
+                protocol::frame::decode::<HubFrame>(&serde_json::to_vec(&frame).unwrap()).unwrap()
+            };
+            let offer =
+                json!({"kind":"release_offered","offered":{"freshness":"current","value":{"version":"0.1.9"}},"rev":1});
+            let listed = decode(json!({"frame":"listed","subscription_id":subscription_id,"listed":{
+                "level":"hub","repos":[],"workspaces":[protocol::fixtures::workspace("w")],"sessions":[],"comments":[],
+                "observations":[offer],"hub_update":{"looked_at_ms":1,"problem":null,"rev":1},"rev":1
+            }}));
+            let notice = |value| decode(json!({"frame":"notice","subscription_id":subscription_id,"notice":value}));
+            vec![
+                listed,
+                notice(
+                    json!({"notice":"hub_update","looked_at_ms":2,"problem":null,"attempt":{"state":"under_way","to":"0.1.9"},"rev":2}),
+                ),
+                notice(
+                    json!({"notice":"observation","kind":"release_offered","offered":{"freshness":"current","value":{}},"rev":3}),
+                ),
+                notice(json!({"notice":"observation_removed","observation":{"kind":"release_offered"},"rev":4})),
+                notice(json!({"notice":"removed","record":{"kind":"hub_update"},"rev":5})),
+                HubFrame::Notice {
+                    subscription_id,
+                    notice: HubNotice::Workspace(Workspace {
+                        rev: Rev::new(6),
+                        ..protocol::fixtures::workspace("other")
+                    }),
+                },
+            ]
+        })
+    });
+
+    let feed = RecordsFeed::start(&client);
+    waiting::thread::until(TIMEOUT, "the workspace after the retired notices", || {
+        feed.snapshot().workspace(&"other".into()).is_some()
+    });
+    assert!(feed.snapshot().workspace(&"w".into()).is_some());
+    assert!(feed.connected());
+    assert!(client.agent_list().unwrap().is_empty());
+}
+
+#[test]
 fn the_copy_holds_what_the_hubs_agents_offer_beside_its_records() {
     let dir = tempfile::tempdir().unwrap();
 

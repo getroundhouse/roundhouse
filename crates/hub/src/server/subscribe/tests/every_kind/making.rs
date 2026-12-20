@@ -5,16 +5,15 @@ use std::sync::Arc;
 use protocol::capability::output::TodoList;
 use protocol::capability::settings::ModelCatalog;
 use protocol::capability::setup::{ServerState, ToolServerState};
-use protocol::client::HubNotice;
 use protocol::model::{
     AccountIdentity, BranchName, Branches, CacheTtl, ContextUsage, ConversationCache, Follow, GithubAppSaid,
-    GithubRepositoryName, GithubUser, GithubUserId, HubUpdate, LimitWindow, LineCounts, Local, ModelName,
-    ObservationKey, OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PromptCache, PullRequestDetail,
-    PullRequestSaid, Reach, ReferenceSaid, ReleaseOffer, RepositoryUnseen, Unlinked, UsageLimit,
+    GithubRepositoryName, GithubUser, GithubUserId, LimitWindow, LineCounts, Local, ModelName, ObservationKey,
+    OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PromptCache, PullRequestDetail, PullRequestSaid,
+    Reach, ReferenceSaid, RepositoryUnseen, Unlinked, UsageLimit,
 };
 
 use super::kinds::{APP, chip, installation, models, s, v, w};
-use crate::hub::tests::{changes, github_kept, hub_in_again, store_of};
+use crate::hub::tests::{changes, github_kept, hub_in_again};
 use crate::hub::{self, Hub, Kind, SessionKey, WaitKey};
 use crate::store::BEFORE_APPS_OBSERVED;
 use crate::store::older::store_from_before;
@@ -187,12 +186,6 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
             };
             declaration.capabilities.targets.push(said.into());
             read::<hub::ProviderDeclared>(hub, name.clone(), declaration, at).await;
-        }
-        // As the hub's read of the update feed, which tells of the record of how an update is going after it.
-        K::ReleaseOffered => {
-            read::<hub::ReleaseOffered>(hub, (), ReleaseOffer { version: Some(said) }, at).await;
-            let rev = store_of(hub).next_rev().unwrap();
-            hub.notify(HubNotice::HubUpdate(HubUpdate { looked_at_ms: at, problem: None, attempt: None, rev }));
         }
         K::Unknown => unreachable!("the hub makes no observation of a kind it doesn't know"),
     }

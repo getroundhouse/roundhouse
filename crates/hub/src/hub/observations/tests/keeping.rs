@@ -1,10 +1,10 @@
 use protocol::client::HubNotice;
-use protocol::model::{Observed, OtherBuild, ReleaseOffer, Rev, RunId, WorkspaceId};
+use protocol::model::{Observed, OtherBuild, Rev, RunId, WorkspaceId};
 
 use super::super::keepers::Keeper;
 use super::super::kept::Said;
 use super::super::kinds::{Kind, SessionKey, SessionToolServers, WorkspaceLines};
-use super::super::{ReleaseOffered, WorkspaceWorkerBuild};
+use super::super::{ProviderDeclared, WorkspaceWorkerBuild};
 use super::seen::{lines, told};
 use crate::hub::Hub;
 use crate::hub::tests::{hub_in, serving};
@@ -25,7 +25,7 @@ async fn whatever_keeps_observations_lets_go_of_every_kind_as_each_says_as_it_go
     let (worker, another) =
         (Keeper::Worker(WorkerLink::unconnected().id), Keeper::Worker(WorkerLink::unconnected().id));
     let build = OtherBuild { said: Some("0.9.0".into()) };
-    let offer = ReleaseOffer { version: None };
+    let declaration = super::seen::declaration();
     hub.observation_said_by_while::<WorkspaceLines>("w".into(), worker, lines(3, 1), 1_000, || true)
         .await
         .result()
@@ -34,7 +34,10 @@ async fn whatever_keeps_observations_lets_go_of_every_kind_as_each_says_as_it_go
         .await
         .result()
         .unwrap();
-    hub.observation_said_by_while::<ReleaseOffered>((), worker, offer.clone(), 1_000, || true).await.result().unwrap();
+    hub.observation_said_by_while::<ProviderDeclared>("example".into(), worker, declaration.clone(), 1_000, || true)
+        .await
+        .result()
+        .unwrap();
     hub.observation_said_by_while::<WorkspaceLines>("v".into(), another, lines(1, 0), 1_000, || true)
         .await
         .result()
@@ -47,7 +50,10 @@ async fn whatever_keeps_observations_lets_go_of_every_kind_as_each_says_as_it_go
     assert_eq!(value, lines(3, 1));
     assert!(as_of_ms >= before, "as of when it went, not of the read");
     assert_eq!(observed::<WorkspaceWorkerBuild>(&hub, &"w".into()), None);
-    assert_eq!(observed::<ReleaseOffered>(&hub, &()), Some(Observed::AsOf { value: offer, as_of_ms: 1_000 }));
+    assert_eq!(
+        observed::<ProviderDeclared>(&hub, &"example".into()),
+        Some(Observed::AsOf { value: declaration, as_of_ms: 1_000 })
+    );
     assert_eq!(observed::<WorkspaceLines>(&hub, &"v".into()), Some(Observed::Current { value: lines(1, 0) }));
     let told = told(&mut feed);
     assert_eq!(told.len(), 3, "{told:?}");

@@ -1,23 +1,22 @@
+use client_core::Round;
 use gpui_kit::Context;
-use protocol::client::admin::HubUpdateTo;
-use protocol::model::{Rev, UpdateAttempt};
+use protocol::client::updates::{UpdateAttempt, UpdateOutcome};
+use protocol::model::Rev;
 
 use super::{AppView, Linking, UpdateTarget, Updating};
 
-/// A local request belongs to the connection and revision on which the person confirmed the offer.
-/// Only the hub reports an admitted update's progress.
+/// The hub can confirm the selected release before the status watch catches up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct HubUpdateAsk {
-    pub(super) target: UpdateTarget,
+    pub(super) round: Round,
     pub(super) rev: Rev,
-    pub(super) answer: Option<Result<(), String>>,
+    pub(super) answer: Option<UpdateOutcome>,
 }
 
 impl AppView {
     /// The last complete report can explain a disconnect even once it is too old to authorize an update.
     pub(super) fn hub_was_updating(&self) -> bool {
-        let status =
-            self.updates.current().ok().flatten().map(|s| s.value).or_else(|| self.updates.updates(&self.records));
+        let status = self.updates.current().ok().flatten().map(|s| s.value);
         if self.restartable_hub.is_some_and(|older| older.restarting) {
             return true;
         }
@@ -25,7 +24,7 @@ impl AppView {
             return true;
         }
         self.hub_update_asked.as_ref().is_some_and(|ask| {
-            matches!(ask.answer, Some(Ok(())))
+            matches!(ask.answer, Some(UpdateOutcome::Updating { .. }))
                 && !status
                     .is_some_and(|s| s.through > ask.rev && matches!(s.attempt, Some(UpdateAttempt::Failed { .. })))
         })
@@ -51,19 +50,22 @@ impl AppView {
     /// A click can arrive after the displayed offer changed or the connection was replaced.
     pub(crate) fn update_hub(&mut self, shown: &UpdateTarget, cx: &mut Context<Self>) {
         let Some(Updating::Hub { target, rev, updating: false, .. }) = self.build_line(cx).update else { return };
-        if target != *shown {
+        if target.round != shown.round
+            || self.hub_update_asked.as_ref().is_some_and(|ask| ask.round == shown.round && ask.answer.is_none())
+        {
             return;
         }
-        let request = HubUpdateTo { version: target.version.clone() };
-        let Some(asking) = self.linked.ask_on(target.round, request) else { return };
-        let asked = HubUpdateAsk { target, rev, answer: None };
+        let Some(asking) = self.linked.update_hub(shown.round) else { return };
+        let asked = HubUpdateAsk { round: target.round, rev, answer: None };
         self.hub_update_asked = Some(asked.clone());
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = asking.recv().await;
             let _ = this.update(cx, |this, cx| {
-                if this.linked.round() == asked.target.round && this.hub_update_asked.as_ref() == Some(&asked) {
-                    let answer = result.map_err(|error| client_core::refusals::reason(&error));
+                if this.linked.round() == asked.round && this.hub_update_asked.as_ref() == Some(&asked) {
+                    let answer = result.unwrap_or_else(|error| UpdateOutcome::Unavailable {
+                        reason: client_core::refusals::reason(&error),
+                    });
                     this.hub_update_asked = Some(HubUpdateAsk { answer: Some(answer), ..asked });
                     if !this.is_connected() {
                         this.progress.updating |= this.hub_was_updating();

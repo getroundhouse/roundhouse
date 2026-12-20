@@ -4,6 +4,14 @@ use protocol::model::{LineCounts, Observation, Observed, Rev};
 use crate::hub::Hub;
 pub(super) use crate::hub::tests::changes;
 
+pub(super) fn declaration() -> protocol::model::ProviderDeclaration {
+    protocol::model::ProviderDeclaration {
+        info: None,
+        capabilities: protocol::provider::Capabilities::default(),
+        environment: protocol::provider::WorkerEnvironment::HUB_MACHINE,
+    }
+}
+
 pub(super) fn lines(added: u64, removed: u64) -> LineCounts {
     LineCounts { added, removed }
 }

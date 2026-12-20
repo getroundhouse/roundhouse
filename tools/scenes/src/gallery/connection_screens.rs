@@ -1,5 +1,5 @@
 use desktop::app::ConnectionStage;
-use protocol::model::{HubUpdate, Rev, UpdateAttempt};
+use protocol::client::updates::{Check, Reading, UpdateAttempt};
 use test_hub::TestHub;
 
 use super::frame::Frame;
@@ -41,11 +41,9 @@ pub(super) const SCREENS: &[Screen] = &[
 
 fn updating() -> TestHub {
     let hub = own_hub();
-    hub.set_hub_update(HubUpdate {
-        looked_at_ms: test_hub::NOW_MS,
-        problem: None,
-        attempt: Some(UpdateAttempt::UnderWay { to: test_hub::BUILD.to_string() }),
-        rev: Rev::default(),
-    });
+    hub.set_hub_update(
+        Check::Checked(Reading { at_ms: test_hub::NOW_MS, version: None }),
+        Some(UpdateAttempt::UnderWay { to: test_hub::BUILD.to_string() }),
+    );
     hub
 }

@@ -82,11 +82,7 @@ enum Running {
 }
 
 fn running_hub(paths: &Paths, command: Running) -> anyhow::Result<()> {
-    let connected = match command {
-        // Goes at client protocol 7. Updating a service still sends HubUpdateTo on control.
-        Running::Update => local_hub::connect_local(paths, "cli"),
-        Running::Status | Running::Stop => local_hub::connect_running(paths, "cli"),
-    };
+    let connected = local_hub::connect_running(paths, "cli");
     let hub = match connected {
         Ok(hub) => hub,
         Err(client_core::ClientError::Io(e))

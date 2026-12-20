@@ -23,23 +23,10 @@ pub(super) fn connect(address: &HubAddress, key: &ClientKey) -> client_core::Res
 
 #[tokio::test]
 async fn explicit_control_serves_records_but_no_binary_projects() {
-    use protocol::client::updates::{Check, Reading};
-    use protocol::model::{HubUpdate, Observation, Observed, ReleaseOffer, Rev};
-
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let key = ClientKey::make();
     let listener = Listener::offering(dir.path(), &hub, &key, &[ClientProtocol::V6, ClientProtocol::Legacy]).await;
-    let offered = Observed::AsOf { value: ReleaseOffer { version: Some("0.1.9".into()) }, as_of_ms: 11 };
-    hub.seed_observation(Observation::ReleaseOffered { offered, rev: Rev::default() }).await.unwrap();
-    hub.seed_hub_update(HubUpdate {
-        looked_at_ms: 22,
-        problem: Some("offline".into()),
-        attempt: None,
-        rev: Rev::default(),
-    })
-    .await
-    .unwrap();
     let address = listener.address.clone();
     let (opened, mut connections) = mpsc::unbounded_channel();
     let window = OnHub::connect(move || {
@@ -52,18 +39,9 @@ async fn explicit_control_serves_records_but_no_binary_projects() {
     let view = window.hub();
     assert_eq!(view.status().err(), Some(rrpc::Error::Unsupported));
     assert!(!view.has_mcp_oauth());
-    let update = client.start(Connection::update_status).recv().await.unwrap();
-    assert_eq!(
-        update.check,
-        Check::Failed {
-            at_ms: 22,
-            reason: "offline".into(),
-            previous: Some(Reading { at_ms: 11, version: Some("0.1.9".into()) })
-        }
-    );
+    assert!(client.start(Connection::update_status).recv().await.unwrap_err().is_unsupported());
     let card = view.watch_updates();
-    let records = view.records().unwrap().snapshot();
-    waiting::task::until(WITHIN, "the offer from the records", || card.updates(&records).as_deref() == Some(&update))
+    waiting::task::until(WITHIN, "updates need Client 7", || card.current().err() == Some(rrpc::Error::Unsupported))
         .await;
     let providers = view.watch_providers();
     waiting::task::until(WITHIN, "providers need Client 7", || {

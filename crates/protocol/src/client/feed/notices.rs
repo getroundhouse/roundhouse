@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    Account, ConfiguredProvider, DiffComment, GithubAccount, GithubApp, GithubSignIn, HubSettings, HubUpdate,
-    ModelList, NewWorkspaceDraft, Observation, ObservationKey, OpenQuestion, Project, Proposal, Record, RecordKey,
-    ReplyHeard, Repository, Rev, Session, Subagent, Terminal, ToolServer, Workspace,
+    Account, ConfiguredProvider, DiffComment, GithubAccount, GithubApp, GithubSignIn, HubSettings, ModelList,
+    NewWorkspaceDraft, Observation, ObservationKey, OpenQuestion, Project, Proposal, Record, RecordKey, ReplyHeard,
+    Repository, Rev, Session, Subagent, Terminal, ToolServer, Workspace,
 };
 
 /// Carries the whole record and its revision, so a client only ever replaces its copy with a newer one.
@@ -36,7 +36,6 @@ pub enum HubNotice {
     OpenQuestion(OpenQuestion),
     ReplyHeard(ReplyHeard),
     Provider(ConfiguredProvider),
-    HubUpdate(HubUpdate),
     Removed {
         record: RecordKey,
         rev: Rev,
@@ -106,7 +105,6 @@ impl TryFrom<HubNotice> for RecordNotice {
             HubNotice::OpenQuestion(q) => Record::OpenQuestion(q),
             HubNotice::ReplyHeard(heard) => Record::ReplyHeard(heard),
             HubNotice::Provider(p) => Record::Provider(p),
-            HubNotice::HubUpdate(update) => Record::HubUpdate(update),
             HubNotice::Removed { record, rev } => return Ok(RecordNotice::Removed { record, rev }),
             HubNotice::Observation(_)
             | HubNotice::ObservationRemoved { .. }
@@ -139,7 +137,6 @@ impl From<Record> for HubNotice {
             Record::OpenQuestion(q) => HubNotice::OpenQuestion(q),
             Record::ReplyHeard(heard) => HubNotice::ReplyHeard(heard),
             Record::Provider(p) => HubNotice::Provider(p),
-            Record::HubUpdate(update) => HubNotice::HubUpdate(update),
         }
     }
 }

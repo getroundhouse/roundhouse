@@ -48,7 +48,7 @@ fn what_the_item_offers_depends_on_who_manages_the_hub() {
         (
             "a service that found a release",
             running(Managed::Service(Some(offered))),
-            vec![service(), does(Choice::Update, "Update Hub to 0.1.410")],
+            vec![service(), does(Choice::Update, "Update Hub")],
         ),
         (
             "a service updating",

@@ -74,6 +74,15 @@ mod tests {
     }
 
     #[test]
+    fn service_updates_use_one_read_and_a_bounded_command() {
+        let spec = ClientToHub::spec();
+        assert_eq!(spec.method("HubUpdates.current").unwrap().kind, rrpc::Kind::State);
+        let update = spec.method("HubUpdates.update").unwrap();
+        assert_eq!(update.kind, rrpc::Kind::Command);
+        assert_eq!(update.timeout, Some(Duration::from_secs(3)));
+    }
+
+    #[test]
     fn hub_switches_share_one_read_and_have_a_bounded_write() {
         let spec = ClientToHub::spec();
         assert_eq!(spec.method("HubSwitches.current").unwrap().kind, rrpc::Kind::State);

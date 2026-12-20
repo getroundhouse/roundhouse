@@ -5,6 +5,7 @@ use protocol::attachment::Attachment;
 use protocol::client::Request;
 use protocol::client::hub::HubStatus;
 use protocol::client::switches::{SetOutcome, Switch, Switches};
+use protocol::client::updates::UpdateOutcome;
 use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
 
@@ -124,13 +125,10 @@ impl Hub {
         }
     }
 
-    /// A choice shown on a previous connection cannot authorize a request on its replacement.
-    pub fn ask_on<R>(&self, round: Round, request: R) -> Option<Reply<R::Reply>>
-    where
-        R: Request + Send + 'static,
-        R::Reply: Send + 'static,
-    {
-        Some(self.on_round(round)?.start(move |connection| connection.call(request)))
+    /// Never send an update meant for a previous connection on its replacement.
+    pub fn update_hub(&self, round: Round) -> Option<Reply<UpdateOutcome>> {
+        let deadline = Instant::now() + RPC_TIMEOUT;
+        Some(self.on_round(round)?.start(move |connection| connection.update_hub_until(deadline)))
     }
 
     fn on_round(&self, round: Round) -> Option<Connection> {

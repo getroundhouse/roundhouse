@@ -35,8 +35,8 @@ impl Details {
                 hub,
                 next,
                 format!(
-                    "The hub you're connected to is {hub}, installed as a service on its machine. Updating it \
-                     downloads {next} there and restarts the hub on it, and agents keep running."
+                    "The hub you're connected to is {hub}, installed as a service on its machine. The hub downloads the \
+                     newest release it can use on its channel and restarts. Agents keep running."
                 ),
             ),
             Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: true, .. } => (
@@ -153,6 +153,31 @@ mod tests {
         let line = updating(Updating::Ready { next: "1.0.1".to_string() });
 
         assert_eq!(versions(&line), Some(("1.0.0".to_string(), "1.0.1".to_string())));
+    }
+
+    #[test]
+    fn the_service_chooses_the_release_until_the_download_starts() {
+        let details = |downloading| {
+            Details::of(&updating(Updating::Hub {
+                hub: "0.9.0".into(),
+                target: UpdateTarget { version: "1.0.1".into(), round: client_core::Round::default() },
+                rev: protocol::model::Rev::new(1),
+                updating: downloading,
+                problem: None,
+            }))
+            .unwrap()
+        };
+
+        let offer = details(false);
+        assert_eq!((offer.from.as_str(), offer.to.as_str()), ("0.9.0", "1.0.1"));
+        assert_eq!(
+            offer.what_happens,
+            "The hub you're connected to is 0.9.0, installed as a service on its machine. \
+            The hub downloads the newest release it can use on its channel and restarts. Agents keep running."
+        );
+        let active = details(true);
+        assert_eq!(active.to, "1.0.1");
+        assert!(active.what_happens.contains("downloading 1.0.1"));
     }
 
     #[test]

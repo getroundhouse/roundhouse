@@ -20,8 +20,6 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
     asked(ClientRequest::HubShutdown, r#"{"method":"hub_shutdown"}"#);
     asked(ClientRequest::HubShutdownIfIdle, r#"{"method":"hub_shutdown_if_idle"}"#);
     asked(ClientRequest::HubRestart, r#"{"method":"hub_restart"}"#);
-    let update = admin::HubUpdateTo { version: "0.1.9".into() };
-    asked(ClientRequest::HubUpdateTo(update), r#"{"method":"hub_update_to","version":"0.1.9"}"#);
     asked(
         ClientRequest::ClientInUse(admin::ClientInUse { in_use: false }),
         r#"{"method":"client_in_use","in_use":false}"#,

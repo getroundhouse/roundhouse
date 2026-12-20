@@ -4,14 +4,10 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use protocol::client::ErrorCode;
 use tokio::sync::{Notify, watch};
-use tracing::warn;
 
 use super::updating::StartedBy;
 use crate::hub::Hub;
-use crate::hub::observations::ReleaseOffered;
-use crate::store::Store;
 
 /// How many of the hub's client connections are in use, and what wakes the hub to look again at whether to update.
 #[derive(Default)]
@@ -94,7 +90,7 @@ impl Hub {
     pub(super) async fn keep_updating_by_itself(self: Arc<Self>) {
         let mut count = self.updates.clients.count.subscribe();
         loop {
-            self.update_if_unused().await;
+            self.update_if_unused();
             tokio::select! {
                 changed = count.changed() => {
                     if changed.is_err() {
@@ -107,27 +103,12 @@ impl Hub {
     }
 
     /// A release whose update failed isn't tried again by itself, so a broken one isn't downloaded at every look. A
-    /// client's `Update hub` tries it again, and a newer release is tried once a look finds it. The setting is read
-    /// last, as the store can keep it waiting, so a look with nothing to update to ends at once.
-    pub(super) async fn update_if_unused(self: &Arc<Self>) {
-        if !self.updates.clients.none() {
-            return;
-        }
-        let offered = self.observations.value_of::<ReleaseOffered>(&()).and_then(|offered| offered.version);
-        let Some(version) = offered.filter(|version| !self.updates.failed_to_update_to(version)) else { return };
-        match self.blocking(Store::hub_settings).await {
-            Ok(settings) if settings.auto_update == Some(true) => {}
-            Ok(_) => return,
-            Err(e) => {
-                warn!(name: "update.settings_unread", error = e.message, "Couldn't read whether the hub updates itself");
-                return;
+    /// client's `Update hub` tries it again, and a newer release is tried once a look finds it.
+    pub(super) fn update_if_unused(self: &Arc<Self>) {
+        self.updates.change(|found| {
+            if found.should_update() && self.updates.clients.none() {
+                let _ = self.start_updating(found, StartedBy::Itself);
             }
-        }
-        match self.start_updating(version, StartedBy::Itself).await {
-            Ok(()) => {}
-            // Another update is under way, or the release changed as this looked, which the next look settles.
-            Err(e) if e.code == ErrorCode::Conflict => {}
-            Err(e) => warn!(name: "update.unstarted", error = e.message, "Couldn't update the hub by itself"),
-        }
+        });
     }
 }

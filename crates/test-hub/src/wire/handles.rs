@@ -13,7 +13,7 @@ use tokio::sync::Notify;
 
 use crate::runtime;
 
-/// Records every [`ClientRequest`] sent over connections to a test hub. Every clone shares the same log.
+/// Records control requests and unary Client 7 method names on a test hub. Every clone shares the same log.
 #[derive(Clone, Default)]
 pub struct Asked(Arc<Mutex<Vec<Value>>>);
 
@@ -25,6 +25,10 @@ impl Asked {
 
     pub fn last(&self, method: &str) -> Option<Value> {
         self.0.lock().iter().rfind(|asked| is_of(asked, method)).cloned()
+    }
+
+    pub(super) fn heard_seven(&self, method: &str) {
+        self.0.lock().push(serde_json::json!({ "method": method }));
     }
 
     pub(super) fn heard(&self, request: &ClientRequest) {

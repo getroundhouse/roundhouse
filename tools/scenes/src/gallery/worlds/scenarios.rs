@@ -20,13 +20,7 @@ pub(in super::super) fn own_hub() -> TestHub {
 
 pub(in super::super) fn hub_update_found() -> TestHub {
     let hub = older_hub(false);
-    hub.observe(protocol::fixtures::observed::release_offered(Some(test_hub::BUILD)));
-    hub.set_hub_update(protocol::model::HubUpdate {
-        looked_at_ms: NOW_MS - HOUR_MS / 2,
-        problem: None,
-        attempt: None,
-        rev: Rev::default(),
-    });
+    hub.offer_hub_update(test_hub::BUILD);
     hub
 }
 
