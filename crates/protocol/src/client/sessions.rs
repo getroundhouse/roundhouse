@@ -63,18 +63,38 @@ pub struct SessionReopen {
     pub id: SessionId,
 }
 
-/// Only a reply after `through_seq` is unread. It never reaches past the newest event, so a reply still to come stays
-/// unread.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::service]
+pub trait ReadMarks {
+    #[rpc(timeout = crate::client_to_hub::RPC_TIMEOUT)]
+    fn mark_read(request: SessionMarkRead) -> Command<MarkOutcome>;
+
+    #[rpc(timeout = crate::client_to_hub::RPC_TIMEOUT)]
+    fn mark_unread(request: SessionMarkUnread) -> Command<MarkOutcome>;
+}
+
+#[rrpc::message]
 pub struct SessionMarkRead {
+    #[n(1)]
     pub id: SessionId,
+    /// The last reply shown. A later reply stays unread.
+    #[n(2)]
     pub through_seq: Seq,
 }
 
 /// With no reply, or one that's already unread, it changes nothing.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[rrpc::message]
 pub struct SessionMarkUnread {
+    #[n(1)]
     pub id: SessionId,
+}
+
+#[must_use]
+#[rrpc::message]
+pub enum MarkOutcome {
+    #[n(1)]
+    Applied,
+    #[n(2)]
+    Missing(#[n(1)] String),
 }
 
 /// Sets the title someone typed, as [`WorkspaceRename`](super::workspaces::WorkspaceRename) does for a workspace.

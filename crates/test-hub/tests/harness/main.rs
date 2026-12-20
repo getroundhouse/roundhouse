@@ -6,6 +6,7 @@ mod account_choices;
 mod client_feeds;
 mod files_read_back;
 mod following;
+mod marks;
 mod outline;
 mod proposals;
 mod scripted_agent;
