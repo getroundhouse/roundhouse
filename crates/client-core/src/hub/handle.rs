@@ -49,6 +49,10 @@ impl Hub {
         self.kept.watch_switches()
     }
 
+    pub fn watch_limits(&self) -> crate::ListWatch<protocol::client::account_limits::Heard> {
+        self.kept.watch_limits()
+    }
+
     pub fn watch_catalog(&self) -> crate::ListWatch<protocol::client::agent_catalog::Catalog> {
         self.kept.watch_catalog()
     }

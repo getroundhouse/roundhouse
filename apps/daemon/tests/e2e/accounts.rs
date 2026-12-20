@@ -3,32 +3,38 @@
 
 #![cfg(test)]
 
-use client_core::{Connection, SubscriptionItem};
-use protocol::client::HubNotice;
+use std::time::Instant;
+
+use client_core::Connection;
 use protocol::event::EventBody;
-use protocol::model::{
-    Account, AccountId, AgentAccount, LimitWindow, ModelLabel, Observation, Seq, SessionId, SessionStatus, UsageLimit,
-};
+use protocol::model::limits::{A_WEEK, Amount, AtZero, Covers, Limit};
+use protocol::model::{Account, AccountId, AgentAccount, Observation, Rev, Seq, SessionId, SessionStatus};
 use serde_json::json;
 
 use crate::support::{self, TIMEOUT, TestDaemon, wait_for_status, wait_for_turn_end, wait_until};
 
-pub(crate) fn the_week() -> UsageLimit {
-    UsageLimit {
-        window: LimitWindow::SevenDays,
-        model: None,
-        used_percent: 4,
+/// As the adapter names it and the hub keeps it.
+pub(crate) fn the_week() -> Limit {
+    Limit {
+        id: "seven_days".into(),
+        label: None,
+        group: None,
+        amount: Amount::Share { used_percent: 4 },
+        window_minutes: Some(A_WEEK),
         resets_at_ms: Some(4_102_444_800_000),
+        covers: Covers::Account,
+        at_zero: AtZero::Stops,
         heard_at_ms: None,
     }
 }
 
 /// Said only when asked, since the fake agent's line of what's left names no model.
-fn fables_week() -> UsageLimit {
-    UsageLimit {
-        window: LimitWindow::ModelSevenDays,
-        model: Some(ModelLabel::new("Fable")),
-        used_percent: 12,
+fn models_week(label: &str) -> Limit {
+    Limit {
+        id: format!("seven_days/{label}").into(),
+        label: Some(label.to_string()),
+        amount: Amount::Share { used_percent: 12 },
+        covers: Covers::Other,
         ..the_week()
     }
 }
@@ -69,16 +75,13 @@ pub(crate) fn wait_for_adas_week(client: &Connection, session: &SessionId) {
 }
 
 /// The usage limits the hub holds for account `id`, without when each was heard, or none while it hasn't heard of any.
-pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<UsageLimit> {
-    let limits = support::at_the_hub(client, |observation| match observation {
-        Observation::AccountLimits { account, limits, .. } if account == id => support::known(limits).cloned(),
-        _ => None,
-    });
-    let unheard = |limit: UsageLimit| UsageLimit { heard_at_ms: None, ..limit };
-    limits.unwrap_or_default().into_iter().map(unheard).collect()
+pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<Limit> {
+    let hub = client_core::Hub::caught_up_on(client);
+    let heard = hub.watch_limits().wait_through(Rev::default(), Instant::now() + TIMEOUT).unwrap();
+    heard.of(id).0.iter().map(|limit| Limit { heard_at_ms: None, ..limit.clone() }).collect()
 }
 
-fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[UsageLimit]) {
+fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[Limit]) {
     wait_until("the account to have its limits", || {
         named_account(client, session)
             .is_some_and(|account| Some(&account.id) == ada().id.as_ref() && limits_of(client, &account.id) == limits)
@@ -86,12 +89,13 @@ fn wait_for_adas_limits(client: &Connection, session: &SessionId, limits: &[Usag
 }
 
 #[test]
-fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what_its_agents_hear() {
+fn a_chat_names_the_account_its_agent_launched_under_and_a_client_reading_limits_is_told_what_its_agents_hear() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     assert_eq!(session.account, None, "no agent has launched yet");
-    let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
+    let reading = client_core::Hub::caught_up_on(&client);
+    let limits = reading.watch_limits();
 
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
@@ -107,15 +111,8 @@ fn a_chat_names_the_account_its_agent_launched_under_and_the_feed_announces_what
     });
     let identity = identity.expect("who it is");
     assert_eq!((identity.email, identity.plan), (ada().email, ada().plan), "who it is, as the worker read it");
-    // The feed says so, so a client that isn't asking sees the limits as soon as they're heard.
-    let told = std::iter::from_fn(|| feed.items.recv_timeout(TIMEOUT).ok()).find_map(|item| match item {
-        SubscriptionItem::Notice(notice) => match *notice {
-            HubNotice::Observation(Observation::AccountLimits { account, .. }) => Some(account),
-            _ => None,
-        },
-        _ => None,
-    });
-    assert_eq!(told, ada().id);
+    // A client already reading is told, so it shows the limits as soon as they're heard.
+    wait_until("the reader to be told the limits", || !limits.heard().of(&account.id).0.is_empty());
 }
 
 #[test]
@@ -128,7 +125,7 @@ fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_k
     std::fs::write(daemon.agent_state().join("limits-unsaid"), "").unwrap();
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
-    wait_for_adas_limits(&client, &session.id, &[the_week(), fables_week()]);
+    wait_for_adas_limits(&client, &session.id, &[the_week(), models_week("Fable")]);
     client.session_prompt(&session.id, "crash:3", None).unwrap();
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
 
@@ -137,8 +134,7 @@ fn a_models_week_an_answer_no_longer_lists_is_forgotten_as_the_one_it_lists_is_k
     client.session_prompt(&session.id, "say:again", None).unwrap();
     wait_for_turn_end(&client, &session.id, 2);
 
-    let renamed = UsageLimit { model: Some(ModelLabel::new("Fable 5.1")), ..fables_week() };
-    wait_for_adas_limits(&client, &session.id, &[the_week(), renamed]);
+    wait_for_adas_limits(&client, &session.id, &[the_week(), models_week("Fable 5.1")]);
 }
 
 #[test]
@@ -153,7 +149,7 @@ fn an_agent_that_doesnt_say_its_limits_by_itself_is_asked_and_the_answer_stays_o
     wait_for_turn_end(&client, &session.id, 1);
 
     // The answer has Fable's own week too, by the model's label, which the line of what's left doesn't say.
-    wait_for_adas_limits(&client, &session.id, &[the_week(), fables_week()]);
+    wait_for_adas_limits(&client, &session.id, &[the_week(), models_week("Fable")]);
     // It answers the adapter's own question, so none of it is in the log.
     let (events, _) = client.session_read(&session.id, Seq::new(1), 500, true).unwrap();
     assert!(events.iter().all(|e| !matches!(e.body, EventBody::AgentLimits { .. })), "{events:?}");

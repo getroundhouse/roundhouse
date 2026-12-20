@@ -1,7 +1,6 @@
 use protocol::model::{
     CommentId, CommitId, ContextPart, ContextPartKind, ContextUsage, DiffComment, DiffSide, FileContents, GitDiff,
-    LimitWindow, MaxSetBy, ModelLabel, PullRequestNumber, Rev, SessionStatus, SetupStatus, Title, UsageLimit,
-    WorkspaceId, WorkspaceStatus,
+    MaxSetBy, PullRequestNumber, Rev, SessionStatus, SetupStatus, Title, WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::chats;
 use test_hub::{HOUR_MS, HubBuild, NOW_MS, TestHub};
@@ -136,13 +135,7 @@ pub(super) fn how_full() -> ContextUsage {
 }
 
 pub(in super::super) fn context_with_a_models_limit() -> TestHub {
-    let fables = UsageLimit {
-        window: LimitWindow::ModelSevenDays,
-        model: Some(ModelLabel::new("Fable")),
-        used_percent: 88,
-        resets_at_ms: Some(NOW_MS + 100 * HOUR_MS),
-        heard_at_ms: None,
-    };
+    let fables = protocol::fixtures::limits::models_week("Fable", 88, NOW_MS + 100 * HOUR_MS);
     let mut found = accounts::found();
     found.limits.get_or_insert_default().push(fables);
     context_on(found, how_full())

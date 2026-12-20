@@ -132,7 +132,7 @@ impl Agents<'_> {
             .iter()
             .filter(|a| a.works_for(self.agent, self.now_ms))
             .map(|a| {
-                let note = crate::limits::week_left(self.records, a, self.now_ms).map(|v| format!("{v} left"));
+                let note = crate::limits::week_left(self.limits, a, self.now_ms).map(|v| format!("{v} left"));
                 (a.id.clone(), crate::names::called(self.records, a), list.is_default(a), note)
             })
             .collect::<Vec<_>>();

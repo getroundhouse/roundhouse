@@ -7,7 +7,7 @@ use crate::capability::setup::ToolServerState;
 use crate::model::{
     AccountId, AccountIdentity, Branches, ContextUsage, ConversationCache, FollowId, GithubAccountId, GithubAppId,
     GithubAppSaid, GithubUser, GithubUsername, ModelListKey, Observation, Observed, OtherBuild, Reach, RepositoryId,
-    Rev, SessionId, UsageLimit, WaitRead, WorkspaceId,
+    Rev, SessionId, WaitRead, WorkspaceId,
 };
 
 /// 1 November 2026, at 3 PM in UTC, when `test-hub`'s pictures are drawn.
@@ -25,10 +25,6 @@ pub fn said<T>(value: T) -> Observed<T> {
 
 pub fn identity(account: impl Into<AccountId>, identity: AccountIdentity) -> Observation {
     Observation::AccountIdentity { account: account.into(), identity: said(identity), rev: REV }
-}
-
-pub fn limits(account: impl Into<AccountId>, limits: Vec<UsageLimit>) -> Observation {
-    Observation::AccountLimits { account: account.into(), limits: said(limits), rev: REV }
 }
 
 pub fn username(account: impl Into<GithubAccountId>, name: &str) -> Observation {

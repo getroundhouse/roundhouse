@@ -114,6 +114,6 @@ async fn what_s_observed_of_an_account_is_forgotten_with_it() {
     let again = hub_in_again(dir.path());
 
     assert_eq!(listed(&again, "claude-ada").await, (None, None));
-    let kept = again.records_list().await.unwrap().observations;
-    assert!(!kept.iter().any(|observation| matches!(observation, Observation::AccountLimits { .. })), "{kept:?}");
+    let kept = again.limits_listed().await.unwrap();
+    assert!(kept.accounts.is_empty(), "{kept:?}");
 }

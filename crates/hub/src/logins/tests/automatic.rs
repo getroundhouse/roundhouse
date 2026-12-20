@@ -1,5 +1,7 @@
 use protocol::fixtures::account;
-use protocol::model::{Account, AccountId, AgentKind, HeldLogin, LimitWindow, Reserve, UsageLimit};
+use protocol::fixtures::limits::{models_week, share};
+use protocol::model::limits::{A_WEEK, FIVE_HOURS, Limit};
+use protocol::model::{Account, AccountId, AgentKind, HeldLogin, Reserve};
 
 use super::super::automatic::{Candidate, choose};
 
@@ -9,7 +11,7 @@ const HOUR: i64 = 60 * 60 * 1000;
 #[derive(Clone)]
 struct Login {
     account: Account,
-    limits: Vec<UsageLimit>,
+    limits: Vec<Limit>,
 }
 
 impl Login {
@@ -18,24 +20,18 @@ impl Login {
     }
 }
 
-fn added(id: &str, limits: Vec<UsageLimit>) -> Login {
+fn added(id: &str, limits: Vec<Limit>) -> Login {
     let held = HeldLogin { connected_at_ms: 0, ends_at_ms: None };
     let account = Account { login_agent: Some(AgentKind::Claude), held_login: Some(held), ..account(id) };
     Login { account, limits }
 }
 
-fn limit(window: LimitWindow, left: u8, hours: i64) -> UsageLimit {
-    UsageLimit {
-        window,
-        model: None,
-        used_percent: 100 - left,
-        resets_at_ms: Some(NOW + hours * HOUR),
-        heard_at_ms: None,
-    }
+fn limit(window_minutes: u32, left: u8, hours: i64) -> Limit {
+    share(window_minutes, 100 - left, NOW + hours * HOUR)
 }
 
-fn week(left: u8, hours: i64) -> UsageLimit {
-    limit(LimitWindow::SevenDays, left, hours)
+fn week(left: u8, hours: i64) -> Limit {
+    limit(A_WEEK, left, hours)
 }
 
 fn chosen(accounts: &[(Login, usize)]) -> Option<AccountId> {
@@ -70,7 +66,7 @@ fn the_account_with_the_most_of_its_week_to_spare_for_each_hour_left_is_chosen()
     let twin = later.clone().with(|account| Account { id: "twin".into(), ..account });
     assert_eq!(chosen(&[(later.clone(), 1), (twin.clone(), 0)]), Some(id("twin")), "the same to spare, fewer at work");
     assert_eq!(chosen(&[(twin, 0), (later.clone(), 0)]), Some(id("later")), "the same again goes to the first by ID");
-    let last_minutes = added("last-minutes", vec![UsageLimit { resets_at_ms: Some(NOW + HOUR / 10), ..week(10, 0) }]);
+    let last_minutes = added("last-minutes", vec![Limit { resets_at_ms: Some(NOW + HOUR / 10), ..week(10, 0) }]);
     let two_hours = added("two-hours", vec![week(50, 2)]);
     assert_eq!(
         chosen(&[(last_minutes, 0), (two_hours, 0)]),
@@ -81,7 +77,7 @@ fn the_account_with_the_most_of_its_week_to_spare_for_each_hour_left_is_chosen()
 
 #[test]
 fn an_account_with_nothing_to_spare_or_whose_login_cant_be_used_is_never_chosen() {
-    let out = added("out", vec![limit(LimitWindow::FiveHours, 0, 2), week(90, 100)]);
+    let out = added("out", vec![limit(FIVE_HOURS, 0, 2), week(90, 100)]);
     let in_reserve = added("in-reserve", vec![week(50, 24)]).with(|a| Account { reserve: Reserve::new(50), ..a });
     let all_reserved = added("all-reserved", Vec::new()).with(|a| Account { reserve: Some(Reserve::ALL), ..a });
     let ended_at_now = Some(HeldLogin { connected_at_ms: 0, ends_at_ms: Some(NOW) });
@@ -93,6 +89,21 @@ fn an_account_with_nothing_to_spare_or_whose_login_cant_be_used_is_never_chosen(
         [out, in_reserve, all_reserved, ended, disconnected, found, codex].into_iter().map(|a| (a, 0)).collect();
 
     assert_eq!(chosen(&none), None);
-    let out_again = added("out-again", vec![limit(LimitWindow::FiveHours, 0, -1), week(1, 100)]);
+    let out_again = added("out-again", vec![limit(FIVE_HOURS, 0, -1), week(1, 100)]);
     assert_eq!(chosen(&[(out_again, 0)]), Some(id("out-again")), "a limit used up that has started again since");
+}
+
+#[test]
+fn a_models_week_used_up_puts_its_account_out_and_is_never_taken_for_the_accounts_week() {
+    let of_fable = |left: u8| models_week("Fable", 100 - left, NOW + 100 * HOUR);
+    let models_out = added("models-out", vec![week(90, 100), of_fable(0)]);
+    let models_low = added("models-low", vec![week(90, 100), of_fable(1)]);
+    let weeks_low = added("weeks-low", vec![week(20, 100), of_fable(99)]);
+
+    assert_eq!(chosen(&[(models_out, 0)]), None);
+    assert_eq!(
+        chosen(&[(weeks_low, 0), (models_low, 0)]),
+        Some(id("models-low")),
+        "what's left of the account's week decides, whatever is left of a model's"
+    );
 }

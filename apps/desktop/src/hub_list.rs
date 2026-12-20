@@ -1,7 +1,10 @@
 //! Visible readers share the hub's subscription. Each stops listening when its view leaves the window.
+use std::sync::Arc;
+
 use client_core::records::Snapshot;
 use client_core::{ClientError, Hub, ListWatch, Published, Round};
-use gpui_kit::{App, Entity, EntityId, Task, Window};
+use gpui_kit::{App, Context, Entity, EntityId, Task, Window};
+use protocol::client::account_limits::Heard;
 use protocol::client::providers::Configurations;
 use protocol::client::switches::Switches;
 
@@ -31,22 +34,31 @@ pub(crate) fn switches(
     hub.switches(&watch.read(cx).0)
 }
 
+pub(crate) fn limits(hub: &Hub, owner: EntityId, window: &mut Window, cx: &mut App) -> Arc<Heard> {
+    listen(format!("account-limits-{owner}"), || hub.watch_limits(), window, cx).read(cx).0.heard()
+}
+
 fn listen<S: 'static>(
     key: String,
     open: impl FnOnce() -> ListWatch<S>,
     window: &mut Window,
     cx: &mut App,
-) -> Entity<(ListWatch<S>, Task<()>)> {
-    window.use_keyed_state(key, cx, |_, cx| {
-        let watch = open();
-        let changed = watch.changed().clone();
-        let refresh = cx.spawn(async move |this, cx| {
-            while changed.recv_async().await.is_ok() {
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
-                }
+) -> Entity<Followed<S>> {
+    window.use_keyed_state(key, cx, |_, cx| followed(open(), cx))
+}
+
+pub(crate) type Followed<S> = (ListWatch<S>, Task<()>);
+
+/// Draws `view` again at each change, for as long as the pair is held. A view that reads the list outside its drawing
+/// holds it, where there's no window to keep it in.
+pub(crate) fn followed<S: 'static, V: 'static>(watch: ListWatch<S>, cx: &mut Context<V>) -> Followed<S> {
+    let changed = watch.changed().clone();
+    let refresh = cx.spawn(async move |this, cx| {
+        while changed.recv_async().await.is_ok() {
+            if this.update(cx, |_, cx| cx.notify()).is_err() {
+                break;
             }
-        });
-        (watch, refresh)
-    })
+        }
+    });
+    (watch, refresh)
 }

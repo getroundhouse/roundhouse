@@ -7,9 +7,9 @@ use protocol::capability::settings::ModelCatalog;
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::model::{
     AccountIdentity, BranchName, Branches, CacheTtl, ContextUsage, ConversationCache, Follow, GithubAppSaid,
-    GithubRepositoryName, GithubUser, GithubUserId, LimitWindow, LineCounts, Local, ModelName, ObservationKey,
-    OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PromptCache, PullRequestDetail, PullRequestSaid,
-    Reach, ReferenceSaid, RepositoryUnseen, Unlinked, UsageLimit,
+    GithubRepositoryName, GithubUser, GithubUserId, LineCounts, Local, ModelName, ObservationKey, OtherBuild,
+    OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PromptCache, PullRequestDetail, PullRequestSaid, Reach,
+    ReferenceSaid, RepositoryUnseen, Unlinked,
 };
 
 use super::kinds::{APP, chip, installation, models, s, v, w};
@@ -123,16 +123,6 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
         K::AccountIdentity { account } => {
             let identity = AccountIdentity { plan: Some(said), ..AccountIdentity::default() };
             read::<hub::AccountIdentity>(hub, account.clone(), identity, at).await;
-        }
-        K::AccountLimits { account } => {
-            let week = UsageLimit {
-                window: LimitWindow::SevenDays,
-                model: None,
-                used_percent: round,
-                resets_at_ms: None,
-                heard_at_ms: None,
-            };
-            hub.hear_limits(account.clone(), vec![week], false, at).await;
         }
         K::SessionContext { .. } => {
             let context = ContextUsage {

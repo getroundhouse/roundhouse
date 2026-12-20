@@ -1,0 +1,76 @@
+use protocol::client::account_limits::{AccountLimits, Heard};
+use rrpc::{Context, Feed, Result};
+
+use super::lists::{List, failure};
+use super::rpc::Service;
+use crate::hub::Hub;
+use crate::store::Scan;
+
+impl AccountLimits for Service {
+    async fn heard(&self, cx: Context) -> Result<Feed<Heard, Heard>> {
+        self.list(cx, self.hub.limit_changes()).await
+    }
+}
+
+impl List for Heard {
+    type Change = Self;
+
+    async fn read(hub: &Hub, scan: Scan) -> Result<(Self, Option<i64>)> {
+        hub.limits_heard(scan).await.map(|heard| (heard, None)).map_err(|e| failure(e.code))
+    }
+
+    fn through(&self) -> u64 {
+        self.through.get()
+    }
+
+    /// A relist follows only a change a client is told of, so one that reads the same has nothing to send.
+    fn changes(&self, next: &Self) -> Option<Self> {
+        (self.accounts != next.accounts).then(|| next.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::client::account_limits::AccountLimitsClient;
+    use protocol::fixtures::limits::share;
+    use protocol::model::limits::{A_WEEK, FIVE_HOURS};
+    use rrpc::Update;
+    use tokio::time::timeout;
+
+    use super::*;
+    use crate::hub::tests::hub_in;
+    use crate::server::tests::WAIT;
+
+    fn told(heard: &Heard, account: &str) -> Vec<(String, Option<u8>, Option<i64>)> {
+        let limits = heard.of(&account.into()).0.iter();
+        limits.map(|limit| (limit.id.to_string(), limit.left_percent(), limit.heard_at_ms)).collect()
+    }
+
+    #[tokio::test]
+    async fn each_accounts_limits_follow_what_its_agents_hear_and_forget_and_the_same_again_tells_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub_in(dir.path());
+        let api = AccountLimitsClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+        let week = || vec![share(A_WEEK, 40, 9_000)];
+        let mut watch = api.heard().watch().await.unwrap();
+        assert!(watch.initial.accounts.is_empty());
+
+        hub.hear_limits("claude-1".into(), week(), false, 1_000).await;
+        let Update::Value(first) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
+        assert_eq!(told(&first, "claude-1"), [("10080-minutes".to_string(), Some(60), Some(1_000))]);
+        assert!(told(&first, "codex-1").is_empty());
+
+        hub.hear_limits("claude-1".into(), week(), false, 2_000).await;
+        hub.hear_limits("claude-1".into(), vec![share(FIVE_HOURS, 10, 9_000)], false, 3_000).await;
+        let Update::Value(next) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
+        assert_eq!(
+            told(&next, "claude-1"),
+            [("300-minutes".to_string(), Some(90), Some(3_000)), ("10080-minutes".to_string(), Some(60), Some(2_000))]
+        );
+        assert!(next.through > first.through);
+
+        hub.seed_limits("claude-1".into(), None).await.unwrap();
+        let Update::Value(gone) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
+        assert!(gone.accounts.is_empty());
+    }
+}

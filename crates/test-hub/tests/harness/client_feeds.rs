@@ -358,3 +358,23 @@ fn a_switch_listener_goes_stale_and_relists_capabilities_even_at_the_same_revisi
         hub.switches(&general).is_some_and(|(_, switches)| !switches.keep_awake)
     });
 }
+
+#[test]
+fn a_clients_limits_follow_what_the_hub_hears() {
+    use protocol::fixtures::limits::share;
+    use protocol::model::AccountId;
+    use protocol::model::limits::{A_WEEK, Limit};
+
+    let (work, resets_at_ms) = (AccountId::from("work"), 9_000);
+    let service = TestHub::new();
+    service.accounts().add(&protocol::fixtures::account(work.as_str()));
+    let hub = Hub::caught_up_on(&service.connector_with_seven()(&"desktop".into()).unwrap());
+    let limits = hub.watch_limits();
+    let left = || limits.heard().of(&work).week(resets_at_ms - 1).and_then(Limit::left_percent);
+    let week = |used_percent| share(A_WEEK, used_percent, resets_at_ms);
+
+    service.hear_limits(work.clone(), vec![week(40)]);
+    waiting::thread::until(TIMEOUT, "the week as it was first heard", || left() == Some(60));
+    service.hear_limits(work.clone(), vec![week(75)]);
+    waiting::thread::until(TIMEOUT, "the week as it was heard again", || left() == Some(25));
+}

@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
+use protocol::client::account_limits::{Heard, OfAccount};
 use protocol::client::{ApiError, HubNotice};
-use protocol::model::{AccountId, AgentAccount, AgentKind, SessionId, UsageLimit, WorkspaceId};
+use protocol::model::limits::Limit;
+use protocol::model::{AccountId, AgentAccount, AgentKind, SessionId, WorkspaceId};
 use protocol::worker::AccountFor;
+use tokio::sync::watch;
 use tracing::error;
 
 use super::limits_heard::merged;
 use crate::hub::Hub;
 use crate::hub::observations::{AccountIdentity, AccountLimits};
-use crate::store::Launched;
+use crate::store::{Launched, Scan};
 
 impl Hub {
     /// Asks the workspace's worker for `agent`'s account, only for a workspace that's ready, so asking never starts a
@@ -24,13 +27,7 @@ impl Hub {
     }
 
     /// An account with no record gets one first, since the store keeps nothing of an account without one.
-    pub(crate) async fn hear_limits(
-        &self,
-        account: AccountId,
-        limits: Vec<UsageLimit>,
-        every_models_week: bool,
-        heard_at_ms: i64,
-    ) {
+    pub(crate) async fn hear_limits(&self, account: AccountId, limits: Vec<Limit>, complete: bool, heard_at_ms: i64) {
         let kept = account.clone();
         match self.blocking(move |store| store.account_made(&kept)).await {
             Ok(Some(made)) => self.notify(HubNotice::Account(made)),
@@ -44,9 +41,28 @@ impl Hub {
                 );
             }
         }
-        let merge =
-            |held: Option<&Vec<UsageLimit>>| merged(held.map(Vec::as_slice), &limits, every_models_week, heard_at_ms);
+        let merge = |held: Option<&Vec<Limit>>| merged(held.map(Vec::as_slice), &limits, complete, heard_at_ms);
         self.observation_updated::<AccountLimits>(account, heard_at_ms, merge).await;
+    }
+
+    /// Changes each time any account's limits are heard anew or forgotten.
+    pub(crate) fn limit_changes(&self) -> watch::Receiver<()> {
+        self.observations.changes_of::<AccountLimits>()
+    }
+
+    /// Every account an agent has heard limits for, by account, as of one revision.
+    pub(crate) async fn limits_heard(&self, scan: Scan) -> Result<Heard, ApiError> {
+        // The lock precedes the read of the revision, so no hearing lands between the two.
+        let _observations = self.holding_observations().await;
+        let through = self.blocking(move |store| store.current_rev_for(&scan)).await?;
+        let mut accounts: Vec<OfAccount> = self
+            .observations
+            .values_of::<AccountLimits>()
+            .into_iter()
+            .map(|(account, limits)| OfAccount { account, limits })
+            .collect();
+        accounts.sort_by(|a, b| a.account.cmp(&b.account));
+        Ok(Heard { through, accounts })
     }
 
     /// Returns what it changed of the session's record, for the session to announce, since only it knows how.

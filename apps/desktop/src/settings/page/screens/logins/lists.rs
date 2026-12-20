@@ -2,6 +2,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{App, Div, ParentElement as _, Styled as _, Window, div, px};
 use look::{IconSize, IconSizing as _, Lined as _, RowSize, Space, Type, Typeset as _};
+use protocol::model::limits::Limit;
 use protocol::model::{Account, AgentKind};
 
 use super::accounts::List;
@@ -27,11 +28,10 @@ impl Agents<'_> {
             let called = crate::names::called(self.records, account);
             let status = self.status(account, cx);
             let sub = match &status.state {
-                words::Standing::Held(_) | words::Standing::EndingSoon(_) => self
-                    .records
-                    .account_limits(account)
+                words::Standing::Held(_) | words::Standing::EndingSoon(_) => (self.limits.of(&account.id))
                     .week(self.now_ms)
-                    .map_or_else(|| status.title.clone(), |limit| format!("{}% left this week", limit.left_percent())),
+                    .and_then(Limit::left_percent)
+                    .map_or_else(|| status.title.clone(), |left| format!("{left}% left this week")),
                 words::Standing::Ended(when) => when.clone(),
                 words::Standing::Disconnected => status.title.clone(),
             };

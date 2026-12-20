@@ -1,7 +1,9 @@
+use protocol::client::account_limits::Heard;
+use protocol::model::limits::Limit;
 use protocol::model::{
-    AddressForm, GithubRepositoryId, GithubRepositoryName, Level, Linking, Observation, ObservationKey, Observed,
-    OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, ProjectId, PullRequestDetail, Reference,
-    ReferenceAsk, ReferenceSaid, RepoLink, RepoOrigin, RepositoryUnseen, Rev, WorkspaceId,
+    AccountId, AddressForm, GithubRepositoryId, GithubRepositoryName, Level, Linking, Observation, ObservationKey,
+    Observed, OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, ProjectId, PullRequestDetail,
+    Reference, ReferenceAsk, ReferenceSaid, RepoLink, RepoOrigin, RepositoryUnseen, Rev, WorkspaceId,
 };
 
 use crate::builder::NOW_MS;
@@ -36,6 +38,16 @@ impl TestHub {
             self.worker(workspace_id).set_watched_lines(*value);
         }
         runtime::block_on(self.hub.seed_observation(observation)).unwrap();
+    }
+
+    /// Has the hub keep `limits` as what an agent under `account` last heard.
+    pub fn hear_limits(&self, account: impl Into<AccountId>, limits: Vec<Limit>) {
+        runtime::block_on(self.hub.seed_limits(account.into(), Some(limits))).unwrap();
+    }
+
+    /// Each account's limits, as a client reading them is first told them.
+    pub fn limits(&self) -> Heard {
+        runtime::block_on(self.hub.limits_listed()).unwrap()
     }
 
     /// What the hub holds of `key`, as a client following its level is told.

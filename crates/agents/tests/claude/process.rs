@@ -357,12 +357,9 @@ async fn the_limits_the_cli_says_by_itself_are_a_report_and_not_an_event() {
     let seen = until_exit(&mut rx).await;
 
     let reported = seen.iter().find_map(|item| {
-        let AgentOutput::Report(Report::Limits { limits, every_models_week }) = item else { return None };
-        Some((
-            limits.iter().map(|limit| (limit.window_minutes, limit.used_percent)).collect::<Vec<_>>(),
-            *every_models_week,
-        ))
+        let AgentOutput::Report(Report::AccountLimits { limits, complete }) = item else { return None };
+        Some((limits.iter().map(|limit| (limit.id.to_string(), limit.left_percent())).collect::<Vec<_>>(), *complete))
     });
-    assert_eq!(reported, Some((vec![(Some(7 * 24 * 60), 25)], false)), "{seen:?}");
+    assert_eq!(reported, Some((vec![("seven_days".to_string(), Some(75))], false)), "{seen:?}");
     assert!(!seen.iter().any(|item| matches!(item, AgentOutput::Event { body: EventBody::AgentLimits { .. }, .. })));
 }

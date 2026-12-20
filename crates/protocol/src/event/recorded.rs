@@ -158,10 +158,7 @@ pub enum EventBody {
     },
     /// The agent started a turn with no prompt. Recorded before anything the turn does.
     OwnTurn(crate::capability::turns::OwnTurn),
-    /// Only an older worker of protocol 6 sends it, which the hub takes in as a [`Report::Limits`]. An older log holds
-    /// it, which nothing draws.
-    ///
-    /// [`Report::Limits`]: crate::capability::Report::Limits
+    /// Only an older worker of protocol 6 sends it, which the hub drops. An older log holds it, which nothing draws.
     AgentLimits {
         limits: Vec<UsageLimit>,
     },

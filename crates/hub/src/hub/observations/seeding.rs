@@ -1,5 +1,8 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, SessionId};
+use protocol::model::limits::Limit;
+use protocol::model::{
+    AccountId, FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, SessionId,
+};
 
 use super::changes::kept_only_with;
 use super::github_kinds::{
@@ -52,7 +55,6 @@ impl Hub {
             O::InstalledOn { account, on, .. } => self.seed_one::<InstalledOn>(account, on).await,
             O::ModelCatalog { list, catalog, .. } => self.seed_one::<ModelCatalog>(list, catalog).await,
             O::AccountIdentity { account, identity, .. } => self.seed_one::<AccountIdentity>(account, identity).await,
-            O::AccountLimits { account, limits, .. } => self.seed_one::<AccountLimits>(account, limits).await,
             O::SessionContext { session_id, context, .. } => {
                 self.seed_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?, context).await
             }
@@ -103,7 +105,6 @@ impl Hub {
             K::InstalledOn { account } => self.drop_one::<InstalledOn>(account).await,
             K::ModelCatalog { list } => self.drop_one::<ModelCatalog>(list).await,
             K::AccountIdentity { account } => self.drop_one::<AccountIdentity>(account).await,
-            K::AccountLimits { account } => self.drop_one::<AccountLimits>(account).await,
             K::SessionContext { session_id } => {
                 self.drop_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?).await
             }
@@ -155,7 +156,12 @@ impl Hub {
         Ok(WaitKey { workspace_id, session_id, wait })
     }
 
-    /// Keeps what it's given as it's given, current or not, through what keeps and tells of every change.
+    /// Keeps `limits` as what an agent under `account` last heard, or forgets what one did.
+    pub async fn seed_limits(&self, account: AccountId, limits: Option<Vec<Limit>>) -> Result<(), ApiError> {
+        let heard = limits.map_or(Observed::NotKnown, |value| Observed::AsOf { value, as_of_ms: self.now_ms() });
+        self.seed_one::<AccountLimits>(account, heard).await
+    }
+
     async fn seed_one<K: Kind>(&self, of: K::Of, observed: Observed<K::Value>) -> Result<(), ApiError> {
         let now = self.now_ms();
         let said = match observed {

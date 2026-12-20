@@ -83,16 +83,19 @@ async fn a_launchs_account_is_asked_again_when_the_worker_couldnt_say_and_what_i
 }
 
 #[tokio::test]
-async fn limits_an_older_worker_says_in_the_log_are_kept_by_the_account_and_left_out_of_the_log() {
+async fn limits_an_older_worker_says_in_the_log_are_dropped() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
     on_a_machine(&hub, &workspace.id, &asked, logged_in_as("ada@example.com", "Max"));
     a_turn_hearing(&hub, &asked, &chat.id, Vec::new()).await;
 
-    the_agent_says(&hub, &asked, &chat.id, [EventBody::AgentLimits { limits: vec![the_week()] }]).await;
+    let week = serde_json::from_value(serde_json::json!({"window": "seven_days", "used_percent": 4})).unwrap();
+    let after = EventBody::AgentOther { kind: "after".into(), subagent: None };
+    the_agent_says(&hub, &asked, &chat.id, [EventBody::AgentLimits { limits: vec![week] }, after.clone()]).await;
 
-    named(&hub, &chat.id, |account| without_when(&account.limits) == [the_week()]).await;
     let log = hub.store.read_events(&chat.id, Seq::default(), u32::MAX, u64::MAX, false).unwrap();
+    assert!(log.iter().any(|event| event.body == after), "{log:?}");
     assert!(!log.iter().any(|event| matches!(event.body, EventBody::AgentLimits { .. })), "{log:?}");
+    assert!(named(&hub, &chat.id, |_| true).await.limits.is_empty());
 }

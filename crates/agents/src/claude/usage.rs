@@ -1,9 +1,7 @@
 //! `docs/reference/claude-cli.md` has how `get_usage` behaves.
 
-use std::cmp::Reverse;
-
 use jiff::Timestamp;
-use protocol::model::{LimitWindow, ModelLabel, UsageLimit};
+use protocol::model::limits::{A_WEEK, Covers, Limit};
 use serde_json::Value;
 use tracing::debug;
 
@@ -11,7 +9,7 @@ use super::normalize::{whole_percent, window_named};
 
 /// Shortest window first, and models' weeks by their models. Empty for an account with no limits to tell of, such as a
 /// login with an API key.
-pub fn usage_limits(reply: &Value) -> Vec<UsageLimit> {
+pub fn usage_limits(reply: &Value) -> Vec<Limit> {
     if reply.get("rate_limits_available").and_then(Value::as_bool) == Some(false) {
         return Vec::new();
     }
@@ -20,30 +18,32 @@ pub fn usage_limits(reply: &Value) -> Vec<UsageLimit> {
     let windows = rate_limits.as_object().into_iter().flatten().filter_map(|(name, said)| limit(name, said));
     // And has the usage endpoint's own rows, where each model's own week is one, saying whose.
     let rows = rate_limits.get("limits").and_then(Value::as_array).into_iter().flatten();
-    let mut limits: Vec<UsageLimit> = windows.chain(rows.filter_map(models_week)).collect();
+    let mut limits: Vec<Limit> = windows.chain(rows.filter_map(models_week)).collect();
     // Two rows of one model's week would be one limit, and the more used is the one that stops it first.
-    limits.sort_by(|a, b| {
-        (a.window, &a.model, Reverse(a.used_percent)).cmp(&(b.window, &b.model, Reverse(b.used_percent)))
-    });
-    limits.dedup_by(|later, kept| (later.window, &later.model) == (kept.window, &kept.model));
+    limits.sort_by(|a, b| in_order(a).cmp(&in_order(b)));
+    limits.dedup_by(|later, kept| later.id == kept.id);
     limits
 }
 
-/// True when the reply has the usage endpoint's rows, even with none of them a model's. A CLI that doesn't pass the
-/// rows on says nothing of the models' weeks it leaves out.
-pub fn lists_every_models_week(reply: &Value) -> bool {
+/// The account's before a model's, and of two with one label, the one with less left.
+fn in_order(limit: &Limit) -> (Option<u32>, &Option<String>, Option<u8>) {
+    (limit.window_minutes, &limit.label, limit.left_percent())
+}
+
+/// True when the reply has the usage endpoint's rows, even with none of them a model's, since it names every window
+/// too. A CLI that doesn't pass the rows on says nothing of the models' weeks it leaves out.
+pub fn lists_every_limit(reply: &Value) -> bool {
     reply.pointer("/rate_limits/limits").is_some_and(Value::is_array)
 }
 
-fn limit(name: &str, said: &Value) -> Option<UsageLimit> {
-    let window = window_named(name)?;
+fn limit(name: &str, said: &Value) -> Option<Limit> {
     let used_percent = whole_percent(said.get("utilization")?.as_f64()?);
-    Some(UsageLimit { window, model: None, used_percent, resets_at_ms: resets_at_ms(said), heard_at_ms: None })
+    crate::limits::of_the_account(window_named(name)?, used_percent, resets_at_ms(said))
 }
 
 /// The schema of the CLI's `/usage` says a row is told by its `kind`, never by its label, and shown as it comes, so a
 /// new model's week needs no new build. A `weekly_all` row says what the reply's `seven_day` does.
-fn models_week(row: &Value) -> Option<UsageLimit> {
+fn models_week(row: &Value) -> Option<Limit> {
     if row.get("kind").and_then(Value::as_str) != Some("weekly_scoped") {
         return None;
     }
@@ -54,12 +54,13 @@ fn models_week(row: &Value) -> Option<UsageLimit> {
         debug!(name: "claude.usage_week_skipped", %scope, "get_usage has a week scoped to no one model");
         return None;
     };
-    Some(UsageLimit {
-        window: LimitWindow::ModelSevenDays,
-        model: Some(ModelLabel::new(label)),
-        used_percent: whole_percent(row.get("percent")?.as_f64()?),
-        resets_at_ms: resets_at_ms(row),
-        heard_at_ms: None,
+    let used_percent = whole_percent(row.get("percent")?.as_f64()?);
+    // The row has only the model's label, which no chat can be matched to, so it covers something else.
+    Some(Limit {
+        id: format!("seven_days/{label}").into(),
+        label: Some(label.to_string()),
+        covers: Covers::Other,
+        ..crate::limits::of_the_account(A_WEEK, used_percent, resets_at_ms(row))?
     })
 }
 
@@ -70,6 +71,7 @@ fn resets_at_ms(said: &Value) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    use protocol::model::limits::FIVE_HOURS;
     use serde_json::json;
 
     use super::*;
@@ -96,20 +98,8 @@ mod tests {
         assert_eq!(
             usage_limits(&reply),
             [
-                UsageLimit {
-                    window: LimitWindow::FiveHours,
-                    model: None,
-                    used_percent: 61,
-                    resets_at_ms: Some(4_102_446_600_000),
-                    heard_at_ms: None
-                },
-                UsageLimit {
-                    window: LimitWindow::SevenDays,
-                    model: None,
-                    used_percent: 4,
-                    resets_at_ms: Some(4_102_444_800_000),
-                    heard_at_ms: None
-                },
+                crate::limits::of_the_account(FIVE_HOURS, 61, Some(4_102_446_600_000)).unwrap(),
+                crate::limits::of_the_account(A_WEEK, 4, Some(4_102_444_800_000)).unwrap(),
             ]
         );
     }
@@ -138,27 +128,26 @@ mod tests {
 
         let limits = usage_limits(&reply);
 
-        let said: Vec<_> = limits
-            .iter()
-            .map(|limit| (limit.window, limit.model.as_ref().map(ModelLabel::as_str), limit.used_percent))
+        let said: Vec<_> = (limits.iter())
+            .map(|limit| (limit.id.as_str(), limit.label.as_deref(), limit.left_percent(), &limit.covers))
             .collect();
         assert_eq!(
             said,
             [
-                (LimitWindow::SevenDays, None, 4),
-                (LimitWindow::ModelSevenDays, Some("Fable 5.1"), 88),
-                (LimitWindow::ModelSevenDays, Some("Opus"), 30),
+                ("seven_days", None, Some(96), &Covers::Account),
+                ("seven_days/Fable 5.1", Some("Fable 5.1"), Some(12), &Covers::Other),
+                ("seven_days/Opus", Some("Opus"), Some(70), &Covers::Other),
             ]
         );
-        assert_eq!(limits[1].resets_at_ms, Some(4_102_444_800_000));
+        assert_eq!((limits[1].window_minutes, limits[1].resets_at_ms), (Some(A_WEEK), Some(4_102_444_800_000)));
     }
 
     #[test]
-    fn a_reply_with_the_endpoints_rows_lists_every_models_week_even_with_none_and_one_without_them_doesnt() {
-        assert!(lists_every_models_week(&reply(&json!({"seven_day": null, "limits": []}))));
-        assert!(!lists_every_models_week(&reply(&json!({"seven_day": {"utilization": 4, "resets_at": null}}))));
-        assert!(!lists_every_models_week(&reply(&json!({"limits": null}))), "no rows at all, as the schema has it");
-        assert!(!lists_every_models_week(&json!({})));
+    fn a_reply_with_the_endpoints_rows_lists_every_limit_even_with_none_and_one_without_them_doesnt() {
+        assert!(lists_every_limit(&reply(&json!({"seven_day": null, "limits": []}))));
+        assert!(!lists_every_limit(&reply(&json!({"seven_day": {"utilization": 4, "resets_at": null}}))));
+        assert!(!lists_every_limit(&reply(&json!({"limits": null}))), "no rows at all, as the schema has it");
+        assert!(!lists_every_limit(&json!({})));
     }
 
     #[test]
@@ -168,8 +157,8 @@ mod tests {
         let limits = usage_limits(&reply);
 
         assert_eq!(
-            limits.iter().map(|limit| (limit.window, limit.resets_at_ms)).collect::<Vec<_>>(),
-            [(LimitWindow::SevenDays, None)]
+            limits.iter().map(|limit| (limit.id.as_str(), limit.resets_at_ms)).collect::<Vec<_>>(),
+            [("seven_days", None)]
         );
     }
 
@@ -194,6 +183,6 @@ mod tests {
     fn more_than_all_of_a_limit_reads_as_all_of_it() {
         let reply = reply(&json!({"seven_day": {"utilization": 130.4}}));
 
-        assert_eq!(usage_limits(&reply)[0].used_percent, 100);
+        assert_eq!(usage_limits(&reply)[0].left_percent(), Some(0));
     }
 }

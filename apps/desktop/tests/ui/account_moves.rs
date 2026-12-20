@@ -5,14 +5,14 @@
 use client_core::Connection;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::capability::Report;
-use protocol::capability::account::Limit;
 use protocol::event::{EventBody, ExitReason};
+use protocol::fixtures::limits::share;
+use protocol::model::limits::A_WEEK;
 use protocol::model::{AccountId, AgentKind, ContextUsage, LoginToken, Reserve, SessionStatus};
 use test_hub::TestHub;
 
 use crate::support::{MENU, Ui, open_on_the_chat};
 
-const A_WEEK_MINUTES: u32 = 7 * 24 * 60;
 /// The start of 2100, in milliseconds, so the limit hasn't reset whenever a test runs.
 const RESETS_AT_MS: i64 = 4_102_444_800_000;
 
@@ -23,14 +23,8 @@ fn connected(client: &Connection, name: &str, token: &str) -> AccountId {
 fn script_account_turns(hub: &TestHub) {
     hub.on_prompt(|mut turn| async move {
         if turn.spec().login.as_ref().is_some_and(|login| login.token.as_str() == "work-token") {
-            let limit = Limit {
-                window_minutes: Some(A_WEEK_MINUTES),
-                model: None,
-                used_percent: 4,
-                resets_at_ms: Some(RESETS_AT_MS),
-                name: None,
-            };
-            turn.report(Report::Limits { limits: vec![limit], every_models_week: false });
+            let limits = vec![share(A_WEEK, 4, RESETS_AT_MS)];
+            turn.report(Report::AccountLimits { limits, complete: false });
         }
         let context = ContextUsage {
             used_tokens: 16_000,

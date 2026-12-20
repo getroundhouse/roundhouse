@@ -1,6 +1,6 @@
 use client_core::records::{HubRecords, Snapshot};
 use protocol::fixtures::account;
-use protocol::model::{Account, AgentKind, HeldLogin, LimitWindow, Observation, Records, UsageLimit};
+use protocol::model::{Account, AgentKind, HeldLogin, Observation, Records};
 
 /// Sunday 1 November 2026, at 3 PM in UTC, which held still is the local time zone.
 pub(super) const NOW_MS: i64 = 1_793_545_200_000;
@@ -24,8 +24,4 @@ pub(super) fn holding<'a>(
     let (accounts, observations) = (accounts.into_iter().cloned().collect(), observed.into_iter().collect());
     held.apply_list(Records { accounts, observations, ..Records::default() });
     held.snapshot()
-}
-
-pub(super) fn limit(window: LimitWindow, used_percent: u8, resets_at_ms: i64) -> UsageLimit {
-    UsageLimit { window, model: None, used_percent, resets_at_ms: Some(resets_at_ms), heard_at_ms: None }
 }

@@ -50,13 +50,10 @@ async fn ingest_event(
     numbered: Option<u64>,
     timing: Option<protocol::event::EventTiming>,
 ) {
-    // Said in the log only by a worker of a build from before its adapters said the account's limits in a report.
+    // Said in the log only by a worker of a build from before its adapters said the account's limits in a report,
+    // over windows the hub no longer keeps limits by, so it's dropped.
     // Goes at worker protocol 8: a worker of protocol 6 may send it while the hub speaks 6.
-    if let EventBody::AgentLimits { limits } = body {
-        // Heard as the hub takes it in, as a report is.
-        if let Ok(hub) = session.hub() {
-            session.heard_limits(run, limits, false, hub.now_ms());
-        }
+    if matches!(body, EventBody::AgentLimits { .. }) {
         return;
     }
     if !attachments.is_empty()

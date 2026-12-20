@@ -7,7 +7,8 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, canvas, div, px, relative,
 };
 use look::HoverCard;
-use protocol::model::{Account, UsageLimit};
+use protocol::client::account_limits::Heard;
+use protocol::model::Account;
 
 use super::super::WorkspacePane;
 use super::super::composer::{Hub, Slot, middle};
@@ -27,7 +28,10 @@ const LIMIT: Pixels = px(4.0);
 pub(in super::super) struct Usage {
     pub(in super::super) account: Account,
     pub(in super::super) records: Snapshot,
-    pub(super) limits: Vec<(SharedString, UsageLimit)>,
+    /// Every account's, as the hub last said them.
+    pub(in super::super) heard: std::sync::Arc<Heard>,
+    /// The account's that are drawn.
+    pub(super) limits: Vec<crate::limits::Shown>,
     /// `None` with no account to move the chat to.
     pub(in super::super) moves: Option<Moves>,
     pub(super) chosen: Chosen,
@@ -48,9 +52,10 @@ impl WorkspacePane {
         let session = self.session()?;
         let records = self.shown.all().clone();
         let account = records.account(session.account.as_ref()?)?.clone();
-        let limits = crate::limits::shown(records.account_limits(&account).0, look::now_ms(cx));
+        let heard = self.limits.0.heard();
+        let limits = crate::limits::shown(heard.of(&account.id).0, look::now_ms(cx));
         let chosen = if session.placed_automatically { Chosen::Automatically } else { Chosen::Otherwise };
-        Some(Usage { account, records, limits, moves: self.moves(session, cx), chosen })
+        Some(Usage { account, records, heard, limits, moves: self.moves(session, cx), chosen })
     }
 
     /// It's in muted text's colour however full it is, since amber and red already mean something. It says whose
@@ -96,9 +101,9 @@ impl WorkspacePane {
         let each: Vec<Bar> = usage
             .limits
             .iter()
-            .map(|(_, limit)| Bar {
-                left: f32::from(limit.left_percent()) / 100.0,
-                in_reserve: crate::limits::in_reserve(&usage.account, limit),
+            .map(|shown| Bar {
+                left: f32::from(shown.left_percent) / 100.0,
+                in_reserve: crate::limits::in_reserve(&usage.account, shown),
             })
             .collect();
         let least = each.iter().map(|bar| bar.left).reduce(f32::min)?;

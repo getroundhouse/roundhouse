@@ -60,7 +60,7 @@ pub(super) async fn read_stdout(
             }
             Parsed::Prompt { uuid, progress } => answering.took(prompt_progress(&shared, &uuid, progress), line),
             Parsed::Request(request) => AgentOutput::Report(Report::Cache { request: answering.name(request) }),
-            Parsed::Limits(limits) => usage::said(&shared, &limits),
+            Parsed::Limits(limits) => usage::said(&shared, limits),
             Parsed::QuestionCheck { request_id, main_call } => {
                 let checked = main_call.is_some_and(|id| shared.questions.checked_call(id));
                 answer_question_check(&shared, &request_id, checked).await;

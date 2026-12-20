@@ -99,6 +99,8 @@ impl rrpc::Link for Link {
                     entries: Vec::new(),
                     defaults: Vec::new(),
                 })?,
+                // As a hub from before the list answers.
+                "AccountLimits.heard" => return Err(Error::Unsupported),
                 name => panic!("unexpected subscription {name}"),
             };
             Ok(Opening::Accepted {
@@ -224,6 +226,26 @@ fn a_reconnect_needs_its_own_list_even_at_the_same_revision_and_ignores_a_late_c
     assert_eq!(*names.current().unwrap().unwrap().value, list("Restored", 1));
     restored.disconnect();
     new.disconnect();
+}
+
+#[test]
+fn a_hub_without_the_limits_list_has_none_heard_and_its_other_lists_carry_on() {
+    let (client, tx) = connect("hub", "device", list("Alpha", 1));
+    let hub = Hub::caught_up_on(&client);
+    let limits = hub.watch_limits();
+    let mut refused = Driver::take();
+    let names = hub.watch_projects();
+    let mut driver = Driver::take();
+
+    assert!(refused.poll());
+    assert!(!driver.poll());
+
+    assert_eq!(limits.current(), Err(Error::Unsupported));
+    assert!(limits.heard().accounts.is_empty());
+    tx.send(Ok(Delivery::Value(rrpc::encode(list("Beta", 2)).unwrap(), 2))).unwrap();
+    assert!(!driver.poll());
+    assert_eq!(*names.wait_through(Rev::new(2), Instant::now()).unwrap(), list("Beta", 2));
+    client.disconnect();
 }
 
 #[test]

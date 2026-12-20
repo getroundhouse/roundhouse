@@ -9,7 +9,8 @@ use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::{ApprovalMode, Asks};
 use protocol::capability::output::TodoList;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
-use protocol::model::{CacheRequest, MessageId, SubagentId, ToolUseId, UsageLimit};
+use protocol::model::limits::Limit;
+use protocol::model::{CacheRequest, MessageId, SubagentId, ToolUseId};
 use protocol::tail::{DeltaChange, Retrying, StreamDelta};
 use said::FailedRequests;
 use serde_json::Value;
@@ -53,7 +54,7 @@ pub enum Parsed {
     ControlReply { request_id: String, answer: Result<Value, String> },
     Prompt { uuid: String, progress: PromptProgress },
     Request(CacheRequest),
-    Limits(Vec<UsageLimit>),
+    Limits(Vec<Limit>),
 }
 
 #[derive(Debug, Default)]

@@ -66,8 +66,7 @@ fn after(kind: &ObservationKey, repo: &RepositoryId) -> Option<ObservationKey> {
         K::GithubAppBot { .. } => K::InstalledOn { account: installation() },
         K::InstalledOn { .. } => K::ModelCatalog { list: models() },
         K::ModelCatalog { .. } => K::AccountIdentity { account: "claude-ada".into() },
-        K::AccountIdentity { .. } => K::AccountLimits { account: "claude-ada".into() },
-        K::AccountLimits { .. } => K::SessionContext { session_id: s() },
+        K::AccountIdentity { .. } => K::SessionContext { session_id: s() },
         K::SessionContext { .. } => K::SessionGoal { session_id: s() },
         K::SessionGoal { .. } => K::SessionTodos { session_id: s() },
         K::SessionTodos { .. } => K::SessionToolServers { session_id: s() },
@@ -95,7 +94,6 @@ pub(super) fn sent_at(kind: &ObservationKey) -> Option<u64> {
         | K::GithubAppBot { .. }
         | K::ModelCatalog { .. }
         | K::AccountIdentity { .. }
-        | K::AccountLimits { .. }
         | K::SessionCache { .. }
         | K::ProviderDeclared { .. } => HUB,
         K::WorkspaceChanges { .. }
