@@ -154,7 +154,7 @@ async fn account_reads_models_and_cancelling_kills_its_process_group() {
         AgentOptions { binary: BinaryLookup { explicit: Some(program()), ..Default::default() }, ..Default::default() };
     let account = crate::antigravity::account(&options, room.path()).await.unwrap();
     assert!(account.logged_in);
-    assert_eq!(account.login.as_deref(), Some("oauth"));
+    assert_eq!(account.login.as_deref(), Some("Google OAuth"));
     let status = room.path().join("native-login.txt");
     std::fs::write(&status, "Usage: agy login [--status]").unwrap();
     let fallback = crate::antigravity::account(&options, room.path()).await.unwrap();

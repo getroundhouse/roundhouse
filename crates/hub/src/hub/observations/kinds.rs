@@ -220,7 +220,7 @@ impl Kind for AccountLimits {
     type Of = AccountId;
     type Value = Vec<Limit>;
 
-    const FORM: Form = Form { table: "account_limits", version: 2 };
+    const FORM: Form = Form { table: "account_limits", version: 3 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
     /// Only the list of every account's limits says them, which follows the table's changes.

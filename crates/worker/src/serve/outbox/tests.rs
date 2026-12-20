@@ -7,7 +7,7 @@ use protocol::tail::{DeltaChange, StreamDelta};
 use super::*;
 
 fn limits() -> WorkerFrame {
-    let report = Report::AccountLimits { limits: Vec::new(), complete: false };
+    let report = Report::AccountLimits { limits: Vec::new(), complete: false, gone: Vec::new() };
     WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(1), report, seq: None, timing: None }
 }
 

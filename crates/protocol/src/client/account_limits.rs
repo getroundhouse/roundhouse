@@ -63,7 +63,7 @@ impl rrpc::Apply<Self> for Heard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::limits::{Amount, AtZero, Covers};
+    use crate::model::limits::{Amount, AtZero, Covers, Standing};
 
     fn limit(id: &str) -> Limit {
         Limit {
@@ -76,6 +76,7 @@ mod tests {
             covers: Covers::Account,
             at_zero: AtZero::Stops,
             heard_at_ms: Some(1_000),
+            standing: Standing::Primary,
         }
     }
 

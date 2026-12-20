@@ -1,7 +1,7 @@
 //! `docs/reference/claude-cli.md` has how `get_usage` behaves.
 
 use jiff::Timestamp;
-use protocol::model::limits::{A_WEEK, Covers, Limit};
+use protocol::model::limits::{A_WEEK, Covers, Limit, Standing};
 use serde_json::Value;
 use tracing::debug;
 
@@ -41,6 +41,9 @@ fn limit(name: &str, said: &Value) -> Option<Limit> {
     crate::limits::of_the_account(window_named(name)?, used_percent, resets_at_ms(said))
 }
 
+/// The heading a model's week is listed under.
+const MODELS_WEEKS: &str = "Weekly by model";
+
 /// The schema of the CLI's `/usage` says a row is told by its `kind`, never by its label, and shown as it comes, so a
 /// new model's week needs no new build. A `weekly_all` row says what the reply's `seven_day` does.
 fn models_week(row: &Value) -> Option<Limit> {
@@ -59,7 +62,9 @@ fn models_week(row: &Value) -> Option<Limit> {
     Some(Limit {
         id: format!("seven_days/{label}").into(),
         label: Some(label.to_string()),
+        group: Some(MODELS_WEEKS.to_string()),
         covers: Covers::Other,
+        standing: Standing::Other,
         ..crate::limits::of_the_account(A_WEEK, used_percent, resets_at_ms(row))?
     })
 }
@@ -140,6 +145,9 @@ mod tests {
             ]
         );
         assert_eq!((limits[1].window_minutes, limits[1].resets_at_ms), (Some(A_WEEK), Some(4_102_444_800_000)));
+        let standing: Vec<_> = limits.iter().map(|limit| (limit.standing, limit.group.as_deref())).collect();
+        let a_models = (Standing::Other, Some("Weekly by model"));
+        assert_eq!(standing, [(Standing::Primary, None), a_models, a_models], "only the account's week is primary");
     }
 
     #[test]

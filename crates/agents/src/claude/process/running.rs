@@ -22,13 +22,13 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::ChildStdin;
 use tokio::sync::{mpsc, oneshot};
 use tracing::debug;
-use usage::UsageWatch;
 
 use super::super::approvals::Waiting;
 use super::super::tool_servers::ToolServers;
 use super::launch::resolve_binary;
 use super::startup::begin;
-use super::{compact, context, prompt, tap, usage};
+use super::{compact, context, prompt, tap};
+use crate::limits::UsageWatch;
 use crate::run::Run;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess};
 

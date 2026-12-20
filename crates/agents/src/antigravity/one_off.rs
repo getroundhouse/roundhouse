@@ -21,6 +21,10 @@ use super::{claims, control, running};
 use crate::title::{NAMING, read_title};
 use crate::{AgentError, AgentOptions, AgentProcess, CallFailed, NoAccount, NoTitle, acp};
 
+/// How an account is signed in, in the words a person reads.
+const GOOGLE_SIGN_IN: &str = "Google OAuth";
+const KEY: &str = "API key";
+
 const ACCOUNT_WAIT: Duration = Duration::from_secs(15);
 const TITLE_WAIT: Duration = Duration::from_secs(90);
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
@@ -31,20 +35,20 @@ pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<Agent
         return Err(AgentError::Refused("Antigravity uses the login on its worker's machine".into()));
     }
     let bin = running::binary(options)?;
-    let (status, stdout, stderr) = probe(&bin, scratch_dir, options, &["login", "--status"]).await?;
+    let (status, stdout, stderr) = probe(&bin, scratch_dir, &[], options, &["login", "--status"]).await?;
     if let Some(report) = login_status(status.success(), &stdout, &stderr) {
         return Ok(report);
     }
-    let (status, stdout, stderr) = probe(&bin, scratch_dir, options, &["models"]).await?;
+    let (status, stdout, stderr) = probe(&bin, scratch_dir, &[], options, &["models"]).await?;
     Ok(parse_models_account(status.success(), &stdout, &stderr)?)
 }
 
 pub(super) fn parse_models_account(ok: bool, stdout: &str, stderr: &str) -> Result<AgentAccount, NoAccount> {
     if ok {
         let login = if stdout.contains("claude-") || stdout.contains("gemini-pro-orchestrator") {
-            Some("oauth".into())
+            Some(GOOGLE_SIGN_IN.into())
         } else {
-            Some("api_key".into())
+            Some(KEY.into())
         };
         return Ok(AgentAccount {
             logged_in: true,
@@ -87,13 +91,15 @@ fn login_status(ok: bool, stdout: &str, stderr: &str) -> Option<AgentAccount> {
             {
                 return None;
             }
-            ("oauth", Some(address.to_owned()))
+            (GOOGLE_SIGN_IN, Some(address.to_owned()))
         } else if status.starts_with("Signed in via Gemini API key (") && status.ends_with(')') {
-            ("api_key", None)
+            (KEY, None)
         } else {
             return None;
         };
     Some(AgentAccount {
+        // A key has no limits the CLI tells of, and nothing here to tell one key from another by.
+        id: email.as_deref().map(|address| crate::account_id::hashed("antigravity", &address.to_lowercase())),
         logged_in: true,
         email,
         login: Some(method.into()),
@@ -102,15 +108,18 @@ fn login_status(ok: bool, stdout: &str, stderr: &str) -> Option<AgentAccount> {
     })
 }
 
-async fn probe(
+/// `env` goes on before the environment in `options`, as it does for a conversation.
+pub(super) async fn probe(
     bin: &Path,
     cwd: &Path,
+    env: &[(String, String)],
     options: &AgentOptions,
     args: &[&str],
 ) -> Result<(std::process::ExitStatus, String, String), AgentError> {
     let mut command = Command::new(bin);
     command
         .args(args)
+        .envs(env.iter().map(|(key, value)| (key, value)))
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -217,12 +226,24 @@ mod tests {
     fn login_status_keeps_only_the_email_and_method_when_available() {
         let account = login_status(true, "Signed in as dev@example.com (Google OAuth).", "").unwrap();
         assert_eq!(account.email.as_deref(), Some("dev@example.com"));
-        assert_eq!(account.login.as_deref(), Some("oauth"));
+        assert_eq!(account.login.as_deref(), Some("Google OAuth"));
         let key = login_status(true, "Signed in via Gemini API key (GEMINI_API_KEY).", "").unwrap();
         assert!(key.email.is_none());
-        assert_eq!(key.login.as_deref(), Some("api_key"));
+        assert_eq!(key.id, None, "nothing tells one key from another");
+        assert_eq!(key.login.as_deref(), Some("API key"));
         assert!(!login_status(false, "", "Error: not signed in; run 'agy login' to sign in").unwrap().logged_in);
         assert!(login_status(false, "", "Unknown option --status").is_none());
+    }
+
+    #[test]
+    fn a_google_sign_in_has_the_same_id_in_every_build_however_its_email_is_cased() {
+        let id = |said: &str| login_status(true, said, "").unwrap().id.unwrap();
+
+        let dev = id("Signed in as dev@example.com (Google OAuth).");
+
+        assert_eq!(dev.as_str(), "antigravity-9ddca36f03eb7121", "the hub keeps limits under it across updates");
+        assert_eq!(id("Signed in as Dev@Example.com (Google OAuth)."), dev);
+        assert_ne!(id("Signed in as ada@example.com (Google OAuth)."), dev);
     }
 
     #[test]
@@ -258,11 +279,11 @@ mod tests {
     fn account_parser_distinguishes_oauth_api_key_and_signed_out() {
         let oauth = parse_models_account(true, "gemini-4-carbon\nclaude-sonnet-4-6\n", "").unwrap();
         assert!(oauth.logged_in);
-        assert_eq!(oauth.login.as_deref(), Some("oauth"));
+        assert_eq!(oauth.login.as_deref(), Some("Google OAuth"));
 
         let api_key = parse_models_account(true, "gemini-4-carbon\ngemini-3.8-flash\n", "").unwrap();
         assert!(api_key.logged_in);
-        assert_eq!(api_key.login.as_deref(), Some("api_key"));
+        assert_eq!(api_key.login.as_deref(), Some("API key"));
 
         let signed_out = parse_models_account(false, "", "Please sign in to view available models").unwrap();
         assert!(!signed_out.logged_in);

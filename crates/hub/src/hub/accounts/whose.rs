@@ -8,7 +8,7 @@ use protocol::worker::AccountFor;
 use tokio::sync::watch;
 use tracing::error;
 
-use super::limits_heard::merged;
+use super::limits_heard::{LimitsTold, merged};
 use crate::hub::Hub;
 use crate::hub::observations::{AccountIdentity, AccountLimits};
 use crate::store::{Launched, Scan};
@@ -27,7 +27,7 @@ impl Hub {
     }
 
     /// An account with no record gets one first, since the store keeps nothing of an account without one.
-    pub(crate) async fn hear_limits(&self, account: AccountId, limits: Vec<Limit>, complete: bool, heard_at_ms: i64) {
+    pub(crate) async fn hear_limits(&self, account: AccountId, told: LimitsTold, heard_at_ms: i64) {
         let kept = account.clone();
         match self.blocking(move |store| store.account_made(&kept)).await {
             Ok(Some(made)) => self.notify(HubNotice::Account(made)),
@@ -41,7 +41,7 @@ impl Hub {
                 );
             }
         }
-        let merge = |held: Option<&Vec<Limit>>| merged(held.map(Vec::as_slice), &limits, complete, heard_at_ms);
+        let merge = |held: Option<&Vec<Limit>>| merged(held.map(Vec::as_slice), &told, heard_at_ms);
         self.observation_updated::<AccountLimits>(account, heard_at_ms, merge).await;
     }
 

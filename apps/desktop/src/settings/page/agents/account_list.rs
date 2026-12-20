@@ -136,11 +136,7 @@ fn machine_logins(
                 instance: m.instance.clone(),
                 machine,
                 email: m.identity.email.clone(),
-                method: m.identity.login.as_deref().map(|method| match method {
-                    "oauth" if m.agent == AgentKind::Antigravity => "Google OAuth".to_string(),
-                    "api_key" => "API key".to_string(),
-                    other => other.to_owned(),
-                }),
+                method: m.identity.login.clone(),
                 plan: m.identity.plan.clone(),
                 last_seen_ms: m.read_at_ms,
                 account: m.identity.id.clone(),

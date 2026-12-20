@@ -41,6 +41,7 @@ pub(super) fn claims() -> Capabilities {
     });
     claims.context.usage = Some(Claimed {});
     claims.context.compaction = Some(context::Compaction { keeping: context::Keeping::Ignored });
+    claims.account.limits = Some(Claimed {});
     claims
 }
 

@@ -143,7 +143,7 @@ pub(crate) fn said_in_a_card(shown: &Shown, reserve: Option<Reserve>, cx: &App) 
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::limits::{Amount, AtZero, FIVE_HOURS};
+    use protocol::model::limits::{Amount, AtZero, FIVE_HOURS, Standing};
 
     use super::*;
 
@@ -158,6 +158,7 @@ mod tests {
             covers: if label.is_some() { Covers::Other } else { Covers::Account },
             at_zero: AtZero::Stops,
             heard_at_ms: None,
+            standing: Standing::Other,
         }
     }
 

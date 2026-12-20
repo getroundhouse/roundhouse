@@ -4,12 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::model::limits::Limit;
 use protocol::model::{AccountId, AgentAccount, RunId};
 use tracing::{Instrument as _, debug, error};
 
 use super::LiveSession;
-use crate::hub::Hub;
+use crate::hub::{Hub, LimitsTold};
 use crate::store::SessionLogin;
 
 /// The pauses before asking a worker again which account its agent runs under. Until the worker can say, the session
@@ -21,15 +20,13 @@ const RETRIES: [Duration; 4] =
 type Waiting = Option<Heard>;
 
 pub(super) struct Heard {
-    limits: Vec<Limit>,
-    /// Whether `limits` holds every limit the account has.
-    complete: bool,
+    told: LimitsTold,
     at_ms: i64,
 }
 
 impl Heard {
     async fn keep(self, hub: &Hub, account: AccountId) {
-        hub.hear_limits(account, self.limits, self.complete, self.at_ms).await;
+        hub.hear_limits(account, self.told, self.at_ms).await;
     }
 }
 
@@ -56,8 +53,8 @@ impl LiveSession {
 
     /// Only the agent going speaks for the session. While the account is being learnt they wait, and if the worker
     /// couldn't say, it's asked again now, off this task, since the answer takes a call to the agent's CLI.
-    pub(super) fn heard_limits(self: &Arc<Self>, run: RunId, limits: Vec<Limit>, complete: bool, heard_at_ms: i64) {
-        let heard = Heard { limits, complete, at_ms: heard_at_ms };
+    pub(super) fn heard_limits(self: &Arc<Self>, run: RunId, told: LimitsTold, heard_at_ms: i64) {
+        let heard = Heard { told, at_ms: heard_at_ms };
         let account = {
             let mut state = self.state.lock();
             if state.agent.is_none_or(|agent| agent.run != run) {

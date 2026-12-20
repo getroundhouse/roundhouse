@@ -21,6 +21,7 @@ mod state;
 mod supervise;
 mod swap;
 mod turn;
+mod usage;
 mod wakeup;
 
 pub use catalog::{models_for, models_for_until};
