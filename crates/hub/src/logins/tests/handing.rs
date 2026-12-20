@@ -1,3 +1,5 @@
+use protocol::client::accounts::Choice;
+
 use super::super::automatic::Heard;
 use super::*;
 use crate::store::SessionLogin;
@@ -18,9 +20,9 @@ fn the_first_account_is_default_and_only_an_explicit_choice_changes_it() {
     let other = logins.connect(&connect("Personal", "personal-token", None)).unwrap().account.id;
     assert_eq!(handed(&logins, 1700), Some((first.clone(), "work-token".into())));
     let before = store.hub_settings().unwrap();
-    let changed = logins.set_default(AgentKind::Claude, &other, 1700).unwrap();
+    let changed = choose(&store, &Choice::Account(other.clone())).unwrap();
     assert!(changed.rev > before.rev);
-    assert_eq!(logins.set_default(AgentKind::Claude, &other, 1700).unwrap(), changed);
+    assert_eq!(choose(&store, &Choice::Account(other.clone())).unwrap(), changed);
     logins.connect(&connect("Work", "renewed-token", Some(&first))).unwrap();
     assert_eq!(handed(&logins, 1700), Some((other.clone(), "personal-token".into())));
     drop(logins);
@@ -61,17 +63,6 @@ fn expiry_disconnect_and_missing_tokens_block_instead_of_changing_identity() {
 }
 
 #[test]
-fn selecting_requires_a_live_held_login_of_the_same_kind() {
-    let dir = tempfile::tempdir().unwrap();
-    let (logins, _) = logins_in(dir.path());
-    let id = logins.connect(&connect("Work", "work-token", None)).unwrap().account.id;
-    assert_eq!(logins.set_default(AgentKind::Unknown, &id, 1000).unwrap_err().code, ErrorCode::InvalidRequest);
-    assert_eq!(logins.set_default(AgentKind::Claude, &id, 2000).unwrap_err().code, ErrorCode::Conflict);
-    logins.disconnect(&id).unwrap();
-    assert_eq!(logins.set_default(AgentKind::Claude, &id, 1000).unwrap_err().code, ErrorCode::Conflict);
-}
-
-#[test]
 fn a_chats_account_is_handed_whatever_the_default_is_and_a_chat_on_the_ambient_login_none() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, _) = logins_in(dir.path());
@@ -86,7 +77,7 @@ fn a_chats_account_is_handed_whatever_the_default_is_and_a_chat_on_the_ambient_l
     };
 
     assert_eq!(on(&personal), personal);
-    logins.set_default(AgentKind::Claude, &personal, 1700).unwrap();
+    choose(&logins.store, &Choice::Account(personal.clone())).unwrap();
     assert_eq!(on(&work), work);
     assert_eq!(handed(&logins, 1700).unwrap().0, personal, "a chat on none yet is handed the default");
     assert!(logins.to_hand(AgentKind::Claude, &SessionLogin::Ambient, &Heard::default(), 1700).unwrap().is_none());
@@ -110,7 +101,7 @@ fn a_chats_account_that_cant_be_used_blocks_it_rather_than_falling_back() {
 
 /// The refusal names only the account, since it isn't the chat's account yet.
 #[test]
-fn a_move_is_refused_as_choosing_a_default_is() {
+fn moving_an_existing_chat_requires_a_working_login_of_the_same_kind() {
     let dir = tempfile::tempdir().unwrap();
     let (logins, _) = logins_in(dir.path());
     logins.connect(&connect("Work", "work-token", None)).unwrap();
@@ -123,8 +114,6 @@ fn a_move_is_refused_as_choosing_a_default_is() {
     assert_eq!(other_kind.code, ErrorCode::InvalidRequest);
     let ended = move_to(&personal, 2000).unwrap_err();
     assert_eq!((ended.code, ended.message.as_str()), (ErrorCode::Conflict, PERSONAL_FIRST), "its login has ended");
-    let as_default = logins.set_default(AgentKind::Claude, &personal, 2000).unwrap_err();
-    assert_eq!(as_default.message, PERSONAL_FIRST, "nor is it the default yet");
     logins.disconnect(&personal).unwrap();
     assert_eq!(move_to(&personal, 1000).unwrap_err().code, ErrorCode::Conflict, "its login is gone");
 }

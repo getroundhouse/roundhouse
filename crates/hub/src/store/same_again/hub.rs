@@ -51,7 +51,17 @@ pub(super) fn no_default(store: &Store) -> Said {
 }
 
 pub(super) fn ada(store: &Store) {
-    store.account_made(&"ada".into()).unwrap();
+    store
+        .connect_login(&crate::store::Connecting {
+            account: &"ada".into(),
+            agent: protocol::model::AgentKind::Claude,
+            name: "Ada",
+            file: &LoginFile::new(),
+            connected_at_ms: 100,
+            ends_at_ms: None,
+            registration: None,
+        })
+        .unwrap();
 }
 
 pub(super) fn account(store: &Store) -> Rev {
@@ -59,7 +69,8 @@ pub(super) fn account(store: &Store) -> Rev {
 }
 
 pub(super) fn reserve(store: &Store) -> Said {
-    Said::Changed(store.set_reserve(&"ada".into(), Reserve::new(20)).unwrap().is_some())
+    let until = std::time::Instant::now() + protocol::client_to_hub::RPC_TIMEOUT;
+    Said::record(&store.set_reserve(until, || Ok(()), &"ada".into(), Reserve::new(20)).unwrap().unwrap())
 }
 
 pub(super) fn new_draft_rev(store: &Store) -> Rev {

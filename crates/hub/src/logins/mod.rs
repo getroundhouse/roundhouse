@@ -25,7 +25,6 @@ mod accounts;
 mod automatic;
 mod plans;
 pub(crate) use plans::{PlanAccess, Returning};
-mod reserves;
 mod secret;
 mod targets;
 pub(crate) use accounts::{AccountChange, Connect, Handed, Logins};

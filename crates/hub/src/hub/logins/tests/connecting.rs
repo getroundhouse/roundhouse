@@ -1,4 +1,4 @@
-use protocol::client::accounts::AccountConnect;
+use protocol::client::accounts::{AccountConnect, Choice};
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{AgentDescription, AgentKind, LoginToken};
 use tokio::sync::broadcast::error::TryRecvError;
@@ -68,12 +68,7 @@ async fn a_launch_gets_the_chosen_account_without_consulting_any_machine_login()
     let first = hub.account_connect(asking("Work", "work-token")).await.unwrap();
     let other = hub.account_connect(asking("Personal", "personal-token")).await.unwrap();
     assert_eq!(hub.login_for(AgentKind::Claude, SessionLogin::NoneYet).await.unwrap().unwrap().account, first.id);
-    hub.account_set_default(protocol::client::accounts::AccountSetDefault {
-        agent: AgentKind::Claude,
-        account: other.id.clone(),
-    })
-    .await
-    .unwrap();
+    hub.select_for_test(AgentKind::Claude, Choice::Account(other.id.clone())).await;
     assert_eq!(hub.login_for(AgentKind::Claude, SessionLogin::NoneYet).await.unwrap().unwrap().account, other.id);
     hub.account_disconnect(other.id).await.unwrap();
     assert_eq!(hub.login_for(AgentKind::Claude, SessionLogin::NoneYet).await.unwrap_err().code, ErrorCode::Conflict);

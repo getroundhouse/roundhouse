@@ -1,5 +1,5 @@
 use hub::GithubStandIn;
-use protocol::client::accounts::{AccountSetAutomatic, AccountSetDefault};
+use protocol::client::accounts::Choice;
 use protocol::client::github_accounts::{GithubAccountDisconnect, GithubAccountSetDefault};
 use protocol::client::switches::{SetOutcome, Switch, Switches};
 use protocol::model::{
@@ -76,12 +76,15 @@ impl AccountsHandle<'_> {
         self.0.hub.seed_account(account, None).unwrap()
     }
 
-    /// Chooses the default as a client does, so its account needs a login that works now, and then puts chats on
-    /// accounts automatically if it says to.
+    /// Automatic keeps the fixed account, so choose that account first.
     pub fn set_default(&self, default: &AccountDefault) -> HubSettings {
         let AccountDefault { agent, account, automatic } = default.clone();
-        let chosen = self.0.ask(AccountSetDefault { agent, account }).unwrap();
-        if automatic { self.0.ask(AccountSetAutomatic { agent }).unwrap() } else { chosen }
+        let client = self.0.connector_with_seven()(&"test".into()).unwrap();
+        client.set_account_default(agent, Choice::Account(account)).unwrap();
+        if automatic {
+            client.set_account_default(agent, Choice::Automatic).unwrap();
+        }
+        self.0.hub_settings()
     }
 
     pub fn secrets_holding(&self, needle: &str) -> usize {

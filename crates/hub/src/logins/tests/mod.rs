@@ -3,7 +3,7 @@ use super::*;
 mod handing;
 
 mod connecting;
-use connecting::{connect, logins_in};
+use connecting::{choose, connect, logins_in, reserve};
 
 mod automatic;
 mod placing;

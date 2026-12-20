@@ -1,5 +1,11 @@
 use std::path::Path;
 use std::sync::Barrier;
+use std::time::Instant;
+
+use protocol::client::ApiError;
+use protocol::client::accounts::Choice;
+use protocol::client_to_hub::RPC_TIMEOUT;
+use protocol::model::{Account, HubSettings, Reserve};
 
 use super::super::*;
 use crate::store::tests::store_with_session;
@@ -19,6 +25,16 @@ pub(super) fn connect(name: &str, token: &str, account: Option<&AccountId>) -> C
         connected_at_ms: 1000,
         ends_at_ms: Some(2000),
     }
+}
+
+pub(super) fn choose(store: &Store, choice: &Choice) -> Result<HubSettings, ApiError> {
+    let until = Instant::now() + RPC_TIMEOUT;
+    store.set_account_default(until, || Ok(()), AgentKind::Claude, choice).map(Option::unwrap)
+}
+
+pub(super) fn reserve(store: &Store, id: &AccountId, amount: Option<Reserve>) -> Result<Account, ApiError> {
+    let until = Instant::now() + RPC_TIMEOUT;
+    store.set_reserve(until, || Ok(()), id, amount).map(Option::unwrap)
 }
 
 fn tokens_kept(dir: &Path) -> Vec<String> {

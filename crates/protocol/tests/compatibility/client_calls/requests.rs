@@ -1,6 +1,6 @@
 use protocol::client::{ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, workspaces};
 use protocol::frame;
-use protocol::model::{AgentKind, CommentDraft, DiffSide, FilePath, GithubToken, LoginToken, Reserve};
+use protocol::model::{AgentKind, CommentDraft, DiffSide, FilePath, GithubToken, LoginToken};
 
 use super::asked;
 
@@ -41,30 +41,8 @@ fn every_request_about_an_agents_login_keeps_its_form() {
         r#"{"method":"account_connect","agent":"claude","name":"Work","token":"a-made-up-token","account":"claude-1"}"#,
     );
     asked(
-        ClientRequest::AccountSetDefault(accounts::AccountSetDefault {
-            agent: AgentKind::Claude,
-            account: "claude-1".into(),
-        }),
-        r#"{"method":"account_set_default","agent":"claude","account":"claude-1"}"#,
-    );
-    asked(
-        ClientRequest::AccountSetAutomatic(accounts::AccountSetAutomatic { agent: AgentKind::Claude }),
-        r#"{"method":"account_set_automatic","agent":"claude"}"#,
-    );
-    asked(
         ClientRequest::AccountDisconnect(accounts::AccountDisconnect { id: "claude-1".into() }),
         r#"{"method":"account_disconnect","id":"claude-1"}"#,
-    );
-    asked(
-        ClientRequest::AccountSetReserve(accounts::AccountSetReserve {
-            account: "claude-1".into(),
-            reserve: Reserve::new(25),
-        }),
-        r#"{"method":"account_set_reserve","account":"claude-1","reserve":25}"#,
-    );
-    asked(
-        ClientRequest::AccountSetReserve(accounts::AccountSetReserve { account: "claude-1".into(), reserve: None }),
-        r#"{"method":"account_set_reserve","account":"claude-1"}"#,
     );
 }
 

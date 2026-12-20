@@ -205,8 +205,6 @@ async fn perform<T: protocol::client::Respond>(
         R::NewWorkspaceCreate(new_workspace::NewWorkspaceCreate { made_of, client_request_id }, reply) => {
             reply(hub.new_workspace_create(made_of, client_request_id).await?)
         }
-        R::AccountSetDefault(asked, reply) => reply(hub.account_set_default(asked).await?),
-        R::AccountSetAutomatic(asked, reply) => reply(hub.account_set_automatic(asked).await?),
         R::SessionAssignAccount(asked, reply) => reply(hub.session_assign_account(asked).await?),
         R::SessionRestartAgent(sessions::SessionRestartAgent { id, run, force }, reply) => {
             reply(hub.session_restart_agent(id, run, force).await?)
@@ -219,7 +217,6 @@ async fn perform<T: protocol::client::Respond>(
         }
         R::AccountConnect(asked, reply) => reply(hub.account_connect(asked).await?),
         R::AccountDisconnect(accounts::AccountDisconnect { id }, reply) => reply(hub.account_disconnect(id).await?),
-        R::AccountSetReserve(asked, reply) => reply(hub.account_set_reserve(asked).await?),
         R::GithubAccountConnect(asked, reply) => reply(hub.github_account_connect(asked).await?),
         R::GithubAccountConnectGh(reply) => reply(hub.github_account_connect_gh().await?),
         R::HubGhLogin(reply) => reply(hub.hub_gh_login().await?),

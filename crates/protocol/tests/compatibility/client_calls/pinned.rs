@@ -28,7 +28,7 @@ pinned! {
     "client_calls/requests.rs" => [
         Hello(_), HubStatus, HubShutdown, ClientInUse(_),
         AgentList, AccountConnect(_),
-        AccountSetDefault(_), AccountSetAutomatic(_), AccountDisconnect(_), AccountSetReserve(_),
+        AccountDisconnect(_),
         GithubAccountConnect(_), GithubAccountDisconnect(_),
         ProjectGithubSet(_), GithubLoginPreview(_), GithubAccountSetDefault(_), GithubSignInStart(_), GithubSignInCancel(_), HubGhLogin, HubMachineLogins,
         GithubAccountConnectGh,

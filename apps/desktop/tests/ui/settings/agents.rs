@@ -136,6 +136,7 @@ fn an_older_hub_keeps_account_defaults_without_showing_new_controls(cx: &mut Tes
     assert!(!ui.has("skip-checks"));
     assert!(!ui.has("local-installation"));
     ui.click("settings-page-providers");
+    ui.wait("the Local provider to appear", |ui| ui.has("provider-local"));
     ui.click("provider-local");
     ui.wait("the Local provider", |ui| ui.has("test-provider"));
     assert!(!ui.has("Agent installations"));
@@ -146,8 +147,7 @@ fn choosing_a_default_updates_the_hub_and_other_clients_and_opening_a_login_pres
     let (work, personal) = (added("acc-1", "Work", 30 * DAY_MS), added("acc-2", "Personal", 30 * DAY_MS));
     let (work_id, personal_id) = (work.id.clone(), personal.id.clone());
     let hub = holding_logins(vec![work, personal]);
-    let asked = hub.asked();
-    let (_hub, mut ui) = in_agents_of(cx, hub);
+    let (hub, mut ui) = in_agents_of(cx, hub);
     let selected =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].account.clone();
     assert_eq!(selected(&ui), work_id);
@@ -158,11 +158,8 @@ fn choosing_a_default_updates_the_hub_and_other_clients_and_opening_a_login_pres
     ui.click("account-default-claude");
     ui.click_menu_item("Personal");
 
-    ui.wait("the hub to be told the new default", |_| {
-        asked.last("account_set_default").and_then(|v| v.get("account")?.as_str().map(str::to_string))
-            == Some(personal_id.to_string())
-    });
     ui.wait("the new default", |ui| selected(ui) == personal_id);
+    assert_eq!(hub.hub_settings().account_defaults.unwrap()[0].account, personal_id);
 }
 
 #[gpui_kit::test]
@@ -170,8 +167,7 @@ fn choosing_automatic_then_an_explicit_default_updates_the_hub(cx: &mut TestAppC
     let work = added("acc-1", "Work", 30 * DAY_MS);
     let work_id = work.id.clone();
     let hub = holding_logins(vec![work]);
-    let asked = hub.asked();
-    let (_hub, mut ui) = in_agents_of(cx, hub);
+    let (hub, mut ui) = in_agents_of(cx, hub);
     let automatic =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].automatic;
     ui.click("preferences");
@@ -179,7 +175,6 @@ fn choosing_automatic_then_an_explicit_default_updates_the_hub(cx: &mut TestAppC
     ui.click("account-default-claude");
     ui.click_menu_item("Automatic, Most to spare");
 
-    ui.wait("the hub to be told Automatic", |_| asked.count("account_set_automatic") == 1);
     ui.wait("Automatic", |ui| automatic(ui));
     // The record can come before the answer to the request, until which the picker stays off.
     ui.wait("the picker to come on", |ui| ui.on("account-default-claude"));
@@ -187,11 +182,8 @@ fn choosing_automatic_then_an_explicit_default_updates_the_hub(cx: &mut TestAppC
     ui.click("account-default-claude");
     ui.click_menu_item("Work");
 
-    ui.wait("the hub to be told Work again", |_| {
-        asked.last("account_set_default").and_then(|v| v.get("account")?.as_str().map(str::to_string))
-            == Some(work_id.to_string())
-    });
     ui.wait("Work again", |ui| !automatic(ui));
+    assert_eq!(hub.hub_settings().account_defaults.unwrap()[0].account, work_id);
 }
 
 #[gpui_kit::test]
@@ -361,4 +353,41 @@ fn what_the_hub_answers_a_panel_that_went_lands_on_no_other(cx: &mut TestAppCont
     assert!(!ui.has("accounts-panel"), "the second's panel went as it connected");
     assert!(!ui.has("accounts-refused"));
     assert_eq!(the_hubs(&hub).len(), 1, "and the first was refused");
+}
+
+#[gpui_kit::test]
+fn a_lost_reserve_reply_shows_the_uncertainty_and_allows_an_explicit_retry(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let work = connected(&hub, "Work", TOKEN);
+    let method = "AgentAccounts.set_reserve";
+    hub.wire().lose_next_seven_reply(method);
+    let mut ui = in_agents(cx, &hub);
+    ui.click("reserve");
+    ui.click("reserve-25");
+    ui.click("submit");
+
+    ui.wait("the saved reserve and the warning", |ui| {
+        ui.has("accounts-refused") && record(ui, &work).is_some_and(|row| row.reserve == Reserve::new(25))
+    });
+    assert_eq!(refused(&mut ui), "Couldn't confirm the change. Check the current setting before trying again.");
+    assert_eq!(hub.asked().count(method), 1);
+    ui.click("submit");
+    ui.wait("the panel to close", |ui| !ui.has("reserve-panel"));
+    assert_eq!(hub.asked().count(method), 2);
+}
+
+#[gpui_kit::test]
+fn a_refused_default_shows_the_hubs_reason_and_keeps_the_previous_choice(cx: &mut TestAppContext) {
+    use protocol::client::accounts::ChoiceOutcome;
+
+    let hub = holding_logins(vec![added("one", "Work", 30 * DAY_MS), added("two", "Personal", 30 * DAY_MS)]);
+    let why = "no account two";
+    hub.wire().respond_seven("AgentAccounts.set_default", ChoiceOutcome::Missing(why.into()));
+    let mut ui = in_agents(cx, &hub);
+    ui.click("preferences");
+    ui.pick_item("account-default-claude", "Personal");
+
+    ui.wait("the refusal", |ui| ui.has("accounts-refused"));
+    assert_eq!(refused(&mut ui), format!("Couldn't change the default: {why}"));
+    assert_eq!(ui.label("account-default-claude").as_deref(), Some("Work"));
 }

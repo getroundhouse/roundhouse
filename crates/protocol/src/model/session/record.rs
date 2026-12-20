@@ -204,7 +204,7 @@ pub struct Session {
     #[serde(default)]
     pub queue_held: bool,
     /// Whether Automatic chose the account at the chat's first launch, rather than a default or the person moving it,
-    /// as [`AccountSetAutomatic`](crate::client::accounts::AccountSetAutomatic) says.
+    /// as [`Choice::Automatic`](crate::client::accounts::Choice::Automatic) says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub placed_automatically: bool,
     /// Automatic found no account with usage to spare as the agent was to start, so what was sent was dropped. Until a

@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use protocol::client::accounts::{AccountConnect, AccountSetAutomatic, AccountSetDefault, AccountSetReserve};
+use protocol::client::accounts::AccountConnect;
 use protocol::client::sessions::SessionAssignAccount;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Account, AccountId, AgentKind, HubSettings, LoginDescription, Session};
+use protocol::model::{Account, AccountId, AgentKind, LoginDescription, Session};
 use tracing::error;
 
 use super::super::{Hub, off_thread};
@@ -36,14 +36,7 @@ impl Hub {
         Ok(account)
     }
 
-    pub(crate) async fn account_set_reserve(&self, asked: AccountSetReserve) -> Result<Account, ApiError> {
-        let AccountSetReserve { account, reserve } = asked;
-        let change = self.on_logins(move |logins| logins.set_reserve(&account, reserve)).await?;
-        self.wake_model_catalogs();
-        Ok(self.announce_account(change))
-    }
-
-    fn check_login(&self, agent: AgentKind) -> Result<(), ApiError> {
+    pub(super) fn check_login(&self, agent: AgentKind) -> Result<(), ApiError> {
         if self.agent(agent)?.accepts_login() {
             Ok(())
         } else {
@@ -51,7 +44,7 @@ impl Hub {
         }
     }
 
-    fn login_of(&self, agent: AgentKind) -> Result<LoginDescription, ApiError> {
+    pub(super) fn login_of(&self, agent: AgentKind) -> Result<LoginDescription, ApiError> {
         let refused = || ApiError::new(ErrorCode::InvalidRequest, "the hub can hold no login for that kind of agent");
         self.agent(agent)?.login.clone().ok_or_else(refused)
     }
@@ -119,25 +112,6 @@ impl Hub {
         self.check_login(agent)?;
         let clock = self.clock().clone();
         self.on_logins(move |logins| logins.can_move_to(agent, &account, clock.now_ms())).await
-    }
-
-    pub(crate) async fn account_set_default(&self, asked: AccountSetDefault) -> Result<HubSettings, ApiError> {
-        self.check_login(asked.agent)?;
-        let clock = self.clock().clone();
-        let _observations = self.holding_observations().await;
-        let settings =
-            self.on_logins(move |logins| logins.set_default(asked.agent, &asked.account, clock.now_ms())).await?;
-        self.wake_model_catalogs();
-        Ok(self.tell_settings(settings))
-    }
-
-    pub(crate) async fn account_set_automatic(&self, asked: AccountSetAutomatic) -> Result<HubSettings, ApiError> {
-        let agent = asked.agent;
-        self.login_of(agent)?;
-        let _observations = self.holding_observations().await;
-        let settings = self.on_logins(move |logins| logins.set_automatic(agent)).await?;
-        self.wake_model_catalogs();
-        Ok(self.tell_settings(settings))
     }
 
     pub(super) fn announce_account(&self, AccountChange { account, changed, defaults }: AccountChange) -> Account {

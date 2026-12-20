@@ -153,7 +153,14 @@ impl Store {
         &self,
         write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let mut conn = lock(&self.writer);
+        self.lasting_on(&mut lock(&self.writer), write)
+    }
+
+    pub(super) fn lasting_on<T>(
+        &self,
+        conn: &mut Connection,
+        write: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
         let commit = |conn: &mut Connection| {
             let tx = conn.transaction()?;
             let value = write(&tx)?;
@@ -161,11 +168,11 @@ impl Store {
             Ok(value)
         };
         if !self.durable {
-            return commit(&mut conn);
+            return commit(conn);
         }
         let set =
             conn.pragma_update(None, "synchronous", "FULL").and_then(|()| conn.pragma_update(None, "fullfsync", true));
-        let written = set.map_err(StoreError::from).and_then(|()| commit(&mut conn));
+        let written = set.map_err(StoreError::from).and_then(|()| commit(conn));
         // Put back on every path, once either may have been set. Left as it is, the writer would only sync more than
         // it needs to, so what was written still counts.
         let fullfsync = conn.pragma_update(None, "fullfsync", false);

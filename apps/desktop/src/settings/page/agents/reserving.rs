@@ -5,7 +5,6 @@ use client_core::refusals;
 use gpui_kit::component::v_flex;
 use gpui_kit::{App, Context, Div, ParentElement as _, Pixels, Styled as _, Task, Window, div, px};
 use look::Typeset as _;
-use protocol::client::accounts::AccountSetReserve;
 use protocol::model::{Account, AccountId, Reserve};
 
 use super::kept::Kept;
@@ -50,17 +49,17 @@ impl Kept {
             return;
         }
         let (account, chosen) = (reserving.account.clone(), reserving.chosen);
-        let saving = asking.hub.ask(AccountSetReserve { account, reserve: chosen });
+        let saving = asking.hub.set_reserve(account, chosen);
         reserving.refused = None;
         reserving.saving = Some(cx.spawn(async move |this, cx| {
             let answer = saving.recv().await;
             let _ = this.update(cx, |this, cx| {
-                // client-core takes in the account's record the reply carries, so the row draws it as the panel goes.
                 match answer {
-                    Ok(_) => this.reserving = None,
+                    Ok(()) => this.reserving = None,
                     Err(e) => {
                         if let Some(reserving) = this.reserving.as_mut() {
-                            (reserving.saving, reserving.refused) = (None, Some(refusals::couldnt("save it", &e)));
+                            (reserving.saving, reserving.refused) =
+                                (None, Some(refusals::account_choice("save it", &e)));
                         }
                     }
                 }

@@ -112,6 +112,15 @@ impl WireRules {
         self.seven_rules.lock().push(Arc::new(move |name| (name == method).then_some(hub::SevenAction::HoldForever)));
     }
 
+    /// Let the real command finish, then lose its answer once.
+    pub fn lose_next_seven_reply(&self, method: &'static str) {
+        let lose = std::sync::atomic::AtomicBool::new(true);
+        self.seven_rules.lock().push(Arc::new(move |name| {
+            (name == method && lose.swap(false, std::sync::atomic::Ordering::Relaxed))
+                .then_some(hub::SevenAction::LoseReply)
+        }));
+    }
+
     /// Answers matching unary Client 7 calls directly with an encoded reply.
     #[expect(clippy::expect_used, reason = "test helper encoding known protocol replies")]
     pub fn respond_seven(&self, method: &'static str, reply: impl rrpc::minicbor::Encode<()>) {
