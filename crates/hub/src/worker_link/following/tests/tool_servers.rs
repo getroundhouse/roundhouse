@@ -3,11 +3,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use logging::testing::Logs;
 use protocol::client::tool_servers::ToolServerAdd;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ToolServerAuthGiven, ToolServerKey};
 use protocol::worker::{ToolServersSet, WorkerRequest, WorkerResponse};
+use telemetry::testing::Logs;
 use tokio::sync::watch;
 
 use super::super::{Following, SET_WITHIN, Servers};

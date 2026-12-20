@@ -42,7 +42,7 @@ pub(super) async fn reach(
     if opening == Opening::Started
         && let Some(log) = log
     {
-        logging::move_aside_if_long(log);
+        telemetry::move_aside_if_long(log);
     }
     let reached = match dialing(hub, provider, instance_id, opening).await? {
         // Boxed, since every future that can start a worker holds it, and binding an endpoint is a large one.

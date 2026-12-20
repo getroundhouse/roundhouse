@@ -1,7 +1,7 @@
 use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
-use logging::testing::Logs;
 use serde_json::Value;
+use telemetry::testing::Logs;
 
 use super::support::{ended, hearing, open_on_a_chat, ready, ready_with, say};
 
@@ -79,7 +79,8 @@ fn however_a_recording_ends_is_logged_once_and_a_failure_with_why(cx: &mut TestA
         [started, "nothing_heard", started, "cancelled", started, "field_gone", started, "dictation.failed", "failed"]
     );
     let (_, failure) = events.iter().find(|(event, _)| event == "dictation.failed").unwrap();
-    assert_eq!(failure["error"], "the model's files are damaged");
+    assert_eq!(failure["error"], "engine");
+    assert!(!logs.text().contains("the model's files are damaged"));
 }
 
 #[gpui_kit::test]

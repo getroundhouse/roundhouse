@@ -6,6 +6,7 @@ use flume::RecvTimeoutError;
 use super::buffer::Buffer;
 use super::capture::{self, Capture, Open};
 use super::hearing;
+use super::progress::Progress;
 use super::recording::{Cancelled, Recording, Update};
 use crate::{AudioIn, DictationError, Engine, EngineError, Hints, Language};
 
@@ -68,6 +69,19 @@ impl Dictation {
         self.record_to(Buffer::new(None), audio, hints, language)
     }
 
+    /// Collect progress for the field, even when the trace is sampled out. Evaluations and other callers
+    /// that never watch a recording can skip the work on the microphone thread with [`Self::record`].
+    pub fn record_with_diagnostics(
+        &self,
+        audio: AudioIn,
+        hints: Hints,
+        language: Language,
+    ) -> (Recording, flume::Receiver<Update>) {
+        let mut input = Buffer::new(None);
+        input.progress = Some(Progress::start(language));
+        self.record_to(input, audio, hints, language)
+    }
+
     /// Starts a recording, with a copy of all its audio as it comes: what the microphone gave before the recording was
     /// stopped, cancelled or failed, whether or not the engine got to it. The channel closes once the last of it has
     /// come.
@@ -114,6 +128,7 @@ fn run(mut load: Load, asked: &flume::Receiver<Request>, keep_for: Duration, cap
     loop {
         match asked.recv_timeout(keep_for) {
             Ok(Request::Record(asked)) => {
+                let _active = asked.input.progress.as_ref().map(|p| p.context.clone().attach());
                 let (updates, cancelled) = (asked.updates.clone(), asked.cancelled.clone());
                 let ended = match record(&mut engine, &mut load, asked, capture) {
                     Ok(Some(ending)) => Update::Ended(ending),

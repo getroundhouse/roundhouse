@@ -97,7 +97,9 @@ impl Field {
     /// and it's `None` with nothing being dictated.
     pub(crate) fn finish(&mut self, cx: &mut Context<Self>) -> Option<flume::Receiver<()>> {
         let (over, ended) = flume::bounded(0);
-        self.underway.as_mut()?.over.push(over);
+        let underway = self.underway.as_mut()?;
+        underway.dictating.backgrounded();
+        underway.over.push(over);
         self.stop(cx);
         Some(ended)
     }
@@ -128,7 +130,12 @@ impl Field {
                 let levels = underway.dictating.recording.levels();
                 self.line.update(cx, |line, cx| line.listen(levels, cx));
             }
-            Some(Heard::Final(text)) => self.put_in(&text, window, cx),
+            Some(Heard::Final(text)) => {
+                self.put_in(&text, window, cx);
+                if let Some(underway) = &self.underway {
+                    underway.dictating.inserted_in_field();
+                }
+            }
             Some(Heard::Nothing) => cx.emit(Event::Error(NOTHING_HEARD.to_string())),
             Some(Heard::Failed(error)) => {
                 underway.submit = false;

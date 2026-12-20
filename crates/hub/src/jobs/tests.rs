@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use logging::testing::Logs;
 use serde_json::json;
+use telemetry::testing::Logs;
 use tokio::sync::mpsc;
 use tracing::info;
 

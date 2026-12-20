@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use logging::testing::Logs;
 use protocol::client::tool_server_checks::{NoToolList, ToolServerCheck, ToolServerChecked, ToolServerToCheck};
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSaved};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ToolServerAuthEdit, ToolServerAuthGiven, ToolServerKey};
+use telemetry::testing::Logs;
 use tokio::task::JoinHandle;
 use tool_sign_in::{Asks, Gate, Query, Script, StandIn};
 

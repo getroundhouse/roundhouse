@@ -53,7 +53,8 @@ fn main() -> ExitCode {
     // The hub keeps what a provider writes to stderr in its log. So the provider writes a line of JSON for each event,
     // as the hub does.
     let directives = std::env::var(protocol::paths::ENV_LOG).ok();
-    let log = logging::Log::new(logging::Levels::new(directives.as_deref())).json_to(std::io::stderr).start();
+    let log =
+        telemetry::Telemetry::new("roundhouse-microsandbox", directives.as_deref()).json_to(std::io::stderr).start();
     if let Err(e) = log {
         eprintln!("roundhouse-microsandbox: starting its log: {e}");
     }

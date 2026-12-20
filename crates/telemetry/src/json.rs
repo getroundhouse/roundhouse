@@ -1,5 +1,6 @@
 use std::io::Write as _;
 
+use opentelemetry::trace::TraceContextExt as _;
 use serde_json::{Map, Value};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
@@ -19,12 +20,13 @@ const FROM_LOG: &str = "log.";
 
 /// Writes each line all at once, so lines from several processes appending to one file don't mix.
 pub(crate) struct JsonLines<W> {
+    service: &'static str,
     to: W,
 }
 
 impl<W> JsonLines<W> {
-    pub(crate) fn to(to: W) -> Self {
-        Self { to }
+    pub(crate) fn to(service: &'static str, to: W) -> Self {
+        Self { service, to }
     }
 }
 
@@ -48,7 +50,7 @@ where
     }
 
     fn on_event(&self, event: &Event<'_>, context: Context<'_, S>) {
-        let mut line = line(event, &context).to_string();
+        let mut line = line(self.service, event, &context).to_string();
         line.push('\n');
         // Nothing can be done about a log that can't be written, least of all logging it.
         let _ = self.to.make_writer_for(event.metadata()).write_all(line.as_bytes());
@@ -56,7 +58,7 @@ where
 }
 
 /// An inner span's fields stand in place of an outer's.
-fn line<S>(event: &Event<'_>, context: &Context<'_, S>) -> Value
+fn line<S>(service: &'static str, event: &Event<'_>, context: &Context<'_, S>) -> Value
 where
     S: Subscriber + for<'s> LookupSpan<'s>,
 {
@@ -72,8 +74,16 @@ where
     }
     let mut line = Map::new();
     line.insert("time".into(), now().into());
+    line.insert("service.name".into(), service.into());
     line.insert("level".into(), metadata.level().as_str().into());
     line.insert("target".into(), from_log.unwrap_or_else(|| metadata.target().into()));
+    let active = opentelemetry::Context::current();
+    let span = active.span();
+    let ids = span.span_context();
+    if ids.is_valid() {
+        line.insert("trace_id".into(), ids.trace_id().to_string().into());
+        line.insert("span_id".into(), ids.span_id().to_string().into());
+    }
     if !metadata.name().starts_with(UNNAMED) && !metadata.name().starts_with("log event") {
         line.insert("event".into(), metadata.name().into());
     }

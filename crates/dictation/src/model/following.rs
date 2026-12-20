@@ -160,6 +160,17 @@ impl Model {
         Self::ready(&state).map(|dictation| dictation.record(audio, hints, language))
     }
 
+    /// Like [`Self::record`], with progress for [`Recording::diagnostics`].
+    pub fn record_with_diagnostics(
+        &self,
+        audio: AudioIn,
+        hints: Hints,
+        language: Language,
+    ) -> Option<(Recording, flume::Receiver<Update>)> {
+        let state = self.shared.state.lock();
+        Self::ready(&state).map(|dictation| dictation.record_with_diagnostics(audio, hints, language))
+    }
+
     pub fn record_copying(&self, audio: AudioIn, hints: Hints, language: Language) -> Option<Copied> {
         let state = self.shared.state.lock();
         Self::ready(&state).map(|dictation| dictation.record_copying(audio, hints, language))

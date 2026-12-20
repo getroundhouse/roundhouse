@@ -375,7 +375,7 @@ mod tests {
 
     #[tokio::test]
     async fn what_runs_off_the_async_threads_is_in_the_spans_its_asked_for_in() {
-        let _logs = logging::testing::Logs::capture();
+        let _logs = telemetry::testing::Logs::capture();
         let named = || Ok::<_, ApiError>(tracing::Span::current().metadata().map(tracing::Metadata::name));
 
         let within = super::off_thread(named).instrument(crate::spans::request(1, 2)).await.unwrap();

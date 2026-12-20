@@ -14,6 +14,7 @@ testing = []
 flume.workspace = true
 models = { workspace = true, features = ["download"] }
 model-asr-nemotron.workspace = true
+opentelemetry.workspace = true
 parking_lot.workspace = true
 sound.workspace = true
 thiserror.workspace = true
@@ -23,8 +24,11 @@ tracing.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
+dictation = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
-logging = { workspace = true, features = ["testing"] }
+opentelemetry_sdk.workspace = true
+serde_json.workspace = true
+telemetry = { workspace = true, features = ["testing", "local-export"] }
 proptest.workspace = true
 tempfile.workspace = true
 waiting.workspace = true

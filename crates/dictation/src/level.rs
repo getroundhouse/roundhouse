@@ -38,7 +38,8 @@ impl Meter {
         self.0.lock().latest.clone()
     }
 
-    pub(crate) fn hear(&self, audio: &[f32]) {
+    pub(crate) fn hear(&self, audio: &[f32]) -> u8 {
+        let mut peak = 0;
         let mut meter = self.0.lock();
         for &sample in audio {
             let sample = if sample.is_finite() { sample.clamp(-1.0, 1.0) } else { 0.0 };
@@ -46,6 +47,7 @@ impl Meter {
             meter.samples += 1;
             if meter.samples == WINDOW {
                 let level = normalized(meter.power / f32::from(WINDOW));
+                peak = peak.max(level.0);
                 meter.power = 0.0;
                 meter.samples = 0;
                 if level != meter.last {
@@ -56,6 +58,7 @@ impl Meter {
                 }
             }
         }
+        peak
     }
 }
 

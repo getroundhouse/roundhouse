@@ -35,14 +35,14 @@ fn an_event_is_a_line_with_its_name_its_message_its_fields_and_what_its_in() {
         events,
         [
             json!({
-                "level": "WARN",
-                "target": "logging::tests",
+                "service.name": "test", "level": "WARN",
+                "target": "telemetry::tests",
                 "event": "github.read.failed",
                 "message": "Couldn't read",
                 "fields": { "tries": 2, "ms": 2, "again": true, "error": "line one\nline two" },
                 "context": { "workspace_id": "w1", "session_id": "s1", "turn": 3 },
             }),
-            json!({ "level": "INFO", "target": "logging::tests", "message": "Unnamed, in nothing" }),
+            json!({ "service.name": "test", "level": "INFO", "target": "telemetry::tests", "message": "Unnamed, in nothing" }),
         ]
     );
     assert_eq!(logs.text().lines().count(), 2, "an event is one line, whatever is in it");

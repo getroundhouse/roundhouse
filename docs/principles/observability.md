@@ -1,8 +1,10 @@
 # Observability
 
-## Logs
+Each process configures `telemetry` once in `main`, before components create instruments. Give logs, metrics and spans the same `service.name`. The app chooses destinations, opens private files and flushes pending exports before suspension. *Not built:* the CLI.
 
-Each process's `main` configures `tracing` through `logging`. *Not built:* the iPhone app and CLI.
+Components emit each event once through `tracing`. Use OpenTelemetry's APIs directly for spans and metrics. Keep local logs working through export failures. Sampling out a trace must leave logs and metrics available.
+
+## Logs
 
 - Write one JSON line per event with time, level, target, stable event name, fixed message, fields and context. Put values in fields so wording can change without breaking searches. Skip non-JSON lines when reading.
 - A hub or worker run from a terminal writes text there instead. The desktop app also writes text to stderr.
@@ -21,7 +23,9 @@ Default to `info` for Roundhouse and `warn` for dependencies. `ROUNDHOUSE_LOG` o
 
 **Never log secrets.** Omit them from `Debug` too. Paths, account names and email addresses are allowed.
 
-Keep user and agent content out at every level, including files, dictation and hint words. The sole content exception is a panic. Log its message, location and backtrace. A panic message can quote input and travels with the log if export is enabled.
+Keep user and agent content out at every level, including files, dictation and hint words. The sole content exception is a panic. Log its message, location and backtrace. A panic message can quote input and travels with the log on opt-in OTLP export.
+
+Every agent on a hub can read its telemetry. Send only approved events and fields to that store. Exclude raw panic text, raw errors, command output and message content before sending. *Not built.*
 
 ## Where logs go
 
@@ -33,7 +37,13 @@ Keep logs local by default. Standard `OTEL_*` variables opt the hub and workers 
 
 ## Metrics and traces
 
-Use OpenTelemetry's tracing API for spans across processes. Logs within a trace carry its ID automatically. *Not built.*
+JSON logs within an active span carry its trace and span IDs. Keep recording IDs out of metric attributes.
+
+Capture OpenTelemetry's `Context` before spawning a thread and attach it on that thread. Wrap a future with `FutureExt::with_current_context` before spawning it so the context is active only while the task is polled. Never hold an attachment guard across an await. See `crates/telemetry/tests/started.rs`.
+
+The iPhone app writes dictation traces and metrics as local OTLP JSON in `traces.jsonl` and `metrics.jsonl`. Each rotates after 10 MiB, keeping one previous file. The app excludes these files and its log from iCloud backups.
+
+Bridge structured events to OpenTelemetry Logs, carry trace context across processes and collect telemetry at the hub. *Not built.*
 
 ## What isn't a log
 

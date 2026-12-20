@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
+use super::progress::Progress;
 use super::recording::Input;
 use crate::level::Meter;
 
@@ -20,6 +21,7 @@ pub(super) struct Buffer {
     close: flume::Sender<()>,
     closed: flume::Receiver<()>,
     meter: Meter,
+    pub(super) progress: Option<Arc<Progress>>,
 }
 
 struct State {
@@ -36,7 +38,7 @@ impl Buffer {
         let (wake, ready) = flume::bounded(1);
         let (close, closed) = flume::bounded(1);
         let state = State { audio: VecDeque::new(), samples: 0, accepting: true, ending: None, copy };
-        Self { state: Arc::new(Mutex::new(state)), wake, ready, close, closed, meter: Meter::new() }
+        Self { state: Arc::new(Mutex::new(state)), wake, ready, close, closed, meter: Meter::new(), progress: None }
     }
 
     pub(super) fn audio(&self, audio: Vec<f32>) {
@@ -51,7 +53,10 @@ impl Buffer {
             self.finish(&mut state, Input::Backlog);
             return;
         }
-        self.meter.hear(&audio);
+        let peak = self.meter.hear(&audio);
+        if let Some(progress) = &self.progress {
+            progress.audio(audio.len(), peak);
+        }
         state.samples += audio.len();
         state.audio.push_back(audio);
         let _ = self.wake.try_send(());
@@ -69,6 +74,9 @@ impl Buffer {
             return;
         }
         state.accepting = false;
+        if let Some(progress) = &self.progress {
+            progress.closed();
+        }
         state.copy = None;
         if matches!(ending, Input::Backlog | Input::Cancel) {
             state.audio.clear();

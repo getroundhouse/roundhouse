@@ -1,6 +1,6 @@
-use logging::testing::Logs;
 use protocol::capability::Report;
 use protocol::model::RunId;
+use telemetry::testing::Logs;
 
 use super::super::Item;
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};

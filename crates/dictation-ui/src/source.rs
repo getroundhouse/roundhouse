@@ -107,8 +107,8 @@ pub fn unavailable(cx: &mut App) {
     end_fields(cx);
 }
 
-/// Stops what's being dictated in one of the app's fields as letting go does, so what was said goes in. The task ends
-/// once the recording is over, and it's `None` with nothing being dictated there.
+/// When the app goes into the background, stop dictation as letting go does, so the last words go in.
+/// The task ends once the recording is over. Returns `None` when no field is dictating.
 pub fn finish(cx: &mut App) -> Option<Task<()>> {
     let over = active(cx)?.update(cx, Field::finish).ok()??;
     Some(cx.background_spawn(async move {

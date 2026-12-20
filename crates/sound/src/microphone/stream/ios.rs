@@ -11,7 +11,8 @@ use objc2_avf_audio::{
     AVAudioSession, AVAudioSessionCategoryOptions as Options, AVAudioSessionCategoryPlayAndRecord,
     AVAudioSessionInterruptionNotification, AVAudioSessionInterruptionType, AVAudioSessionInterruptionTypeKey,
     AVAudioSessionMediaServicesWereLostNotification, AVAudioSessionModeDefault, AVAudioSessionPortBuiltInMic,
-    AVAudioSessionPortDescription as Port, AVAudioSessionRouteChangeNotification, AVAudioSessionSetActiveOptions,
+    AVAudioSessionPortDescription as Port, AVAudioSessionRouteChangeNotification, AVAudioSessionRouteChangeReasonKey,
+    AVAudioSessionSetActiveOptions,
 };
 use objc2_foundation::{NSError, NSNotification, NSNotificationCenter, NSNumber, NSObjectProtocol, NSString};
 use parking_lot::Mutex;
@@ -30,6 +31,7 @@ pub(in crate::microphone) struct Stream {
 struct Session {
     _interrupted: Observer,
     _lost: Observer,
+    _changed: Observer,
     // Stop observing before releasing the route, which can itself post a notification.
     _lease: Lease,
 }
@@ -181,13 +183,20 @@ impl Session {
         let interrupted = Observer::new(interrupt, move |notification| {
             if began(notification) {
                 taken(MicrophoneError::Interrupted);
+                tracing::warn!(name: "microphone.interrupted", "iOS interrupted the microphone");
             }
         });
         let lost = Observer::new(lost, move |_| {
             failed(MicrophoneError::Failed("the system's audio restarted".to_string()));
+            tracing::warn!(name: "microphone.service_lost", "iOS lost its audio service");
         });
         let lease = Lease::take(recording, route, closed)?;
-        Ok(Self { _interrupted: interrupted, _lost: lost, _lease: lease })
+        let changed = Observer::new(route, |notification| {
+            // SAFETY: AVFAudio initializes the key once when loaded.
+            let reason = number(notification, unsafe { AVAudioSessionRouteChangeReasonKey });
+            tracing::info!(name: "microphone.route_changed", reason, "iOS changed the audio route");
+        });
+        Ok(Self { _interrupted: interrupted, _lost: lost, _changed: changed, _lease: lease })
     }
 }
 
@@ -289,7 +298,9 @@ struct Observer(Retained<ProtocolObject<dyn NSObjectProtocol>>);
 
 impl Observer {
     fn new(name: &NSString, receive: impl Fn(&NSNotification) + Send + Sync + 'static) -> Self {
+        let recording = opentelemetry::Context::current();
         let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
+            let _active = recording.clone().attach();
             // SAFETY: the center passes a notification that lives for as long as the block runs.
             receive(unsafe { notification.as_ref() });
         });
@@ -324,6 +335,7 @@ impl Drop for Settings {
 }
 
 fn refused(error: &NSError) -> MicrophoneError {
+    tracing::warn!(name: "microphone.session_failed", code = error.code(), "iOS refused the audio session");
     MicrophoneError::Failed(error.localizedDescription().to_string())
 }
 

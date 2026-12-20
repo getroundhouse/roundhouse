@@ -3,7 +3,7 @@
 use std::fmt;
 use std::time::{Duration, Instant};
 
-use dictation::{DictationError, Ending};
+use dictation::{Diagnostics, DictationError, Ending};
 use sound::InputDevice;
 use uuid::Uuid;
 
@@ -13,6 +13,7 @@ use crate::keeping::{How, InsertedBy, Said};
 /// An event in the log as it starts and another as it ends, however it ends, since this goes with the recording.
 pub(crate) struct Logged {
     id: RecordingId,
+    pub(crate) diagnostics: Diagnostics,
     started: Instant,
     stopped: Option<Instant>,
     how: How,
@@ -31,7 +32,8 @@ impl fmt::Display for RecordingId {
 
 impl Logged {
     /// `hinted` is how many words it's biased toward.
-    pub(crate) fn start(place: Place, hinted: usize) -> Self {
+    pub(crate) fn start(place: Place, hinted: usize, diagnostics: Diagnostics) -> Self {
+        let _active = diagnostics.enter();
         let id = RecordingId(Uuid::new_v4());
         tracing::info!(
             name: "dictation.started",
@@ -42,7 +44,7 @@ impl Logged {
         );
         // Until something says otherwise, since it's what goes without a word.
         let started = Instant::now();
-        Self { id, started, stopped: None, how: How::FieldGone, error: None, keeping: None }
+        Self { id, diagnostics, started, stopped: None, how: How::FieldGone, error: None, keeping: None }
     }
 
     /// Returns the recording's ID, and what's said of it from now on.
@@ -59,6 +61,7 @@ impl Logged {
     }
 
     pub(crate) fn live(&self, text: &str) {
+        self.diagnostics.received();
         self.tell(|| Said::Live(text.to_string()));
     }
 
@@ -71,6 +74,7 @@ impl Logged {
     }
 
     pub(crate) fn opened(&self, device: &InputDevice) {
+        let _active = self.diagnostics.enter();
         let InputDevice { name, sample_rate, channels } = device;
         tracing::info!(
             name: "dictation.microphone_opened",
@@ -85,6 +89,7 @@ impl Logged {
 
     pub(crate) fn stopped(&mut self) {
         self.stopped = Some(Instant::now());
+        self.diagnostics.stopped();
         self.tell(|| Said::Stopped);
     }
 
@@ -102,13 +107,29 @@ impl Logged {
     pub(crate) fn failed(&mut self, error: &DictationError) {
         self.how = How::Failed;
         self.error = Some(error.to_string());
-        tracing::warn!(name: "dictation.failed", recording_id = %self.id, %error, "A recording failed");
+        let _active = self.diagnostics.enter();
+        let kind = match error {
+            DictationError::Engine(_) => "engine",
+            DictationError::AudioBacklog => "audio_backlog",
+            DictationError::Microphone(error) => match error {
+                sound::MicrophoneError::Denied => "denied",
+                sound::MicrophoneError::NotAsked => "not_asked",
+                sound::MicrophoneError::Missing => "missing",
+                sound::MicrophoneError::Disconnected(_) => "disconnected",
+                sound::MicrophoneError::Interrupted => "interrupted",
+                sound::MicrophoneError::Failed(_) => "microphone",
+            },
+        };
+        self.diagnostics.failed(kind);
+        tracing::warn!(name: "dictation.failed", recording_id = %self.id, error = kind, "A recording failed");
     }
 }
 
 impl Drop for Logged {
     fn drop(&mut self) {
+        let _active = self.diagnostics.enter();
         let now = Instant::now();
+        self.diagnostics.end(self.how.as_str());
         let ms = |from: Instant, to: Instant| u64::try_from(to.duration_since(from).as_millis()).unwrap_or(u64::MAX);
         tracing::info!(
             name: "dictation.ended",
@@ -129,8 +150,8 @@ pub(crate) fn microphone_denied(place: Place) {
 
 #[cfg(test)]
 mod tests {
-    use logging::testing::Logs;
     use sound::InputDevice;
+    use telemetry::testing::Logs;
 
     use super::Logged;
     use crate::Place;
@@ -139,7 +160,7 @@ mod tests {
     fn the_device_a_recording_hears_is_logged_with_the_recordings_id() {
         let logs = Logs::capture();
 
-        let logged = Logged::start(Place::Composer, 0);
+        let logged = Logged::start(Place::Composer, 0, dictation::Diagnostics::default());
         logged.opened(&InputDevice { name: Some("Studio Display".to_string()), sample_rate: 48_000, channels: 2 });
 
         let events = logs.events();

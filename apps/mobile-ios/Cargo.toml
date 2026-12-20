@@ -18,6 +18,8 @@ path = "src/lib.rs"
 testing = ["client-core/testing", "transcript/testing", "dictation/testing", "dictation-ui/testing"]
 
 [dependencies]
+telemetry = { workspace = true, features = ["local-export"] }
+tracing.workspace = true
 anyhow.workspace = true
 protocol.workspace = true
 release-guard.workspace = true
@@ -43,7 +45,7 @@ serde.workspace = true
 [target.'cfg(target_os = "ios")'.dependencies]
 gpui_platform_ios.workspace = true
 objc2.workspace = true
-objc2-foundation.workspace = true
+objc2-foundation = { workspace = true, features = ["NSURL", "NSValue", "NSError"] }
 objc2-ui-kit.workspace = true
 # Network.framework's path monitor takes its handler as a block.
 block2.workspace = true
@@ -71,6 +73,8 @@ waiting.workspace = true
 worker = { workspace = true, features = ["testing"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSURL", "NSValue", "NSError"] }
 scenes.workspace = true
 gpui_platform_apple.workspace = true
 

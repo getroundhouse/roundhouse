@@ -107,6 +107,12 @@ impl Recording {
         self.quieted.borrow().iter().any(|quieted| quieted.how() == how)
     }
 
+    /// Watch a recording made with [`crate::Dictation::record_with_diagnostics`] through the last field update.
+    /// Other recordings return an inactive handle.
+    pub fn diagnostics(&self) -> super::Diagnostics {
+        super::Diagnostics::watch(self.input.progress.as_ref())
+    }
+
     /// A slow reader skips old levels, and silence sends nothing until its level changes.
     pub fn levels(&self) -> flume::Receiver<crate::Level> {
         self.input.levels()

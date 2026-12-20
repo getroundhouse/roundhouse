@@ -38,7 +38,7 @@ device-key.workspace = true
 hint-words.workspace = true
 kept-recordings.workspace = true
 local-hub.workspace = true
-logging.workspace = true
+telemetry.workspace = true
 private-files.workspace = true
 transcript.workspace = true
 client-ui.workspace = true
@@ -130,7 +130,7 @@ desktop = { workspace = true, features = ["testing"] }
 dictation = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
-logging = { workspace = true, features = ["testing"] }
+telemetry = { workspace = true, features = ["testing"] }
 look = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }

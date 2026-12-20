@@ -101,7 +101,7 @@ fn record(hints: dictation::Hints, cx: &App) -> Option<dictation_ui::Listening> 
         pause_media: chosen.pause_media_while_dictating,
     };
     let audio = dictating.audio.for_recording(options, cx);
-    let (recording, updates) = dictating.model.record(audio, hints, chosen.dictation_language)?;
+    let (recording, updates) = dictating.model.record_with_diagnostics(audio, hints, chosen.dictation_language)?;
     Some(dictation_ui::Listening { recording, updates, taken: None })
 }
 
@@ -140,7 +140,15 @@ pub(crate) fn in_front(in_front: bool, cx: &mut App) {
         return;
     }
     cx.global_mut::<Following>().in_front = in_front;
-    let Some(heard) = (!in_front).then(|| dictation_ui::finish(cx)).flatten() else { return follow(cx) };
+    tracing::info!(name: "app.visibility_changed", in_front, "The app changed visibility");
+    if in_front {
+        return follow(cx);
+    }
+    let Some(heard) = dictation_ui::finish(cx) else {
+        follow(cx);
+        crate::diagnostics::flush(cx).detach();
+        return;
+    };
     finish_then_follow(heard, background::keep_running("Finishing what was dictated"), cx);
 }
 
@@ -151,6 +159,7 @@ fn finish_then_follow<Running: 'static>(heard: Task<()>, keep_running: impl Fn()
     cx.spawn(async move |cx: &mut AsyncApp| {
         heard.await;
         cx.update(follow);
+        cx.update(|cx| crate::diagnostics::flush(cx)).await;
         drop(running);
     })
     .detach();

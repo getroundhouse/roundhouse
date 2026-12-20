@@ -32,7 +32,7 @@ fetching.workspace = true
 # Reads the archive of the release an update goes to.
 flate2.workspace = true
 github.workspace = true
-logging.workspace = true
+telemetry.workspace = true
 jiff.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
@@ -69,7 +69,7 @@ hub-endpoint = { workspace = true, features = ["testing"] }
 # For the relay a test runs on its own machine, which a device pairs and dials through.
 iroh-relay = { workspace = true, features = ["server"] }
 local-hub.workspace = true
-logging = { workspace = true, features = ["testing"] }
+telemetry = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 recording-provider = { workspace = true, features = ["testing"] }

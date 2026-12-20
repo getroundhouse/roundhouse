@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use crate::attention::Pass;
@@ -9,6 +9,14 @@ use crate::prompt::Prompt;
 use crate::vocab::Vocabulary;
 use crate::windows::{Place, Windows};
 use crate::{EngineError, Heard, Listening, Samples};
+
+// A buffer can fill no window or several. Count the calls that actually ran inference.
+static INFERENCE: LazyLock<opentelemetry::metrics::Histogram<f64>> = LazyLock::new(|| {
+    opentelemetry::global::meter("model-asr-nemotron")
+        .f64_histogram("dictation.inference.duration")
+        .with_unit("ms")
+        .build()
+});
 
 pub(crate) struct Live<'e> {
     engine: &'e Nemotron,
@@ -46,7 +54,9 @@ impl<'e> Live<'e> {
         let encoded = self.engine.parts.encoders.encode(&self.engine.mel, pass, self.prompt, audio, place.start)?;
         let steps = self.windows.decode(place, encoded.made_out());
         let tokens = self.decoder.decode_live(&*self.engine.parts.transducer, &self.hints, &encoded, steps)?;
-        if let Some(wider) = self.engine.pace.timed(window, place.audio(), started.elapsed()) {
+        let took = started.elapsed();
+        INFERENCE.record(took.as_secs_f64() * 1000.0, &[]);
+        if let Some(wider) = self.engine.pace.timed(window, place.audio(), took) {
             self.windows.change_to(wider);
         }
         Ok(self.to_heard(tokens))

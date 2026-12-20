@@ -3,11 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use github::{GithubProfile, TokenOwner};
-use logging::testing::Logs;
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{GithubAccountId, GithubToken, GithubUser, GithubUserId, UnusableLogin};
 use protocol::worker::{GitCredential, GitCredentialSet, GitIdentity, GithubCredential, WorkerRequest, WorkerResponse};
+use telemetry::testing::Logs;
 use tokio::sync::watch;
 
 use super::super::{Credential, Following, SET_WITHIN};

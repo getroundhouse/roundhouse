@@ -220,7 +220,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff 1.1.1",
- "logging",
  "login-standin",
  "native-standin",
  "parking_lot 0.12.5",
@@ -230,6 +229,7 @@ dependencies = [
  "serde",
  "serde_json",
  "similar",
+ "telemetry",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1576,11 +1576,11 @@ dependencies = [
  "browser",
  "chrome-standin",
  "fetching",
- "logging",
  "parking_lot 0.12.5",
  "process",
  "serde",
  "serde_json",
+ "telemetry",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2424,6 +2424,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "const-hex"
+version = "1.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dec64a10a1f3012c9950a1759c99e09444a61087441a9b1ced0039c21365f859"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "proptest",
+ "serde_core",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3163,7 +3175,6 @@ dependencies = [
  "hub-endpoint",
  "libc",
  "local-hub",
- "logging",
  "native-standin",
  "private-files",
  "process",
@@ -3175,6 +3186,7 @@ dependencies = [
  "rrpc-jobs",
  "rrpc-runtime",
  "serde_json",
+ "telemetry",
  "tempfile",
  "test-hub",
  "tokio",
@@ -3448,7 +3460,6 @@ dependencies = [
  "keyring-core",
  "libc",
  "local-hub",
- "logging",
  "look",
  "model-asr-nemotron",
  "models",
@@ -3476,6 +3487,7 @@ dependencies = [
  "sound",
  "spec-screens",
  "stand-in-hub",
+ "telemetry",
  "tempfile",
  "terminal-view",
  "test-hub",
@@ -3522,15 +3534,19 @@ checksum = "ab03c107fafeb3ee9f5925686dbb7a73bc76e3932abb0d2b365cb64b169cf04c"
 name = "dictation"
 version = "0.1.0"
 dependencies = [
+ "dictation",
  "fetching",
  "flume",
  "libc",
- "logging",
  "model-asr-nemotron",
  "models",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "parking_lot 0.12.5",
  "proptest",
+ "serde_json",
  "sound",
+ "telemetry",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -3558,7 +3574,6 @@ dependencies = [
  "flume",
  "gpui-kit",
  "hint-words",
- "logging",
  "look",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -3569,6 +3584,7 @@ dependencies = [
  "objc2-io-kit",
  "raw-window-handle",
  "sound",
+ "telemetry",
  "tracing",
  "uuid",
  "windows 0.62.2",
@@ -6528,7 +6544,6 @@ dependencies = [
  "jiff 1.1.1",
  "libc",
  "local-hub",
- "logging",
  "parking_lot 0.12.5",
  "private-files",
  "process",
@@ -6546,6 +6561,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tar",
+ "telemetry",
  "tempfile",
  "test-worker",
  "thiserror 2.0.21",
@@ -8050,7 +8066,6 @@ dependencies = [
  "connection-iroh",
  "hub-endpoint",
  "libc",
- "logging",
  "parking_lot 0.12.5",
  "plist",
  "private-files",
@@ -8060,6 +8075,7 @@ dependencies = [
  "rrpc-iroh",
  "rrpc-runtime",
  "session-starter",
+ "telemetry",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -8091,19 +8107,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "logging"
-version = "0.1.0"
-dependencies = [
- "log",
- "parking_lot 0.12.5",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -8879,7 +8882,6 @@ dependencies = [
  "clap",
  "fetching",
  "flate2",
- "logging",
  "microsandbox",
  "private-files",
  "process",
@@ -8888,6 +8890,7 @@ dependencies = [
  "release-guard",
  "ring",
  "tar",
+ "telemetry",
  "tempfile",
  "tokio",
  "tracing",
@@ -9102,9 +9105,11 @@ dependencies = [
  "serde_json",
  "sound",
  "spec-screens",
+ "telemetry",
  "tempfile",
  "test-hub",
  "thiserror 2.0.21",
+ "tracing",
  "transcript",
  "waiting",
  "worker",
@@ -9120,6 +9125,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-core-ml",
  "objc2-foundation 0.3.2",
+ "opentelemetry",
  "ort",
  "parking_lot 0.12.5",
  "proptest",
@@ -10963,6 +10969,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "opentelemetry"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c1f1a6ac9c875a4941e4c7c085b61e8f4daa326de03b4701768c3491a6ad9ee"
+dependencies = [
+ "futures-core",
+ "futures-sink",
+ "js-sys",
+ "pin-project-lite",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "opentelemetry-proto"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d576f5dddc3299341bcd85a04be17b2564844c0c9563214f02d85f2524d1afae"
+dependencies = [
+ "base64 0.22.1",
+ "const-hex",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "prost",
+ "serde",
+]
+
+[[package]]
+name = "opentelemetry_sdk"
+version = "0.33.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "372a912db2974d1990207006fd0e3aa0ef3fd4ad3be43c65cfaadf2206866061"
+dependencies = [
+ "futures-channel",
+ "futures-executor",
+ "futures-util",
+ "opentelemetry",
+ "percent-encoding",
+ "portable-atomic",
+ "rand 0.9.5",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12009,6 +12058,29 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "prost"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+dependencies = [
+ "bytes",
+ "prost-derive",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
+dependencies = [
+ "anyhow",
+ "itertools 0.15.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -14338,10 +14410,12 @@ dependencies = [
  "objc2-core-audio",
  "objc2-core-audio-types",
  "objc2-foundation 0.3.2",
+ "opentelemetry",
  "parking_lot 0.12.5",
  "proptest",
  "serde",
  "thiserror 2.0.21",
+ "tracing",
  "windows 0.62.2",
 ]
 
@@ -15008,6 +15082,23 @@ dependencies = [
  "thiserror 2.0.21",
  "windows 0.62.2",
  "windows-version",
+]
+
+[[package]]
+name = "telemetry"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "opentelemetry",
+ "opentelemetry-proto",
+ "opentelemetry_sdk",
+ "parking_lot 0.12.5",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -18432,7 +18523,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "image",
- "logging",
  "login-standin",
  "memchr",
  "native-standin",
@@ -18453,6 +18543,7 @@ dependencies = [
  "serde",
  "serde_json",
  "session-starter",
+ "telemetry",
  "tempfile",
  "terminal-state",
  "thiserror 2.0.21",

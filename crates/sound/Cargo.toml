@@ -31,6 +31,8 @@ windows = { workspace = true, features = [
 ] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
+opentelemetry.workspace = true
+tracing.workspace = true
 objc2-audio-toolbox = { workspace = true, features = [
     "AUComponent",
     "AudioComponent",

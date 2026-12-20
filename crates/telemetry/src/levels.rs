@@ -1,7 +1,7 @@
 use tracing_subscriber::EnvFilter;
 
 /// Logged at `info`, and what they're built on at `warn`. A policy test holds the list to the crates that log.
-pub const OURS: &[&str] = &[
+pub(crate) const OURS: &[&str] = &[
     "agents",
     "agents_managed",
     "browser",
@@ -16,16 +16,18 @@ pub const OURS: &[&str] = &[
     "github",
     "hub",
     "hub_endpoint",
-    "logging",
+    "mobile",
     "model_asr_nemotron",
     "process",
     "providers",
     "roundhouse_microsandbox",
+    "sound",
+    "telemetry",
     "worker",
     "worker_endpoint",
 ];
 
-pub struct Levels {
+pub(crate) struct Levels {
     filter: EnvFilter,
     unread: Option<String>,
 }
@@ -33,7 +35,7 @@ pub struct Levels {
 impl Levels {
     /// The levels `directives` gives, written as `ROUNDHOUSE_LOG` has them, such as `info,hub=debug`. The usual ones
     /// where `directives` gives none, or can't be read, which the log then says.
-    pub fn new(directives: Option<&str>) -> Self {
+    pub(crate) fn new(directives: Option<&str>) -> Self {
         let given = directives.filter(|given| !given.trim().is_empty());
         match given.map(|given| EnvFilter::try_new(given).map_err(|_| given)) {
             Some(Ok(filter)) => Self { filter, unread: None },
