@@ -5,8 +5,8 @@ use protocol::capability::Report;
 use protocol::event::EventBody;
 use protocol::fixtures::limits::share;
 use protocol::fixtures::{account, observed};
-use protocol::model::limits::{A_WEEK, Limit};
-use protocol::model::{AccountIdentity, ContextUsage, MaxSetBy, Seq, SessionStatus};
+use protocol::model::limits::{A_WEEK, Amount, Covers, FIVE_HOURS, Limit, Standing};
+use protocol::model::{AccountIdentity, ContextUsage, MaxSetBy, ModelName, Seq, SessionStatus};
 use test_hub::TestHub;
 use test_hub::events::{first_turn, replied, text, user_prompt};
 
@@ -77,6 +77,56 @@ fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_ap
     ui.bring_to_front();
     hub.observe(observed::context(chat, usage(17_000)));
     ui.wait("the ring to follow", |ui| ring_says(ui, "Context 8.5% used"));
+}
+
+/// Without the chat's model, the bars would be the group with the least of its week left.
+#[gpui_kit::test]
+fn a_chats_bars_are_the_limits_its_model_spends_from_whichever_group_has_less_left(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let account = account("claude-0000000000000001");
+    let account_id = account.id.clone();
+    hub.accounts().add(&account);
+    let model = ModelName::named("made-up-large");
+    hub.update_session(&chat, |s| (s.account, s.model) = (Some(account_id.clone()), model.clone()));
+    let of = |id: &str, group: &str, models: &[&ModelName], window_minutes, used_percent| Limit {
+        id: id.into(),
+        label: Some(group.to_string()),
+        group: Some(group.to_string()),
+        covers: Covers::Models { models: models.iter().copied().cloned().collect() },
+        resets_at_ms: None,
+        ..share(window_minutes, used_percent, 0)
+    };
+    let small = ModelName::named("made-up-small");
+    hub.hear_limits(
+        account_id,
+        vec![
+            of("small-5h", "Small models", &[&small], FIVE_HOURS, 70),
+            of("large-5h", "Large models", &[&model], FIVE_HOURS, 20),
+            of("small-week", "Small models", &[&small], A_WEEK, 80),
+            of("large-week", "Large models", &[&model], A_WEEK, 10),
+            Limit {
+                id: "credits".into(),
+                label: Some("Credits".to_string()),
+                amount: Amount::Balance { left: "1,250".to_string(), used_percent: None },
+                window_minutes: None,
+                resets_at_ms: None,
+                standing: Standing::Other,
+                ..share(A_WEEK, 0, 0)
+            },
+        ],
+    );
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+
+    ui.wait("the limits' bars", |ui| ui.has("usage"));
+    assert!(!ui.labelled("Claude usage 80% left").is_empty(), "the least left of its group's two");
+    ui.hover("usage");
+    ui.wait_out_a_tooltip();
+    let said = |ui: &mut Ui<'_>, said: &str| !ui.labelled(said).is_empty();
+    assert!(said(&mut ui, "Large models, Weekly limit, 90% left"), "its group's week in full, under the group");
+    assert!(said(&mut ui, "Large models, 5-hour limit, 80% left"));
+    assert!(said(&mut ui, "Small models, Weekly limit, 20% left"), "the other group's, a line each");
+    assert!(said(&mut ui, "Small models, 5-hour limit, 30% left"));
+    assert!(said(&mut ui, "Credits, 1,250"), "a balance, which has no bar");
 }
 
 fn compacted(ui: &Ui<'_>, keeping: Option<&str>) -> bool {
