@@ -1,5 +1,5 @@
-//! How each key moves the end is tested in `crates/transcript/src/selection/keys`, and here only that each key does,
-//! and that the chat and its blocks scroll to the end.
+//! How each key moves the end is tested in `crates/client-transcript/src/selection/keys`, and here only that each key
+//! does, and that the chat and its blocks scroll to the end.
 
 use gpui_kit::{AppContext as _, ElementId, TestAppContext, point, px};
 

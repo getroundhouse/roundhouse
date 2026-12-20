@@ -3,13 +3,13 @@ use board::prelude::*;
 
 fn conversation(width: u16) -> Part {
     stack().width(width).pad_x(Space::Small).fill(Color::pane()).ink(Color::text()).gap(Space::Large).of([
-        frame("start", transcript::on_boards::yours("Check the image build.")),
-        frame("read", transcript::call_line("read", Lucide::FileText, "Read the build log")),
+        frame("start", client_transcript::on_boards::yours("Check the image build.")),
+        frame("read", client_transcript::call_line("read", Lucide::FileText, "Read the build log")),
         frame(
             "detail",
-            transcript::on_boards::yours("Can you make the smallest fix that works for both repositories? Keep the current compiler version if possible."),
+            client_transcript::on_boards::yours("Can you make the smallest fix that works for both repositories? Keep the current compiler version if possible."),
         ),
-        frame("plan", transcript::on_boards::entry(transcript::on_boards::Entry::Plan)),
+        frame("plan", client_transcript::on_boards::entry(client_transcript::on_boards::Entry::Plan)),
     ])
 }
 

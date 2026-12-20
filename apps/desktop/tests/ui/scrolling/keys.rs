@@ -1,12 +1,12 @@
-//! How far a line and a screen go is tested in `crates/transcript/src/selection`, and here each key in a chat, and one
-//! example in each of the others.
+//! How far a line and a screen go is tested in `crates/client-transcript/src/selection`, and here each key in a chat,
+//! and one example in each of the others.
 
+use client_transcript::Place;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{AppContext as _, Focusable as _, Pixels, TestAppContext, point, px};
 use look::Region;
 use protocol::event::EventBody;
 use test_hub::events::text;
-use transcript::Place;
 
 use super::selecting::{
     PARAGRAPHS, click, copy, last_shown, on_the_first, painted, paragraphs, with_a_file, with_a_proposal,

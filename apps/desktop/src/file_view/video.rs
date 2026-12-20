@@ -4,6 +4,7 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use client_transcript::{VideoPlayer, VideoSource};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, Global, IntoElement, ParentElement as _, Styled as _, Window,
@@ -12,7 +13,6 @@ use gpui_kit::{
 use image_view::{PixelSize, Placed, fitted_over};
 use protocol::attachment::{MediaType, describe_size};
 use tempfile::TempPath;
-use transcript::{VideoPlayer, VideoSource};
 use video::About;
 
 use super::FileView;

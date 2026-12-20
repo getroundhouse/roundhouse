@@ -6,13 +6,13 @@ use std::sync::Arc;
 
 use client_core::ClientError;
 use client_core::unsaved_edit::{self as edit, Ticket};
+use client_transcript::{VideoPlayer, VideoSource};
 use code_view::{Colours, Lines};
 use gpui_kit::{AppContext as _, AsyncApp, Context, SharedString, SvgRenderer, WeakEntity, Window};
 use protocol::attachment::{MediaType, describe_size};
 use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFileRead;
 use protocol::model::{ChangeSummary, FileContents, FilePath, FileVersion, Observed};
-use transcript::{VideoPlayer, VideoSource};
 
 use super::preview::{is_drawing, is_markdown};
 use super::video::FileVideo;
@@ -269,10 +269,9 @@ async fn show_video(
         return;
     }
     let reading = source.clone();
-    let still =
-        cx.background_spawn(
-            async move { if media_type == MediaType::Webm { transcript::still(&reading) } else { None } },
-        );
+    let still = cx.background_spawn(async move {
+        if media_type == MediaType::Webm { client_transcript::still(&reading) } else { None }
+    });
     let contents = if let Some(still) = still.await {
         let player = cx.new(|cx| VideoPlayer::new(source, still, cx));
         cx.update(|cx| FileVideo::playing(media_type, bytes, player, cx))

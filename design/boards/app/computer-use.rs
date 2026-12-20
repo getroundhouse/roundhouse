@@ -1,7 +1,7 @@
 // Computer use: agents working in the apps on the computer a workspace runs on, as
 // `docs/guide/concepts/computer-use.md` says. This board holds what a chat shows of it: where it sits, its steps, the
 // question that allows an app and what follows it, a step that failed and a chat waiting for an app. Settings' parts
-// join it once a board can draw them. What isn't built yet is in `transcript::on_boards`.
+// join it once a board can draw them. What isn't built yet is in `client_transcript::on_boards`.
 use board::prelude::*;
 
 // A turn's steps in an app, at the chat's width. The last has Show, except in a compact layout, where the room goes to
@@ -9,17 +9,17 @@ use board::prelude::*;
 fn steps(_: Reach, width: Width) -> Part {
     match width {
         Width::Regular | Width::Wide => stack().width(866).pad_x(Space::Small).gap(Space::Small).of([
-            frame("opened", transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
-            frame("typed", transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
+            frame("opened", client_transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
+            frame("typed", client_transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
             frame(
                 "forecast",
-                transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides").action(look::button("show-forecast", ButtonKind::Outlined, ControlSize::Small, "Show")),
+                client_transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides").action(look::button("show-forecast", ButtonKind::Outlined, ControlSize::Small, "Show")),
             ),
         ]),
         Width::Compact => stack().width(376).pad_x(Space::Small).gap(Space::Small).of([
-            frame("opened", transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
-            frame("typed", transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
-            frame("forecast", transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides")),
+            frame("opened", client_transcript::call_line("opened", Lucide::AppWindow, "Opened Tides")),
+            frame("typed", client_transcript::call_line("typed", Lucide::AppWindow, "Typed 94110 into Location in Tides")),
+            frame("forecast", client_transcript::call_line("forecast", Lucide::AppWindow, "Clicked Forecast in Tides")),
         ]),
     }
 }
@@ -29,17 +29,17 @@ fn steps(_: Reach, width: Width) -> Part {
 fn being_taken(_: Reach, width: Width) -> Part {
     match width {
         Width::Regular | Width::Wide => stack().width(866).pad_x(Space::Small).gap(Space::Small).of([
-            frame("before", transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
+            frame("before", client_transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
             frame(
                 "clicking",
-                transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides").action(look::button("show-clicking", ButtonKind::Outlined, ControlSize::Small, "Show")),
+                client_transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides").action(look::button("show-clicking", ButtonKind::Outlined, ControlSize::Small, "Show")),
             ),
-            frame("working", transcript::on_boards::working("4.2s", None)),
+            frame("working", client_transcript::on_boards::working("4.2s", None)),
         ]),
         Width::Compact => stack().width(376).pad_x(Space::Small).gap(Space::Small).of([
-            frame("before", transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
-            frame("clicking", transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides")),
-            frame("working", transcript::on_boards::working("4.2s", None)),
+            frame("before", client_transcript::call_line("before", Lucide::AppWindow, "Opened Tides")),
+            frame("clicking", client_transcript::call_line("clicking", Lucide::AppWindow, "Click Forecast in Tides")),
+            frame("working", client_transcript::on_boards::working("4.2s", None)),
         ]),
     }
 }
@@ -47,8 +47,8 @@ fn being_taken(_: Reach, width: Width) -> Part {
 // The question, at the width of the composer it's asked in.
 fn asked(_: Reach, width: Width) -> Part {
     match width {
-        Width::Regular | Width::Wide => stack().width(896).of([frame("allow-tides", transcript::on_boards::allow_app("Tides"))]),
-        Width::Compact => stack().width(377).of([frame("allow-tides", transcript::on_boards::allow_app("Tides"))]),
+        Width::Regular | Width::Wide => stack().width(896).of([frame("allow-tides", client_transcript::on_boards::allow_app("Tides"))]),
+        Width::Compact => stack().width(377).of([frame("allow-tides", client_transcript::on_boards::allow_app("Tides"))]),
     }
 }
 
@@ -57,7 +57,7 @@ fn refused(_: Reach) -> Part {
     stack()
         .width(560)
         .pad_x(Space::Small)
-        .of([frame("refused", transcript::on_boards::refused_step("Open Tides", "Use the simulator instead"))])
+        .of([frame("refused", client_transcript::on_boards::refused_step("Open Tides", "Use the simulator instead"))])
 }
 
 // A step that couldn't be taken, since Roundhouse is missing permissions it needs.
@@ -65,14 +65,14 @@ fn failed(_: Reach) -> Part {
     stack()
         .width(560)
         .pad_x(Space::Small)
-        .of([frame("failed", transcript::on_boards::failed_step("Couldn't open Tides", "Error", "Roundhouse is missing permissions"))])
+        .of([frame("failed", client_transcript::on_boards::failed_step("Couldn't open Tides", "Error", "Roundhouse is missing permissions"))])
 }
 
 // A chat waiting for an app another chat is using, before its first step in it.
 fn waiting(_: Reach) -> Part {
     stack().width(560).pad_x(Space::Small).gap(Space::Small).of([
-        frame("opening", transcript::call_line("opening", Lucide::AppWindow, "Open Tides")),
-        frame("waiting", transcript::on_boards::working("1m, 4.2s", Some("Waiting for Tides, which another chat is using"))),
+        frame("opening", client_transcript::call_line("opening", Lucide::AppWindow, "Open Tides")),
+        frame("waiting", client_transcript::on_boards::working("1m, 4.2s", Some("Waiting for Tides, which another chat is using"))),
     ])
 }
 

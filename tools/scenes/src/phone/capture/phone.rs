@@ -350,7 +350,7 @@ pub(super) fn id_of(id: &'static str) -> ElementId {
     SharedString::from(id).into()
 }
 
-fn loaded(transcript: Option<gpui_kit::Entity<transcript::Transcript>>, cx: &gpui_kit::App) -> bool {
+fn loaded(transcript: Option<gpui_kit::Entity<client_transcript::Transcript>>, cx: &gpui_kit::App) -> bool {
     transcript.is_some_and(|transcript| {
         let transcript = transcript.read(cx);
         transcript.loaded_events() == transcript.row_count() && transcript.row_count() > 0

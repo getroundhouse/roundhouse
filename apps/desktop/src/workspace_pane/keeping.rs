@@ -4,11 +4,11 @@
 use std::collections::HashSet;
 
 use client_core::{CameBack, DraftChange, DraftKey, FilesFor, KeptDraft, ReadBack};
+use client_transcript::QuestionPanel;
 use gpui_kit::{App, Context, Entity};
 use protocol::attachment::Attachment;
 use protocol::model::{AttachmentId, CommentDraft, Draft, DraftToKeep, Session, SessionId};
 use protocol::prompt::says_or_carries;
-use transcript::QuestionPanel;
 
 use super::attaching::Composed;
 use super::{Chat, PaneEvent, WorkspacePane};

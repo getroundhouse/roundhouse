@@ -1,3 +1,4 @@
+use client_transcript::Transcript;
 use client_ui::plan_mode;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{h_flex, v_flex};
@@ -8,7 +9,6 @@ use gpui_kit::{
 };
 use look::{ButtonKind, ControlSize, Corner, EDGE, Lined as _, Shaped as _, Space, Strength, Type, Typeset as _};
 use protocol::prompt::{Prompt, says_or_carries};
-use transcript::Transcript;
 
 use super::view::{ChatView, Shown};
 use crate::chrome::TAPPED;

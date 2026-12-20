@@ -1,5 +1,5 @@
 [package]
-name = "transcript"
+name = "client-transcript"
 description = "A session's history and live output, in its own list, on gpui-kit's Markdown blocks."
 version.workspace = true
 edition.workspace = true

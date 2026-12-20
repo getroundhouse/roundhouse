@@ -3,6 +3,7 @@
 use std::io::Cursor;
 
 use client_core::FileToSend;
+use client_transcript::TranscriptEvent;
 use gpui_kit::component::TITLE_BAR_HEIGHT;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -15,7 +16,6 @@ use protocol::model::{AttachmentId, SessionStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use test_hub::events::{finished_turn, first_turn, text};
 use test_hub::{AgentTurn, TestHub};
-use transcript::TranscriptEvent;
 
 use crate::support::{Ui, scripted_workspace};
 

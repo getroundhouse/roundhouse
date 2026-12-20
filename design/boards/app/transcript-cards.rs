@@ -1,10 +1,10 @@
 // Snapshots from one conversation about an image that no longer builds.
 use board::prelude::*;
 use client_ui::on_boards::{ImageChange, Reason};
-use transcript::on_boards::{Entry, History, Placement};
+use client_transcript::on_boards::{Entry, History, Placement};
 
 fn live(id: &'static str, entry: Entry) -> Part {
-    frame(id, transcript::on_boards::entry(entry))
+    frame(id, client_transcript::on_boards::entry(entry))
 }
 
 fn change(id: &'static str) -> Part {
@@ -14,10 +14,10 @@ fn change(id: &'static str) -> Part {
 fn question_in_chat() -> Part {
     section("A question in the conversation").id("asking").of([
         says("The question keeps its answer choices in the chat. The composer is free for a separate message."),
-        holder("ask", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
+        holder("ask", client_transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
             stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                frame("ask-prompt", transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
-                frame("ask-read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
+                frame("ask-prompt", client_transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
+                frame("ask-read", client_transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
             ]),
             live("choice", Entry::Question),
             scene("working-background").window().cut(569, 678, 928, 182),
@@ -29,18 +29,18 @@ fn review() -> Part {
     section("Where the answer goes").id("conversation").of([
         says("Review brings you back to the script. You can only approve it there. The composer shows a separate draft during dictation, with the line held still."),
         across().gap(Space::XLarge).align(Align::Start).of([
-            part("While you look back").of([holder("away", transcript::on_boards::approval_chat(Placement::AboveComposer, 514)).of([
+            part("While you look back").of([holder("away", client_transcript::on_boards::approval_chat(Placement::AboveComposer, 514)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                    frame("request", transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
-                    frame("agreed", transcript::on_boards::history(History::BeforeChange)),
+                    frame("request", client_transcript::on_boards::yours("Can you work out why the Linux image stopped building?")),
+                    frame("agreed", client_transcript::on_boards::history(History::BeforeChange)),
                 ]),
-                holder("indicator", look::on_boards::transcript_card()).of([frame("waiting", transcript::on_boards::waiting_to_review("Approval needed", "Save the base image script and rebuild"))]),
+                holder("indicator", look::on_boards::transcript_card()).of([frame("waiting", client_transcript::on_boards::waiting_to_review("Approval needed", "Save the base image script and rebuild"))]),
                 scene("dictation"),
             ])]),
-            part("Back at the change").of([holder("review", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
+            part("Back at the change").of([holder("review", client_transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                    frame("prompt", transcript::on_boards::yours("Show me the smallest fix you’d make to the image script.")),
-                    frame("read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
+                    frame("prompt", client_transcript::on_boards::yours("Show me the smallest fix you’d make to the image script.")),
+                    frame("read", client_transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
                 ]),
                 change("update"),
                 scene("dictation"),
@@ -59,9 +59,9 @@ fn documents() -> Part {
                     stack().id("invitation").width(680).fill(Color::pane()).ink(Color::text()).pad(Space::XLarge).gap(Space::Large).of([
                         frame(
                             "request-plan",
-                            transcript::on_boards::yours("Plan a fix for the Linux image build. Cover both repositories and what happens if the rebuild fails."),
+                            client_transcript::on_boards::yours("Plan a fix for the Linux image build. Cover both repositories and what happens if the rebuild fails."),
                         ),
-                        frame("log", transcript::call_line("log", Lucide::FileText, "Read the build log and image script")),
+                        frame("log", client_transcript::call_line("log", Lucide::FileText, "Read the build log and image script")),
                         live("read-plan", Entry::Plan),
                     ]),
                 ]),
@@ -73,10 +73,10 @@ fn documents() -> Part {
                         .fill(Color::pane())
                         .ink(Color::text())
                         .pad(Space::XLarge)
-                        .of([frame("past", transcript::on_boards::history(History::AfterChange))]),
+                        .of([frame("past", client_transcript::on_boards::history(History::AfterChange))]),
                 ]),
             ]),
-            part("Partway through review").of([stack().id("reading").width(1120).of([frame("reader", transcript::on_boards::plan_tab())])]),
+            part("Partway through review").of([stack().id("reading").width(1120).of([frame("reader", client_transcript::on_boards::plan_tab())])]),
         ]),
     ])
 }

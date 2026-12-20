@@ -47,7 +47,7 @@ impl WorkspacePane {
         standings.sort_by_cached_key(|(account, called, _)| (called.to_lowercase(), account.id.clone()));
         let starting = Starting { pane: cx.weak_entity(), session: session.id.clone(), off: self.hub == Hub::Away };
         let card = card(&standings, &starting, window, cx);
-        Some(transcript::in_column(card).flex_none().pb(look::Space::Small).into_any_element())
+        Some(client_transcript::in_column(card).flex_none().pb(look::Space::Small).into_any_element())
     }
 }
 

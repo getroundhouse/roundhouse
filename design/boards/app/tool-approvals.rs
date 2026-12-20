@@ -1,22 +1,22 @@
 // A person reviewing one tool call while they have a draft in the composer.
 use board::prelude::*;
 use client_ui::on_boards::{ImageChange, Reason};
-use transcript::on_boards::{Placement, ToolRequest};
+use client_transcript::on_boards::{Placement, ToolRequest};
 
 fn draft() -> Part {
     scene("approval-draft")
 }
 
 fn window(id: &'static str, base: &'static str, chat: Part) -> Part {
-    holder(id, transcript::on_boards::approval_window()).of([scene(base).window().cut(0, 0, 2208, 860), chat])
+    holder(id, client_transcript::on_boards::approval_window()).of([scene(base).window().cut(0, 0, 2208, 860), chat])
 }
 
 fn chat(id: &'static str, placement: Placement, source: &'static str, height: u16, review: Part, composer: Part) -> Part {
-    holder(id, transcript::on_boards::approval_chat(placement, height)).of([scene(source).window().cut(561, 80, 944, height), review, composer])
+    holder(id, client_transcript::on_boards::approval_chat(placement, height)).of([scene(source).window().cut(561, 80, 944, height), review, composer])
 }
 
 fn review(id: &'static str, request: ToolRequest, source: &'static str, y: u16, height: u16) -> Part {
-    holder(id, transcript::on_boards::tool_review(request, height)).of([scene(source).cut(33, y, 862, height)])
+    holder(id, client_transcript::on_boards::tool_review(request, height)).of([scene(source).cut(33, y, 862, height)])
 }
 
 fn tests(id: &'static str, writing: bool) -> Part {
@@ -25,7 +25,7 @@ fn tests(id: &'static str, writing: bool) -> Part {
         Placement::InChat,
         "approval",
         208,
-        reuse(id, frame("request", transcript::on_boards::command_review(writing))),
+        reuse(id, frame("request", client_transcript::on_boards::command_review(writing))),
         draft(),
     )
 }
@@ -68,7 +68,7 @@ fn scope() -> Part {
                 .pad(Space::XLarge)
                 .fill(Color::pane())
                 .ink(Color::text())
-                .of([frame("run", transcript::on_boards::command_review(false))])]),
+                .of([frame("run", client_transcript::on_boards::command_review(false))])]),
             part("A project without an image").of([image_request("first", ImageChange::SetUp, Reason::InReview)]),
         ]),
     ])
@@ -87,7 +87,7 @@ fn answered(id: &'static str, approved: bool) -> Part {
         Placement::InChat,
         "approval",
         208,
-        reuse(id, frame("answer", transcript::on_boards::answered_tool(approved))),
+        reuse(id, frame("answer", client_transcript::on_boards::answered_tool(approved))),
         draft(),
     )
 }
@@ -108,10 +108,10 @@ fn other_requests() -> Part {
     section("What the agent wants to do").id("tools").of([
         says("Keep the actual inputs in view. Show the server for a tool call and the paths and changes for edits. Offer written feedback only when the agent accepts it."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("An image script for a project").of([holder("script", transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
+            part("An image script for a project").of([holder("script", client_transcript::on_boards::approval_chat(Placement::InChat, 112)).of([
                 stack().width(944).pad_x(Space::XLarge).pad_y(Space::Small).gap(Space::Large).of([
-                    frame("prompt", transcript::on_boards::yours("Find out why the rebuild failed and suggest a fix.")),
-                    frame("read", transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
+                    frame("prompt", client_transcript::on_boards::yours("Find out why the rebuild failed and suggest a fix.")),
+                    frame("read", client_transcript::call_line("read", Lucide::FileText, "Read the build log and image script")),
                 ]),
                 frame("change", client_ui::on_boards::project_image_approval(ImageChange::Fix, Reason::InReview)),
                 scene("working-background").window().cut(569, 678, 928, 182),
@@ -148,7 +148,7 @@ fn several() -> Part {
     section("Three subagents are waiting").id("several").of([
         says("Only the oldest request offers actions. While you read earlier messages, Review takes you to it. Each answer advances one request. No action approves the queue."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("The first request").of([holder("multiple", transcript::on_boards::approval_chat(Placement::InChat, 146)).of([
+            part("The first request").of([holder("multiple", client_transcript::on_boards::approval_chat(Placement::InChat, 146)).of([
                 scene("approval-denying").window().cut(561, 92, 944, 146),
                 review("subagent", ToolRequest::Subagent, "approval-full-access", 81, 160),
                 scene("working-background").window().cut(569, 678, 928, 182),
@@ -158,7 +158,7 @@ fn several() -> Part {
                 Placement::AboveComposer,
                 "approval-denied",
                 514,
-                holder("return", look::on_boards::transcript_card()).of([frame("waiting", transcript::on_boards::waiting_to_review("3 requests waiting", "Run the guide preview"))]),
+                holder("return", look::on_boards::transcript_card()).of([frame("waiting", client_transcript::on_boards::waiting_to_review("3 requests waiting", "Run the guide preview"))]),
                 scene("working-background").window().cut(569, 678, 928, 182),
             )]),
         ]),

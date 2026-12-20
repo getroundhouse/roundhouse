@@ -1,6 +1,6 @@
 // A failed model request and the menu on its Retry button.
 use board::prelude::*;
-use transcript::on_boards::Recovery;
+use client_transcript::on_boards::Recovery;
 
 fn sample(id: &'static str, width: u16, state: Recovery) -> Part {
     stack()
@@ -9,7 +9,7 @@ fn sample(id: &'static str, width: u16, state: Recovery) -> Part {
         .pad(Space::Large)
         .fill(Color::pane())
         .ink(Color::text())
-        .of([reuse(id, frame("card", transcript::on_boards::request_failure(state, look::shown_menu)))])
+        .of([reuse(id, frame("card", client_transcript::on_boards::request_failure(state, look::shown_menu)))])
 }
 
 fn phone(_: Combination, _: Width) -> Part {

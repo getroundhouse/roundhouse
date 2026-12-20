@@ -21,7 +21,7 @@ client-dial.workspace = true
 client-ui.workspace = true
 flume.workspace = true
 headless.workspace = true
-transcript = { workspace = true, features = ["testing"] }
+client-transcript = { workspace = true, features = ["testing"] }
 conversation = { workspace = true, features = ["testing"] }
 dictation = { workspace = true, features = ["testing"] }
 dictation-ui = { workspace = true, features = ["testing"] }

@@ -1,9 +1,9 @@
 // Revealing the events that belong to a chat, even after a restart.
 use board::prelude::*;
-use transcript::on_boards::DiagnosticView;
+use client_transcript::on_boards::DiagnosticView;
 
 fn example(id: &'static str, view: DiagnosticView, width: u16) -> Part {
-    stack().width(width).pad(Space::Large).of([frame(id, transcript::on_boards::diagnostics(view))])
+    stack().width(width).pad(Space::Large).of([frame(id, client_transcript::on_boards::diagnostics(view))])
 }
 
 fn expanded(id: &'static str, view: DiagnosticView, width: Width) -> Part {

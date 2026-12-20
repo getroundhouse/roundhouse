@@ -1,8 +1,8 @@
 //! Find looks in a file's lines while the file tab shows them, a file's or its diff's, and in the chat while it shows.
 
+use client_transcript::Transcript;
 use code_view::CodeView;
 use gpui_kit::{App, Context, Entity, Window};
-use transcript::Transcript;
 
 use super::WorkspacePane;
 use super::file_tab::Opened;

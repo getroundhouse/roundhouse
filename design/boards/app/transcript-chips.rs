@@ -8,14 +8,14 @@ fn chat(width: u16) -> Part {
 fn read() -> Part {
     frame(
         "read",
-        transcript::call_line("read", Lucide::FileText, "Read 1 image").chip(look::chip(ChipKind::File, ChipSize::Regular, "preview.png")),
+        client_transcript::call_line("read", Lucide::FileText, "Read 1 image").chip(look::chip(ChipKind::File, ChipSize::Regular, "preview.png")),
     )
 }
 
 fn proposed() -> Part {
     frame(
         "proposed",
-        transcript::call_line("proposed", Lucide::MessageSquarePlus, "Proposed")
+        client_transcript::call_line("proposed", Lucide::MessageSquarePlus, "Proposed")
             .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Sidebar layout"))
             .note("Chose B, Narrow list")
             .opens(false),
@@ -25,7 +25,7 @@ fn proposed() -> Part {
 fn ended() -> Part {
     frame(
         "ended",
-        transcript::incoming(
+        client_transcript::incoming(
             Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Layout review").doing(Signal::Idle, Work::NoPr)),
             "finished its turn",
             None,
@@ -36,16 +36,16 @@ fn ended() -> Part {
 
 fn exchange(width: u16) -> Part {
     chat(width).id("exchange").of([
-        frame("prompt", transcript::on_boards::yours("Can you check the layout on a small screen?")),
+        frame("prompt", client_transcript::on_boards::yours("Can you check the layout on a small screen?")),
         proposed(),
         frame(
             "yours",
-            transcript::incoming(None, "You answered", Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Sidebar layout")), Some("B · Narrow list")),
+            client_transcript::incoming(None, "You answered", Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Sidebar layout")), Some("B · Narrow list")),
         ),
         read(),
         frame(
             "news",
-            transcript::incoming(
+            client_transcript::incoming(
                 Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Layout review").doing(Signal::Idle, Work::NoPr)),
                 "proposed",
                 None,
@@ -54,7 +54,7 @@ fn exchange(width: u16) -> Part {
         ),
         frame(
             "sent",
-            transcript::call_line("sent", Lucide::Reply, "Answered")
+            client_transcript::call_line("sent", Lucide::Reply, "Answered")
                 .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Preview size"))
                 .note("Chose A, Fit to window"),
         ),
@@ -67,7 +67,7 @@ fn from_another(width: u16) -> Part {
         proposed(),
         frame(
             "received",
-            transcript::incoming(
+            client_transcript::incoming(
                 Some(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Layout review").doing(Signal::Idle, Work::NoPr)),
                 "answered",
                 Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Sidebar layout")),
@@ -83,7 +83,7 @@ fn revisions(width: u16) -> Part {
     chat(width).id("revisions").of([
         frame(
             "replied",
-            transcript::incoming(
+            client_transcript::incoming(
                 None,
                 "You replied to",
                 Some(look::chip(ChipKind::Proposal, ChipSize::Regular, "Keyboard shortcuts")),
@@ -92,14 +92,14 @@ fn revisions(width: u16) -> Part {
         ),
         frame(
             "revised",
-            transcript::call_line("revised", Lucide::Pencil, "Revised")
+            client_transcript::call_line("revised", Lucide::Pencil, "Revised")
                 .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Keyboard shortcuts"))
                 .note("Revision 2 · 2 options · withdrawn")
                 .opens(false),
         ),
         frame(
             "withdrew",
-            transcript::call_line("withdrew", Lucide::MessageSquareX, "Withdrew")
+            client_transcript::call_line("withdrew", Lucide::MessageSquareX, "Withdrew")
                 .chip(look::chip(ChipKind::Proposal, ChipSize::Regular, "Keyboard shortcuts"))
                 .note("That shortcut is already taken.")
                 .opens(false),
@@ -111,17 +111,17 @@ fn links(width: u16) -> Part {
     chat(width).id("links").of([
         frame(
             "start",
-            transcript::call_line("start", Lucide::MessagesSquare, "Started")
+            client_transcript::call_line("start", Lucide::MessagesSquare, "Started")
                 .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Layout review").doing(Signal::Working, Work::NoPr))
                 .summary("Check the narrowest window."),
         ),
         frame(
             "source",
-            transcript::call_line("source", Lucide::FileText, "Read 18 lines").chip(look::chip(ChipKind::File, ChipSize::Regular, "sidebar.rs").lines(12, Some(29))),
+            client_transcript::call_line("source", Lucide::FileText, "Read 18 lines").chip(look::chip(ChipKind::File, ChipSize::Regular, "sidebar.rs").lines(12, Some(29))),
         ),
         frame(
             "edit",
-            transcript::call_line("edit", Lucide::FilePen, "Edit").chip(look::chip(ChipKind::File, ChipSize::Regular, "sidebar.rs").changed(6, 2)),
+            client_transcript::call_line("edit", Lucide::FilePen, "Edit").chip(look::chip(ChipKind::File, ChipSize::Regular, "sidebar.rs").changed(6, 2)),
         ),
     ])
 }

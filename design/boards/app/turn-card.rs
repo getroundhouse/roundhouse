@@ -1,6 +1,6 @@
 // A reported change of model, where it happened and on the finished turn.
 use board::prelude::*;
-use transcript::on_boards::Turn;
+use client_transcript::on_boards::Turn;
 
 fn report(_: Reach, width: Width) -> Part {
     match width {
@@ -11,14 +11,14 @@ fn report(_: Reach, width: Width) -> Part {
 
 fn changes(width: u16) -> Part {
     stack().id("steps").width(width).pad_x(Space::Small).gap(Space::Small).of([
-        frame("read", transcript::call_line("read", Lucide::FileText, "Read src/sidebar.rs").opens(false)),
-        frame("report", transcript::on_boards::rerouted()),
-        frame("edit", transcript::call_line("edit", Lucide::FilePen, "Edit src/sidebar.rs").opens(false)),
+        frame("read", client_transcript::call_line("read", Lucide::FileText, "Read src/sidebar.rs").opens(false)),
+        frame("report", client_transcript::on_boards::rerouted()),
+        frame("edit", client_transcript::call_line("edit", Lucide::FilePen, "Edit src/sidebar.rs").opens(false)),
     ])
 }
 
 fn sample(id: &'static str, turn: Turn) -> Part {
-    stack().align(Align::Start).of([frame(id, transcript::on_boards::models_in_turn(turn))])
+    stack().align(Align::Start).of([frame(id, client_transcript::on_boards::models_in_turn(turn))])
 }
 
 pub fn turn_card() -> Board {

@@ -104,7 +104,7 @@ impl WorkspacePane {
     }
 
     pub(super) fn attach_transcript_hints(
-        transcript: &gpui_kit::Entity<transcript::Transcript>,
+        transcript: &gpui_kit::Entity<client_transcript::Transcript>,
         cx: &mut Context<Self>,
     ) {
         let pane = cx.weak_entity();

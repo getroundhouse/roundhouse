@@ -14,8 +14,8 @@ fn chat(id: &'static str, prompt: &'static str, step: &'static str, change: Imag
     stack().id(id).width(784).fill(Color::pane()).ink(Color::text()).of([reuse(
         id,
         stack().pad_x(Space::XXLarge).pad_y(Space::XLarge).gap(Space::Large).of([
-            frame("prompt", transcript::on_boards::yours(prompt)),
-            frame("read", transcript::call_line("read", Lucide::FileText, step)),
+            frame("prompt", client_transcript::on_boards::yours(prompt)),
+            frame("read", client_transcript::call_line("read", Lucide::FileText, step)),
             frame("change", client_ui::on_boards::project_image_approval(change, Reason::InReview)),
         ]),
     )])

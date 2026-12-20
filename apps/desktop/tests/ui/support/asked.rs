@@ -23,7 +23,7 @@ impl Ui<'_> {
     }
 
     pub(crate) fn let_what_is_asked_settle(&mut self) {
-        self.cx.executor().advance_clock(transcript::QUESTION_SETTLES);
+        self.cx.executor().advance_clock(client_transcript::QUESTION_SETTLES);
         self.frame();
         self.wait_for_the_chat_to_settle();
     }

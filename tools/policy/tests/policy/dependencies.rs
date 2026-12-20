@@ -217,7 +217,7 @@ fn check_the_app_builds_the_kit_from_its_copy(graph: &Graph<'_>, violations: &mu
 #[test]
 fn no_client_builds_ghostty() {
     let clients =
-        ["client-core", "terminal-view", "transcript", "client-ui", "local-hub", "cli", "desktop", "mobile-ios"];
+        ["client-core", "terminal-view", "client-transcript", "client-ui", "local-hub", "cli", "desktop", "mobile-ios"];
     let union = built_by_any(&clients);
     assert!(union.iter().any(|name| name == "client-core"), "clients build client-core");
     let banned = ["terminal-state", "libghostty-vt"];

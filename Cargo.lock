@@ -1504,6 +1504,7 @@ name = "board"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "client-transcript",
  "client-ui",
  "gpui-kit",
  "gpui_platform_apple",
@@ -1517,7 +1518,6 @@ dependencies = [
  "strsim",
  "syn 3.0.10",
  "thiserror 2.0.21",
- "transcript",
 ]
 
 [[package]]
@@ -2150,6 +2150,37 @@ dependencies = [
  "protocol",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "client-transcript"
+version = "0.1.0"
+dependencies = [
+ "client-core",
+ "client-ui",
+ "diagnostics",
+ "dictation-ui",
+ "flume",
+ "gpui-kit",
+ "image",
+ "image-view",
+ "look",
+ "markdown",
+ "merman",
+ "parking_lot 0.12.5",
+ "proptest",
+ "protocol",
+ "rustybuzz",
+ "serde_json",
+ "similar",
+ "simplecss",
+ "svgtypes",
+ "tempfile",
+ "unicode-segmentation",
+ "usvg",
+ "video",
+ "waiting",
+ "written-counts",
 ]
 
 [[package]]
@@ -3438,6 +3469,7 @@ dependencies = [
  "client-core",
  "client-dial",
  "client-endpoint",
+ "client-transcript",
  "client-ui",
  "code-view",
  "conversation",
@@ -3494,7 +3526,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "transcript",
  "update-feed",
  "url",
  "velopack",
@@ -9084,6 +9115,7 @@ dependencies = [
  "client-core",
  "client-dial",
  "client-endpoint",
+ "client-transcript",
  "client-ui",
  "code-view",
  "daemon-for-tests",
@@ -9119,7 +9151,6 @@ dependencies = [
  "test-hub",
  "thiserror 2.0.21",
  "tracing",
- "transcript",
  "waiting",
  "worker",
 ]
@@ -13457,6 +13488,7 @@ dependencies = [
  "agents",
  "client-core",
  "client-dial",
+ "client-transcript",
  "client-ui",
  "conversation",
  "desktop",
@@ -13481,7 +13513,6 @@ dependencies = [
  "tempfile",
  "terminal-view",
  "test-hub",
- "transcript",
  "video",
  "waiting",
 ]
@@ -15842,37 +15873,6 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
-]
-
-[[package]]
-name = "transcript"
-version = "0.1.0"
-dependencies = [
- "client-core",
- "client-ui",
- "diagnostics",
- "dictation-ui",
- "flume",
- "gpui-kit",
- "image",
- "image-view",
- "look",
- "markdown",
- "merman",
- "parking_lot 0.12.5",
- "proptest",
- "protocol",
- "rustybuzz",
- "serde_json",
- "similar",
- "simplecss",
- "svgtypes",
- "tempfile",
- "unicode-segmentation",
- "usvg",
- "video",
- "waiting",
- "written-counts",
 ]
 
 [[package]]

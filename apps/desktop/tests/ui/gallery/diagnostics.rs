@@ -17,7 +17,7 @@ pub(super) const CASES: [(&str, f32, f32, bool); 3] = [
 
 impl Render for Sheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        transcript::diagnostic_examples(self.0, window, cx)
+        client_transcript::diagnostic_examples(self.0, window, cx)
     }
 }
 

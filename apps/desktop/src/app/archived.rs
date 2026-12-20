@@ -1,5 +1,6 @@
 //! Reading history never starts a workspace pane. A live pane can reopen a closed chat, create one,
 //! follow the worktree or send a draft.
+use client_transcript::{Transcript, TranscriptEvent};
 use client_ui::{Destination, LinkedProposal};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::Tabs;
@@ -12,7 +13,6 @@ use gpui_kit::{
 use look::{BarKind, BarSize, ButtonKind, ControlSize, IconSize, IconSizing as _, Space, TabWidth, Type, Typeset as _};
 use protocol::find::transcript::TranscriptQuery;
 use protocol::model::{Place, Seq, Session, SessionId, WorkspaceId, WorkspaceStatus};
-use transcript::{Transcript, TranscriptEvent};
 
 use super::AppView;
 use crate::{Find, FindNext, FindPrevious, NextChat, PreviousChat};
@@ -213,7 +213,7 @@ impl AppView {
         }
         let more = self.archive_menu(w, cx);
         let actions = h_flex().gap(Space::Small).child(more).child(button);
-        pane.child(transcript::restore_panel(actions, window, cx)).into_any_element()
+        pane.child(client_transcript::restore_panel(actions, window, cx)).into_any_element()
     }
 
     pub(super) fn history_keys(&self, root: gpui_kit::Div, cx: &mut Context<Self>) -> gpui_kit::Div {

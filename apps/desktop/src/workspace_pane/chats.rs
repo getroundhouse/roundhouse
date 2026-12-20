@@ -2,11 +2,11 @@ use std::time::Duration;
 
 use client_core::ClientError;
 use client_core::records::{InWorkspace, Snapshot};
+use client_transcript::{Transcript, TranscriptEvent};
 use gpui_kit::{AppContext, Context, Result, Window};
 use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionReopen};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Session, SessionId};
-use transcript::{Transcript, TranscriptEvent};
 
 use super::attaching::Composed;
 use super::{Chat, Next, PaneEvent, Showing, WorkspacePane};
@@ -161,7 +161,7 @@ impl WorkspacePane {
         }
     }
 
-    fn chat_file_links(&self, chat: &SessionId, cx: &Context<Self>) -> transcript::FileLinks {
+    fn chat_file_links(&self, chat: &SessionId, cx: &Context<Self>) -> client_transcript::FileLinks {
         let links = Self::file_links(cx);
         if self.attachment_links_unsupported.is_some() {
             return links;

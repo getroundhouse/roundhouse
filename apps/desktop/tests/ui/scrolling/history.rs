@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use client_transcript::Place;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta,
@@ -11,7 +12,6 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
 use test_hub::TestHub;
 use test_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
-use transcript::Place;
 
 use super::{LONG, just_over_4_kb, open_on_a_chat, open_on_a_chat_saying, open_on_a_long_chat, prose, turns};
 use crate::support::Ui;

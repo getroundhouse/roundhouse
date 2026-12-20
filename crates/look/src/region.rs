@@ -1,4 +1,4 @@
-//! Named here since the app and `transcript` each mark some, and `transcript` can't depend on the app.
+//! Named here since the app and `client-transcript` each mark some, and `client-transcript` can't depend on the app.
 
 use gpui_kit::base::ObservedElement;
 use gpui_kit::{Div, Stateful, TestSupportExt as _};

@@ -325,7 +325,7 @@ impl WorkspacePane {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .when_some(transcript, |d, t| d.child(transcript::Transcript::drawn(&t, cx))),
+                    .when_some(transcript, |d, t| d.child(client_transcript::Transcript::drawn(&t, cx))),
             )
             .when_some(log, |d, text| d.child(setup_log_view(text, window, cx)))
             .children(setup_line)
@@ -334,7 +334,7 @@ impl WorkspacePane {
             .children(reserve_line)
             .when(interrupted, |d| {
                 d.child(
-                    transcript::in_column(
+                    client_transcript::in_column(
                         "The agent stopped before it finished. Send a message to pick up where it left off.",
                     )
                     .flex_none()
@@ -347,7 +347,7 @@ impl WorkspacePane {
                 let clock = look::cache_mark(look::CacheMark::Clock, faint);
                 let line = h_flex().gap(look::Space::Small).child(clock).child(said);
                 d.child(
-                    transcript::in_column(line)
+                    client_transcript::in_column(line)
                         .flex_none()
                         .py(look::Space::XSmall)
                         .typeset(look::Type::Detail, window)

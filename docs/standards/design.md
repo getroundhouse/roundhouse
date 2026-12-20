@@ -29,7 +29,7 @@ Each level is made only from the ones above it, and is settled before anything r
 | Foundations | Colour, type, space, shape and motion, by name | `look`'s foundations |
 | Components | Buttons, fields, cards and the rest, each in every kind, size and state | `look`'s components |
 | Patterns | How components are put together for one purpose that recurs, such as asking for a decision, or saying something went wrong, and when each form of it applies | Where they're drawn, and `look` where one part can hold it |
-| Screens | What each client shows, made of those, with made-up data | `apps/` and `transcript` |
+| Screens | What each client shows, made of those, with made-up data | `apps/` and `client-transcript` |
 
 - **The foundations are designed to be right, not to record the app.** A foundation holds what everything else is made from. A value one place uses isn't a foundation because the app has it.
 - **Design a pattern across all its uses.** Gather the scenes on one board first, each in its whole window or on the whole device.

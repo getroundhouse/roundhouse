@@ -1,4 +1,4 @@
-//! Where a step goes from where the chat is is tested in `crates/transcript/src/transcript/outline`.
+//! Where a step goes from where the chat is is tested in `crates/client-transcript/src/transcript/outline`.
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use look::Region;

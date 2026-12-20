@@ -2,7 +2,7 @@
 use board::prelude::*;
 use client_ui::CardLocation;
 use client_ui::on_boards::{GoalCard, GoalPlace, GoalView};
-use transcript::on_boards::{GoalOutcome, GoalProgress, Placement};
+use client_transcript::on_boards::{GoalOutcome, GoalProgress, Placement};
 
 fn heading(id: &str, width: u16, view: GoalView) -> Part {
     stack().width(width).fill(Color::pane()).ink(Color::text()).of([frame(id, client_ui::on_boards::goal_heading(view))])
@@ -136,7 +136,7 @@ fn record(id: &str, outcome: GoalOutcome, open: bool, width: u16) -> Part {
         .width(width)
         .fill(Color::pane())
         .ink(Color::text())
-        .of([frame(id, transcript::on_boards::goal_history(outcome, open))])
+        .of([frame(id, client_transcript::on_boards::goal_history(outcome, open))])
 }
 
 fn examples(outcome: GoalOutcome, width: u16) -> Part {
@@ -190,7 +190,7 @@ fn exchange(id: &str, next: GoalProgress) -> Part {
         .pad(Space::XLarge)
         .fill(Color::pane())
         .ink(Color::text())
-        .of([reuse(id, frame("conversation", transcript::on_boards::goal_thread(next)))])
+        .of([reuse(id, frame("conversation", client_transcript::on_boards::goal_thread(next)))])
 }
 
 fn continuation() -> Part {
@@ -204,14 +204,14 @@ fn continuation() -> Part {
 }
 
 fn window() -> Part {
-    holder("window", transcript::on_boards::approval_window()).of([
+    holder("window", client_transcript::on_boards::approval_window()).of([
         scene("goal-blocked").window().cut(0, 0, 2208, 860),
-        holder("chat", transcript::on_boards::approval_chat(Placement::InChat, 60)).of([
+        holder("chat", client_transcript::on_boards::approval_chat(Placement::InChat, 60)).of([
             scene("goal-blocked").window().cut(561, 80, 944, 60),
             stack()
                 .width(896)
                 .pad_x(Space::Large)
-                .of([frame("exchange", transcript::on_boards::goal_thread(GoalProgress::Finished))]),
+                .of([frame("exchange", client_transcript::on_boards::goal_thread(GoalProgress::Finished))]),
             scene("goal-blocked").window().cut(569, 678, 928, 182),
         ]),
     ])

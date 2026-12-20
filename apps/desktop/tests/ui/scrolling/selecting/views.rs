@@ -1,5 +1,5 @@
-//! How the keys move the end and keep it in view is tested in `crates/transcript/src/selection/keys`, and here only
-//! that each view takes them.
+//! How the keys move the end and keep it in view is tested in `crates/client-transcript/src/selection/keys`, and here
+//! only that each view takes them.
 use desktop::workspace_pane::Showing;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{
