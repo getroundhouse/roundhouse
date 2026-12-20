@@ -3,6 +3,7 @@
 
 mod brand;
 mod layers;
+mod list;
 mod rows;
 mod select;
 mod surfaces;
@@ -11,6 +12,7 @@ mod well;
 
 pub use brand::{Lockup, lockup};
 pub use layers::surface_layers;
+pub use list::{RowState, row_sample};
 pub use rows::{Pictured, Slot, checkbox, doing_row, owned_by, row_failed, row_of, row_warned};
 pub use select::select;
 #[cfg(any(test, feature = "testing"))]

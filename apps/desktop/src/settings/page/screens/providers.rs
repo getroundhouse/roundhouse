@@ -1,8 +1,8 @@
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{Anchor, App, Div, ParentElement as _, Pixels, Styled as _, Window, div, px};
-use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Lined as _, RowSize, Space, TabWidth};
+use look::{ButtonKind, ControlSize, Lined as _, RowSize, Space, TabWidth};
 use navigation::click;
 use protocol::model::{AgentKind, ConfiguredProvider, ProviderName};
 
@@ -88,14 +88,15 @@ impl Connections<'_> {
                 .on_click(click(&self.handle, ProviderAction::Add)),
             window,
         );
-        let limit = if beside { layout::LIST_WIDTH + Space::XXLarge.size() + layout::FORM } else { layout::FORM };
+        let rail = layout::provider_width(width);
+        let limit = if beside { rail + Space::XXLarge.size() + layout::FORM } else { layout::FORM };
         let page = layout::page(limit);
         let body = if settings {
             self.preferences(&providers, default, window, cx)
         } else if let Some(p) = active {
             if p.name.is_local() { self.local(p, window, cx, feedback, detail) } else { detail(p, window, cx) }
         } else {
-            let rows = self.rows(&providers, None, Some(width), window, cx);
+            let rows = self.table(&providers, width, window, cx);
             return page.gap(Space::XLarge).child(header).child(div().line_under(cx).child(prefs)).child(rows);
         };
         if !beside {
@@ -105,34 +106,33 @@ impl Connections<'_> {
             return page.gap(Space::XLarge).child(h_flex().child(back)).child(body);
         }
         let chosen = active.filter(|_| !settings);
-        let rows = self.rows(&providers, chosen, None, window, cx);
-        let reveal =
-            chosen.filter(|_| selected.is_none()).and_then(|a| providers.iter().position(|p| p.name == a.name));
-        page.child(header).child(navigation::split(Some(prefs), rows, body, reveal, px(260.0), window, cx))
+        let entries = providers
+            .into_iter()
+            .map(|p| {
+                let item = provider_rows::summary(self.providers, p);
+                let row = look::list_row(format!("provider-{}", p.name), RowSize::Regular)
+                    .chosen(chosen.is_some_and(|active| active.name == p.name))
+                    .on_click(self.open(ProviderPage::General(p.name.clone())));
+                (item, row)
+            })
+            .collect();
+        let initial = chosen.filter(|_| selected.is_none()).map(|p| p.name.as_str());
+        let (rows, reveal) =
+            client_ui::collections::connections(entries, rail - Space::XLarge.size() - look::EDGE, initial, window, cx);
+        page.child(header).child(navigation::split(Some(prefs), rows, body, reveal, (rail, px(260.0)), window, cx))
     }
 
     fn open(&self, page: ProviderPage) -> impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + use<> {
         click(&self.handle, ProviderAction::Open(page))
     }
 
-    fn rows(
-        &self,
-        providers: &[&ConfiguredProvider],
-        chosen: Option<&ConfiguredProvider>,
-        width: Option<Pixels>,
-        window: &Window,
-        cx: &App,
-    ) -> Div {
+    fn table(&self, providers: &[&ConfiguredProvider], width: Pixels, window: &Window, cx: &App) -> Div {
         let mut rows = v_flex();
         if providers.is_empty() {
             return rows.child(look::nothing_to_show("No providers available"));
         }
-        let columns = width.map(provider_rows::Columns::connections);
-        if let Some(columns) = columns {
-            rows = rows.child(columns.headings(false, window, cx));
-        } else {
-            rows = rows.gap(Space::XSmall);
-        }
+        let columns = provider_rows::Columns::connections(width);
+        rows = rows.child(columns.headings(window, cx));
         for p in providers {
             let name = &p.name;
             let access = p.settings.as_ref().and_then(|s| s.project.as_ref()).map_or_else(
@@ -144,41 +144,9 @@ impl Connections<'_> {
                 },
             );
             let open = self.open(ProviderPage::General(name.clone()));
-            let content = if let Some(columns) = columns {
-                let state = provider_rows::connection_in_list(p.status, window, cx);
-                provider_rows::row_with_status(self.providers, p, (access, state), columns, window, cx, open)
-            } else {
-                let status = provider_rows::connection(p.status);
-                let (title, _) = provider_rows::identity(self.providers, p, false);
-                let info = provider_rows::details(self.providers, p, false).unwrap_or_else(|| access.clone());
-                let icon = if name.is_local() { IconName::HardDrive } else { IconName::Server };
-                let label = format!("{title}, {info}, {status}");
-                let cells = h_flex()
-                    .gap(Space::Medium)
-                    .flex_1()
-                    .min_w_0()
-                    .child(Icon::new(icon).sized(IconSize::Large, window).text_color(look::colors(cx).text_muted))
-                    .child(navigation::caption(title, info, window, cx))
-                    .children(provider_rows::warning_icon(status, window, cx));
-                div().child(
-                    look::list_row(format!("provider-{name}"), RowSize::Large)
-                        .listed(label.clone())
-                        .tooltip(label)
-                        .chosen(chosen.is_some_and(|active| active.name == *name))
-                        .wraps()
-                        .on_click(open)
-                        .child(cells),
-                )
-            };
-            rows = rows.child(if name.is_local() && providers.len() > 1 {
-                if width.is_some() {
-                    content.mb(Space::Medium)
-                } else {
-                    content.child(div().mx(Space::Medium).my(Space::Small).line_under(cx))
-                }
-            } else {
-                content
-            });
+            let state = provider_rows::connection_in_list(p.status, window, cx);
+            let content = provider_rows::row_with_status(self.providers, p, (access, state), columns, window, cx, open);
+            rows = rows.child(if name.is_local() && providers.len() > 1 { content.mb(Space::Medium) } else { content });
         }
         rows
     }

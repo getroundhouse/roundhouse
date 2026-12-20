@@ -25,8 +25,14 @@ pub(super) fn page(width: Pixels) -> Div {
 
 pub(super) const LIST_WIDTH: Pixels = px(260.0);
 
+const MIN_DETAIL: Pixels = px(580.0);
+
 pub(super) fn fits_beside_list(width: Pixels) -> bool {
-    width >= LIST_WIDTH + Space::XXLarge.size() + px(580.0)
+    width >= LIST_WIDTH + Space::XXLarge.size() + MIN_DETAIL
+}
+
+pub(super) fn provider_width(width: Pixels) -> Pixels {
+    (width - Space::XXLarge.size() - MIN_DETAIL).clamp(LIST_WIDTH, px(360.0))
 }
 
 pub(super) fn rail(cx: &App) -> Div {

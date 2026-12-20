@@ -18,36 +18,23 @@ fn seen(login: &MachineLogin, now: i64, cx: &App) -> String {
 
 impl Agents<'_> {
     pub(super) fn rail(&self, list: &List<'_>, selected: Option<&Login>, window: &Window, cx: &App) -> Div {
-        let mut rows = v_flex().flex_none().gap(Space::XSmall);
-        if !list.hub.is_empty() {
-            let label =
-                if list.hub.len() > 5 { format!("Hub logins  ·  {}", list.hub.len()) } else { "Hub logins".into() };
-            rows = rows.child(note(label, window, cx).px(Space::Medium));
-        }
+        use client_ui::collections::{Login as State, hub_logins};
+        let mut rows = hub_logins(list.hub.len(), window, cx);
         for &account in &list.hub {
             let called = crate::names::called(self.records, account);
             let status = self.status(account, cx);
-            let sub = match &status.state {
-                words::Standing::Held(_) | words::Standing::EndingSoon(_) => (self.limits.of(&account.id))
-                    .week(self.now_ms)
-                    .and_then(Limit::left_percent)
-                    .map_or_else(|| status.title.clone(), |left| format!("{left}% left this week")),
-                words::Standing::Ended(when) => when.clone(),
-                words::Standing::Disconnected => status.title.clone(),
+            let weekly = || self.limits.of(&account.id).week(self.now_ms).and_then(Limit::left_percent);
+            let state = match status.state {
+                words::Standing::Held(_) => State::Connected(weekly()),
+                words::Standing::EndingSoon(_) => State::Ending(weekly(), &status.title),
+                words::Standing::Ended(_) => State::Expired,
+                words::Standing::Disconnected => State::Disconnected,
             };
-            let cells = h_flex()
-                .gap(Space::Small)
-                .flex_1()
-                .min_w_0()
-                .child(navigation::caption(&called, &sub, window, cx))
-                .children(status.warning(window, cx));
             let key = Login::Hub(account.id.clone());
-            let row = look::list_row(format!("account-{}", account.id), RowSize::Large)
-                .listed(format!("{called}, {sub}, {}", status.title))
+            let row = look::list_row(format!("account-{}", account.id), RowSize::Regular)
                 .chosen(selected == Some(&key))
-                .wraps()
-                .on_click(self.open(AgentPage::Login(key)))
-                .child(cells);
+                .on_click(self.open(AgentPage::Login(key)));
+            let row = state.row(row, &called, status.note.as_deref(), window, cx);
             rows = rows.child(row);
         }
         if !list.machines.is_empty() {

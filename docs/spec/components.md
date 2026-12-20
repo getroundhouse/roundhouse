@@ -9,7 +9,7 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 | Component | Decided by | What changes |
 |---|---|---|
 | Buttons, toggles, switches, fields, bars, cards in the page, small things in a line, the status mark, lines, banners, empty states, the app icon | Shared | Their sizes, by reach |
-| A list's row | Shared | Under touch it's washed when pressed, at 12%, as a pointer's press washes it, as the owner decided, and not under the pointer. Its chevron is a compact layout's |
+| A list's row | Shared | Touch goes straight to the pressed fill. A chevron can signal a step into another screen. |
 | A menu | Shared | Beside what opened it, at every width. Under touch a right-click menu opens on a long press |
 | A copy button shown under the pointer | Input | Under touch, Copy is first in what a long press opens |
 | A tooltip, the pointing hand, a key | Input: a pointer | Nothing under touch |
@@ -181,14 +181,17 @@ The pieces screens are built from, on the foundations the boards in `design/boar
 
 ## A list's rows
 
-- **A list's row is washed in the text's colour under the pointer, while it's pressed and while it's chosen, as a borderless button is.** The wash is `text` at 6%, 12% and 9%. The row is rounded with a control's corners, 4px in from its list's edges. The owner chose this from pictures of three ways, so every list lights the same way, as a menu's rows and a button do. Each list had its own grey, and some ran edge to edge, so a row under the pointer was filled seven ways. `look::ListRow` draws one, in All files, Changes, Settings' pages, Home, the outline's list, a question's options, a web search's results and the sidebar's Home, Create, Search and workspaces. A row that's off for now, such as Create with no project, isn't washed. The sidebar sets its rows 8px in from its edges, where other lists set them 4px, so they line up under the hub switcher. *Unconfirmed:* all of it, which the owner wants to see across the app before confirming.
+**Start with [Collections](../../design/boards/patterns/collections.rs) to decide how the rows work together.** [List rows](../../design/boards/components/list-rows.rs) shows the component at each size and in each state. Check the status on each board before building.
+
+- **Keep the strength of the highlight consistent.** Use the text colour at 6% for hover, 12% for press and 9% for selection. A disabled row gives no hover or press feedback.
+- **Choose the shape from the surrounding list.** Rounded rows normally sit 4 px inside the list. The sidebar uses 8 px to align with the hub switcher. Use `framed_row(first, last)` for a list like the OAuth directory, where hover extends to the frame. Use `table_row` when the cells supply the padding, as in Machines. Both cover the adjoining dividers on hover and restore them when the pointer leaves.
 - **A checkbox belongs to the whole row.** A dark check on a neutral square stays visible through the row's hover, selection and press. A copper outline shows which row has keyboard focus without changing the selection.
 - **A row's room, at its ends and between what's in it, is by its size:** 8px in a small or a regular row, and 12px in a large one, a table's, so its parts read apart across a pane. A row in a tree is set in by its depth after its start. *Unconfirmed.*
 - **A row that holds more than a line wraps,** such as a prompt of two lines in the outline, or a question's option with what it means under it. It's as tall as what it holds, and at least its size's height. Its room is above and below as well as at its ends, and what it holds sits at its top. *Unconfirmed.*
-- **A row that opens what it names has a faint chevron at its end,** as a phone's own lists do, where a row is the way to another screen: a page of Settings, or a file in a folder. What's in the row takes the room before it. Only a compact layout's rows have one, since in a wider one what a row opens shows beside the list. `opens` on a `look::ListRow` draws it, when `look::Width` says the layout is compact. *Unconfirmed:* only a compact layout's.
+- **A chevron signals another level.** When the details appear beside the list, selection shows which item is open. The OAuth directory opens a separate client list even in a wide dialog.
 - **Home's rows have no line between them,** since each is washed under the pointer, apart from the next. *Unconfirmed.*
 
-**Every size of a list's row, as All files', Settings' pages and Home's are, with the first chosen and the third under the pointer.** *Unconfirmed.*
+**Inset rows at each size.** The first row is selected and the third is under the pointer. *Unconfirmed.*
 
 ![Every size of a list's row](screens/list-rows.png)
 

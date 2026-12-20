@@ -5,6 +5,7 @@ mod catalog;
 mod common;
 mod edits;
 mod file_bar;
+mod lists;
 mod machines;
 mod projects;
 mod providers;

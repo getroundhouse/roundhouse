@@ -1,6 +1,6 @@
 # The component library
 
-How code makes and uses the components screens are built from. `docs/spec/components.md` says how each component looks and what each of its states means, the boards in `design/boards/foundations` the foundations they're built on, and `docs/standards/gpui.md` everything else about how code that draws is written.
+The boards in `design/boards/` show how screens use the components and their foundations. See `docs/spec/components.md` for component tables and states and `docs/standards/gpui.md` for drawing with GPUI.
 
 **Draw only with `look`'s components.** What they lack is designed first, as `docs/standards/design.md` says, then added as "Adding a component, a kind or a size" says, in the spec's table and on the sheet before anything uses it, rather than made where it's drawn or sized from outside.
 
@@ -95,7 +95,9 @@ For names, searches and settings, use `look::field` with the kit’s `InputState
 
 ## A list's rows
 
-`docs/spec/components.md` has how a list's row looks, and `crates/look/src/list_rows` the code. A row draws its wash under the pointer and while it's chosen, its corners and its room itself, by its size, so a list sets only how far in its rows are, with `look::ROWS_INSET` around them.
+Start with [Collections](../../design/boards/patterns/collections.rs) for grouping, boundaries, actions and what stays marked. Use [List rows](../../design/boards/components/list-rows.rs) for sizes and states. Check each board’s status before building.
+
+`look::ListRow` draws highlights and handles spacing. Use `look::ROWS_INSET` for the usual 4 px inset. See `crates/look/src/list_rows`.
 
 | To | Call |
 |---|---|
@@ -103,6 +105,7 @@ For names, searches and settings, use `look::field` with the kit’s `InputState
 | Put what it holds in it, in a line from its start | `child`, `children` |
 | Wash it as chosen, such as the file showing | `chosen` |
 | Set it in after its start, such as a file in a folder | `indent` |
+| Show a chevron when a compact layout opens another screen | `opens` |
 | Let it grow to what it holds, such as a prompt of two lines | `wraps` |
 | Make it an option of a list to choose from, which assistive apps say is chosen, such as a page of Settings | `listed` |
 | Make it a link, such as a page a web search found | `link` |

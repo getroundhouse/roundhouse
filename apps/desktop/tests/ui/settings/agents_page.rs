@@ -88,6 +88,10 @@ fn a_page_pulled_past_its_top_stretches_as_a_macs_does(cx: &mut TestAppContext) 
     let (hub, accounts) = more_than_fit();
     let first = &accounts[0];
     let (_hub, mut ui) = in_agents_of(cx, hub);
+    // At this width the page itself scrolls. In the split view the login list scrolls independently.
+    ui.cx.simulate_window_resize(ui.handle, gpui_kit::size(px(1010.0), px(660.0)));
+    ui.frame();
+    assert!(!ui.visible(id("account", accounts.last().unwrap())));
     let rests_at = ui.bounds(id("account", first)).top();
     ui.allow_motion();
 

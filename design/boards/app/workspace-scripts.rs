@@ -5,7 +5,7 @@ fn provider_settings() -> Part {
     section("Choose the hub default").id("hub-default").of([
         says("Keep Provider settings above the connections. Its second line names the hub default, even when another connection is open. The picker inside offers providers available to every project. Keep Add provider in the page header."),
         says("Reserve connection icons in the list for failed and disconnected providers. Show Connected as plain text in the Status column. Keep the green check beside Connected in the provider details."),
-        says("Show Local first when available. Separate it from the other providers with a thin divider. Sort the rest by display name, ignoring case. Use the same order in the default menus. Changing the default updates the summary and leaves the rows in place."),
+        says("Show Local first when available. Separate it from the other providers with a thin divider. Beside the details, group connections by type and align each type’s fields. Sort types and names within each type alphabetically. The narrow list and default menus sort by name across types. Changing the default updates the summary and leaves the rows in place."),
         says("When both panes fit, open the hub default on entry and bring its row into view. Keep Provider settings visible as the connections scroll. In a narrow window, open each row on its own page. Use the same list even when Local is the only provider."),
         grid(3).gap(Space::XXLarge).of([
             part("Open Linux sandbox, the hub default").of([scene("provider-list").window().id("row-open")]),
@@ -23,9 +23,9 @@ fn provider_settings() -> Part {
 
 fn project_machines() -> Part {
     section("Choose a provider for one project").id("provider-order").of([
-        says("Show the providers the project can use, in the same order as on the hub. Keep Use hub default above the project’s choices. Projects that follow the hub pick up future default changes. Choosing a provider here affects new workspaces in this project."),
-        says("Keep one divider under Default provider. Give Local the same drive icon and left inset as in the provider list. Space separates it from the picker and the table headings. Configure on hub opens General on Local."),
-        says("Only providers with project settings appear under the size and image headings. They keep their workspace sizes, base image scripts and build history here. Omit the table when only Local is available."),
+        says("Show Local first, then the other providers the project can use by name. Keep Use hub default above the project’s choices. Projects that follow the hub pick up future default changes. Choosing a provider here affects new workspaces in this project."),
+        says("Keep one divider under Default provider. Align Local’s drive icon with the server icons below. Space separates it from the picker and the table headings. Configure on hub opens General on Local."),
+        says("Only providers with project settings appear under the size and image headings. Move Connection below each name when the columns would cut off distinguishing details. They keep their workspace sizes, base image scripts and build history here. Omit the table when only Local is available."),
         grid(3).gap(Space::XXLarge).of([
             part("Follow the hub default").of([scene("settings-machine-providers").window().id("free-page")]),
             part("Keep Use hub default above the project’s choices").of([scene("settings-project-default").window().id("free-override-menu")]),

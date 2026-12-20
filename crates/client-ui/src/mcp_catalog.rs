@@ -76,7 +76,10 @@ impl Catalog<'_> {
         if let Search::Results(found) = search {
             let row = |service| self.row(service, choose.clone());
             let results = self.results(found, row);
-            return dialog.child(card.child(input.icon(IconName::Search)).rule().child(results));
+            let field = div().py(Space::XSmall).child(input.icon(IconName::Search));
+            let rule = div().mx(-look::ROWS_INSET.size()).child(look::line());
+            let list = crate::collections::frame(cx).p(look::ROWS_INSET).gap(look::ROWS_INSET);
+            return dialog.child(list.child(field).child(rule).child(results));
         }
         let link = Icon::new(Lucide::Link).sized(IconSize::Large, window).text_color(look::colors(cx).text_muted);
         let card = card.child(h_flex().gap(Space::Small).child(link).child(input.grows()));

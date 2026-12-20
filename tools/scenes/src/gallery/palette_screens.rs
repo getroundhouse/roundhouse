@@ -10,7 +10,7 @@ use super::steps::{Screen, Step};
 use super::worlds::titled;
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
-fn searchable() -> TestHub {
+pub(super) fn searchable() -> TestHub {
     let hub = titled();
     let cedar = hub.find_workspace("cedar").unwrap();
     let project = hub.workspace_record(&cedar).project_id;

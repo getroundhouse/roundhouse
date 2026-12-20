@@ -188,7 +188,7 @@ impl Agents<'_> {
         let choice = active.as_ref().filter(|_| !prefs && !new);
         let choices = self.rail(&list, choice, window, cx);
         let detail = self.detail(&list, active.as_ref(), form, window, cx);
-        page.child(navigation::split(row, choices, detail, None, px(296.0), window, cx))
+        page.child(navigation::split(row, choices, detail, None, (layout::LIST_WIDTH, px(296.0)), window, cx))
     }
 
     pub(super) fn open(&self, page: AgentPage) -> impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut App) + use<> {
