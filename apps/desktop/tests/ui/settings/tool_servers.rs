@@ -81,7 +81,9 @@ fn a_server_is_added_with_a_key_only_the_hub_keeps_or_with_neither_and_a_name_th
 
     type_in(&mut ui, "mcp-name", "Runbooks");
     ui.press("enter");
-    ui.wait("the server with a key", |ui| named(ui, "Runbooks").is_some() && !ui.has("mcp-panel"));
+    ui.wait("the Runbooks row", |ui| {
+        !ui.has("mcp-panel") && named(ui, "Runbooks").is_some_and(|server| ui.has(row(&server.id)))
+    });
     let runbooks = named(&ui, "Runbooks").unwrap();
     assert!(matches!(&runbooks.auth, ToolServerAuth::Key { header } if header.as_str() == "Authorization"));
     assert!(ui.shows_label(&row(&runbooks.id), "Key"));
