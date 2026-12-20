@@ -77,6 +77,7 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
     let notes = files.path().join("notes.txt");
     std::fs::write(&notes, "the first line\n").unwrap();
     ui.open_new_workspace();
+    ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
     let starting = (ModelName::named("fable"), Effort::Medium);
     ui.wait("level 4 with only Claude available", |ui| chosen(ui) == starting);
     ui.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(vec![notes].into()))));
@@ -249,6 +250,7 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
     fail_workspace_creation(&hub);
 
     ui.open_new_workspace();
+    ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
     ui.pick_item("new-workspace-model", "Sonnet");
     let picked = chosen(&ui);
     ui.press("shift-tab");
@@ -273,6 +275,7 @@ fn a_failed_creation_keeps_the_model_picked_for_the_next_draft(cx: &mut TestAppC
     let (hub, mut ui) = open_with_a_repo(cx);
     fail_workspace_creation(&hub);
     ui.open_new_workspace();
+    ui.wait("the model picker", |ui| ui.has("new-workspace-model"));
     let starting = chosen(&ui);
     ui.pick_item("new-workspace-model", "Sonnet");
     ui.paste_text("first request");
