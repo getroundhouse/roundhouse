@@ -146,30 +146,18 @@ impl AppView {
         let Some(unsent) = unsent else { return };
         self.show_error(unsent.failed.failed(&unsent.error), cx);
         let made::Unsent { given_back, mode, .. } = unsent;
-        // To the dialog if nothing was made, or if the hub still keeps it there.
-        let in_the_dialog = given_back.as_ref().is_some_and(|given_back| given_back.in_the_dialog);
-        let (Some(id), false) = (made_id, in_the_dialog) else {
-            if let Some(given_back) = given_back {
-                self.give_back_to_dialog(given_back, mode, cx);
-            }
+        if let Some(request) = given_back {
+            self.give_back_to_dialog(request, cx);
             return;
-        };
-        // To the new chat's composer, or without one, to the first chat the pane shows, which the pane makes itself.
-        // After the pane is made, which selecting the workspace put off until just after this. One the hub put in the
-        // new chat's composer is there already.
+        }
+        let Some(id) = made_id.filter(|_| mode.is_some_and(|mode| mode.plan)) else { return };
+        // The hub already kept the prompt in the chat. Wait for selection to make its pane.
         let this = cx.weak_entity();
         cx.defer(move |cx| {
-            let _ = this.update(cx, |t, cx| match (t.panes.get(&id).cloned(), given_back) {
-                (Some(pane), given_back) => pane.update(cx, |pane, cx| {
-                    if let Some(made::GivenBack { prompt, .. }) = given_back {
-                        pane.give_back(chat.as_ref(), prompt, cx);
-                    }
-                    if mode.is_some_and(|mode| mode.plan) {
-                        pane.plan_given_back(chat.as_ref(), cx);
-                    }
-                }),
-                (None, Some(given_back)) => t.give_back_to_dialog(given_back, mode, cx),
-                (None, None) => {}
+            let _ = this.update(cx, |t, cx| {
+                if let Some(pane) = t.panes.get(&id) {
+                    pane.update(cx, |pane, cx| pane.plan_given_back(chat.as_ref(), cx));
+                }
             });
         });
     }

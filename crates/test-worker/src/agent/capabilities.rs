@@ -58,7 +58,7 @@ pub(super) fn merge_settings(target: &mut Settings, change: Settings) {
     target.model = change.model.or_else(|| target.model.take());
     target.mode = change.mode.or(target.mode);
     target.effort = change.effort.or_else(|| target.effort.take());
-    target.speed = change.speed.or(target.speed);
+    target.speed = change.speed.clone().or_else(|| target.speed.clone());
     target.thinking = change.thinking.or(target.thinking);
     target.persona = change.persona.or_else(|| target.persona.take());
     target.style = change.style.or_else(|| target.style.take());

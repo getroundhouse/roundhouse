@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
+use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, ServiceTier, Stage};
 use protocol::model::ModelName;
 use serde::Deserialize;
 use serde_json::json;
@@ -27,6 +27,8 @@ struct NativeModel {
     hidden: bool,
     #[serde(default)]
     input_modalities: Vec<String>,
+    #[serde(default, deserialize_with = "ServiceTier::read_codex")]
+    service_tiers: Vec<ServiceTier>,
 }
 
 #[derive(Deserialize)]
@@ -64,12 +66,15 @@ impl NativeModel {
             model_provider: None,
             efforts,
             default_effort,
+            resolved_model: None,
+            speed_info: None,
             speeds: Vec::new(),
             inputs,
             context_tokens: None,
             price: None,
             stage: Stage::Current,
         }
+        .with_codex_tiers(self.service_tiers)
     }
 }
 
@@ -128,4 +133,19 @@ async fn read(rpc: &super::rpc::Rpc) -> Result<ModelCatalog, AgentError> {
         }
         cursor = Some(next);
     }
+}
+
+#[test]
+fn service_tiers_are_scoped_to_the_model_and_keep_new_ids_and_names() {
+    let page: Page = serde_json::from_value(json!({"data": [
+        {"model":"a", "displayName":"A", "isDefault":true, "hidden":false, "supportedReasoningEfforts":[],
+         "serviceTiers":[{"id":"priority","name":"Fast"}, {"id":"no-label"}, {"id":"new-tier","name":"Express"}]},
+        {"model":"b", "displayName":"B", "isDefault":false, "hidden":false, "supportedReasoningEfforts":[], "serviceTiers":null}
+    ]}))
+    .unwrap();
+    let models = page.data.into_iter().map(NativeModel::offer).collect::<Vec<_>>();
+    let labels = &models[0].speed_info.as_ref().unwrap().labels;
+    assert_eq!(labels[1].id.id(), Some("new-tier"));
+    assert_eq!(labels[1].name, "Express");
+    assert!(models[1].speeds.is_empty());
 }

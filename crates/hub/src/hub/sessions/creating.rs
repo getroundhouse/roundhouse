@@ -96,7 +96,7 @@ impl Hub {
     ) -> Result<StoredSession, ApiError> {
         let id = new_id();
         let now = self.now_ms();
-        let ChatSettings { model, mode, effort } = settings;
+        let ChatSettings { model, mode, effort, speed } = settings;
         Ok(StoredSession {
             session: Session {
                 composer: Some(Box::new(ComposerSelection {
@@ -105,7 +105,7 @@ impl Hub {
                         agent,
                         model: model.clone(),
                         effort: effort.clone(),
-                        speed: protocol::capability::settings::Speed::Standard,
+                        speed: speed.clone(),
                     },
                 })),
                 account: None,
@@ -118,6 +118,7 @@ impl Hub {
                 model,
                 mode,
                 effort,
+                speed,
                 status: SessionStatus::Idle,
                 last_seq: Seq::default(),
                 created_at_ms: now,

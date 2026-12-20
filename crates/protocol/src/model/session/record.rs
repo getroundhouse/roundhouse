@@ -141,6 +141,8 @@ pub struct Session {
     /// One the agent went into by itself, which its kind doesn't offer, can be one this build doesn't know.
     pub mode: ApprovalMode,
     pub effort: Effort,
+    #[serde(default, skip_serializing_if = "crate::capability::settings::Speed::is_standard")]
+    pub speed: crate::capability::settings::Speed,
     pub status: SessionStatus,
     /// The newest event when this copy was read. Every event moves it and `updated_at_ms`, and the feed doesn't
     /// announce that, so the log says how far a session has got.

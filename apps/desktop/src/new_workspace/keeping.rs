@@ -62,6 +62,8 @@ impl NewWorkspaceDialog {
         let coming_back = self.keeping.restoring.iter().map(|file| file.id.clone());
         NewWorkspaceDraftToKeep {
             agent: self.chosen_agent,
+            level: self.level,
+            speed: self.speed.clone(),
             repository_id: self.selected_repository(),
             project_id: Some(self.project.clone()),
             text: self.prompt.text(cx),
@@ -80,12 +82,14 @@ impl NewWorkspaceDialog {
             (here.files.into_iter().collect(), kept.files.iter().map(|file| file.id.clone()).collect());
         let project = kept.project_id.as_ref().filter(|project| self.offers(project));
         here.agent == kept.agent
+            && here.level == kept.level
+            && here.speed == kept.speed
             && kept.repository_id.as_ref().is_none_or(|id| here.repository_id.as_ref() == Some(id))
             && here.text == kept.text
             && files == there
             && project.is_none_or(|project| *project == self.project)
-            && kept.model.as_ref().is_none_or(|model| Some(model) == self.model.as_ref())
-            && kept.effort.clone().is_none_or(|effort| Some(effort) == self.effort)
+            && here.model == kept.model
+            && here.effort == kept.effort
             && here.mode == kept.mode
             && here.provider == kept.provider
     }
@@ -113,17 +117,11 @@ impl NewWorkspaceDialog {
             self.repository = kept.repository_id;
             self.provider = kept.provider;
         }
-        if kept.agent != self.chosen_agent {
-            self.chosen_agent = kept.agent.filter(|agent| self.offer.agents.of(*agent).is_some());
-            self.model = None;
-            self.effort = None;
-        }
-        if let Some(model) = kept.model {
-            self.model = Some(model);
-        }
-        if let Some(effort) = kept.effort {
-            self.effort = Some(effort);
-        }
+        self.chosen_agent = kept.agent;
+        self.model = kept.model;
+        self.effort = kept.effort;
+        self.speed = kept.speed;
+        self.level = kept.level;
         self.plan(kept.mode.is_some_and(|mode| mode.plan));
         // A file it stopped naming is let go of by whoever took it out.
         let named: HashSet<AttachmentId> = kept.files.iter().map(|file| file.id.clone()).collect();

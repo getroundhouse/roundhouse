@@ -15,6 +15,8 @@ fn log_file(id: &str) -> Attachment {
 fn typed(text: &str, files: &[&str]) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep {
         agent: None,
+        level: None,
+        speed: None,
         project_id: Some(ProjectId::from("r")),
         repository_id: Some("web".into()),
         text: text.to_string(),

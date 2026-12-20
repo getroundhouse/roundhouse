@@ -253,6 +253,17 @@ pub(in super::super) fn closed_chats() -> TestHub {
     hub
 }
 
+/// These dialogs show an explicit Opus choice, independent of the recommendation for a fresh draft.
+pub(in super::super) fn with_opus_draft(hub: TestHub) -> TestHub {
+    hub.set_new_workspace_draft(&protocol::model::NewWorkspaceDraft {
+        agent: Some(protocol::model::AgentKind::Claude),
+        model: Some(protocol::model::ModelName::named("opus")),
+        effort: Some(protocol::capability::settings::Effort::Xhigh),
+        ..protocol::model::NewWorkspaceDraft::default()
+    });
+    hub
+}
+
 pub(in super::super) fn titled() -> TestHub {
     with_titles(conversation())
 }

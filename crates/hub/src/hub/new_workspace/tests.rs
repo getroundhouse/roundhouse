@@ -57,7 +57,7 @@ async fn dialogs_file(hub: &Hub, id: &str) -> Result<Vec<u8>, ErrorCode> {
     hub.file_read(FileFor::NewWorkspace, id.into()).await.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
-/// The dialog goes on naming the provider for the next workspace, as it does the model.
+/// The dialog goes on naming the provider for the next workspace.
 #[tokio::test]
 async fn a_workspace_made_from_the_dialog_runs_on_the_provider_it_names() {
     let dir = tempfile::tempdir().unwrap();
@@ -65,7 +65,8 @@ async fn a_workspace_made_from_the_dialog_runs_on_the_provider_it_names() {
     asked.offer_second(&hub);
     let address = protocol::model::RepoUrl::try_from("https://example.invalid/org/repo.git".to_owned()).unwrap();
     hub.store.read_repo_url(&"repo-r".into(), "/repo", Some(&address)).unwrap();
-    let made_of = NewWorkspaceDraftToKeep { provider: Some("second".into()), ..in_the_repo(&[]) };
+    let made_of =
+        NewWorkspaceDraftToKeep { agent: Some(AgentKind::Claude), provider: Some("second".into()), ..in_the_repo(&[]) };
     hub.new_workspace_draft_keep(made_of.clone()).await.unwrap();
 
     let made = hub.new_workspace_create(made_of, "make it".into()).await.unwrap();
@@ -102,8 +103,8 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
     assert_eq!((kept.text.as_str(), kept.files.as_slice(), kept.mode), ("", [].as_slice(), None));
     assert_eq!(
         (kept.project_id, kept.repository_id, kept.model, kept.effort),
-        (made_of.project_id, made_of.repository_id, made_of.model, made_of.effort),
-        "the next one's made the same way"
+        (made_of.project_id, made_of.repository_id, None, None),
+        "the next workspace starts from the current preferences"
     );
     assert_eq!(dialogs_file(&hub, "notes").await, Err(ErrorCode::NotFound), "the dialog's copy is let go of");
     let worktree = workspace.path.clone().unwrap();
@@ -267,4 +268,76 @@ async fn a_first_chat_asked_for_as_the_workspace_is_made_is_the_one_chosen() {
     let next = hub.make_workspace("r".into(), None, None, None, None, None).await.unwrap();
     let anyones = hub.session_ensure(next.id, AgentKind::Claude).await.unwrap();
     assert_eq!(anyones.agent, AgentKind::Claude, "a workspace made otherwise runs what's asked for");
+}
+
+#[tokio::test]
+async fn a_missing_starting_level_preserves_the_draft_until_the_person_chooses() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let draft = in_the_repo(&[]);
+    hub.new_workspace_draft_keep(draft.clone()).await.unwrap();
+    let before = hub.workspace_list(true).await.unwrap();
+    let refused = hub.new_workspace_create(draft.clone(), "make".into()).await;
+    assert_eq!(refused.unwrap_err().code, ErrorCode::Unavailable);
+    assert_eq!(hub.workspace_list(true).await.unwrap(), before);
+    assert_eq!(in_the_dialog(&hub).await.text, draft.text);
+}
+
+#[tokio::test]
+async fn a_captured_preview_outlives_a_change_of_starting_level() {
+    use protocol::client::agent_catalog::AgentCatalogClient;
+    use protocol::levels::LevelId;
+    use protocol::prompt::SelectionOrigin;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
+    let client = AgentCatalogClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let mut watch = client.current().watch().await.unwrap();
+    let mut prefs = watch.initial.preferences.clone().unwrap();
+    let level = LevelId(1);
+    prefs.start = level;
+    let changed = client.save_preferences(prefs).await.unwrap();
+    let _update = tokio::time::timeout(TIMEOUT, watch.next()).await.unwrap().unwrap();
+    let preview = client.current().snapshot().await.unwrap();
+    assert_eq!(preview.preferences.as_ref(), Some(&changed));
+    let choice = preview.resolve_level(level, &"local".into(), None, |_| true).unwrap();
+    let draft = NewWorkspaceDraftToKeep {
+        agent: Some(choice.agent),
+        model: Some(choice.model.clone()),
+        effort: Some(choice.effort.clone()),
+        speed: Some(choice.speed.clone()),
+        level: Some(level),
+        ..in_the_repo(&[])
+    };
+    hub.new_workspace_draft_keep(draft.clone()).await.unwrap();
+    let mut next = changed;
+    next.start = LevelId(4);
+    client.save_preferences(next).await.unwrap();
+    let made = hub.new_workspace_create(draft, "start".into()).await.unwrap();
+    assert_eq!(made.unchosen, None);
+    assert_eq!(made.session.composer_selection(), choice);
+    assert_eq!(made.session.composer.as_ref().unwrap().origin, SelectionOrigin::Level(level));
+    assert_eq!(prompts(&hub, &made.session.id)[0].selection.as_deref(), Some(&choice));
+    let kept = in_the_dialog(&hub).await;
+    assert_eq!((kept.agent, kept.model, kept.effort, kept.speed, kept.level), (None, None, None, None, None));
+}
+
+#[tokio::test]
+async fn a_fresh_dialog_uses_the_first_available_choice_and_retries_keep_it() {
+    use protocol::levels::LevelId;
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _asked) = hub_with_stand_in_workers(dir.path());
+    let mut prefs = hub.store.model_preferences().unwrap();
+    prefs.start = LevelId(1);
+    let mut saved = hub.store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap();
+    let draft = in_the_repo(&[]);
+    let first = hub.new_workspace_create(draft.clone(), "make".into()).await.unwrap();
+    assert_eq!(first.session.model.as_str(), "sonnet");
+    assert_eq!(first.session.effort, Effort::High);
+    saved.start = LevelId(4);
+    hub.store.save_model_preferences(saved, None, || Ok(())).unwrap();
+    let retry = hub.new_workspace_create(draft, "make".into()).await.unwrap();
+    assert_eq!(first.session.id, retry.session.id);
+    assert_eq!(prompts(&hub, &first.session.id).len(), 1);
 }

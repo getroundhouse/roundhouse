@@ -10,8 +10,8 @@ area! { "a chat's settings";
     DiscoveredModels => 2 discovered_models: Claimed,
     /// How hard the model thinks can be chosen, from the efforts each model offers.
     Effort => 3 effort: Claimed,
-    /// How fast the model answers can be chosen, from the speeds each model offers. The agent reports the speed it runs
-    /// at whenever that isn't the one chosen, and again once it is, and the hub keeps it on the session's record.
+    /// The agent can request a speed the model offers. The hub records the request. The service may
+    /// use a different speed without reporting it.
     Speed => 4 speed: Claimed,
     /// A persona, the agent's set of instructions, tools and rules, can be chosen from those the agent lists.
     Personas => 5 personas: Claimed,

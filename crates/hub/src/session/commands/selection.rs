@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::{Settings, Speed};
+use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentKind, Seq, Session, SwitchBlock};
 use protocol::prompt::{ModelSelection, Prompt};
@@ -98,7 +98,7 @@ impl LiveSession {
         execution.conversation.agent == choice.agent
             && execution.settings.model == choice.model
             && execution.settings.effort == choice.effort
-            && choice.speed == Speed::Standard
+            && choice.speed == execution.settings.speed
     }
 
     fn check_selection_boundary(&self, hub: &Hub, chat: &Session) -> Result<(), ApiError> {
@@ -118,9 +118,6 @@ impl LiveSession {
         chat: &Session,
         choice: &ModelSelection,
     ) -> Result<Change, ApiError> {
-        if choice.speed != Speed::Standard {
-            return Err(ApiError::new(ErrorCode::Unsupported, "this speed is unavailable"));
-        }
         let agent = choice.agent;
         let (mode, context, fresh) = if agent == chat.agent {
             (chat.mode, ModelContext::Session(self.id.clone()), None)
@@ -140,6 +137,7 @@ impl LiveSession {
             model: Some(choice.model.clone()),
             effort: Some(choice.effort.clone()),
             mode: Some(mode),
+            speed: (!choice.speed.is_standard()).then(|| choice.speed.clone()),
             ..Settings::default()
         };
         let (description, catalog) = hub.agent_for(agent, context).await?;
@@ -149,6 +147,8 @@ impl LiveSession {
         description
             .takes(Some(&catalog), &settings)
             .map_err(|e| ApiError::new(ErrorCode::InvalidRequest, e.to_string()))?;
+        // Explicitly clear a previous tier even if the next agent has no speed setting.
+        let settings = Settings { speed: Some(choice.speed.clone()), ..settings };
         Ok(Change { from: chat.agent, through: chat.reply_seq, mode: chat.mode, settings, fresh })
     }
 }

@@ -1,4 +1,4 @@
-use protocol::capability::settings::{Settings, Speed};
+use protocol::capability::settings::Settings;
 use protocol::model::{ModelName, RunId, SessionId, Title};
 use protocol::prompt::{ModelSelection, Prompt};
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -18,7 +18,7 @@ pub(in crate::store) fn capture<F>(
 }
 
 pub(super) fn selection_on(conn: &rusqlite::Connection, id: &SessionId) -> Result<ModelSelection, StoreError> {
-    columns! { struct Choice { agent, model, effort } }
+    columns! { struct Choice { agent, model, effort, speed } }
     let c = Choice::at(0);
     let query = format!("SELECT {} FROM chat_execution WHERE chat_id = ?", Choice::LIST);
     let selection = conn.prepare_cached(&query)?.query_row([id.as_str()], |row| {
@@ -26,7 +26,7 @@ pub(super) fn selection_on(conn: &rusqlite::Connection, id: &SessionId) -> Resul
             agent: super::super::text_at(row, c.agent)?,
             model: super::super::text_at(row, c.model)?,
             effort: super::super::text_at(row, c.effort)?,
-            speed: Speed::Standard,
+            speed: super::super::text_at(row, c.speed)?,
         })
     })?;
     Ok(selection)
@@ -74,21 +74,23 @@ pub(in super::super) fn set_settings(
     title: Option<&Title>,
     configuring: bool,
 ) -> Result<(), StoreError> {
-    let Settings { model, mode, effort, .. } = change;
-    if model.is_some() || mode.is_some() || effort.is_some() {
+    let Settings { model, mode, effort, speed, .. } = change;
+    if model.is_some() || mode.is_some() || effort.is_some() || speed.is_some() {
         tx.execute(
             "UPDATE chat_execution
-                 SET model = COALESCE(?, model), mode = COALESCE(?, mode), effort = COALESCE(?, effort)
+                 SET model = COALESCE(?, model), mode = COALESCE(?, mode), effort = COALESCE(?, effort),
+                     speed = COALESCE(?, speed)
                  WHERE chat_id = ?",
             params![
                 model.as_ref().map(ModelName::as_str),
                 mode.as_ref().map(serde_json::to_string).transpose()?,
                 effort.as_ref().map(text_of),
+                speed.as_ref().map(text_of),
                 id.as_str()
             ],
         )?;
     }
-    if configuring && (model.is_some() || effort.is_some()) {
+    if configuring && (model.is_some() || effort.is_some() || speed.is_some()) {
         super::composer::seed_composer(tx, id)?;
     }
     if let Some(title) = title {

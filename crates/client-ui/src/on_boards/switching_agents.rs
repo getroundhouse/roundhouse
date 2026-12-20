@@ -53,6 +53,8 @@ fn agent(
             model_provider: None,
             efforts: levels.iter().cloned().map(EffortOffer::Id).collect(),
             default_effort: None,
+            resolved_model: None,
+            speed_info: None,
             speeds: Vec::new(),
             inputs: Vec::new(),
             context_tokens: None,

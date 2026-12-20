@@ -27,9 +27,12 @@ The picker in the composer's bottom row has three columns for the agent, model a
 | **Antigravity models** | The models your Antigravity sign-in offers (Google account or Gemini API key) |
 | **Effort** | The levels offered by the selected model |
 
-- **Each agent starts on the default model its plan or CLI reports** and its default effort (Extra high for Claude when offered).
+- **A new desktop workspace starts at level 4.** Roundhouse checks the selected provider’s model lists and connected accounts. It tries Astra High, Fable Medium, Neon High and Opus Extra high in that order. If none is available, choose a model before creating the workspace. Your draft stays in place.
+- **A machine’s CLI can list models while signed out.** If the agent asks you to sign in, connect the account or choose another agent.
+- **You can choose another agent, model or effort.** Picking an agent starts with the defaults its plan or CLI reports. Choosing a different model leaves other workspaces alone.
+- **Claude Code can choose the version.** An alias such as `opus` follows Claude Code’s configured default for that name. The version it reports can differ between accounts and change while a prompt waits in the queue.
 - **The picker shows your choice for the next prompt.** Roundhouse saves it with the chat across devices. Changing it leaves the current turn, automatic follow-ups and earlier prompts alone.
-- **Each prompt keeps its agent, model and effort.** A different choice takes effect when the prompt starts a turn. To send it while the agent works, [queue the prompt](../../guides/steer-or-queue.md#queue).
+- **Each prompt keeps its agent, model, effort and requested speed.** A different choice takes effect when the prompt starts a turn. To send it while the agent works, [queue the prompt](../../guides/steer-or-queue.md#queue).
 - **A new chat with the selected agent keeps the model and effort shown in the picker.** A new chat with another agent starts on that agent’s defaults.
 - **For Claude, sending a prompt to another model writes the conversation to the prompt cache again,** and the picker says how much before you switch. See [Context, compacting and the cache](context-compacting-and-the-cache.md).
 

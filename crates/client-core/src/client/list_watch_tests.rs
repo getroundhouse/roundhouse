@@ -94,6 +94,7 @@ impl rrpc::Link for Link {
             let initial = match request.method.name {
                 "Projects.summaries" => rrpc::encode(&self.initial)?,
                 "AgentCatalog.current" => rrpc::encode(protocol::client::agent_catalog::Catalog {
+                    preferences: None,
                     through: self.initial.through,
                     agents: Vec::new(),
                     entries: Vec::new(),

@@ -19,6 +19,8 @@ fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceD
     let draft = NewWorkspaceDraftToKeep {
         repository_id: None,
         agent: None,
+        level: None,
+        speed: None,
         project_id: Some(repo.id),
         text: "fix the login".to_string(),
         files: vec![notes.attachment.id],
@@ -66,8 +68,8 @@ fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied()
     assert_eq!((kept.text.as_str(), kept.files.as_slice(), kept.mode), ("", [].as_slice(), None));
     assert_eq!(
         (kept.project_id, kept.model, kept.effort),
-        (made_of.project_id, made_of.model, made_of.effort),
-        "the next one's made the same way"
+        (made_of.project_id, None, None),
+        "the next workspace starts from the current preferences"
     );
     assert!(client.new_workspace_draft_file_read(&made_of.files[0]).is_err(), "the dialog's copy is let go of");
 }

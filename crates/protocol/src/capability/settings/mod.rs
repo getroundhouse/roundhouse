@@ -1,11 +1,13 @@
 mod budgets;
 mod chosen;
 mod claims;
+mod codex;
 mod effort;
 mod effort_id;
 mod live;
 mod models;
 mod personas;
+mod speed;
 
 pub use budgets::{Budget, BudgetUnit, Budgets};
 pub use chosen::{Settings, Verbosity};
@@ -13,5 +15,6 @@ pub use claims::{Capability, Claims};
 pub use effort::Effort;
 pub use effort_id::EffortId;
 pub use live::{LiveChanges, Takes};
-pub use models::{EffortOffer, Input, ModelCatalog, ModelOffer, Price, Speed, Stage};
+pub use models::{EffortOffer, Input, ModelCatalog, ModelOffer, Price, Stage};
 pub use personas::{Persona, PersonaFor, PersonaName, StyleName};
+pub use speed::{ServiceTier, Speed, SpeedId, SpeedInfo};

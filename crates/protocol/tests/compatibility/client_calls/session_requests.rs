@@ -31,6 +31,8 @@ fn a_switch_names_the_agent_and_reply_the_person_saw() {
 fn every_request_about_a_session_keeps_its_form() {
     asked(
         ClientRequest::SessionSelect(sessions::SessionSelect {
+            level: None,
+            speed: None,
             id: "s".into(),
             agent: AgentKind::Codex,
             model: Some(ModelName::named("orchard")),

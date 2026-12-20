@@ -122,8 +122,19 @@ impl Store {
 
 fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorkspaceDraft, bool), StoreError> {
     let files = named_on(conn, &FileFor::NewWorkspace, &draft.files)?;
-    let NewWorkspaceDraftToKeep { agent, project_id, repository_id, text, model, effort, mode, provider, .. } =
-        draft.clone();
+    let NewWorkspaceDraftToKeep {
+        agent,
+        project_id,
+        repository_id,
+        text,
+        model,
+        effort,
+        level,
+        speed,
+        mode,
+        provider,
+        ..
+    } = draft.clone();
     // Without its revision, which is the row's, so the same draft is always the same JSON.
     let kept = NewWorkspaceDraft {
         agent,
@@ -133,6 +144,8 @@ fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorksp
         files,
         model,
         effort,
+        level,
+        speed,
         mode,
         provider,
         rev: Rev::default(),
@@ -149,7 +162,12 @@ fn says(kept: &NewWorkspaceDraft, draft: &NewWorkspaceDraftToKeep) -> bool {
     let files = kept.files.iter().map(|file| &file.id);
     let said = (&kept.project_id, &kept.repository_id, &kept.text, &kept.model, kept.effort.clone(), kept.mode);
     let asked = (&draft.project_id, &draft.repository_id, &draft.text, &draft.model, draft.effort.clone(), draft.mode);
-    kept.agent == draft.agent && kept.provider == draft.provider && said == asked && files.eq(draft.files.iter())
+    kept.level == draft.level
+        && kept.speed == draft.speed
+        && kept.agent == draft.agent
+        && kept.provider == draft.provider
+        && said == asked
+        && files.eq(draft.files.iter())
 }
 
 pub(in super::super) fn read_draft_file(

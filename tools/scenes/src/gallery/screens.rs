@@ -307,13 +307,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace",
-        hub: Some(titled),
+        hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1")],
     },
     Screen {
         name: "new-workspace-link",
-        hub: Some(titled),
+        hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),
@@ -339,7 +339,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace-planning",
-        hub: Some(titled),
+        hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
         steps: &[
             Step::Select(FOCUS),

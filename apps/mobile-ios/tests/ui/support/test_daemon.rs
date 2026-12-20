@@ -111,7 +111,10 @@ fn environment(root: &Path) -> WholeEnvironment {
     let mut environment = WholeEnvironment::for_a_test(&root.join("user-home"));
     environment
         .put_first_on_path(process::testing::logged_out_gh())
-        .set("ROUNDHOUSE_CLAUDE_BIN", FAKE_CLAUDE)
+        // Only fake Claude should be available when the hub picks a starting model.
+        .set(protocol::paths::ENV_CLAUDE_BIN, FAKE_CLAUDE)
+        .set(protocol::paths::ENV_CODEX_BIN, root.join("no-codex"))
+        .set(protocol::paths::ENV_ANTIGRAVITY_BIN, root.join("no-antigravity"))
         .set("FAKE_CLAUDE_STATE", root.join("agent-state"))
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.
         .set(timers, short)

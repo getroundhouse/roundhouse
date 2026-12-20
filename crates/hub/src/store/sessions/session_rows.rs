@@ -31,7 +31,7 @@ columns! {
 
 columns! {
     struct ExecutionColumns {
-        agent, agent_session_id, agent_opened, model, mode, effort, account_id, account_source, placed_automatically,
+        agent, agent_session_id, agent_opened, model, mode, effort, speed, account_id, account_source, placed_automatically,
         needs_an_account, agent_capabilities,
     }
     written as ExecutionValues with { chat_id }, updatable
@@ -91,6 +91,7 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
                 .map_or(Interaction::Typing, |device| Interaction::Conversation { device }),
             turn_started_at_ms: row.at(c.turn_started_at_ms)?,
             effort: text_at(row, execution.effort)?,
+            speed: text_at(row, execution.speed)?,
             account: row.at::<Option<String>>(execution.account_id)?.map(AccountId::from),
             account_source: maybe_text_at::<AccountSource>(row, execution.account_source)?,
             user_active_at_ms: row.at(c.user_active_at_ms)?,
@@ -154,6 +155,7 @@ fn with_session_values<R>(
         model: &session.model.as_str(),
         mode: &serde_json::to_string(&session.mode)?,
         effort: &text_of(&session.effort),
+        speed: &text_of(&session.speed),
         account_id: &session.account.as_ref().map(AccountId::as_str),
         account_source: &session.account_source.as_ref().map(text_of),
         placed_automatically: &session.placed_automatically,

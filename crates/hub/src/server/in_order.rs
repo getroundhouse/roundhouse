@@ -19,7 +19,7 @@ type Queued = std::pin::Pin<Box<dyn Future<Output = Result<ClientResponse, proto
 
 pub(super) enum Answering {
     Queued(Queued),
-    OnATask(Result<ClientRequest, serde_json::Error>),
+    OnATask(Result<Box<ClientRequest>, serde_json::Error>),
 }
 
 fn tagged<T: protocol::client::Reply>(
@@ -44,7 +44,7 @@ pub(super) async fn in_order(
             connection.in_use.set(said.in_use);
             Ok(tagged(async { Ok(()) }))
         }
-        request => return Answering::OnATask(request),
+        request => return Answering::OnATask(request.map(Box::new)),
     };
     Answering::Queued(queued.unwrap_or_else(|refused| Box::pin(async move { Err(refused) })))
 }

@@ -7,6 +7,10 @@ Run `python3 -B tools/model-scale/serve.py` from the worktree root with Python 3
 - **Preview agents** shows which choices survive when someone has only a subset of agents enabled. **New workspaces** sets the starting level in the review.
 - **Save review** writes `.context/model-scale/draft/review.json` in this checkout. Save before leaving. Unsaved edits can be recovered in the same browser at the same address. The editor never writes app settings.
 
+## Check the recommendation
+
+Use **Preview agents** to check each agent alone and in combination. Run `cargo test --locked -p hub --lib store::model_preferences` to compare the [hub’s recommendation](../../crates/hub/src/store/model_preferences/rows.rs) with the proposal, including the fallback order and starting level. Claude Code version names in this review identify the versions compared. The recommendation follows the configured aliases `sonnet`, `opus` and `fable`.
+
 ## Another review
 
 Use a fresh `--session` name for each review. Reopening one loads its saved answers. Use one server per session. A saved review or downloaded JSON can supply the next proposal. The first choice at each level is its default. The remaining choices are in fallback order. Update the rationale in `why` when you prepare a new proposal.

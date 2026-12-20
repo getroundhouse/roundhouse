@@ -15,6 +15,7 @@ use crate::model::{
 /// extra-high effort, as a chat that names none of them does.
 pub fn session(id: &str) -> Session {
     Session {
+        speed: crate::capability::settings::Speed::Standard,
         composer: None,
         id: id.into(),
         workspace_id: "w".into(),

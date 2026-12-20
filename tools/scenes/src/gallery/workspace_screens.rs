@@ -129,13 +129,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "new-workspace-projects",
-        hub: Some(titled),
+        hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-repo")],
     },
     Screen {
         name: "new-workspace-menu",
-        hub: Some(titled),
+        hub: Some(|| super::worlds::with_opus_draft(titled())),
         frame: Frame::Dialog,
         steps: &[Step::Select(FOCUS), Step::Click("new-in-repo-1"), Step::Click("new-workspace-add")],
     },
@@ -162,6 +162,10 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::Click("new-workspace-create"),
             // The project's own `+` waits while one is being made in it, and the sidebar's Create opens the dialog.
             Step::Click("create"),
+            Step::Click("new-workspace-model"),
+            Step::ClickItem("Opus"),
+            Step::Click("new-workspace-model"),
+            Step::ClickItem("Extra high"),
             Step::MoveAway,
         ],
     },

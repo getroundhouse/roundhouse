@@ -446,6 +446,12 @@ On ARM64 Fedora CoreOS 45, Codex 0.177.1 ran as an unprivileged user in a Fedora
 
 Even before a thread, app-server created SQLite databases and unpacked skills under `~/.codex`. In a separate Fedora Minimal container with no writable home or temporary directory, it failed to initialize SQLite. A home under `/tmp` let it list models but drew a warning that it couldn't set up helper binaries there.
 
+### What a service tier confirms
+
+**Codex can acknowledge a tier it leaves out of the request.** With Codex 0.178.0 and a local Responses stand-in, `thread/start` returned `priority` for Fast. Sending `serviceTier: "default"` on `turn/start` cleared Fast. The next request omitted `service_tier`.
+
+With a synthetic catalog listing `priority` and `ultrafast`, Codex acknowledged both in `thread/settings/updated` and sent each ID to the stand-in. With only `priority` listed, Codex still acknowledged `ultrafast` and omitted it from the request. The stand-in reported `default` even for Fast. The successful turn gave no indication of that difference.
+
 ## Logins across machines
 
 Codex [refreshes a ChatGPT sign-in](https://learn.chatgpt.com/docs/auth) during use. With file storage it writes the updated credentials to `auth.json`. OpenAI's [guide for automated runs](https://learn.chatgpt.com/docs/auth/ci-cd-auth) warns against sharing a copy across machines or concurrent jobs. One worker can rotate the refresh token before another uses it.

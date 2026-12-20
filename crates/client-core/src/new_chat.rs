@@ -7,5 +7,10 @@ pub fn new_chat_settings(from: Option<&Session>, agent: AgentKind) -> Settings {
     let Some(choice) = from.map(Session::composer_selection).filter(|choice| choice.agent == agent) else {
         return Settings::default();
     };
-    Settings { model: Some(choice.model), effort: choice.effort.known(), ..Settings::default() }
+    Settings {
+        model: Some(choice.model),
+        effort: choice.effort.known(),
+        speed: (!choice.speed.is_standard()).then_some(choice.speed),
+        ..Settings::default()
+    }
 }

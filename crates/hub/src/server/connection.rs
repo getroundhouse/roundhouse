@@ -255,7 +255,7 @@ async fn answer(
         async move {
             let answered = match answering {
                 Answering::Queued(queued) => queued.await,
-                Answering::OnATask(Ok(request)) => dispatch::handle(&hub, &connection, greeting, request).await,
+                Answering::OnATask(Ok(request)) => dispatch::handle(&hub, &connection, greeting, *request).await,
                 Answering::OnATask(Err(error)) => Err(hub.unsupported(Some(&error))),
             };
             let outcome = match answered {

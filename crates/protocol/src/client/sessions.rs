@@ -11,15 +11,34 @@ pub struct SessionSelect {
     /// With no model, start with the agent's defaults or return to the running agent's selection.
     pub model: Option<crate::model::ModelName>,
     pub effort: Option<crate::capability::settings::Effort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<crate::levels::LevelId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<crate::capability::settings::Speed>,
 }
 
 impl SessionSelect {
-    /// Complete a partial picker edit from what the person saw, even if another device has since edited it.
+    /// Send the previewed choice. A later catalog update must never choose a different model for this edit.
+    pub fn at_level(id: SessionId, level: crate::levels::LevelId, choice: crate::prompt::ModelSelection) -> Self {
+        Self {
+            id,
+            level: Some(level),
+            agent: choice.agent,
+            model: Some(choice.model),
+            effort: Some(choice.effort),
+            speed: Some(choice.speed),
+        }
+    }
+
+    /// Keep the model and effort the person saw. Unless they picked a speed, the hub applies the
+    /// model's speed preference to the current offer.
     pub fn picking(chat: &crate::model::Session, change: Settings) -> Self {
         let choice = chat.composer_selection();
         Self {
             id: chat.id.clone(),
             agent: choice.agent,
+            level: None,
+            speed: change.speed,
             model: Some(change.model.unwrap_or(choice.model)),
             effort: Some(change.effort.unwrap_or(choice.effort)),
         }

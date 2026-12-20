@@ -202,6 +202,11 @@ impl AgentDescription {
                 return Err(NotOffered::Effort);
             }
         }
+        if let (Some(speed), Some(catalog)) = (&settings.speed, models)
+            && !settings.model.as_ref().and_then(|id| catalog.offer(id)).is_some_and(|m| m.offers_speed(speed))
+        {
+            return Err(NotOffered::Settings);
+        }
         if !settings.allowed(&self.capabilities) {
             return Err(NotOffered::Settings);
         }

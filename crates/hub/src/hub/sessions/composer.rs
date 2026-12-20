@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use protocol::capability::settings::Speed;
 use protocol::client::sessions::SessionSelect;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::Session;
@@ -11,30 +10,42 @@ use crate::hub::{Hub, ModelContext};
 impl Hub {
     /// Choosing another agent only looks up its catalog. No account or conversation is reserved.
     pub(crate) async fn session_select(self: &Arc<Self>, request: SessionSelect) -> Result<Session, ApiError> {
-        let SessionSelect { id, agent, model, effort } = request;
+        let SessionSelect { id, agent, model, effort, level, speed } = request;
         let chat = self.session_get(id.clone()).await?;
-        let selection = if agent == chat.agent && model.is_none() && effort.is_none() {
+        let prefs = self.blocking(crate::store::Store::model_preferences).await?;
+        let selection = if agent == chat.agent && model.is_none() && effort.is_none() && speed.is_none() {
             ModelSelection::execution(&chat)
         } else {
             let context = if agent == chat.agent {
                 ModelContext::Session(id.clone())
             } else {
+                if let Some(worker) = self.running_worker(&chat.workspace_id) {
+                    worker.check_handoff(agent)?;
+                }
                 ModelContext::Workspace(chat.workspace_id)
             };
             let (description, catalog) = self.agent_for(agent, context).await?;
             let model = model
                 .or_else(|| description.defaults(Some(&catalog)).model)
                 .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "there is no model available"))?;
-            if catalog.label(&model).is_none() {
-                return Err(ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"));
-            }
+            let offer = catalog
+                .offer(&model)
+                .ok_or_else(|| ApiError::new(ErrorCode::InvalidRequest, "the agent doesn't offer that model here"))?;
             let effort = effort.unwrap_or_else(|| catalog.effort_for_choice(&model, None));
-            if !catalog.offers_effort(&model, &effort) {
+            if !offer.takes_effort(&effort) {
                 return Err(ApiError::new(ErrorCode::InvalidRequest, "the model doesn't offer that effort"));
             }
-            ModelSelection { agent, model, effort, speed: Speed::Standard }
+            let speed = speed.unwrap_or_else(|| offer.preferred_speed(prefs.usual_speed(agent, &model)));
+            if !offer.offers_speed(&speed) {
+                return Err(ApiError::new(ErrorCode::InvalidRequest, "the model doesn't offer that speed"));
+            }
+            ModelSelection { agent, model, effort, speed }
         };
-        let choice = ComposerSelection { selection, origin: SelectionOrigin::Manual };
+        if level.is_some() && prefs.matching(&selection) != level {
+            return Err(ApiError::new(ErrorCode::Conflict, "The level changed. Choose a model again."));
+        }
+        let origin = level.map_or(SelectionOrigin::Manual, SelectionOrigin::Level);
+        let choice = ComposerSelection { selection, origin };
         self.change_session(move |store| store.set_composer(&id, &choice)).await
     }
 }

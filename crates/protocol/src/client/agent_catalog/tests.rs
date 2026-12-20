@@ -45,6 +45,7 @@ fn a_bad_catalog_change_cannot_partially_replace_an_offer() {
     let default = AgentDefault { agent: AgentKind::Codex, login: DefaultLogin::Account("personal".into()) };
     let claude = crate::fixtures::claude();
     let initial = Catalog {
+        preferences: None,
         through: Rev::new(4),
         agents: vec![claude.clone()],
         entries: vec![entry.clone()],
@@ -53,11 +54,29 @@ fn a_bad_catalog_change_cannot_partially_replace_an_offer() {
     initial.validate(4).unwrap();
 
     for change in [
-        Change { put: vec![entry.clone(), entry.clone()], remove: vec![], defaults: None, agents: None },
-        Change { put: vec![entry], remove: vec![key.clone()], defaults: None, agents: None },
-        Change { put: vec![], remove: vec![key.clone(), key], defaults: None, agents: None },
-        Change { put: vec![], remove: vec![], defaults: Some(vec![default.clone(), default]), agents: None },
-        Change { put: vec![], remove: vec![], defaults: None, agents: Some(vec![claude.clone(), claude]) },
+        Change {
+            preferences: None,
+            put: vec![entry.clone(), entry.clone()],
+            remove: vec![],
+            defaults: None,
+            agents: None,
+        },
+        Change { preferences: None, put: vec![entry], remove: vec![key.clone()], defaults: None, agents: None },
+        Change { preferences: None, put: vec![], remove: vec![key.clone(), key], defaults: None, agents: None },
+        Change {
+            preferences: None,
+            put: vec![],
+            remove: vec![],
+            defaults: Some(vec![default.clone(), default]),
+            agents: None,
+        },
+        Change {
+            preferences: None,
+            put: vec![],
+            remove: vec![],
+            defaults: None,
+            agents: Some(vec![claude.clone(), claude]),
+        },
     ] {
         let mut current = initial.clone();
         assert_eq!(current.apply(change, 5), Err(rrpc::Error::Malformed));
@@ -85,6 +104,7 @@ fn catalog_resolves_static_direct_and_preflight_entries_uniformly() {
     let empty = preflight_entry(&local, Some("empty"), None, Choices::Ready(ModelCatalog::default()));
     let future = described(AgentKind::Unknown);
     let catalog = Catalog {
+        preferences: None,
         through: Rev::new(3),
         agents: vec![claude.clone(), codex.clone(), antigravity.clone(), future.clone(), future],
         entries: vec![static_claude.clone(), direct.clone(), ambient.clone(), cloud_failed.clone(), empty.clone()],
@@ -140,6 +160,7 @@ fn unavailable_choices_round_trip_and_resolve_as_unavailable() {
         choices,
     };
     let catalog = Catalog {
+        preferences: None,
         through: Rev::new(1),
         agents: vec![antigravity.clone()],
         entries: vec![entry],
@@ -210,4 +231,52 @@ fn an_unknown_sandbox_stays_a_restriction_and_missing_claims_stay_absent() {
 fn a_catalog_cannot_bypass_model_name_checks() {
     let invalid = rrpc::encode("with space").unwrap();
     assert_eq!(rrpc::decode::<ModelName>(&invalid), Err(rrpc::Error::Malformed));
+}
+
+#[test]
+fn a_level_uses_the_current_agents_login_and_the_selected_provider() {
+    use crate::levels::{Level, LevelId, ModelChoice, ModelPreferences};
+
+    let local = ProviderName::from("local");
+    let cloud = ProviderName::from("cloud");
+    let models = Choices::Ready(non_empty_catalog("orchard"));
+    let account = Entry {
+        key: ModelListKey::Direct { agent: AgentKind::Codex, service: ModelService::OpenAi, account: "plan".into() },
+        choices: models.clone(),
+    };
+    let pick = |agent, name| ModelChoice { agent, model: ModelName::named(name), effort: Effort::High };
+    let choices = vec![pick(AgentKind::Codex, "orchard"), pick(AgentKind::Claude, "opus")];
+    let start = LevelId(3);
+    let prefs = ModelPreferences {
+        levels: vec![Level { id: start, choices }],
+        rev: Rev::default(),
+        custom: true,
+        start,
+        speeds: Vec::new(),
+    };
+    let mut catalog = Catalog {
+        through: Rev::new(1),
+        agents: vec![described(AgentKind::Codex), crate::fixtures::claude()],
+        preferences: Some(prefs),
+        entries: vec![
+            account,
+            preflight_entry(&local, None, None, models),
+            Entry {
+                key: ModelListKey::Static { agent: AgentKind::Claude },
+                choices: Choices::Ready(crate::fixtures::claude_models()),
+            },
+        ],
+        defaults: vec![AgentDefault { agent: AgentKind::Codex, login: DefaultLogin::Ambient }],
+    };
+    let mut chat = crate::fixtures::session("chat");
+    chat.agent = AgentKind::Codex;
+    chat.account_source = Some(AccountSource::Hub);
+    chat.account = Some("plan".into());
+    assert_eq!(catalog.resolve_level(start, &cloud, Some(&chat), |_| true).unwrap().agent, AgentKind::Codex);
+    assert_eq!(catalog.resolve_level(start, &cloud, None, |_| true).unwrap().agent, AgentKind::Claude);
+    assert_eq!(catalog.resolve_level(start, &local, None, |_| true).unwrap().agent, AgentKind::Codex);
+    assert_eq!(catalog.resolve_level(start, &local, None, |a| a != AgentKind::Codex).unwrap().agent, AgentKind::Claude);
+    catalog.defaults[0].login = DefaultLogin::Unavailable("expired".into());
+    assert_eq!(catalog.resolve_level(start, &local, None, |_| true).unwrap().agent, AgentKind::Claude);
+    assert!(catalog.resolve_level(start, &local, None, |_| false).is_none());
 }

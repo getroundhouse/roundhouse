@@ -47,7 +47,7 @@ fn a_prompt_the_hub_made_it_with_and_couldnt_send_is_given_back_to_the_dialog_un
 
     let in_the_dialog = made_by_the_hub(false, false).unsent.expect("it wasn't sent");
     let given_back = in_the_dialog.given_back.expect("it's given back");
-    assert!(given_back.in_the_dialog);
+    assert_eq!(given_back.made_of.model, Some(ModelName::named("opus")));
     assert_eq!(given_back.prompt.text, "say:hi");
     assert_eq!(given_back.prompt.files.len(), 1, "the file the dialog had");
     assert_eq!(given_back.coming_back, [on_the_hub()]);

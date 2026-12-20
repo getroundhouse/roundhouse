@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::Effort;
+use super::{Effort, Speed, SpeedInfo};
 use crate::model::ModelName;
 
 /// Reading it never starts a turn.
@@ -14,6 +14,16 @@ pub struct ModelCatalog {
     pub default_model: Option<ModelName>,
 }
 
+impl ModelOffer {
+    pub fn takes_effort(&self, effort: &Effort) -> bool {
+        if self.efforts.is_empty() {
+            *effort == Effort::Unset
+        } else {
+            effort.as_str().is_some() && self.efforts.iter().any(|offered| offered.id() == effort)
+        }
+    }
+}
+
 impl ModelCatalog {
     pub fn initial(&self) -> Option<&ModelOffer> {
         let default = self.default_model.as_ref().and_then(|id| self.offered.iter().find(|offer| offer.model == *id));
@@ -21,7 +31,10 @@ impl ModelCatalog {
     }
 
     pub fn offer(&self, model: &ModelName) -> Option<&ModelOffer> {
-        self.offered.iter().find(|offer| offer.model == *model)
+        self.offered
+            .iter()
+            .find(|offer| offer.model == *model)
+            .or_else(|| self.offered.iter().find(|offer| offer.resolved_model.as_ref() == Some(model)))
     }
 
     pub fn label(&self, model: &ModelName) -> Option<&str> {
@@ -137,23 +150,13 @@ pub struct ModelOffer {
     #[serde(default)]
     #[n(11)]
     pub stage: Stage,
-}
-
-#[rrpc::message(open)]
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum Speed {
-    #[n(1)]
-    Standard,
-    /// Faster, and costs more of the account's limits, as Claude's fast mode and Codex's priority tier do.
-    #[n(2)]
-    Fast,
-    /// Slower, and costs less, as Codex's flex tier does.
-    #[n(3)]
-    Flex,
-    #[serde(other)]
-    #[n(4)]
-    Unknown,
+    /// The version behind an alias at discovery on this login and machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(12)]
+    pub resolved_model: Option<ModelName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(13)]
+    pub speed_info: Option<SpeedInfo>,
 }
 
 #[rrpc::message(open)]

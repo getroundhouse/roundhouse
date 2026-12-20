@@ -132,6 +132,8 @@ async fn read(
             model_provider: None,
             efforts,
             default_effort,
+            resolved_model: None,
+            speed_info: None,
             speeds: Vec::new(),
             inputs: vec![Input::Images],
             context_tokens: None,
