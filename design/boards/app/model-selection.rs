@@ -309,10 +309,16 @@ pub fn model_selection() -> Board {
         defaults(),
         scale_settings(),
         speeds(),
-        decided("2026-12-20, in chat", "B · Keep the model on the same line so a narrow queue still shows as many prompts. Long text gives way first.")
-            .name("Q12 · Models in a narrow queue"),
-        decided("2026-12-20, in chat", "C · Align numbers only when present. A prompt outside the scale keeps the space a level would take.")
-            .name("Q14 · Level placement in the queue"),
+        decided(
+            "2026-12-20, in chat",
+            "B · Keep the model on the same line so a narrow queue still shows as many prompts. Long text gives way first.",
+        )
+        .name("Q12 · Models in a narrow queue"),
+        decided(
+            "2026-12-20, in chat",
+            "C · Align numbers only when present. A prompt outside the scale keeps the space a level would take.",
+        )
+        .name("Q14 · Level placement in the queue"),
         decided(
             "2026-12-16, in Look",
             "C2 · The dark inset track keeps the levels distinct from the model button within one 28-point control.",
