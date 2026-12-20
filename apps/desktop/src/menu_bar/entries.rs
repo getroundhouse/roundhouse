@@ -154,9 +154,7 @@ fn this_macs(this_mac: &ThisMac) -> Vec<Entry> {
                 Managed::Service(update) => {
                     entries.push(Entry::Says(SERVICE.to_string()));
                     entries.extend(update.as_ref().map(|update| match update {
-                        ServiceUpdate::Offered(target) => {
-                            Entry::Does(Choice::Update, format!("Update Hub to {}", target.version))
-                        }
+                        ServiceUpdate::Offered(_) => does(Choice::Update, "Update Hub"),
                         ServiceUpdate::Updating(next) => Entry::Says(format!("Updating to {next}…")),
                     }));
                 }

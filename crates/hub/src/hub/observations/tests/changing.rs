@@ -1,7 +1,7 @@
 use protocol::client::HubNotice;
-use protocol::model::{Observation, ObservationKey, Observed, ReleaseOffer};
+use protocol::model::{Observation, ObservationKey, Observed};
 
-use super::super::ReleaseOffered;
+use super::super::ProviderDeclared;
 use super::super::keepers::Keeper;
 use super::super::kinds::WorkspaceLines;
 use super::seen::{as_of, lines, listed, of_w, told, told_copy};
@@ -138,17 +138,30 @@ async fn what_is_worked_out_again_stays_as_of_its_read_and_is_nothing_where_noth
 async fn an_observation_of_a_kind_read_again_is_as_of_its_last_read_once_no_longer_kept() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let offered = ReleaseOffer { version: Some("1.2.0".into()) };
-    hub.observation_kept_by::<ReleaseOffered>((), Keeper::Hub).await.result().unwrap();
-    hub.observation_read::<ReleaseOffered>((), offered.clone(), 1_000).await.result().unwrap();
-    hub.observation_read::<ReleaseOffered>((), offered.clone(), 2_000).await.result().unwrap();
+    let declaration = super::seen::declaration();
+    hub.observation_kept_by::<ProviderDeclared>("example".into(), Keeper::Hub).await.result().unwrap();
+    hub.observation_read::<ProviderDeclared>("example".into(), declaration.clone(), 1_000).await.result().unwrap();
+    hub.observation_read::<ProviderDeclared>("example".into(), declaration.clone(), 2_000).await.result().unwrap();
     let mut feed = hub.subscribe_feed();
 
-    hub.observation_no_longer_kept_by::<ReleaseOffered>((), Keeper::Hub, now_ms()).await.result().unwrap();
+    hub.observation_no_longer_kept_by::<ProviderDeclared>("example".into(), Keeper::Hub, now_ms())
+        .await
+        .result()
+        .unwrap();
 
     let no_longer = told_copy(&mut feed);
-    let as_of_its_last_read = Observed::AsOf { value: offered, as_of_ms: 2_000 };
-    assert_eq!(no_longer, Observation::ReleaseOffered { offered: as_of_its_last_read, rev: no_longer.rev() });
-    hub.observation_no_longer_kept_by::<ReleaseOffered>((), Keeper::Hub, now_ms()).await.result().unwrap();
+    let as_of_its_last_read = Observed::AsOf { value: declaration, as_of_ms: 2_000 };
+    assert_eq!(
+        no_longer,
+        Observation::ProviderDeclared {
+            name: "example".into(),
+            declaration: as_of_its_last_read,
+            rev: no_longer.rev()
+        }
+    );
+    hub.observation_no_longer_kept_by::<ProviderDeclared>("example".into(), Keeper::Hub, now_ms())
+        .await
+        .result()
+        .unwrap();
     assert_eq!(told(&mut feed), [], "already as of it");
 }

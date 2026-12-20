@@ -50,9 +50,8 @@ pub struct InMemoryHub {
     pub tool_sign_in: ToolSignIn,
     /// `None` for a hub that runs no browser.
     pub browser: Option<HubChrome>,
-    /// The update feed it reads, as a hub installed as a service does, so it's one that updates itself. Nothing starts
-    /// its looks at it, so it's never offered a release, and never downloads one.
-    pub update_feed: Option<UpdateFeed>,
+    /// Service tests supply a feed and an isolated directory for downloads.
+    pub update_feed: Option<(UpdateFeed, PathBuf)>,
     /// Where `provider` and `extra_providers` deliver the workers they start.
     pub dial: InMemoryDial,
     pub files: FilesInMemory,
@@ -120,8 +119,8 @@ impl Hub {
             pairing_host: config.pairing,
             store,
         }));
-        if let Some(feed) = config.update_feed {
-            hub.updates.read_from(feed, config.build.version(), PathBuf::new());
+        if let Some((feed, builds)) = config.update_feed {
+            hub.updates.read_from(feed, config.build.version(), builds);
         }
         hub.publish_providers().await;
         Ok(hub)

@@ -6,7 +6,7 @@ use super::github_kinds::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubRepository, GithubUsername, InstalledOn, RepositoryReach,
     RepositoryUnlinked,
 };
-use super::hub_kinds::{ProviderDeclared, ReleaseOffered};
+use super::hub_kinds::ProviderDeclared;
 use super::kept::{Changed, Said};
 use super::kinds::{
     AccountIdentity, AccountLimits, Kind, ModelCatalog, Referenced, SessionCache, SessionContext, SessionGoal,
@@ -73,7 +73,6 @@ impl Hub {
                 self.seed_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?, read).await
             }
             O::ProviderDeclared { name, declaration, .. } => self.seed_provider(name, declaration).await,
-            O::ReleaseOffered { offered, .. } => self.seed_one::<ReleaseOffered>((), offered).await,
             O::Unknown => Ok(()),
         }
     }
@@ -124,7 +123,6 @@ impl Hub {
                 self.drop_one::<WaitRead>(self.wait_key_for::<WaitRead>(&session_id, wait)?).await
             }
             K::ProviderDeclared { name } => self.seed_provider(name, Observed::NotKnown).await,
-            K::ReleaseOffered => self.drop_one::<ReleaseOffered>(()).await,
             K::Unknown => Ok(()),
         }
     }

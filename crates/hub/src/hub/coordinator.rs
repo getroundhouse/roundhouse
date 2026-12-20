@@ -278,20 +278,12 @@ impl Hub {
     pub(crate) async fn records_list(&self) -> Result<Records, ApiError> {
         let providers = self.provider_records.lock().await;
         let listing = self.model_lists.listed_with(self.blocking(Store::list_records));
-        let listing = self.updates.listed_with(self.terminals.listed_with(listing));
-        let ((((listed, model_lists), terminals), hub_update), observations) =
+        let listing = self.terminals.listed_with(listing);
+        let (((listed, model_lists), terminals), observations) =
             self.observations.listed_with(&Level::Hub, listing).await;
         let listed = listed?;
         let hub_settings = listed.hub_settings.map(|settings| self.as_clients_see(settings));
-        Ok(Records {
-            providers: providers.clone(),
-            terminals,
-            model_lists,
-            hub_update,
-            observations,
-            hub_settings,
-            ..listed
-        })
+        Ok(Records { providers: providers.clone(), terminals, model_lists, observations, hub_settings, ..listed })
     }
 
     pub(crate) async fn workspace(&self, id: &WorkspaceId) -> Result<Workspace, ApiError> {

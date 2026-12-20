@@ -27,7 +27,6 @@ type SevenRule = Arc<dyn Fn(&str) -> Option<hub::SevenAction> + Send + Sync>;
 pub struct WireRules {
     pub asked: Asked,
     pub(super) mask_switches: Arc<std::sync::atomic::AtomicBool>,
-    pub(super) omit_updates: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_providers: Arc<std::sync::atomic::AtomicBool>,
     pub(super) older_tool_servers: Arc<std::sync::atomic::AtomicBool>,
     pub(super) omit_models: Arc<std::sync::atomic::AtomicBool>,
@@ -51,11 +50,6 @@ impl WireRules {
     /// Leave the other settings intact, so Agents can still read account defaults.
     pub fn mask_switches(&self) {
         self.mask_switches.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Exercise the update card without either half of the Client 6 feed.
-    pub fn omit_update_records(&self) {
-        self.omit_updates.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// A hub whose project records include global servers.
@@ -125,6 +119,24 @@ impl WireRules {
         self.seven_rules
             .lock()
             .push(Arc::new(move |name| (name == method).then(|| hub::SevenAction::Reply(bytes.clone()))));
+    }
+
+    /// Hold matching answers on the calling client thread while a replacement connection opens.
+    #[expect(clippy::expect_used, reason = "test helper encoding a known reply")]
+    pub fn hold_seven_replies(&self, method: &'static str, reply: impl rrpc::minicbor::Encode<()>) -> HeldList {
+        let bytes = rrpc::encode(reply).expect("test reply encodes");
+        let gate = HeldList::default();
+        gate.hold();
+        self.held_requests.lock().push(gate.clone());
+        let holding = gate.clone();
+        self.seven_rules.lock().push(Arc::new(move |name| {
+            if name != method || !holding.holds_back() {
+                return None;
+            }
+            crate::runtime::block_on(holding.wait());
+            Some(hub::SevenAction::Reply(bytes.clone()))
+        }));
+        gate
     }
 
     pub(crate) fn intercept_seven(&self, method: &str) -> hub::SevenAction {

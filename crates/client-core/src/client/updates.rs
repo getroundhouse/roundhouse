@@ -1,57 +1,37 @@
 use std::sync::Arc;
+use std::time::Instant;
 
-use protocol::client::updates::{Check, HubUpdatesClient, Reading, UpdateStatus};
-use protocol::model::{Observation, ObservationKey, Observed, Rev};
+use protocol::client::updates::{HubUpdatesClient, UpdateOutcome, UpdateStatus};
+use protocol::client_to_hub::RPC_TIMEOUT;
 
-use crate::records::{HubRecords, Snapshot};
 use crate::{Connection, ListWatch, Result};
 
 impl Connection {
-    /// One finite reading on the same connection that can confirm the release.
-    pub fn update_status(&self) -> Result<UpdateStatus> {
-        if self.application_client().is_some() {
-            return Ok(self.snapshot(|client| HubUpdatesClient::new(client).current().snapshot())?);
+    pub fn update_hub(&self) -> Result<UpdateOutcome> {
+        self.update_hub_until(Instant::now() + RPC_TIMEOUT)
+    }
+
+    pub(crate) fn update_hub_until(&self, deadline: Instant) -> Result<UpdateOutcome> {
+        let client = self.ready_application()?.client(deadline);
+        let call = HubUpdatesClient::new(client).update();
+        let mut attempt = self.inner.lasting.lock().recorder.begin::<UpdateOutcome>(false);
+        let result = call.enqueue().and_then(rrpc::Pending::wait).map_err(crate::ClientError::from);
+        if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
+            attempt.failed(error);
         }
-        // Goes at client protocol 7. Earlier service hubs only publish the record and observation.
-        let mut records = HubRecords::default();
-        records.apply_list(self.records()?);
-        Ok(records.snapshot().updates())
+        result
+    }
+
+    /// One finite reading of the hub's offer and attempt.
+    pub fn update_status(&self) -> Result<UpdateStatus> {
+        Ok(self.snapshot(|client| HubUpdatesClient::new(client).current().snapshot())?)
     }
 }
 
 impl ListWatch<UpdateStatus> {
     /// Never offer an update from a stale connection.
-    pub fn updates(&self, records: &Snapshot) -> Option<Arc<UpdateStatus>> {
-        match self.current() {
-            Ok(Some(status)) if status.fresh => Some(status.value),
-            // Goes at client protocol 7 with the records feed.
-            Err(rrpc::Error::Unsupported) => Some(Arc::new(records.updates())),
-            Ok(_) | Err(_) => None,
-        }
-    }
-}
-
-impl Snapshot {
-    fn updates(&self) -> UpdateStatus {
-        let Some(update) = self.hub_update() else {
-            return UpdateStatus { through: Rev::default(), check: Check::NotChecked, attempt: None };
-        };
-        let at_ms = update.looked_at_ms;
-        let reading = match self.observation(&ObservationKey::ReleaseOffered) {
-            Some(Observation::ReleaseOffered { offered, .. }) => match offered {
-                Observed::Current { value } => Some(Reading { at_ms, version: value.version.clone() }),
-                Observed::AsOf { value, as_of_ms } => {
-                    Some(Reading { at_ms: *as_of_ms, version: value.version.clone() })
-                }
-                Observed::NotKnown | Observed::Unknown => None,
-            },
-            _ => None,
-        };
-        let check = match &update.problem {
-            Some(reason) => Check::Failed { at_ms, reason: reason.clone(), previous: reading },
-            None => Check::Checked(reading.unwrap_or(Reading { at_ms, version: None })),
-        };
-        UpdateStatus { through: update.rev, check, attempt: update.attempt.clone() }
+    pub fn updates(&self) -> Option<Arc<UpdateStatus>> {
+        self.current().ok()?.filter(|status| status.fresh).map(|status| status.value)
     }
 }
 
@@ -63,6 +43,34 @@ mod tests {
     use protocol::client::v7::ClientToHub;
 
     use crate::stand_in_hub::{Does, StandIn};
+
+    #[test]
+    fn a_lost_update_reply_is_never_replayed_or_sent_on_control() {
+        use protocol::client::updates::UpdateOutcome;
+
+        use crate::client::queries::{Peer, control_pipe};
+        use crate::{ClientError, Connection};
+
+        let (client, control) = control_pipe("desktop");
+        assert!(client.update_hub().unwrap_err().is_unsupported());
+        let (send, requests) = flume::unbounded();
+        client.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected read")).unwrap();
+        let send_once = |answer| {
+            let reply = client.start(Connection::update_hub);
+            let call = requests.recv_timeout(protocol::client_to_hub::RPC_TIMEOUT).unwrap();
+            assert_eq!(call.request.method.name, "HubUpdates.update");
+            call.respond.send(answer).unwrap();
+            reply.wait()
+        };
+
+        assert!(matches!(send_once(Err(rrpc::Error::Disconnected)), Err(ClientError::Disconnected)));
+        assert!(requests.is_empty());
+        assert!(send_once(Err(rrpc::Error::Unsupported)).unwrap_err().is_unsupported());
+        let retry = UpdateOutcome::Updating { to: "1.2.4".into() };
+        assert_eq!(send_once(rrpc::encode(&retry)).unwrap(), retry);
+        assert!(requests.is_empty());
+        assert!(control.try_iter().all(|call| matches!(call, ClientRequest::Hello(_))));
+    }
 
     struct Refused;
 

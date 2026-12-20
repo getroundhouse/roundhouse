@@ -22,17 +22,6 @@ pub struct HubShutdownIfIdle;
 #[derive(Clone, Copy, Debug)]
 pub struct HubRestart;
 
-/// `version` is the release the hub's [`HubUpdate`] says, so it takes the one the client showed. The hub answers once
-/// it has taken the request, then downloads, checks and restarts on the release, which stops no agent whose worker
-/// outlives the hub. A hub that doesn't read the feed refuses with `InvalidRequest`, and another version, or a request
-/// while it's updating, is refused with `Conflict`. *Unconfirmed.*
-///
-/// [`HubUpdate`]: crate::model::HubUpdate
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct HubUpdateTo {
-    pub version: String,
-}
-
 /// Goes at client protocol 8. Clients on 6 report activity on the JSON control stream.
 ///
 /// Whether someone could be working in the client that sent it, which holds back a hub that updates itself. A

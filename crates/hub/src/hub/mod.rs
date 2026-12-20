@@ -98,9 +98,8 @@ pub(crate) use dirs::HubDirs;
 pub use in_memory::{FilesInMemory, InMemoryHub};
 #[cfg(test)]
 pub(crate) use observations::{
-    AccountIdentity, ProviderDeclared, Referenced, ReleaseOffered, WaitKey, WaitRead, WorkspaceBranches,
-    WorkspaceChanges, WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
-    WorkspaceWorkerBuild,
+    AccountIdentity, ProviderDeclared, Referenced, WaitKey, WaitRead, WorkspaceBranches, WorkspaceChanges,
+    WorkspaceLines, WorkspacePullRequest, WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
 };
 pub(crate) use observations::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,

@@ -47,8 +47,8 @@ impl Cmd {
 pub(crate) enum HubCmd {
     Status,
     Stop,
-    /// Update a hub installed as a service to the release `hub status` says it would update to. It downloads it, checks
-    /// it, and restarts on it, and agents at work keep running.
+    /// Ask a hub installed as a service to update to the newest release it can use on its channel.
+    /// If an update is already in progress, the hub continues with the release it started downloading.
     Update,
     /// Make this build's hub a service that starts at boot, with nobody logged in, and start it. Run it as an
     /// administrator, with sudo. It keeps a copy of this build for every user of the machine, and puts `roundhouse` on

@@ -6,7 +6,7 @@ use super::github_kinds::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
     RepositoryReach, RepositoryUnlinked,
 };
-use super::hub_kinds::{ProviderDeclared, ProviderImages, ReleaseOffered};
+use super::hub_kinds::{ProviderDeclared, ProviderImages};
 use super::keepers::Keeper;
 use super::kept::{Changed, Step, Table};
 use super::kinds::{
@@ -47,7 +47,6 @@ pub(crate) struct Tables {
     pub(super) wait_read: Table<WaitRead>,
     pub(super) provider_declared: Table<ProviderDeclared>,
     pub(super) provider_images: Table<ProviderImages>,
-    pub(super) release_offered: Table<ReleaseOffered>,
     pub(super) child_worktree_branches: Table<ChildWorktreeBranches>,
     pub(super) github_profile: Table<GithubProfile>,
 }
@@ -129,7 +128,7 @@ impl<K: Kind> AnyTable for Table<K> {
 
 impl Tables {
     /// Each kind's table, the one list of every kind the store keeps.
-    pub(super) fn each(&mut self) -> [&mut dyn AnyTable; 30] {
+    pub(super) fn each(&mut self) -> [&mut dyn AnyTable; 29] {
         macro_rules! each {
             ($($field:ident),+ $(,)?) => {{
                 let Tables { $($field),+ } = self;
@@ -164,7 +163,6 @@ impl Tables {
             wait_read,
             provider_declared,
             provider_images,
-            release_offered,
             child_worktree_branches,
             github_profile,
         )

@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use protocol::client::listed::ProposalListing;
 use protocol::model::{
-    Account, AccountId, DiffComment, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey, NewWorkspaceDraft,
-    OpenQuestion, Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId,
-    Session, SessionId, StartedBy, Subagent, SubagentId, Terminal, ToolServer, ToolUseId, Workspace, WorkspaceId,
+    Account, AccountId, DiffComment, HubSettings, MessageId, ModelList, ModelListKey, NewWorkspaceDraft, OpenQuestion,
+    Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId, Session, SessionId,
+    StartedBy, Subagent, SubagentId, Terminal, ToolServer, ToolUseId, Workspace, WorkspaceId,
 };
 
 use super::super::Taken;
@@ -43,7 +43,6 @@ pub(in super::super) struct Listed {
     pub(super) accounts: HashMap<AccountId, Account>,
     pub(super) model_lists: HashMap<ModelListKey, ModelList>,
     pub(super) hub_settings: Option<HubSettings>,
-    pub(super) hub_update: Option<HubUpdate>,
     pub(super) new_workspace_draft: Option<NewWorkspaceDraft>,
     pub(super) github: GithubListed,
     pub(super) tool_servers: Vec<ToolServer>,
@@ -93,7 +92,6 @@ impl Listed {
                     its.push((comment.clone(), taken));
                 }
                 Record::HubSettings(settings) => listed.hub_settings = Some(settings.clone()),
-                Record::HubUpdate(update) => listed.hub_update = Some(update.clone()),
                 Record::Account(account) => {
                     listed.accounts.insert(account.id.clone(), account.clone());
                 }
@@ -233,11 +231,6 @@ impl Snapshot {
     /// `None` until they've arrived.
     pub fn hub_settings(&self) -> Option<&HubSettings> {
         self.records.hub_settings.as_ref()
-    }
-
-    /// `None` until it's arrived, and for good from a hub that doesn't read the update feed.
-    pub fn hub_update(&self) -> Option<&HubUpdate> {
-        self.records.hub_update.as_ref()
     }
 
     /// `None` until it's arrived.

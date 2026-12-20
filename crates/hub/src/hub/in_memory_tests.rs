@@ -11,10 +11,10 @@ use protocol::client::{ClientFrame, ClientRequest, ErrorCode};
 use protocol::model::{
     Account, AccountId, AgentKind, AttachmentId, ByteRange, DeviceId, GhLogin, GhLoginWorks, GithubAccount,
     GithubAccountId, GithubApp, GithubAppId, GithubLoginKind, GithubRepositoryName, GithubSettings, GithubSignIn,
-    GithubSignInId, GithubSignInStatus, GithubUserId, GithubUserNumber, HeldGithubLogin, HeldLogin, HubUpdate, Issue,
-    IssueNumber, IssueState, IssueSummary, Level, LineCounts, ModelList, ModelListKey, ModelLookup, Observation,
-    ObservationKey, Observed, ProjectId, ProviderName, Read, Reference, Reserve, Rev, SessionId, SshLogin, ToolServer,
-    ToolServerAuth, ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl, WorkspaceId,
+    GithubSignInId, GithubSignInStatus, GithubUserId, GithubUserNumber, HeldGithubLogin, HeldLogin, Issue, IssueNumber,
+    IssueState, IssueSummary, Level, LineCounts, ModelList, ModelListKey, ModelLookup, Observation, ObservationKey,
+    Observed, ProjectId, ProviderName, Read, Reference, Reserve, Rev, SessionId, SshLogin, ToolServer, ToolServerAuth,
+    ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl, WorkspaceId,
 };
 use protocol::pairing::{PairingCode, PairingLink};
 use protocol::worker::{ArchivedBranch, ArchivedBundle, ArchivedGit};
@@ -255,9 +255,6 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
     )
     .await
     .unwrap();
-    hub.seed_hub_update(HubUpdate { looked_at_ms: pinned, problem: None, attempt: None, rev: Rev::default() })
-        .await
-        .unwrap();
 
     let repo = GithubRepositoryName::named("getroundhouse/roundhouse");
     let number = IssueNumber::try_from(9).unwrap();
@@ -265,7 +262,6 @@ async fn in_memory_seeding_observations_model_lists_updates_and_github_cache() {
 
     let records = hub.records_list().await.unwrap();
     assert_eq!(records.model_lists.len(), 1);
-    assert!(records.hub_update.is_some());
     assert!(records.observations.iter().any(|o| matches!(o, Observation::WorkspaceLines { .. })));
     assert!(records.observations.iter().any(|o| matches!(o, Observation::ModelCatalog { .. })));
 

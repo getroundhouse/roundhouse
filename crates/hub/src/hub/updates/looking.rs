@@ -1,31 +1,24 @@
-use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use protocol::client::updates::{Check, Reading, UpdateStatus};
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{HubUpdate, ReleaseOffer, Rev, UpdateAttempt, WorkerTarget};
+use protocol::client::updates::{Check, Reading, UpdateAttempt, UpdateOutcome, UpdateStatus};
+use protocol::model::{Rev, WorkerTarget};
 use providers::WorkerBinary;
-use tokio::sync::{Mutex as AsyncMutex, watch};
+use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 use tracing::{info, warn};
 use update_feed::Archive;
 
 use super::reading::{UpdateFeed, read};
 use crate::hub::Hub;
-use crate::hub::observations::{Keeper, ReleaseOffered};
-use crate::store::Store;
 
 /// How long the hub waits to read a feed again whose signature didn't match, as one being published can be, as the
 /// app waits.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
 
 pub(crate) struct Updates {
-    /// Held while what was found changes and takes its revision, and while every record is listed, so a list of
-    /// records has what was found as of the revision it takes in.
-    changing: AsyncMutex<()>,
     found: Mutex<Found>,
     changed: watch::Sender<()>,
     source: OnceLock<Source>,
@@ -68,30 +61,18 @@ impl Source {
     }
 }
 
-#[derive(Clone)]
 pub(super) struct Found {
+    automatic: bool,
     status: UpdateStatus,
     /// The archive for the last successful reading. Only the hub needs it.
     archive: Option<Archive>,
 }
 
-impl Found {
-    // Goes at client protocol 8. Clients on 6 read the offer separately.
-    fn record(&self) -> Option<HubUpdate> {
-        let (looked_at_ms, problem) = match &self.status.check {
-            Check::NotManaged | Check::NotChecked => return None,
-            Check::Checked(reading) => (reading.at_ms, None),
-            Check::Failed { at_ms, reason, .. } => (*at_ms, Some(reason.clone())),
-        };
-        Some(HubUpdate { looked_at_ms, problem, attempt: self.status.attempt.clone(), rev: self.status.through })
-    }
-}
-
 impl Updates {
     pub(crate) fn new() -> Self {
         Self {
-            changing: AsyncMutex::new(()),
             found: Mutex::new(Found {
+                automatic: false,
                 status: UpdateStatus { check: Check::NotManaged, through: Rev::default(), attempt: None },
                 archive: None,
             }),
@@ -115,10 +96,19 @@ impl Updates {
         self.changed.receiver_count()
     }
 
-    pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Option<HubUpdate>) {
-        let _changing = self.changing.lock().await;
-        let listed = list.await;
-        (listed, self.found.lock().record())
+    pub(crate) fn automatic(&self, enabled: bool) {
+        self.found.lock().automatic = enabled;
+    }
+
+    pub(super) fn change<T>(&self, change: impl FnOnce(&mut Found) -> T) -> T {
+        let mut found = self.found.lock();
+        let before = found.status.clone();
+        let result = change(&mut found);
+        if before != found.status {
+            found.status.through = Rev::new(before.through.get() + 1);
+            self.changed.send_replace(());
+        }
+        result
     }
 
     /// Only the first feed given is kept.
@@ -136,10 +126,6 @@ impl Updates {
 
     pub(super) fn source(&self) -> Option<&Source> {
         self.source.get()
-    }
-
-    pub(super) fn failed_to_update_to(&self, version: &str) -> bool {
-        matches!(&self.found.lock().status.attempt, Some(UpdateAttempt::Failed { to, .. }) if to == version)
     }
 }
 
@@ -165,79 +151,28 @@ impl Hub {
             .await
             .unwrap_or_else(|e| Err(format!("reading the update feed stopped: {e}")));
         let at_ms = self.now_ms();
-        self.release_offered(&read, at_ms).await;
-        let recorded = self
-            .change_update(|found| {
-                found.read(read, at_ms);
-                Ok(())
-            })
-            .await;
-        if let Err(e) = recorded {
-            warn!(name: "update.unrecorded", error = e.message, "Couldn't record what the update feed says");
-        }
+        self.updates.change(|found| found.read(read, at_ms));
         self.updates.clients.look_again();
     }
 
-    /// Clients on 6 and update admission read this observation independently.
-    async fn release_offered(&self, read: &Result<Option<(String, Archive)>, String>, at_ms: i64) {
-        match read {
-            Ok(newer) => {
-                let offered = ReleaseOffer { version: newer.as_ref().map(|(version, _)| version.clone()) };
-                if self.observation_kept_by::<ReleaseOffered>((), Keeper::Hub).await.result().is_ok() {
-                    self.observation_read::<ReleaseOffered>((), offered, at_ms).await;
-                }
-            }
-            Err(_) => {
-                self.observation_no_longer_kept_by::<ReleaseOffered>((), Keeper::Hub, at_ms).await;
-            }
-        }
-    }
-
-    /// `change` refuses by giving an error, which changes nothing.
-    pub(super) async fn change_update<T>(
-        &self,
-        change: impl FnOnce(&mut Found) -> Result<T, ApiError>,
-    ) -> Result<T, ApiError> {
-        let _changing = self.updates.changing.lock().await;
-        let mut next = self.updates.found.lock().clone();
-        let outcome = change(&mut next)?;
-        if next.status == self.updates.found.lock().status {
-            // A replacement archive for the same reading changes no public field.
-            *self.updates.found.lock() = next;
-            return Ok(outcome);
-        }
-        next.status.through = self.blocking(Store::next_rev).await?;
-        let record = next.record();
-        *self.updates.found.lock() = next;
-        self.updates.changed.send_replace(());
-        if let Some(record) = record {
-            self.notify(HubNotice::HubUpdate(record));
-        }
-        Ok(outcome)
-    }
-
     #[cfg(any(test, feature = "testing"))]
-    pub async fn seed_hub_update(&self, update: HubUpdate) -> Result<(), ApiError> {
-        self.change_update(|now| {
-            let at_ms = update.looked_at_ms;
-            now.status.check = if let Some(reason) = update.problem {
-                Check::Failed { at_ms, reason, previous: now.status.check.last_reading().cloned() }
-            } else {
-                let version = self.observations.value_of::<ReleaseOffered>(&()).and_then(|o| o.version);
-                Check::Checked(Reading { at_ms, version })
-            };
-            now.archive = None;
-            now.status.attempt = update.attempt;
-            Ok(())
-        })
-        .await
+    pub fn seed_hub_update(&self, check: Check, attempt: Option<UpdateAttempt>) {
+        self.updates.change(|now| {
+            now.status.check = check;
+            // Exercise admission, then fail checksum validation before any network or placement work.
+            now.archive = now.status.check.offered().map(|_| Archive {
+                file_name: "test.tar.gz".into(),
+                size: 1,
+                sha256: "invalid".into(),
+            });
+            now.status.attempt = attempt;
+        });
     }
 }
 
-/// `UnderWay` is what a request sent again after its reply was lost finds.
 pub(super) enum Starting {
     Starts { version: String, archive: Archive },
-    UnderWay,
+    Answer(UpdateOutcome),
 }
 
 impl Found {
@@ -255,35 +190,34 @@ impl Found {
         };
     }
 
-    pub(super) fn start_updating(
-        &mut self,
-        version: &str,
-        offered: Option<&ReleaseOffer>,
-    ) -> Result<Starting, ApiError> {
-        let refused = |why: String| ApiError::new(ErrorCode::Conflict, why);
-        match &self.status.attempt {
-            Some(UpdateAttempt::UnderWay { to }) if to == version => return Ok(Starting::UnderWay),
-            Some(UpdateAttempt::UnderWay { to }) => {
-                return Err(refused(format!("the hub is already updating to {to}")));
-            }
-            Some(UpdateAttempt::Failed { .. } | UpdateAttempt::Unknown) | None => {}
+    pub(super) fn latest(&mut self) -> Starting {
+        if let Some(UpdateAttempt::UnderWay { to }) = &self.status.attempt {
+            return Starting::Answer(UpdateOutcome::Updating { to: to.clone() });
         }
-        let found = match offered.map(|offered| offered.version.as_deref()) {
-            None => return Err(refused("the hub hasn't read the update feed yet".to_owned())),
-            Some(None) => {
-                return Err(refused(format!("the hub has found no newer release it can update to, such as {version}")));
+        if let Some(version) = self.status.check.offered() {
+            let Some(archive) = self.archive.clone() else {
+                return Starting::Answer(UpdateOutcome::Unavailable {
+                    reason: "the hub has no download for this release".into(),
+                });
+            };
+            let version = version.to_owned();
+            self.status.attempt = Some(UpdateAttempt::UnderWay { to: version.clone() });
+            return Starting::Starts { version, archive };
+        }
+        Starting::Answer(match &self.status.check {
+            Check::Checked(_) => UpdateOutcome::Current,
+            Check::Failed { reason, .. } => UpdateOutcome::Unavailable { reason: reason.clone() },
+            Check::NotChecked | Check::NotManaged => {
+                UpdateOutcome::Unavailable { reason: "the hub hasn't read the update feed yet".into() }
             }
-            Some(Some(found)) if found != version => {
-                return Err(refused(format!("the hub would update to {found}, not {version}")));
-            }
-            Some(Some(found)) => found,
-        };
-        // Kept just after the release it's of, as the read that found both is recorded.
-        let Some(archive) = self.archive.clone().filter(|_| self.status.check.offered() == Some(found)) else {
-            return Err(refused("the hub is still taking in what the update feed offers".to_owned()));
-        };
-        self.status.attempt = Some(UpdateAttempt::UnderWay { to: found.to_owned() });
-        Ok(Starting::Starts { version: found.to_owned(), archive })
+        })
+    }
+
+    pub(super) fn should_update(&self) -> bool {
+        self.automatic
+            && self.status.check.offered().is_some_and(
+                |version| !matches!(&self.status.attempt, Some(UpdateAttempt::Failed { to, .. }) if to == version),
+            )
     }
 
     pub(super) fn failed(&mut self, why: String) {

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Account, AccountId, ApprovalId, CommentId, ConfiguredProvider, DiffComment, GithubAccount, GithubAccountId,
-    GithubApp, GithubAppId, GithubSignIn, GithubSignInId, HubSettings, HubUpdate, MessageId, ModelList, ModelListKey,
+    GithubApp, GithubAppId, GithubSignIn, GithubSignInId, HubSettings, MessageId, ModelList, ModelListKey,
     NewWorkspaceDraft, Observation, OpenQuestion, Project, ProjectId, Proposal, ProposalId, ProviderName, ReplyHeard,
     Repository, RepositoryId, Rev, Session, SessionId, Subagent, SubagentId, Terminal, TerminalId, ToolServer,
     ToolServerId, Workspace, WorkspaceId,
@@ -61,8 +61,6 @@ pub enum RecordKey {
         name: ProviderName,
     },
     ModelList(ModelListKey),
-    /// Never removed, so this isn't sent.
-    HubUpdate,
     /// Never removed while its chat is there, so this isn't sent.
     Proposal {
         id: ProposalId,
@@ -99,7 +97,6 @@ pub enum Record {
     Terminal(Terminal),
     Provider(ConfiguredProvider),
     ModelList(ModelList),
-    HubUpdate(HubUpdate),
     Proposal(Proposal),
     OpenQuestion(OpenQuestion),
     ReplyHeard(ReplyHeard),
@@ -126,7 +123,6 @@ impl Record {
             Record::Terminal(terminal) => RecordKey::Terminal { id: terminal.id.clone() },
             Record::Provider(p) => RecordKey::Provider { name: p.name.clone() },
             Record::ModelList(list) => RecordKey::ModelList(list.key.clone()),
-            Record::HubUpdate(_) => RecordKey::HubUpdate,
             Record::Proposal(proposal) => RecordKey::Proposal { id: proposal.id.clone() },
             Record::OpenQuestion(q) => {
                 RecordKey::OpenQuestion { session_id: q.session_id.clone(), question_id: q.question_id.clone() }
@@ -155,7 +151,6 @@ impl Record {
             Record::Terminal(terminal) => terminal.rev,
             Record::Provider(p) => p.rev,
             Record::ModelList(list) => list.rev,
-            Record::HubUpdate(update) => update.rev,
             Record::Proposal(proposal) => proposal.rev,
             Record::OpenQuestion(q) => q.rev,
             Record::ReplyHeard(heard) => heard.rev,
@@ -194,9 +189,6 @@ pub struct Records {
     pub providers: Vec<ConfiguredProvider>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_lists: Vec<ModelList>,
-    /// `None` but from a hub installed as a service, once it has read the feed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hub_update: Option<HubUpdate>,
     /// Only those at the hub's own level, so one of another level missing from it isn't gone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observations: Vec<Observation>,
@@ -224,7 +216,6 @@ impl Records {
             terminals,
             providers,
             model_lists,
-            hub_update,
             observations: _,
             rev: _,
         } = self;
@@ -242,8 +233,7 @@ impl Records {
         let records = records.chain(tool_servers.into_iter().map(Record::ToolServer));
         let records = records.chain(terminals.into_iter().map(Record::Terminal));
         let records = records.chain(providers.into_iter().map(Record::Provider));
-        let records = records.chain(model_lists.into_iter().map(Record::ModelList));
-        records.chain(hub_update.into_iter().map(Record::HubUpdate))
+        records.chain(model_lists.into_iter().map(Record::ModelList))
     }
 }
 

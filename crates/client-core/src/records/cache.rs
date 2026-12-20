@@ -104,7 +104,6 @@ impl HubRecords {
             | Record::Session(_)
             | Record::Comment(_)
             | Record::HubSettings(_)
-            | Record::HubUpdate(_)
             | Record::Account(_)
             | Record::NewWorkspaceDraft(_)
             | Record::GithubAccount(_)
@@ -150,7 +149,6 @@ impl HubRecords {
             | RecordKey::Terminal { .. }
             | RecordKey::Provider { .. }
             | RecordKey::ModelList(_)
-            | RecordKey::HubUpdate
             | RecordKey::Unknown) => {
                 let changed = self.records.remove(listed, rev, &mut self.taken);
                 if changed {

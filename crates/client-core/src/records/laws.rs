@@ -3,7 +3,7 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::test_runner::{Config, RngSeed};
 use protocol::model::{
-    Account, HubSettings, HubUpdate, NewWorkspaceDraft, Record, Session, SessionId, Title, ToolServer, ToolServerName,
+    Account, HubSettings, NewWorkspaceDraft, Record, Session, SessionId, Title, ToolServer, ToolServerName,
 };
 
 use super::*;
@@ -147,18 +147,8 @@ struct Kind {
     shown: fn(&HubRecords, &RecordKey) -> Option<Record>,
 }
 
-fn kinds() -> [Kind; 5] {
+fn kinds() -> [Kind; 4] {
     [
-        Kind {
-            name: "what a hub found in the update feed",
-            copy: |version, rev| {
-                let looked_at_ms = i64::from(version);
-                let update = HubUpdate { looked_at_ms, problem: None, attempt: None, rev: Rev::new(rev) };
-                Record::HubUpdate(update)
-            },
-            other: None,
-            shown: |held, _| held.snapshot().hub_update().cloned().map(Record::HubUpdate),
-        },
         Kind {
             name: "a hub's settings",
             copy: |version, rev| Record::HubSettings(settings(version == 2, rev)),
@@ -202,7 +192,6 @@ fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
             Record::Session(session) => list.sessions.push(session),
             Record::Comment(comment) => list.comments.push(comment),
             Record::HubSettings(settings) => list.hub_settings = Some(settings),
-            Record::HubUpdate(update) => list.hub_update = Some(update),
             Record::Account(account) => list.accounts.push(account),
             Record::NewWorkspaceDraft(draft) => list.new_workspace_draft = Some(draft),
             Record::GithubAccount(account) => list.github_accounts.push(account),

@@ -30,8 +30,7 @@ impl HubNotice {
                 | RecordKey::ToolServer { .. }
                 | RecordKey::Terminal { .. }
                 | RecordKey::Provider { .. }
-                | RecordKey::ModelList(_)
-                | RecordKey::HubUpdate => Some(Level::Hub),
+                | RecordKey::ModelList(_) => Some(Level::Hub),
             },
             HubNotice::Observation(observation) => observation.key().level(),
             HubNotice::ObservationRemoved { observation, .. } => observation.level(),
@@ -49,8 +48,7 @@ impl HubNotice {
             | HubNotice::ToolServer(_)
             | HubNotice::Terminal(_)
             | HubNotice::Provider(_)
-            | HubNotice::ModelList(_)
-            | HubNotice::HubUpdate(_) => Some(Level::Hub),
+            | HubNotice::ModelList(_) => Some(Level::Hub),
             HubNotice::Resync | HubNotice::Unknown => None,
         }
     }

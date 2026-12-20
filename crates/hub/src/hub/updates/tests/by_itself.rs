@@ -4,18 +4,12 @@ use std::task::{Context, Waker};
 use std::time::Duration;
 
 use fetching::serving::Reply;
-use protocol::client::HubNotice;
-use protocol::model::{HubUpdate, UpdateAttempt};
+use protocol::client::updates::UpdateStatus;
 
-use super::looking::listed;
-use super::updating::{failed, found_update, reading_update, told, under_way, updating_itself};
+use super::updating::{failed, found_update, reading_update, start, told, under_way, updating_itself};
 use crate::hub::Hub;
 
-async fn attempt(hub: &Hub) -> Option<UpdateAttempt> {
-    listed(hub).await.and_then(|update| update.attempt)
-}
-
-fn started(update: &HubUpdate) -> bool {
+fn started(update: &UpdateStatus) -> bool {
     update.attempt == Some(under_way())
 }
 
@@ -33,13 +27,12 @@ async fn a_hub_nobody_is_using_updates_itself_as_a_look_finds_a_release() {
     let archive = archive_bytes();
     let (held, release) = Reply::file(archive.clone()).held_after(1);
     let (hub, source) = reading_update(dir.path(), &archive, held);
-    let mut notices = hub.subscribe_feed();
     let keeping = waiting(&hub);
 
     hub.look_for_update(&source, Duration::ZERO).await;
     let keeping = tokio::spawn(keeping);
 
-    told(&mut notices, started).await;
+    told(&hub, started).await;
     release.now();
     keeping.abort();
 }
@@ -52,15 +45,14 @@ async fn a_hub_nobody_is_using_updates_itself_as_its_turned_back_on() {
     let (held, release) = Reply::file(archive.clone()).held_after(1);
     let (hub, source) = reading_update(dir.path(), &archive, held);
     hub.hub_configure(updating_itself(false)).await.unwrap();
-    let mut notices = hub.subscribe_feed();
     let keeping = waiting(&hub);
     hub.look_for_update(&source, Duration::ZERO).await;
     let keeping = tokio::spawn(keeping);
-    let while_off = tokio::time::timeout(Duration::from_millis(300), told(&mut notices, started)).await;
+    let while_off = tokio::time::timeout(Duration::from_millis(300), told(&hub, started)).await;
 
     hub.hub_configure(updating_itself(true)).await.unwrap();
 
-    told(&mut notices, started).await;
+    told(&hub, started).await;
     release.now();
     keeping.abort();
     assert!(while_off.is_err(), "it updated while it was off");
@@ -75,19 +67,21 @@ async fn a_hub_updates_itself_only_while_no_client_is_in_use_and_its_set_to() {
     let (hub, _) = found_update(dir.path(), &archive, held).await;
     let client = hub.updates.clients.connection();
 
-    hub.update_if_unused().await;
-    let while_in_use = attempt(&hub).await;
+    hub.update_if_unused();
+    let while_in_use = hub.updates.current().attempt;
     hub.hub_configure(updating_itself(false)).await.unwrap();
     client.set(false);
-    hub.update_if_unused().await;
-    let while_off = attempt(&hub).await;
+    hub.update_if_unused();
+    let while_off = hub.updates.current().attempt;
     hub.hub_configure(updating_itself(true)).await.unwrap();
-    hub.update_if_unused().await;
-    let once_on = attempt(&hub).await;
+    hub.update_if_unused();
+    let once_on = hub.updates.current();
+    start(&hub).await;
+    assert_eq!(hub.updates.current(), once_on, "the manual request joined the automatic download");
     release.now();
 
     assert_eq!((while_in_use, while_off), (None, None));
-    assert_eq!(once_on, Some(under_way()));
+    assert_eq!(once_on.attempt, Some(under_way()));
 }
 
 #[tokio::test]
@@ -97,14 +91,13 @@ async fn a_hub_updates_itself_as_the_last_client_in_use_stops_being() {
     let (held, release) = Reply::file(archive.clone()).held_after(1);
     let (hub, _) = found_update(dir.path(), &archive, held).await;
     let (said_not, went) = (hub.updates.clients.connection(), hub.updates.clients.connection());
-    let mut notices = hub.subscribe_feed();
     let keeping = tokio::spawn(Arc::clone(&hub).keep_updating_by_itself());
 
     said_not.set(false);
-    let while_one_is = tokio::time::timeout(Duration::from_millis(300), told(&mut notices, |_| true)).await;
+    let while_one_is = tokio::time::timeout(Duration::from_millis(300), told(&hub, started)).await;
     went.end();
 
-    let updating = told(&mut notices, |_| true).await;
+    let updating = told(&hub, started).await;
     release.now();
     keeping.abort();
     assert!(while_one_is.is_err(), "it updated with a client in use");
@@ -119,17 +112,13 @@ async fn a_hub_doesnt_try_again_by_itself_a_release_it_failed_to_update_to() {
     let mut tampered = archive.clone();
     tampered[0] ^= 0xff;
     let (hub, _) = found_update(dir.path(), &archive, Reply::file(tampered)).await;
-    let mut notices = hub.subscribe_feed();
 
-    hub.update_if_unused().await;
-    told(&mut notices, failed).await;
-    hub.update_if_unused().await;
-
-    // An update says it's under way before the call that starts it returns.
-    let mut since = std::iter::from_fn(|| notices.try_recv().ok());
-    let again = since.any(|notice| matches!(&*notice, HubNotice::HubUpdate(update) if started(update)));
-    assert!(!again, "it tried again");
-    hub.update_to("0.1.9".into()).await.expect("a client tries again");
+    hub.update_if_unused();
+    let failure = told(&hub, failed).await;
+    hub.update_if_unused();
+    assert_eq!(hub.updates.current(), failure);
+    start(&hub).await;
+    told(&hub, failed).await;
 }
 
 /// Any archive the feed describes, since these never get as far as placing it.

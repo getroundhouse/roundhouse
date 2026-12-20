@@ -19,7 +19,6 @@ mod git;
 mod github_account;
 mod heard_limits;
 mod hub_settings;
-mod hub_update;
 mod interaction;
 mod level;
 mod model_list;
@@ -83,7 +82,6 @@ pub use github_account::{
 };
 pub use heard_limits::HeardLimits;
 pub use hub_settings::{AccountDefault, CloneSettings, GithubSettings, HubSettings, HubSettingsChange};
-pub use hub_update::{HubUpdate, UpdateAttempt};
 pub use interaction::{Interaction, InteractionMode};
 pub use level::Level;
 pub use model_list::{CliVersion, ModelList, ModelListKey, ModelLookup, ModelService};
@@ -91,7 +89,7 @@ pub use model_name::{ModelName, ModelNameError};
 pub use observation::{
     AccountIdentity, ConversationCache, GithubAppSaid, GithubRepositorySaid, IssueSaid, Observation, ObservationKey,
     Observed, OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, PullRequestSaid,
-    ReferenceSaid, ReleaseOffer, WaitRead,
+    ReferenceSaid, WaitRead,
 };
 pub use prompt_line::{PromptLine, SettledAt, Settlement};
 pub use proposal::{

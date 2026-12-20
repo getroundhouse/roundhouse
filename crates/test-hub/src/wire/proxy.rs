@@ -164,9 +164,6 @@ fn handle_hub_line(
     if rules.mask_switches.load(Ordering::Relaxed) {
         mask_switches(&mut frame);
     }
-    if rules.omit_updates.load(Ordering::Relaxed) && omit_update(&mut frame) {
-        return true;
-    }
     if rules.omit_providers.load(Ordering::Relaxed) && omit_provider(&mut frame) {
         return true;
     }
@@ -237,26 +234,6 @@ fn mask_switches(frame: &mut HubFrame) {
         s.codex_apps_on = None;
         s.allow_asked_in_full_access = None;
     }
-}
-
-fn omit_update(frame: &mut HubFrame) -> bool {
-    use protocol::client::HubNotice;
-    use protocol::model::{Observation, ObservationKey, RecordKey};
-
-    if let HubFrame::Listed { listed: Listed::Hub(records), .. } = frame {
-        records.hub_update = None;
-        records.observations.retain(|o| !matches!(o, Observation::ReleaseOffered { .. }));
-    }
-    matches!(
-        frame,
-        HubFrame::Notice {
-            notice: HubNotice::HubUpdate(_)
-                | HubNotice::Removed { record: RecordKey::HubUpdate, .. }
-                | HubNotice::Observation(Observation::ReleaseOffered { .. })
-                | HubNotice::ObservationRemoved { observation: ObservationKey::ReleaseOffered, .. },
-            ..
-        }
-    )
 }
 
 fn omit_provider(frame: &mut HubFrame) -> bool {

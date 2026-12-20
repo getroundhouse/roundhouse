@@ -1,11 +1,35 @@
 //! A service hub's latest feed check and its current or last failed update.
 
-use crate::model::{Rev, UpdateAttempt};
+use crate::client_to_hub::RPC_TIMEOUT;
+use crate::model::Rev;
 
 #[rrpc::service]
 pub trait HubUpdates {
     #[subscription]
     fn current() -> State<UpdateStatus, UpdateStatus>;
+
+    /// Join the running attempt or start the latest eligible release on this hub's channel.
+    #[rpc(timeout = RPC_TIMEOUT)]
+    fn update() -> Command<UpdateOutcome>;
+}
+
+/// Admission says nothing about placement or restart.
+#[must_use]
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateOutcome {
+    #[n(1)]
+    Updating {
+        #[n(1)]
+        to: String,
+    },
+    #[n(2)]
+    Current,
+    #[n(3)]
+    Unavailable {
+        #[n(1)]
+        reason: String,
+    },
 }
 
 /// Both the check and the attempt last only for this hub process.
@@ -51,6 +75,28 @@ pub struct Reading {
     pub version: Option<String>,
 }
 
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateAttempt {
+    /// Downloading, checking and placing `to`, after which the hub restarts on it.
+    #[n(1)]
+    UnderWay {
+        #[n(1)]
+        to: String,
+    },
+    /// It left the hub as it was, to try again.
+    #[n(2)]
+    Failed {
+        #[n(1)]
+        to: String,
+        #[n(2)]
+        why: String,
+    },
+    /// A client shows it as none.
+    #[n(3)]
+    Unknown,
+}
+
 impl Check {
     pub fn last_reading(&self) -> Option<&Reading> {
         match self {
@@ -60,7 +106,7 @@ impl Check {
         }
     }
 
-    /// For display and confirmation. Only the hub can accept the requested release.
+    /// For display. The hub chooses the release when it accepts the request.
     pub fn offered(&self) -> Option<&str> {
         self.last_reading()?.version.as_deref()
     }

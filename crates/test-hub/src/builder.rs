@@ -185,6 +185,8 @@ impl TestHubBuilder {
             &stand_ins,
             browser,
         );
+        let service = (self.build.start == HubStart::AsService).then(|| tempfile::tempdir().unwrap());
+        config.update_feed = service.as_ref().map(|dir| (UpdateFeed::unserved(), dir.path().to_owned()));
         for id in self.microsandboxes {
             let provider = config.create_provider.as_ref().unwrap()(id.as_str());
             config.extra_providers.push((provider, Some("microsandbox")));
@@ -198,7 +200,7 @@ impl TestHubBuilder {
         let wire = WireRules::default();
         wire.following.attach_hub(Arc::clone(&hub));
 
-        TestHub {
+        let test = TestHub {
             hub,
             clock,
             wire,
@@ -214,7 +216,11 @@ impl TestHubBuilder {
             attachment_bytes: Mutex::new(HashMap::new()),
             _browser_dir: browser_dir,
             kept: Mutex::new(Vec::new()),
+        };
+        if let Some(dir) = service {
+            test.keep_alive(dir);
         }
+        test
     }
 }
 
@@ -276,7 +282,7 @@ fn build_hub_config(
         pairing: stand_ins.pairing.clone(),
         tool_sign_in: ToolSignIn::offline(CLIENT_DOCUMENT),
         browser,
-        update_feed: (hub_build.start == HubStart::AsService).then(UpdateFeed::unserved),
+        update_feed: None,
         dial,
         files: listing_the_client(),
     }

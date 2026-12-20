@@ -196,7 +196,7 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 | Paired devices: when each paired and was last seen | Roundhouse's, and what it holds | `paired_devices` | `Pairing.paired` |
 | A workspace's open terminals | A person opened each. Kept while its shell runs | The hub's memory | The hub's level |
 | Whether the hub is asking an agent which models it offers, and how that went | The hub's own work, which lasts only as long as the hub | The hub's memory, on the list of models' `ModelList` record | `AgentCatalog.current`, and `AgentCatalog.refresh` |
-| How an update a person asked for is going, on a hub installed as a service, and when the hub last read the update feed and why that failed | The hub's own work, which lasts only as long as the hub | The hub's memory, on its `HubUpdate` record | The hub's level |
+| The current or last failed update on a hub installed as a service, and the result of its latest feed check | The hub tracks its work until it restarts | The hub's memory, in `UpdateStatus` | `HubUpdates.current` |
 
 ### Observations
 
@@ -224,7 +224,7 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 | How full an agent's context is, and its todos | The agent's, said in a report of the session's current run | The hub's memory, and `observed_session_context` and `observed_session_todos`, as of the report. Forgotten with its session | The session's level, as an observation |
 | The agent's tool servers, including the built-ins, with their tools and icons | The agent reports its servers for the current run. The worker fills in definitions and icons from the servers' replies. The hub works out which to connect to again once the turn ends | The hub's memory, and `observed_session_tool_servers`, as of the report. Forgotten as the run ends, as another starts, and with its session | The session's level, as an observation |
 | What the API's cache holds of a conversation | The provider's, said by an agent of each of its requests, and told as a request is made while the agent isn't working, as a turn ends, and as something empties it | The hub's memory, and `observed_session_cache`, as of the request, with whether the context is big enough to tell of. Forgotten with its session | The hub's level, as an observation |
-| The release a hub installed as a service would update to | The update feed's, as the hub reads it as it starts and every 10 minutes after | Only the hub's memory, current while its reads of the feed work, with the archive it updates from beside it | The hub's level, as an observation |
+| The release a hub installed as a service offers | The hub reads the update feed at startup and every 10 minutes after | The hub keeps the last successful reading and its archive details in memory | `HubUpdates.current` |
 | GitHub's limit on each token | GitHub's | The hub's memory | No client |
 
 ### Read on request, and not kept

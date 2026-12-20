@@ -3,8 +3,7 @@
 use std::time::Duration;
 
 use fetching::serving::{Reply, serve};
-use protocol::client::HubNotice;
-use protocol::model::{HubUpdate, Observation, Observed, ReleaseOffer};
+use protocol::client::updates::{Check, HubUpdatesClient, Reading};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use update_feed::UpdateFeedKey;
@@ -76,43 +75,21 @@ fn served_signing(
     UpdateFeed { base: server.base.clone(), key: signed_by.unwrap_or(key), channel: "osx" }
 }
 
-pub(super) async fn listed(hub: &crate::hub::Hub) -> Option<HubUpdate> {
-    hub.records_list().await.unwrap().hub_update
-}
-
-pub(super) async fn offered(hub: &crate::hub::Hub) -> Option<Observed<ReleaseOffer>> {
-    let listed = hub.records_list().await.unwrap().observations;
-    listed.into_iter().find_map(|observation| {
-        let Observation::ReleaseOffered { offered, .. } = observation else { return None };
-        Some(offered)
-    })
-}
-
-pub(super) fn offer(version: Option<&str>) -> ReleaseOffer {
-    ReleaseOffer { version: version.map(str::to_string) }
-}
-
 #[tokio::test]
 async fn a_hub_tells_its_clients_the_release_it_would_update_to() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let mut notices = hub.subscribe_feed();
+    let api = HubUpdatesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let mut watch = api.current().watch().await.unwrap();
     let feed = served(&[release("0.1.9", true), release("0.1.10", false)], None);
 
     hub.look_for_update(&on(feed, "0.1.8", dir.path()), Duration::ZERO).await;
 
-    let told = tokio::time::timeout(TIMEOUT, async {
-        loop {
-            if let Ok(HubNotice::HubUpdate(update)) = notices.recv().await.map(std::sync::Arc::unwrap_or_clone) {
-                return update;
-            }
-        }
-    });
-    let told = told.await.expect("the feed never told of the update");
-    assert_eq!(told.problem, None);
-    assert_eq!(listed(&hub).await, Some(told), "a client connecting later");
-    let newest = Some(Observed::Current { value: offer(Some("0.1.9")) });
-    assert_eq!(offered(&hub).await, newest, "the newest with an archive");
+    let rrpc::Update::Value(told) = tokio::time::timeout(TIMEOUT, watch.next()).await.unwrap().unwrap() else {
+        panic!()
+    };
+    assert_eq!(api.current().snapshot().await.unwrap(), told, "a client connecting later");
+    assert_eq!(told.check.offered(), Some("0.1.9"), "the newest with an archive");
 }
 
 /// The provider has said nothing when the hub first looks, as when a hub starts, so the look is what asks it.
@@ -123,14 +100,12 @@ async fn a_hub_offers_the_newest_release_that_published_a_worker_for_its_provide
     let releases = [release("0.1.9", true), release("0.1.10", true)];
 
     hub.look_for_update(&on(served_published(&releases, &["0.1.9"]), "0.1.8", dir.path()), Duration::ZERO).await;
-    let before = offered(&hub).await;
+    let before = hub.updates.current();
     hub.look_for_update(&on(served_published(&releases, &["0.1.9", "0.1.10"]), "0.1.8", dir.path()), Duration::ZERO)
         .await;
 
-    let older = Some(Observed::Current { value: offer(Some("0.1.9")) });
-    assert_eq!(before, older, "0.1.10 wasn't published for Linux on ARM64");
-    assert_eq!(offered(&hub).await, Some(Observed::Current { value: offer(Some("0.1.10")) }), "once it is");
-    assert_eq!(listed(&hub).await.unwrap().problem, None);
+    assert_eq!(before.check.offered(), Some("0.1.9"), "0.1.10 wasn't published for Linux on ARM64");
+    assert_eq!(hub.updates.current().check.offered(), Some("0.1.10"), "once it is");
 }
 
 #[tokio::test]
@@ -141,9 +116,7 @@ async fn a_hub_on_the_newest_release_says_none_is_newer() {
 
     hub.look_for_update(&on(feed, "0.1.9", dir.path()), Duration::ZERO).await;
 
-    let update = listed(&hub).await.expect("the hub read the feed");
-    assert_eq!(update.problem, None);
-    assert_eq!(offered(&hub).await, Some(Observed::Current { value: offer(None) }));
+    assert!(matches!(hub.updates.current().check, Check::Checked(Reading { version: None, .. })));
 }
 
 #[tokio::test]
@@ -151,42 +124,34 @@ async fn a_feed_signed_with_another_key_changes_nothing_but_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     hub.look_for_update(&on(served(&[release("0.1.9", true)], None), "0.1.8", dir.path()), Duration::ZERO).await;
-    let before = listed(&hub).await.unwrap();
+    let before = hub.updates.current();
     let read_at_ms = crate::store::now_ms();
     let another = served(&[release("0.1.9", true)], None).key;
 
     let planted = served(&[release("0.1.9", true), release("0.1.20", true)], Some(another));
     hub.look_for_update(&on(planted, "0.1.8", dir.path()), Duration::ZERO).await;
 
-    let after = listed(&hub).await.unwrap();
-    assert!(after.problem.as_deref().is_some_and(|problem| problem.contains("signature")), "{after:?}");
-    assert!(after.rev > before.rev, "a newer copy, so every client takes it");
-    let Some(Observed::AsOf { value, as_of_ms }) = offered(&hub).await else { panic!("not as of the read before") };
-    assert_eq!(value, offer(Some("0.1.9")));
-    assert!(as_of_ms <= read_at_ms, "as of the read that worked");
-    let status = hub.updates.current();
-    let protocol::client::updates::Check::Failed { at_ms, reason, previous: Some(previous) } = status.check else {
-        panic!("expected the failed check with a dated offer")
-    };
-    assert_eq!(status.through, after.rev);
-    assert_eq!((at_ms, Some(reason)), (after.looked_at_ms, after.problem));
-    assert_eq!(previous.at_ms, as_of_ms);
-    assert_eq!(previous.version, value.version);
+    let after = hub.updates.current();
+    assert!(after.through > before.through);
+    let Check::Failed { reason, previous: Some(previous), .. } = after.check else { panic!() };
+    assert!(reason.contains("signature"), "{reason}");
+    assert_eq!(previous.version.as_deref(), Some("0.1.9"));
+    assert!(previous.at_ms <= read_at_ms);
+    assert_eq!(Check::Checked(previous), before.check);
 }
 
 #[tokio::test]
 async fn a_hub_that_hasnt_read_the_feed_lists_no_update() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let never = (listed(&hub).await, offered(&hub).await);
+    let never = hub.updates.current();
     hub.look_for_update(&on(served(&[release("0.1.9", true)], None), "0.1.8", dir.path()), Duration::ZERO).await;
-    hub.observations_written().await;
     drop(hub);
 
     let again = hub_in_again(dir.path());
 
-    assert_eq!(never, (None, None));
-    assert_eq!((listed(&again).await, offered(&again).await), (None, None), "not known after a restart");
+    assert_eq!(never.check, Check::NotManaged);
+    assert_eq!(again.updates.current(), never, "not known after a restart");
 }
 
 pub(super) fn archive_name(version: &str) -> String {

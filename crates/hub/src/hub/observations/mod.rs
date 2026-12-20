@@ -28,7 +28,7 @@ pub(crate) use github_kinds::{
     GithubAppBot, GithubAppSaid, GithubOwnerPicture, GithubProfile, GithubRepository, GithubUsername, InstalledOn,
     RepositoryReach, RepositoryUnlinked,
 };
-pub(crate) use hub_kinds::{ProviderDeclared, ProviderImages, ReleaseOffered};
+pub(crate) use hub_kinds::{ProviderDeclared, ProviderImages};
 pub(crate) use keepers::Keeper;
 pub(crate) use kept::Observations;
 pub(crate) use kinds::{

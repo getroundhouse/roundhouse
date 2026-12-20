@@ -74,10 +74,6 @@ async fn perform<T: protocol::client::Respond>(
             hub.request_restart(1);
             reply(())
         }
-        R::HubUpdateTo(admin::HubUpdateTo { version }, reply) => {
-            hub.update_to(version).await?;
-            reply(())
-        }
         R::ClientInUse(admin::ClientInUse { in_use }, reply) => {
             connection.in_use.set(in_use);
             reply(())
