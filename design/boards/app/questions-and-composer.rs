@@ -1,8 +1,8 @@
 // Keep the composer available while an agent waits for an answer.
 use board::prelude::*;
+use client_transcript::on_boards::{Answer, PastQuestion, Placement, QuestionView, Withdrawn};
 use client_ui::CardLocation;
 use client_ui::on_boards::{Reminders, TrayContents};
-use client_transcript::on_boards::{Answer, PastQuestion, Placement, QuestionView, Withdrawn};
 
 fn badge_reminder(location: CardLocation) -> Part {
     holder("reminder", look::on_boards::transcript_card()).of([frame("jump", client_transcript::on_boards::badge_reminder(location))])
@@ -284,7 +284,10 @@ fn mixed_on_phone(_: Combination, _: Width) -> Part {
         part("At the separate question").of([holder("at-title", client_transcript::on_boards::approval_chat(Placement::InChat, 106)).of([
             scene("phone/chat-working").cut(0, 0, 402, 106),
             stack().width(370).gap(Space::Large).of([
-                frame("review-changes", client_transcript::call_line("changes", Lucide::GitBranch, "Check the current branch").pill("git status -sb")),
+                frame(
+                    "review-changes",
+                    client_transcript::call_line("changes", Lucide::GitBranch, "Check the current branch").pill("git status -sb"),
+                ),
                 frame("pr-title", client_transcript::on_boards::answer(Answer::PrTitle)),
                 frame("test", client_transcript::call_line("test", Lucide::Terminal, "Run the sidebar tests")),
                 frame("testing", client_transcript::on_boards::working("48.1s", None)),

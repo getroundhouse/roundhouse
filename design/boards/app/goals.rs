@@ -1,8 +1,8 @@
 // A chat’s goal above the composer and in the transcript.
 use board::prelude::*;
+use client_transcript::on_boards::{GoalOutcome, GoalProgress, Placement};
 use client_ui::CardLocation;
 use client_ui::on_boards::{GoalCard, GoalPlace, GoalView};
-use client_transcript::on_boards::{GoalOutcome, GoalProgress, Placement};
 
 fn heading(id: &str, width: u16, view: GoalView) -> Part {
     stack().width(width).fill(Color::pane()).ink(Color::text()).of([frame(id, client_ui::on_boards::goal_heading(view))])

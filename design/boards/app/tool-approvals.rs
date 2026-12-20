@@ -1,7 +1,7 @@
 // A person reviewing one tool call while they have a draft in the composer.
 use board::prelude::*;
-use client_ui::on_boards::{ImageChange, Reason};
 use client_transcript::on_boards::{Placement, ToolRequest};
+use client_ui::on_boards::{ImageChange, Reason};
 
 fn draft() -> Part {
     scene("approval-draft")

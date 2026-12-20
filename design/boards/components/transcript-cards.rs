@@ -1,7 +1,7 @@
 // The shared appearance of a request or failure in the transcript.
 use board::prelude::*;
-use client_ui::on_boards::{ImageChange, Reason};
 use client_transcript::on_boards::Entry;
+use client_ui::on_boards::{ImageChange, Reason};
 
 fn family() -> Part {
     section("Five moments in one conversation").id("family").of([

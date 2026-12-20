@@ -62,10 +62,10 @@ fn refused(_: Reach) -> Part {
 
 // A step that couldn't be taken, since Roundhouse is missing permissions it needs.
 fn failed(_: Reach) -> Part {
-    stack()
-        .width(560)
-        .pad_x(Space::Small)
-        .of([frame("failed", client_transcript::on_boards::failed_step("Couldn't open Tides", "Error", "Roundhouse is missing permissions"))])
+    stack().width(560).pad_x(Space::Small).of([frame(
+        "failed",
+        client_transcript::on_boards::failed_step("Couldn't open Tides", "Error", "Roundhouse is missing permissions"),
+    )])
 }
 
 // A chat waiting for an app another chat is using, before its first step in it.

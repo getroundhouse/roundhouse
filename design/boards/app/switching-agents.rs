@@ -1,7 +1,7 @@
 // Continue a desktop chat with a different agent between turns.
 use board::prelude::*;
-use client_ui::on_boards::AgentMenu;
 use client_transcript::on_boards::Handoff;
+use client_ui::on_boards::AgentMenu;
 
 fn picker(view: Variant<AgentMenu>) -> Part {
     stack()
