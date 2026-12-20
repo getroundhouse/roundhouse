@@ -257,23 +257,20 @@ fn failed_proactive_discovery_recovers_on_explicit_refresh_and_cleans_up_ephemer
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn shutting_down_during_in_flight_preflight_destroys_the_ephemeral_instance() {
-    let dir = tempfile::tempdir().unwrap();
-    let marker = dir.path().join("hanging-codex-started");
-    let hanging = dir.path().join("hanging-codex");
-    process::testing::write_program(&hanging, format!("#!/bin/sh\ntouch '{}'\nexec sleep 60\n", marker.display()))
-        .unwrap();
-    let (var, val) = hub::Watchers { model_catalog: true, ..hub::Watchers::NONE }.env();
-    let mut daemon =
-        TestDaemon::prepared_with(vec![(agents::ENV_CODEX_BIN, hanging.to_string_lossy().into_owned()), (var, val)]);
+    // Ask just the recording provider so a local Codex can't signal that the provider's worker is ready.
+    let mut daemon = codex_daemon(false);
+    let unanswered = json!([{"on":"model/list","actions":[]}]);
+    std::fs::write(preflight_dir(&daemon).join("native-script.json"), unanswered.to_string()).unwrap();
     daemon.make_through_a_provider();
 
-    wait_until("ephemeral preflight worker started and running", || {
-        marker.exists() && !live_provider_instances(&daemon).is_empty()
-    });
     let client = daemon.client();
+    let key = preflight_key("recording", Some(managed_version(AgentKind::Codex)));
+    assert_eq!(client.refresh_models(key).unwrap(), RefreshOutcome::Started);
+    wait_until("the provider's Codex received model/list", || lists_asked(&daemon) == 1);
+    assert_eq!(live_provider_instances(&daemon).len(), 1);
+
     client.hub_shutdown().unwrap();
     wait_until("ephemeral instance destroyed on shutdown", || live_provider_instances(&daemon).is_empty());
 }
