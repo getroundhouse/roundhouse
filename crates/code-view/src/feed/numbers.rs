@@ -29,7 +29,7 @@ pub enum Numbers {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gutter {
     columns: Vec<Vec<Option<u32>>>,
-    signs: Vec<Option<Change>>,
+    pub(crate) signs: Vec<Option<Change>>,
     /// The digits of the widest number, and at least three, so a short text's gutter is as wide as a longer one's.
     digits: usize,
     least: Pixels,

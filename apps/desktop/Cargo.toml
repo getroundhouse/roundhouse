@@ -19,6 +19,7 @@ path = "src/lib.rs"
 # dictating to a stand-in for the model, from audio the test gives it.
 testing = [
     "client-ui/testing",
+    "code-view/testing",
     "conversation/testing",
     "dictation/testing",
     "dictation-ui/testing",

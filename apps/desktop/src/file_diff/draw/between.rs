@@ -13,6 +13,7 @@ const BETWEEN_ARROWS: look::Space = look::Space::XSmall;
 pub(in super::super) fn between(
     band: Option<&Band>,
     gutter: Pixels,
+    leading: Option<AnyElement>,
     view: WeakEntity<FileDiff>,
     window: &Window,
     cx: &App,
@@ -22,11 +23,11 @@ pub(in super::super) fn between(
     let card = match band {
         Some(Band::Fold(fold)) => return fold_row(fold, gutter, &view, window, cx),
         Some(Band::Comment(id)) => match diff.review.read(cx).comments.iter().find(|comment| &comment.id == id) {
-            Some(comment) => comment_card(comment.clone(), view, window, cx),
+            Some(comment) => comment_card(comment.clone(), leading, view, window, cx),
             None => return div().into_any_element(),
         },
         Some(Band::Draft) => match &diff.draft {
-            Some(draft) => draft_card(&draft.editor, &diff.links, draft.editing.is_some(), view, window, cx),
+            Some(draft) => draft_card(&draft.editor, &diff.links, draft.editing.is_some(), leading, view, window, cx),
             None => return div().into_any_element(),
         },
         None => return div().into_any_element(),

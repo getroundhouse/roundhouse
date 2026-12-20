@@ -32,12 +32,17 @@ fn band(id: impl Into<ElementId>, column: Div, window: &Window, cx: &App) -> Any
         .into_any_element()
 }
 
+fn actions(leading: Option<AnyElement>) -> Div {
+    h_flex().w_full().justify_end().gap(look::Space::Small).children(leading)
+}
+
 /// A thin copper edge the whole time, rather than a ring that comes and goes with focus, so it's clear where the
 /// comment goes.
 pub(super) fn draft_card(
     editor: &client_ui::MessageEditor,
     links: &client_ui::references::Links<()>,
     editing: bool,
+    leading: Option<AnyElement>,
     view: WeakEntity<FileDiff>,
     window: &Window,
     cx: &App,
@@ -62,10 +67,7 @@ pub(super) fn draft_card(
             dictation.read(cx).live_line(window, cx).map(|line| line.px(look::Space::Small).pb(look::Space::Small)),
         )
         .child(dictation.read(cx).edge());
-    let actions = h_flex()
-        .w_full()
-        .justify_end()
-        .gap(look::Space::Small)
+    let actions = actions(leading)
         .child(
             look::button("cancel-comment", look::ButtonKind::Borderless, look::ControlSize::Regular, "Cancel")
                 .on_click(move |_, window, cx| {
@@ -92,15 +94,18 @@ pub(super) fn draft_card(
     band("comment-draft-band", dictation_ui::Field::keys(v_flex().child(field).child(actions), dictation), window, cx)
 }
 
-pub(super) fn comment_card(comment: DiffComment, view: WeakEntity<FileDiff>, window: &Window, cx: &App) -> AnyElement {
+pub(super) fn comment_card(
+    comment: DiffComment,
+    leading: Option<AnyElement>,
+    view: WeakEntity<FileDiff>,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let id = comment.id.clone();
     let named = |action: &str| ElementId::Name(format!("{action}-{id}").into());
     let (edit, delete, add) = (view.clone(), view.clone(), view);
     let (to_edit, to_delete, to_add) = (id.clone(), id.clone(), id.clone());
-    let actions = h_flex()
-        .w_full()
-        .justify_end()
-        .gap(look::Space::Small)
+    let actions = actions(leading)
         .child(
             look::button(named("edit"), look::ButtonKind::Borderless, look::ControlSize::Regular, "Edit")
                 .icon(Lucide::Pencil)

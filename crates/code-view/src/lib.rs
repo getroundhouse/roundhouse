@@ -14,6 +14,8 @@ mod in_place;
 mod keys;
 mod layered;
 mod lines;
+#[cfg(feature = "testing")]
+pub mod on_boards;
 mod style;
 #[cfg(test)]
 mod testing;
