@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use protocol::client::agent_catalog::{AgentDefault, Catalog, Choices, DefaultLogin, Entry};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, AgentKind, ModelListKey, ModelLookup, UsageLimit};
+use protocol::model::limits::Limit;
+use protocol::model::{AccountId, AgentKind, ModelListKey, ModelLookup};
 use tokio::sync::watch;
 
 use super::super::{Hub, observations};
@@ -17,7 +18,7 @@ impl Hub {
     pub(super) async fn default_login_for(
         &self,
         agent: AgentKind,
-        heard: &HashMap<AccountId, Vec<UsageLimit>>,
+        heard: &HashMap<AccountId, Vec<Limit>>,
         now_ms: i64,
     ) -> Result<DefaultLogin, ApiError> {
         let heard = heard.clone();

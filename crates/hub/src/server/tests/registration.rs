@@ -57,7 +57,14 @@ fn cancelled_list_registrations_never_start_sql_when_the_reader_becomes_free() {
         let reads = count_reads(&hub);
         let mut observed = Vec::new();
 
-        for name in ["Projects.summaries", "Providers.configurations", "HubSwitches.current", "AgentCatalog.current"] {
+        let lists = [
+            "Projects.summaries",
+            "Providers.configurations",
+            "HubSwitches.current",
+            "AgentCatalog.current",
+            "AccountLimits.heard",
+        ];
+        for name in lists {
             {
                 let _held = hold_reader(hub.store());
                 let mut call = std::pin::pin!(opening(&router, name));

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Claimed;
 use super::area::area;
+use crate::model::limits::{self, A_WEEK, Amount, AtZero, Covers, FIVE_HOURS};
 use crate::model::{LimitWindow, LoginDescription, ModelLabel, UsageLimit};
 
 area! { "the account";
@@ -35,9 +36,6 @@ pub struct Limit {
     pub name: Option<String>,
 }
 
-const FIVE_HOURS: u32 = 5 * 60;
-const A_WEEK: u32 = 7 * 24 * 60;
-
 impl Limit {
     pub fn of(limit: &UsageLimit) -> Self {
         let window_minutes = match limit.window {
@@ -54,22 +52,31 @@ impl Limit {
         }
     }
 
-    /// A window the account's record has no name for is `Unknown`.
-    pub fn usage(&self) -> UsageLimit {
-        let window = match (self.window_minutes, &self.model) {
-            (Some(FIVE_HOURS), None) => LimitWindow::FiveHours,
-            (Some(A_WEEK), None) => LimitWindow::SevenDays,
-            (Some(A_WEEK), Some(_)) => LimitWindow::ModelSevenDays,
-            _ => LimitWindow::Unknown,
+    /// As the hub keeps it. `None` for a window the hub has no name for, and for a model's limit that doesn't say
+    /// whose it is, neither of which could be told from another. A model's week has only its label, which no chat
+    /// can be matched to, so it's kept as covering something else.
+    // Goes at worker protocol 8 with the JSON frame. A worker on 6 says its limits in this form.
+    pub fn kept(&self) -> Option<limits::Limit> {
+        let (id, label, covers) = match (self.window_minutes, &self.model) {
+            (Some(FIVE_HOURS), None) => ("five_hours".to_string(), None, Covers::Account),
+            (Some(A_WEEK), None) => ("seven_days".to_string(), None, Covers::Account),
+            (Some(A_WEEK), Some(model)) => {
+                let model = Some(model.as_str().trim()).filter(|model| !model.is_empty())?;
+                (format!("seven_days/{model}"), Some(model.to_string()), Covers::Other)
+            }
+            _ => return None,
         };
-        let model = self.model.clone().filter(|_| window == LimitWindow::ModelSevenDays);
-        UsageLimit {
-            window,
-            model,
-            used_percent: self.used_percent,
+        Some(limits::Limit {
+            id: id.into(),
+            label,
+            group: None,
+            amount: Amount::Share { used_percent: self.used_percent },
+            window_minutes: self.window_minutes,
             resets_at_ms: self.resets_at_ms,
+            covers,
+            at_zero: AtZero::Stops,
             heard_at_ms: None,
-        }
+        })
     }
 }
 
@@ -101,24 +108,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_limit_keeps_its_window_on_its_way_to_the_accounts_record() {
-        let limit = |window, model: Option<&str>| UsageLimit {
-            window,
-            model: model.map(ModelLabel::new),
-            used_percent: 40,
-            resets_at_ms: Some(9),
-            heard_at_ms: None,
+    fn a_limit_a_worker_says_is_kept_by_its_window_and_a_models_week_by_its_label() {
+        let said = |window, model: Option<&str>| {
+            Limit::of(&UsageLimit {
+                window,
+                model: model.map(ModelLabel::new),
+                used_percent: 40,
+                resets_at_ms: Some(9),
+                heard_at_ms: None,
+            })
         };
-        for kept in [
-            limit(LimitWindow::FiveHours, None),
-            limit(LimitWindow::SevenDays, None),
-            limit(LimitWindow::ModelSevenDays, Some("Fable")),
-            limit(LimitWindow::Unknown, None),
-        ] {
-            assert_eq!(Limit::of(&kept).usage(), kept, "{:?}", kept.window);
-        }
+        let kept = |limit: Limit| limit.kept().map(|kept| (kept.id.to_string(), kept.label, kept.covers));
 
-        let a_day = Limit { window_minutes: Some(24 * 60), ..Limit::of(&limit(LimitWindow::FiveHours, None)) };
-        assert_eq!(a_day.usage().window, LimitWindow::Unknown);
+        assert_eq!(kept(said(LimitWindow::FiveHours, None)), Some(("five_hours".into(), None, Covers::Account)));
+        assert_eq!(kept(said(LimitWindow::SevenDays, None)), Some(("seven_days".into(), None, Covers::Account)));
+        assert_eq!(
+            kept(said(LimitWindow::ModelSevenDays, Some(" Fable "))),
+            Some(("seven_days/Fable".into(), Some("Fable".into()), Covers::Other))
+        );
+        let week = said(LimitWindow::SevenDays, None).kept().unwrap();
+        assert_eq!((week.left_percent(), week.window_minutes, week.resets_at_ms), (Some(60), Some(A_WEEK), Some(9)));
+        assert_eq!((week.at_zero, week.heard_at_ms), (AtZero::Stops, None));
+    }
+
+    #[test]
+    fn a_limit_that_couldnt_be_told_from_another_isnt_kept() {
+        let week = Limit::of(&UsageLimit {
+            window: LimitWindow::SevenDays,
+            model: None,
+            used_percent: 40,
+            resets_at_ms: None,
+            heard_at_ms: None,
+        });
+        let of = |model: &str| Some(ModelLabel::new(model));
+
+        assert_eq!(Limit { window_minutes: Some(24 * 60), ..week.clone() }.kept(), None, "a day");
+        assert_eq!(Limit { window_minutes: None, ..week.clone() }.kept(), None, "no window said");
+        assert_eq!(Limit { model: of("  "), ..week.clone() }.kept(), None, "a model's week that doesn't say whose");
+        assert_eq!(Limit { window_minutes: Some(FIVE_HOURS), model: of("Fable"), ..week }.kept(), None);
     }
 }

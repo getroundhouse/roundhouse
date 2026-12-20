@@ -1,5 +1,8 @@
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, SessionId};
+use protocol::model::{
+    AccountId, FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, SessionId,
+    UsageLimit,
+};
 
 use super::changes::kept_only_with;
 use super::github_kinds::{
@@ -15,6 +18,7 @@ use super::kinds::{
 };
 use super::workspace_kinds::{WorkspaceBranches, WorkspaceWorkerBuild};
 use crate::hub::Hub;
+use crate::hub::accounts::from_fixed_windows;
 use crate::store::{Record, Store, StoreError};
 
 impl Hub {
@@ -52,7 +56,7 @@ impl Hub {
             O::InstalledOn { account, on, .. } => self.seed_one::<InstalledOn>(account, on).await,
             O::ModelCatalog { list, catalog, .. } => self.seed_one::<ModelCatalog>(list, catalog).await,
             O::AccountIdentity { account, identity, .. } => self.seed_one::<AccountIdentity>(account, identity).await,
-            O::AccountLimits { account, limits, .. } => self.seed_one::<AccountLimits>(account, limits).await,
+            O::AccountLimits { account, limits, .. } => self.seed_limits(account, limits).await,
             O::SessionContext { session_id, context, .. } => {
                 self.seed_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?, context).await
             }
@@ -156,6 +160,18 @@ impl Hub {
     }
 
     /// Keeps what it's given as it's given, current or not, through what keeps and tells of every change.
+    /// A seed says limits over the fixed windows, as the records feed does.
+    async fn seed_limits(&self, account: AccountId, limits: Observed<Vec<UsageLimit>>) -> Result<(), ApiError> {
+        let kept = |limits: Vec<UsageLimit>| limits.iter().filter_map(from_fixed_windows).collect();
+        let limits = match limits {
+            Observed::Current { value } => Observed::Current { value: kept(value) },
+            Observed::AsOf { value, as_of_ms } => Observed::AsOf { value: kept(value), as_of_ms },
+            Observed::NotKnown => Observed::NotKnown,
+            Observed::Unknown => Observed::Unknown,
+        };
+        self.seed_one::<AccountLimits>(account, limits).await
+    }
+
     async fn seed_one<K: Kind>(&self, of: K::Of, observed: Observed<K::Value>) -> Result<(), ApiError> {
         let now = self.now_ms();
         let said = match observed {

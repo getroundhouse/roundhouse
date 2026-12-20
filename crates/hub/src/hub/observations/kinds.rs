@@ -1,8 +1,9 @@
 use protocol::capability::output::TodoList;
 use protocol::capability::setup::ToolServerState;
+use protocol::model::limits::Limit;
 use protocol::model::{
     AccountId, ChangeSummary, ContextUsage, ConversationCache, LineCounts, ModelListKey, Observation, ObservationKey,
-    Observed, OwnPullRequestDetail, OwnPullRequestSaid, ReferenceAsk, ReferenceSaid, RepositoryUnseen, Rev, UsageLimit,
+    Observed, OwnPullRequestDetail, OwnPullRequestSaid, ReferenceAsk, ReferenceSaid, RepositoryUnseen, Rev,
     WorkspaceId,
 };
 
@@ -11,6 +12,7 @@ use super::kept::Table;
 pub(crate) use super::kind::{Form, Kind};
 pub(crate) use super::subjects::{GoesWith, SessionKey, WaitKey};
 use super::tables::Tables;
+use crate::hub::accounts::{for_the_records_feed, say_the_same};
 
 pub(crate) struct WorkspaceLines;
 
@@ -216,12 +218,19 @@ pub(crate) struct AccountLimits;
 
 impl Kind for AccountLimits {
     type Of = AccountId;
-    type Value = Vec<UsageLimit>;
+    type Value = Vec<Limit>;
 
-    const FORM: Form = Form { table: "account_limits", version: 1 };
+    const FORM: Form = Form { table: "account_limits", version: 2 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
     fn observation(account: &AccountId, limits: Observed<Self::Value>, rev: Rev) -> Option<Observation> {
+        let read = |limits: Vec<Limit>| limits.iter().filter_map(for_the_records_feed).collect();
+        let limits = match limits {
+            Observed::Current { value } => Observed::Current { value: read(value) },
+            Observed::AsOf { value, as_of_ms } => Observed::AsOf { value: read(value), as_of_ms },
+            Observed::NotKnown => Observed::NotKnown,
+            Observed::Unknown => Observed::Unknown,
+        };
         Some(Observation::AccountLimits { account: account.clone(), limits, rev })
     }
 
@@ -233,13 +242,8 @@ impl Kind for AccountLimits {
         &mut tables.account_limits
     }
 
-    /// When each was heard, which hearing the same again changes, isn't what a client is told of, since it would be
-    /// told on every hearing of limits that haven't moved.
     fn says_the_same(held: &Self::Value, read: &Self::Value) -> bool {
-        let without_when = |limits: &[UsageLimit]| -> Vec<UsageLimit> {
-            limits.iter().map(|limit| UsageLimit { heard_at_ms: None, ..limit.clone() }).collect()
-        };
-        without_when(held) == without_when(read)
+        say_the_same(held, read)
     }
 }
 
