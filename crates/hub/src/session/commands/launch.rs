@@ -51,7 +51,7 @@ impl LiveSession {
         if self.closed_since_asked() {
             return Err(ApiError::new(ErrorCode::Conflict, "this chat is closed"));
         }
-        let on = self.state.lock().login.clone();
+        let on = self.state.lock().execution.login.clone();
         let login = match hub.launching(self.agent(), on).await? {
             Launching::Handed(handed) => Some(handed),
             Launching::Ambient => None,
@@ -252,7 +252,7 @@ impl LiveSession {
         let (id, filed) = (self.id.clone(), account.clone());
         let placed = *placed;
         let recorded = hub.blocking(move |store| store.record_run_login(&id, asked, &filed, placed)).await?;
-        self.state.lock().login = recorded.on;
+        self.state.lock().execution.login = recorded.on;
         if recorded.forgot_cache {
             self.cache_forgotten().await;
         }

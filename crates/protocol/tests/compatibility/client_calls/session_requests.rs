@@ -59,14 +59,6 @@ fn every_request_about_a_session_keeps_its_form() {
         r#"{"method":"session_reopen","id":"s"}"#,
     );
     asked(
-        ClientRequest::SessionMarkRead(sessions::SessionMarkRead { id: "s".into(), through_seq: Seq::new(9) }),
-        r#"{"method":"session_mark_read","id":"s","through_seq":9}"#,
-    );
-    asked(
-        ClientRequest::SessionMarkUnread(sessions::SessionMarkUnread { id: "s".into() }),
-        r#"{"method":"session_mark_unread","id":"s"}"#,
-    );
-    asked(
         ClientRequest::SessionConversationStart(conversation::SessionConversationStart { id: "s".into() }),
         r#"{"method":"session_conversation_start","id":"s"}"#,
     );

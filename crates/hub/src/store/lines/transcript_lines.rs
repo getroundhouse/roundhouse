@@ -80,7 +80,7 @@ impl Store {
         let mut conn = self.reader_for(&scan).ok_or(StoreError::OutlineLimit)?;
         let tx = conn.transaction()?;
         let last = tx
-            .query_row("SELECT last_seq FROM sessions WHERE id = ?", [session.as_str()], |row| seq_of(row, OneValue))
+            .query_row("SELECT last_seq FROM chats WHERE id = ?", [session.as_str()], |row| seq_of(row, OneValue))
             .optional()?;
         let Some(last) = last else { return Ok(OutlineOutcome::TranscriptMissing) };
         let (from, through) = match cursor {
@@ -105,9 +105,9 @@ impl Store {
     /// two chats' lines can have the same one.
     pub fn workspace_prompt_lines(&self, workspace_id: &WorkspaceId) -> Result<Vec<PromptLine>, StoreError> {
         let conn = lock(&self.reader);
-        // The columns aren't qualified, as no column of `sessions` has their names.
+        // The columns aren't qualified, as no column of `chats` has their names.
         let mut statement = conn.prepare_cached(&format!(
-            "SELECT {} FROM sessions s JOIN events e ON e.session_id = s.id AND e.kind = 'user_prompt' \
+            "SELECT {} FROM chats s JOIN events e ON e.session_id = s.id AND e.kind = 'user_prompt' \
              WHERE s.workspace_id = ? ORDER BY e.ts_ms, s.created_at_ms, e.seq",
             PromptColumns::LIST
         ))?;

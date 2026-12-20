@@ -30,7 +30,7 @@ pub(in super::super) fn note_approvals(
         open.retain(|approval| approval.approval_id != *approval_id);
     }
     conn.execute(
-        "UPDATE sessions SET open_approvals = ? WHERE id = ?",
+        "UPDATE chats SET open_approvals = ? WHERE id = ?",
         params![serde_json::to_string(&open)?, id.as_str()],
     )?;
     Ok(Some(open))
@@ -39,7 +39,7 @@ pub(in super::super) fn note_approvals(
 /// Oldest first.
 fn open_on(conn: &Connection, id: &SessionId) -> Result<Vec<OpenApproval>, StoreError> {
     let json: String =
-        conn.query_row("SELECT open_approvals FROM sessions WHERE id = ?", [id.as_str()], OneValue::read)?;
+        conn.query_row("SELECT open_approvals FROM chats WHERE id = ?", [id.as_str()], OneValue::read)?;
     Ok(serde_json::from_str(&json)?)
 }
 

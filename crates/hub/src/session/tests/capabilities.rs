@@ -40,14 +40,17 @@ async fn only_the_current_run_can_choose_the_resume_id_and_its_claims_survive_re
     initialized(&live, RunId::new(1), "stale", Capabilities::default()).await;
     let id = live.id.clone();
     let untouched = hub.blocking(move |store| store.get_session(&id)).await.unwrap();
-    assert!(!untouched.agent_opened);
+    assert_eq!(untouched.session.agent_opened, Some(false));
     assert_eq!(untouched.agent_session_id.as_ref().unwrap().as_str(), "s");
     assert!(untouched.session.agent_capabilities.is_none());
     {
         let state = live.state.lock();
-        let conversation = state.agent_session_id.as_ref().map(protocol::model::AgentSessionId::as_str);
+        let conversation = state.execution.conversation.id.as_ref().map(protocol::model::AgentSessionId::as_str);
         assert_eq!(conversation, Some("s"), "the next launch doesn't resume what a replaced run said");
-        assert!(!state.agent_opened && state.capabilities.is_none(), "nor is a replaced run's opening kept live");
+        assert!(
+            !state.execution.conversation.opened && state.capabilities.is_none(),
+            "nor is a replaced run's opening kept live"
+        );
     }
 
     let mut claims = Capabilities::default();
@@ -55,7 +58,7 @@ async fn only_the_current_run_can_choose_the_resume_id_and_its_claims_survive_re
     initialized(&live, run, "native-chosen", claims.clone()).await;
     let id = live.id.clone();
     let kept = hub.blocking(move |store| store.get_session(&id)).await.unwrap();
-    assert!(kept.agent_opened);
+    assert_eq!(kept.session.agent_opened, Some(true));
     assert_eq!(kept.agent_session_id.as_ref().unwrap().as_str(), "native-chosen");
     assert_eq!(kept.session.agent_capabilities, Some(RunCapabilities { run, claims: Box::new(claims.clone()) }));
     let restored = LiveSession::start(

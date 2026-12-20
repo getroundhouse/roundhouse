@@ -11,7 +11,7 @@ async fn what_a_request_logs_says_which_it_is() {
     let hub = hub_in(dir.path());
     let mut connection = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
     let database = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
-    database.execute_batch("ALTER TABLE sessions RENAME TO no_sessions").unwrap();
+    database.execute_batch("ALTER TABLE chats RENAME TO no_chats").unwrap();
     let logs = Logs::capture();
 
     let request = protocol::client::log::SessionFind { id: "s".into(), subagent: None, query: "plan".into() };

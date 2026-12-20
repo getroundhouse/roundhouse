@@ -52,9 +52,6 @@ async fn perform<T: protocol::client::Respond>(
         R::Hello(_, _) => return Err(ApiError::new(ErrorCode::InvalidRequest, "already said hello")),
         R::Unknown => return Err(hub.unsupported(None)),
         R::TerminalOpen(open, reply) => reply(hub.terminal_open(open).await?),
-        R::TerminalRows(rows, reply) => reply(hub.terminal_rows(rows).await?),
-        R::TerminalBounds(asked, reply) => reply(hub.terminal_bounds(asked).await?),
-        R::TerminalText(asked, reply) => reply(hub.terminal_text(asked).await?),
         R::TerminalTyped(typed, reply) => reply(hub.terminal_typed(typed).await?.await?),
         R::TerminalFit(fit, reply) => reply(hub.terminal_fit(fit).await?.await?),
         R::TerminalClose(close, reply) => reply(hub.terminal_close(close).await?),
@@ -280,10 +277,6 @@ async fn perform<T: protocol::client::Respond>(
             hub.session_speaking(id, Some(&device), on, through).await?;
             reply(())
         }
-        R::SessionMarkRead(sessions::SessionMarkRead { id, through_seq }, reply) => {
-            reply(hub.session_mark_read(id, through_seq).await?)
-        }
-        R::SessionMarkUnread(sessions::SessionMarkUnread { id }, reply) => reply(hub.session_mark_unread(id).await?),
         R::SessionCallOffWait(waits::SessionCallOffWait { id, wait }, reply) => {
             reply(hub.session_call_off_wait(id, wait).await?)
         }

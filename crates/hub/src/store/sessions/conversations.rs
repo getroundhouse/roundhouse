@@ -10,7 +10,7 @@ impl Store {
     pub fn move_conversation(&self, id: &SessionId, device: &ClientDevice) -> Result<Reading, StoreError> {
         self.change_reading(
             id,
-            "UPDATE sessions SET conversation = ?1 WHERE id = ?2 AND conversation IS NOT NULL",
+            "UPDATE chats SET conversation = ?1 WHERE id = ?2 AND conversation IS NOT NULL",
             params![serde_json::to_string(device)?, id.as_str()],
         )
     }
@@ -19,7 +19,7 @@ impl Store {
     pub fn end_conversation(&self, id: &SessionId) -> Result<Reading, StoreError> {
         self.change_reading(
             id,
-            "UPDATE sessions SET conversation = NULL WHERE id = ?1 AND conversation IS NOT NULL",
+            "UPDATE chats SET conversation = NULL WHERE id = ?1 AND conversation IS NOT NULL",
             params![id.as_str()],
         )
     }

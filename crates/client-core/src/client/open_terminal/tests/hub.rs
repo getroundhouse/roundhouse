@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use protocol::client::subscriptions::{Subject, Subscribed};
+use protocol::client::v7::ClientToHub;
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome};
 use protocol::model::{Rev, Terminal};
 use protocol::terminal::{TerminalExit, TerminalPicture, TerminalSize, TerminalUpdate};
@@ -90,4 +91,28 @@ pub(super) fn showing(writes: &[&[u8]]) -> Watched {
 
 pub(super) fn showing_at(size: TerminalSize, writes: &[&[u8]]) -> Watched {
     Watched { pictures: pictures_at(size, writes), exited: false }
+}
+
+pub(super) struct HoldRows {
+    pub(super) asked: flume::Sender<()>,
+    pub(super) release: flume::Receiver<()>,
+}
+
+impl HoldRows {
+    pub(super) fn on(self, client: &crate::Connection) {
+        client.use_client_seven(ClientToHub::client(self), |_| panic!("unexpected subscription")).unwrap();
+    }
+}
+
+impl rrpc::Link for HoldRows {
+    fn enqueue(&self, request: rrpc::Request) -> rrpc::Result<rrpc::Pending<Vec<u8>>> {
+        assert_eq!(request.method.name, "Terminals.rows");
+        self.asked.send(()).unwrap();
+        self.release.recv().unwrap();
+        Err(rrpc::Error::Disconnected)
+    }
+
+    fn exchange(&self, _: rrpc::Request) -> rrpc::Task<'_, rrpc::Opening> {
+        panic!("unexpected subscription")
+    }
 }

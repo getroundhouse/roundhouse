@@ -61,9 +61,8 @@ impl Store {
 #[derive(Clone, Debug)]
 pub struct StoredSession {
     pub session: Session,
+    /// The agent's private resume ID. Only the opened flag on the synced chat says whether to resume.
     pub agent_session_id: Option<AgentSessionId>,
-    /// Whether the agent has opened the conversation, which decides how it's launched next.
-    pub agent_opened: bool,
 }
 
 pub struct Appended {

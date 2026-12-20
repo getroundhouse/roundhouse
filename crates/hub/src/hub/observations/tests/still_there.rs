@@ -41,7 +41,7 @@ async fn a_word_that_lands_after_its_workspace_was_removed_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let connection = Connection::open(dir.path().join("hub.db")).unwrap();
-    connection.execute_batch("DELETE FROM sessions; DELETE FROM workspaces WHERE id = 'w';").unwrap();
+    connection.execute_batch("DELETE FROM chats; DELETE FROM workspaces WHERE id = 'w';").unwrap();
     let mut feed = hub.subscribe_feed();
 
     its_worker_says(&hub).await;

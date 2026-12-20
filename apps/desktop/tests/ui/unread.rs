@@ -3,6 +3,7 @@
 use client_core::Connection;
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
+use protocol::client::sessions::{SessionMarkRead, SessionMarkUnread};
 use protocol::model::{CommitId, GitDiff, Seq, SessionId, SessionStatus, WorkspaceId};
 use test_hub::{Asked, TestHub};
 
@@ -24,13 +25,14 @@ fn reply(hub: &TestHub, chat: &SessionId, seq: u64) {
     });
 }
 
-fn last_mark_read(asked: &Asked) -> Option<(String, u64)> {
-    let args = asked.last("session_mark_read")?;
-    Some((args.get("id")?.as_str()?.to_string(), args.get("through_seq")?.as_u64()?))
+fn last_mark_read(asked: &Asked) -> Option<(SessionId, Seq)> {
+    let (mark,): (SessionMarkRead,) = asked.last_input("ReadMarks.mark_read")?;
+    Some((mark.id, mark.through_seq))
 }
 
-fn last_mark_unread(asked: &Asked) -> Option<String> {
-    asked.last("session_mark_unread")?.get("id")?.as_str().map(str::to_string)
+fn last_mark_unread(asked: &Asked) -> Option<SessionId> {
+    let (mark,): (SessionMarkUnread,) = asked.last_input("ReadMarks.mark_unread")?;
+    Some(mark.id)
 }
 
 fn read_at_the_hub(client: &Connection, chat: &SessionId) -> bool {
@@ -118,7 +120,7 @@ fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
 
     reply(&hub, &chat, 2);
 
-    ui.wait("the hub to be told it's read", |_| last_mark_read(&asked) == Some((chat.to_string(), 2)));
+    ui.wait("the hub to be told it's read", |_| last_mark_read(&asked) == Some((chat.clone(), Seq::new(2))));
     ui.wait("the app to have it read", |ui| !row_unread(ui, &workspace) && !tab_unread(ui, &chat));
 }
 
@@ -144,7 +146,7 @@ fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: 
             .enumerate()
     {
         let seq = (step as u64 + 1) * 2;
-        let marks_before = asked.count("session_mark_read");
+        let marks_before = asked.count("ReadMarks.mark_read");
         let instead = away.go(&mut ui, &other);
 
         reply(&hub, &chat, seq);
@@ -152,13 +154,13 @@ fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: 
         // Another workspace shows its own tabs, so only the row can say so.
         let said = |ui: &mut Ui| row_unread(ui, &workspace) && (instead.is_some() || tab_unread(ui, &chat));
         ui.wait(&format!("{away:?}: its tab and row to say so"), said);
-        assert_eq!(asked.count("session_mark_read"), marks_before, "{away:?}: not read while away");
+        assert_eq!(asked.count("ReadMarks.mark_read"), marks_before, "{away:?}: not read while away");
         if let Some(showing) = &instead {
             assert!(!row_unread(&ui, showing), "{away:?}: the workspace showing has nothing unread");
         }
         away.come_back(&mut ui, &workspace, &chat);
         ui.wait(&format!("{away:?}: the hub to be told it's read"), |_| {
-            last_mark_read(&asked) == Some((chat.to_string(), seq))
+            last_mark_read(&asked) == Some((chat.clone(), Seq::new(seq)))
         });
         let gone = |ui: &mut Ui| !tab_unread(ui, &chat) && !row_unread(ui, &workspace);
         ui.wait(&format!("{away:?}: the marks to go"), gone);
@@ -299,7 +301,9 @@ fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_
     });
     ui.click(ElementId::Integer(0));
 
-    ui.wait("Mark as read: only the first reply to be read", |_| last_mark_read(&asked) == Some((chat.to_string(), 2)));
+    ui.wait("Mark as read: only the first reply to be read", |_| {
+        last_mark_read(&asked) == Some((chat.clone(), Seq::new(2)))
+    });
     ui.wait("Mark as read: the app to have the first reply read", |ui| {
         ui.view().records().session(&chat).is_some_and(|s| s.read_seq == Seq::new(2))
     });
@@ -308,19 +312,19 @@ fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_
     ui.click(ElementId::Integer(0));
 
     ui.wait("Mark as read again: the hub to be told it's read", |_| {
-        last_mark_read(&asked) == Some((chat.to_string(), 4))
+        last_mark_read(&asked) == Some((chat.clone(), Seq::new(4)))
     });
     ui.wait("Mark as read again: the mark to go", |ui| !row_unread(ui, &elsewhere));
     assert_ne!(ui.view().selected(), Some(&elsewhere), "Mark as read again: it doesn't show the workspace");
 
-    let reads_before = asked.count("session_mark_read");
+    let reads_before = asked.count("ReadMarks.mark_read");
     ui.right_click(menu);
     reply(&hub, &other, 2);
     ui.wait("Mark as unread: the other chat to be unread", |ui| row_unread(ui, &elsewhere));
     ui.click(ElementId::Integer(0));
 
-    ui.wait("Mark as unread: the read chat to be unread again", |_| last_mark_unread(&asked) == Some(chat.to_string()));
-    assert_eq!(asked.count("session_mark_read"), reads_before, "Mark as unread: the reply nobody has seen was read");
+    ui.wait("Mark as unread: the read chat to be unread again", |_| last_mark_unread(&asked) == Some(chat.clone()));
+    assert_eq!(asked.count("ReadMarks.mark_read"), reads_before, "Mark as unread: the reply nobody has seen was read");
 }
 
 #[gpui_kit::test]
@@ -339,11 +343,11 @@ fn the_key_marks_the_workspace_showing_unread_and_read_again(cx: &mut TestAppCon
 
     ui.press("secondary-shift-u");
 
-    ui.wait("the hub to be told it's unread", |_| last_mark_unread(&asked) == Some(chat.to_string()));
+    ui.wait("the hub to be told it's unread", |_| last_mark_unread(&asked) == Some(chat.clone()));
     ui.wait("it to be unread", |ui| row_unread(ui, &workspace));
 
     ui.press("secondary-shift-u");
 
-    ui.wait("the hub to be told it's read again", |_| last_mark_read(&asked) == Some((chat.to_string(), 2)));
+    ui.wait("the hub to be told it's read again", |_| last_mark_read(&asked) == Some((chat.clone(), Seq::new(2))));
     ui.wait("it to be read again", |ui| !row_unread(ui, &workspace));
 }

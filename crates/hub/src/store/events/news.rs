@@ -8,7 +8,7 @@ use protocol::worker::reads::MOST_FAILURE_CHARS;
 use rusqlite::Connection;
 
 use super::super::follows::chats::{inform_on, preview};
-use super::super::reading::session_on;
+use super::super::sessions::session_on;
 use super::super::{Appended, StoreError};
 use super::{SessionChange, TurnEdge};
 

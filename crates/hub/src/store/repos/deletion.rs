@@ -139,7 +139,7 @@ impl Deleted {
         }
         conn.execute("DELETE FROM diff_comments WHERE workspace_id = ?", [key])?;
         conn.execute("DELETE FROM child_worktrees WHERE workspace_id = ?", [key])?;
-        for chat in ids(conn, "SELECT id FROM sessions WHERE workspace_id = ?", key)? {
+        for chat in ids(conn, "SELECT id FROM chats WHERE workspace_id = ?", key)? {
             self.remove_session(conn, chat.into())?;
         }
         conn.execute("DELETE FROM workspaces WHERE id = ?", [key])?;
@@ -165,7 +165,7 @@ impl Deleted {
         conn.execute("DELETE FROM attachments WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM events WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM subagents WHERE session_id = ?", [key])?;
-        conn.execute("DELETE FROM sessions WHERE id = ?", [key])?;
+        conn.execute("DELETE FROM chats WHERE id = ?", [key])?;
         self.records.push(RecordKey::Session { id: id.clone() });
         self.sessions.push(id);
         Ok(())

@@ -120,7 +120,7 @@ impl LiveSession {
 }
 
 fn unable_to_compact(state: &LiveState) -> Option<Unable> {
-    unable(state.progress.status, state.progress.queue.idle_is_stale(), state.agent_opened)
+    unable(state.progress.status, state.progress.queue.idle_is_stale(), state.execution.conversation.opened)
 }
 
 /// The agent would only compact once its turn is done, which may be long after it was wanted, so a busy one waits.

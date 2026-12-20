@@ -155,7 +155,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
          {session} VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0, 'Fix the\n  login'),
              ('t', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0, 'Fix the login');"
     );
-    let left_alone = [("workspaces", "tidy"), ("workspaces", "blob"), ("workspaces", "bytes"), ("sessions", "t")];
+    let left_alone = |chats| [("workspaces", "tidy"), ("workspaces", "blob"), ("workspaces", "bytes"), (chats, "t")];
     let stored = |conn: &rusqlite::Connection, (table, id): (&str, &str)| -> (String, String, i64) {
         let c = StoredTitle::at(0);
         let read = format!("SELECT {} FROM {table} WHERE id = ?", StoredTitle::LIST);
@@ -165,7 +165,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
         let mut conn = schema::open_connection(&path).unwrap();
         schema::migrate_to(&mut conn, Some(&backups), BEFORE_TITLES_TIDIED).unwrap();
         conn.execute_batch(&rows).unwrap();
-        left_alone.map(|row| stored(&conn, row))
+        left_alone("sessions").map(|row| stored(&conn, row))
     };
 
     let store = Store::open(&path, &backups).unwrap();
@@ -176,7 +176,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
     assert_eq!(store.get_session(&"s".into()).unwrap().session.title.as_deref(), Some("Fix the login"));
     let conn = lock(&store.writer);
     assert_eq!(stored(&conn, ("workspaces", "blank")).1, "NULL");
-    assert_eq!(left_alone.map(|row| stored(&conn, row)), as_left);
+    assert_eq!(left_alone("chats").map(|row| stored(&conn, row)), as_left);
     drop(conn);
     let over = regenerated(workspace.title.as_ref(), TitleSource::ByHand);
     assert!(store.retitle_workspace(&"w".into(), &title("Fix login redirect"), over).unwrap().changed);
@@ -258,7 +258,7 @@ fn where_a_chat_title_came_from_moves_its_revision() {
     let store = store_with_session(dir.path());
     let before = store.get_session(&"s".into()).unwrap().session.rev;
 
-    lock(&store.writer).execute("UPDATE sessions SET title_source = 'by_hand' WHERE id = 's'", []).unwrap();
+    lock(&store.writer).execute("UPDATE chats SET title_source = 'by_hand' WHERE id = 's'", []).unwrap();
 
     assert!(store.get_session(&"s".into()).unwrap().session.rev > before);
 }

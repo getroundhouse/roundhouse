@@ -1,6 +1,6 @@
 use protocol::model::Session;
 
-use crate::{ClientError, Connection, Hub, Reply, Result, refusals};
+use crate::{ClientError, Hub, Reply, refusals};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -19,21 +19,27 @@ impl Mark {
 
     /// `chat` is the copy that was shown, so a reply that has come since isn't marked read unseen.
     pub fn chat(self, hub: &Hub, chat: &Session) -> Reply<()> {
-        let chat = chat.clone();
-        hub.start(move |connection| self.on(connection, &chat))
+        self.chats(hub, vec![chat.clone()])
     }
 
     /// Stops at the first the hub refuses.
     pub fn chats(self, hub: &Hub, chats: Vec<Session>) -> Reply<()> {
-        hub.start(move |connection| chats.iter().try_for_each(|chat| self.on(connection, chat)))
-    }
-
-    fn on(self, connection: &Connection, chat: &Session) -> Result<()> {
-        let marked = match self {
-            Mark::Read => connection.session_mark_read(&chat.id, chat.reply_seq),
-            Mark::Unread => connection.session_mark_unread(&chat.id),
+        let connection = match hub.ready() {
+            Ok(connection) => connection,
+            Err(e) => return Reply::now(Err(e)),
         };
-        marked.map(drop)
+        // A later Mark Unread must wait even for a chat the workspace read hasn't reached yet.
+        let marks: Vec<_> = chats.into_iter().map(|chat| (connection.line_up_mark(&chat.id), chat)).collect();
+        connection.start(move |connection| {
+            for (place, chat) in marks {
+                place.wait_turn();
+                match self {
+                    Mark::Read => connection.session_mark_read(&chat.id, chat.reply_seq)?,
+                    Mark::Unread => connection.session_mark_unread(&chat.id)?,
+                }
+            }
+            Ok(())
+        })
     }
 
     pub fn couldnt_mark_the_chat(self, e: &ClientError) -> String {

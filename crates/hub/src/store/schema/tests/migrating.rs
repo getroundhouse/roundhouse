@@ -157,7 +157,7 @@ fn writing_whats_running_in_the_background_gives_the_session_a_newer_revision() 
     let before = store.get_session(&"s".into()).unwrap().session.rev;
     let task = AgentTask { description: Some("Run the tests".into()), ..AgentTask::new("t", TaskKind::Monitor) };
     let listed = serde_json::to_string(&[&task]).unwrap();
-    store.writer.lock().execute("UPDATE sessions SET background_tasks = ? WHERE id = 's'", [listed]).unwrap();
+    store.writer.lock().execute("UPDATE chats SET background_tasks = ? WHERE id = 's'", [listed]).unwrap();
     let after = store.get_session(&"s".into()).unwrap().session;
     assert!(after.rev > before, "{} isn't past {before}", after.rev);
     assert_eq!(after.background_tasks, [task]);

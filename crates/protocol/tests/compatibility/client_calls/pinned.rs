@@ -37,7 +37,7 @@ pinned! {
     ],
     "client_calls/session_requests.rs" => [
         SessionCreate(_), SessionEnsure(_), SessionSwitchAgent(_), SessionConfigure(_), SessionClose(_),
-        SessionReopen(_), SessionMarkRead(_), SessionMarkUnread(_), SessionConversationStart(_),
+        SessionReopen(_), SessionConversationStart(_),
         SessionConversationEnd(_),
         SessionCallOffWait(_), SessionAssignAccount(_), SessionRestartAgent(_), SessionRead(_),
         SessionFind(_), SessionReadPlaces(_), SessionPrompt(_), SessionQueue(_), SessionChangeQueued(_), SessionUnqueue(_),
@@ -62,9 +62,8 @@ pinned! {
     "proposals.rs" => [ProposalAnswer(_), ProposalReply(_), ProposalAnotherRound(_), ProposalRevisionsRead(_)],
     "references.rs" => [ReferencesRead(_)],
     "subscribe.rs" => [Subscribe(_)],
-    "terminals.rs" => [TerminalOpen(_), TerminalRows(_), TerminalClose(_)],
+    "terminals.rs" => [TerminalOpen(_), TerminalClose(_)],
     "terminal_typed.rs" => [TerminalTyped(_)],
-    "terminal_text.rs" => [TerminalBounds(_), TerminalText(_)],
     "terminal_fit.rs" => [TerminalFit(_)],
 }
 

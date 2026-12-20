@@ -8,7 +8,7 @@ use rusqlite::{OptionalExtension, params};
 
 use super::super::attachments::{AddedBy, add_on};
 use super::super::queue::push_on;
-use super::super::reading::session_on;
+use super::super::sessions::session_on;
 use super::super::{OneValue, Store, StoreError, StoredSession, lock};
 use super::pending::{PendingStart, pending_on, set_pending_on};
 
@@ -47,7 +47,7 @@ impl Store {
         start.session = Some(session.clone());
         set_pending_on(&tx, workspace, Some(&start))?;
         tx.execute(
-            "UPDATE sessions SET started_by = (SELECT started_by FROM workspaces WHERE id = ?1) WHERE id = ?2",
+            "UPDATE chats SET started_by = (SELECT started_by FROM workspaces WHERE id = ?1) WHERE id = ?2",
             params![workspace.as_str(), session.as_str()],
         )?;
         let session = session_on(&tx, session)?;
@@ -103,7 +103,7 @@ fn follow_started_chat(
 ) -> Result<(), StoreError> {
     let source = tx
         .query_row(
-            "SELECT f.session_id FROM follows f JOIN sessions s ON s.id=f.session_id
+            "SELECT f.session_id FROM follows f JOIN chats s ON s.id=f.session_id
          JOIN workspaces w ON w.id=s.workspace_id WHERE f.id=? AND s.closed_at_ms IS NULL AND w.status='ready'",
             [start.as_str()],
             OneValue::read::<String>,

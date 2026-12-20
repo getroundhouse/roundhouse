@@ -71,7 +71,7 @@ fn a_new_effort_moves_the_sessions_revision() {
     let store = store_with_session(dir.path());
     let before = store.get_session(&"s".into()).unwrap().session.rev;
 
-    lock(&store.writer).execute("UPDATE sessions SET effort = 'max' WHERE id = 's'", []).unwrap();
+    lock(&store.writer).execute("UPDATE chat_execution SET effort = 'max' WHERE chat_id = 's'", []).unwrap();
 
     assert!(store.get_session(&"s".into()).unwrap().session.rev > before, "the feed has to announce it");
 }
@@ -81,7 +81,7 @@ fn a_level_a_newer_hub_wrote_keeps_its_id() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
 
-    lock(&store.writer).execute("UPDATE sessions SET effort = 'future' WHERE id = 's'", []).unwrap();
+    lock(&store.writer).execute("UPDATE chat_execution SET effort = 'future' WHERE chat_id = 's'", []).unwrap();
 
     assert_eq!(effort(&store), Effort::parse("future").unwrap(), "the session retains the chosen ID");
 }

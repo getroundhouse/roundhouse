@@ -108,7 +108,7 @@ fn a_queue_kept_before_prompts_carried_files_reads_as_carrying_none() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     let older = r#"[{"client_msg_id":"a","text":"first"}]"#;
-    lock(&store.writer).execute("UPDATE sessions SET queued = ? WHERE id = 's'", [older]).unwrap();
+    lock(&store.writer).execute("UPDATE chats SET queued = ? WHERE id = 's'", [older]).unwrap();
 
     let prompt = store.first_queued(&"s".into()).unwrap().unwrap();
     assert_eq!(prompt.intent(), QueueIntent::PERSON);
@@ -279,7 +279,7 @@ fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_i
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     // Earlier than any clock could say, so a change can't land on the same moment.
-    let forget = "UPDATE sessions SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
+    let forget = "UPDATE chats SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
     let forget = || lock(&store.writer).execute_batch(forget).unwrap();
     let workspace = || store.get_workspace(&"w".into()).unwrap().user_active_at_ms;
     forget();
@@ -306,7 +306,7 @@ fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_i
 fn a_prompt_another_chat_wrote_moves_nothing_of_when_the_person_was_last_active() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
-    let forget = "UPDATE sessions SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
+    let forget = "UPDATE chats SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
     lock(&store.writer).execute_batch(forget).unwrap();
     let from = PromptFrom::Session { session: "s-split".into() };
 

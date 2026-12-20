@@ -1,5 +1,4 @@
-//! Each chat's line of prompts, so the hub records a chat's prompts in the order they were written, even while an
-//! earlier one is still adding a large file and a later one carries none.
+//! Reserve a turn on the caller's thread so background jobs for the same chat run in submission order.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -21,8 +20,7 @@ struct Line {
     left_early: BTreeSet<u64>,
 }
 
-/// A place in a chat's line, taken as its prompt is written. Its turn comes once every place before it has left, and
-/// it leaves when it's dropped, whether or not its prompt got through, so one that fails never holds up the rest.
+/// Dropping a place releases it even if its job fails or never starts.
 pub(crate) struct Place {
     lines: Arc<Lines>,
     session_id: SessionId,

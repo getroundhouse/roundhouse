@@ -36,7 +36,7 @@ columns! { struct Scope { chat = "s.id", workspace = "w.id", status = "w.status"
 /// A single chat or a query shorter than a trigram reads the two message kinds directly.
 pub(super) fn scan_sql() -> String {
     format!(
-        "SELECT {}, {} FROM workspaces w JOIN sessions s ON s.workspace_id=w.id
+        "SELECT {}, {} FROM workspaces w JOIN chats s ON s.workspace_id=w.id
          CROSS JOIN events e INDEXED BY events_by_kind ON e.session_id=s.id
          WHERE (?1 IS NULL OR w.project_id=?1) AND (?2 IS NULL OR w.id=?2) AND (?3 IS NULL OR s.id=?3)
            AND e.kind IN ('user_prompt','turn_ended') AND e.subagent IS NULL",
@@ -48,7 +48,7 @@ pub(super) fn scan_sql() -> String {
 pub(super) fn candidates_sql() -> String {
     format!(
         "SELECT {}, {} FROM transcript_grams JOIN transcript_messages m ON m.id=transcript_grams.rowid
-         JOIN sessions s ON s.id=m.chat JOIN workspaces w ON w.id=s.workspace_id
+         JOIN chats s ON s.id=m.chat JOIN workspaces w ON w.id=s.workspace_id
          JOIN events e ON e.session_id=m.chat AND e.seq=m.seq
          WHERE (?1 IS NULL OR w.project_id=?1) AND (?2 IS NULL OR w.id=?2) AND transcript_grams MATCH ?3",
         MessageColumns::LIST,
@@ -181,7 +181,7 @@ fn context(conn: &Connection, p: &SearchPosition) -> rusqlite::Result<(Seq, Proj
     } }
     let c = Context::at(0);
     conn.prepare_cached(&format!(
-        "SELECT {} FROM sessions s JOIN workspaces w ON s.workspace_id=w.id
+        "SELECT {} FROM chats s JOIN workspaces w ON s.workspace_id=w.id
          JOIN projects p ON w.project_id=p.id WHERE s.id=?1",
         Context::LIST
     ))?

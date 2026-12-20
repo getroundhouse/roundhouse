@@ -169,18 +169,18 @@ A table named here is in the hub's database, except `facets`, `observed_workspac
 | The branch a workspace started on, and the branch an archived one had checked out | Roundhouse chose the first, and recorded the second as the worktree went | `workspaces.branch` | The hub's level |
 | Which pull request is a workspace's, and the branch it was found on | Roundhouse's decision, from the workspace's branches and what GitHub says. Not decided again while its branches aren't known | `workspaces.pull_request_link` and `pull_request_branch` | The hub's level |
 | A workspace's other worktrees, which its agents make: path, the branch it was made on, the session and agent that made it, status, when made | Roundhouse made each, as an agent asked | `child_worktrees` | No client. The agents' tools return them |
-| A session's agent, model, mode, effort, title and queue, its account and how it was put on it | Chosen by a person, or by the hub. For an agent on its machine's own login, the account is whose the worker says that login is | `sessions` | The hub's level |
-| Who started each workspace and session: the person, or another session's agent, with the call it started it by | Recorded as Roundhouse made each. NULL for the person, as for every one from before it was kept | `workspaces.started_by` and `sessions.started_by` | The hub's level |
-| A session's status, its newest reply and how it ended, when its turn started, its open approvals, background tasks, prompts not taken, whether its queue is held, and whether its agent opened | Worked out from its log, in the same transaction as the event | `sessions` | The hub's level |
-| What the run that's going claims it can do | Worked out from its log too: said in the event that starts the run, and taken off with the one that ends it | `sessions.agent_capabilities` | The hub's level |
+| A chat's title and queue, and the current agent, model, mode, effort and account placement | The person or hub chooses. The worker identifies the machine's login | `chats` for title and queue, `chat_execution` for the rest | The hub's level |
+| Who started each workspace and session: the person, or another session's agent, with the call it started it by | Recorded as Roundhouse made each. NULL for the person, as for every one from before it was kept | `workspaces.started_by` and `chats.started_by` | The hub's level |
+| A chat's status, newest reply and outcome, turn start, open approvals, background tasks, untaken prompts and queue hold | Derived from the log in the event's transaction | `chats` | The hub's level |
+| Whether the agent opened a conversation and what the current run can do | The agent reports both. Its capabilities expire with the run | `chat_execution.agent_opened` and `chat_execution.agent_capabilities` | The hub's level |
 | A session's subagents | Worked out from its log, in the same transaction as the event | `subagents` | A session's level, listed and then each change |
 | A session's follows of pull requests: what each follows them until, what it saw as it started, its deadline, how it's told and what it has told, how it ended, and, once it has, what it last read, frozen. And of the start of each workspace its agent started, until that workspace's chat has the prompt | Asked for by an agent, through its tools | `follows` | The hub's level, on the session's record, but for what each has told, which only the hub reads |
 | What a workspace an agent started makes and sends: its chat's agent, model, effort and mode, and the prompt, until the prompt is queued | Asked for by an agent, through its tools | `workspaces.start` | No client. Only the hub reads it |
 | Proposals, each revision, and the answers to them | What agents and people entered through Roundhouse | `proposals` and `proposal_revisions` | A session's level, listed and then each change. Read history with `Proposals.revisions` on Client 7 or `ProposalRevisionsRead` on 6 |
-| Drafts: a session's composer and its answer to an approval, a comment on a workspace's diff, and the new workspace with its files | What a person typed | `sessions.draft`, `sessions.decision_draft`, `workspaces.comment_draft`, `new_workspace_draft`, `new_workspace_draft_files` and the files | The hub's level |
+| Drafts: a session's composer and its answer to an approval, a comment on a workspace's diff, and the new workspace with its files | What a person typed | `chats.draft`, `chats.decision_draft`, `workspaces.comment_draft`, `new_workspace_draft`, `new_workspace_draft_files` and the files | The hub's level |
 | Comments on a workspace's diff | What a person entered | `diff_comments` | The hub's level |
-| How far each chat is read, and when it and its workspace were last worked in | One person's, kept for them | `sessions.read_seq`, and the `user_active_at_ms` of `sessions` and `workspaces` | The hub's level |
-| In conversation mode, which device has each chat's conversation, and how each reply read out ended | One person's, kept for them | `sessions.conversation` and `replies_heard` | The hub's level, and a session's for the replies |
+| How far each chat is read, and when it and its workspace were last worked in | One person's, kept for them | `chats.read_seq`, and the `user_active_at_ms` of `chats` and `workspaces` | The hub's level |
+| In conversation mode, which device has each chat's conversation, and how each reply read out ended | One person's, kept for them | `chats.conversation` and `replies_heard` | The hub's level, and a session's for the replies |
 | Hub settings, each agent kind's default account, and whether Automatic puts its chats on accounts | Chosen by a person | `hub_settings` and `account_defaults` | The hub's level, on the settings' record |
 | Machine providers, the hub default and each project's settings | Chosen by a person | `machine_providers`, `provider_configuration` and `project_machines` | The hub's level, on provider and project records |
 | Which GitHub login a running worker uses across reconnects | Chosen at start or changed with Apply now | `worker_logins` holds the account ID or the choice of machine login. It holds no token. |
@@ -242,11 +242,11 @@ Client 7 reads or watches the hub's process details and activity through `Hub.st
 | The instances it asked a provider for | `instances` |
 | Each workspace's tools port, and each session's token for its tools | `tools_ports` and `tools_tokens` |
 | Which login each run is under | `runs_under_logins` |
-| Each request that made something, so one sent twice is answered the same | `client_request_id` of `workspaces`, `sessions` and `diff_comments`, `events.client_msg_id`, and the ask keys of proposals and other worktrees |
+| Each request that made something, so one sent twice is answered the same | `client_request_id` of `workspaces`, `chats` and `diff_comments`, `events.client_msg_id`, and the ask keys of proposals and other worktrees |
 | What a workspace is made from, and where its worker runs, as settled when it was made | `workspaces.repo_source` and `worker_environment` |
 | Whether a repository's address is to be read from its checkout | `repositories.url_to_read` |
-| The agent's own ID for a session's conversation, and how far the hub recorded each run's events | `sessions.agent_session_id`, `recorded_run` and `recorded_through` |
-| When a session's draft was typed, so the newest typing wins | `sessions.draft_typed_at_ms` |
+| The agent's conversation ID and how far the hub recorded its run's events | `agent_session_id`, `recorded_run` and `recorded_through` in `chat_execution` |
+| When a session's draft was typed, so the newest typing wins | `chats.draft_typed_at_ms` |
 | Where each attachment was put in the worktree, and whether a client added it | `attachments.placed_at` and `by_client` |
 | Where each login and key is | `login_file` of `accounts` and `github_accounts`, `github_apps.key_file` and `made_from`, and `tool_servers.secret_file` |
 | The sign-ins to tool servers in progress, and how the last renewal of each went | The hub's memory |

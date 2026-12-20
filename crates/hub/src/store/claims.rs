@@ -19,15 +19,15 @@ pub(super) fn clear_claims(
     let params = params![session_id.as_str(), run.map(|run| run.get().cast_signed())];
     let held: Option<i64> = conn
         .query_row(
-            "SELECT json_extract(agent_capabilities, '$.run') FROM sessions
-             WHERE id = ?1 AND agent_capabilities IS NOT NULL
+            "SELECT json_extract(agent_capabilities, '$.run') FROM chat_execution
+             WHERE chat_id = ?1 AND agent_capabilities IS NOT NULL
                AND (?2 IS NULL OR json_extract(agent_capabilities, '$.run') = ?2)",
             params,
             OneValue::read,
         )
         .optional()?;
     let Some(held) = held else { return Ok(None) };
-    conn.execute("UPDATE sessions SET agent_capabilities = NULL WHERE id = ?", [session_id.as_str()])?;
+    conn.execute("UPDATE chat_execution SET agent_capabilities = NULL WHERE chat_id = ?", [session_id.as_str()])?;
     Ok(Some(RunId::new(held.cast_unsigned())))
 }
 
@@ -38,7 +38,7 @@ pub(super) fn set_claims(
     claims: &RunCapabilities,
 ) -> Result<bool, StoreError> {
     let changed = conn.execute(
-        "UPDATE sessions SET agent_capabilities = ?1 WHERE id = ?2 AND agent_capabilities IS NOT ?1",
+        "UPDATE chat_execution SET agent_capabilities = ?1 WHERE chat_id = ?2 AND agent_capabilities IS NOT ?1",
         params![serde_json::to_string(claims)?, session_id.as_str()],
     )?;
     Ok(changed > 0)
@@ -56,8 +56,8 @@ impl Store {
     pub fn clear_claims_but(&self, running: &[SessionId]) -> Result<(), StoreError> {
         let running = serde_json::to_string(running)?;
         lock(&self.writer).execute(
-            "UPDATE sessions SET agent_capabilities = NULL
-             WHERE agent_capabilities IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?))",
+            "UPDATE chat_execution SET agent_capabilities = NULL
+             WHERE agent_capabilities IS NOT NULL AND chat_id NOT IN (SELECT value FROM json_each(?))",
             [running],
         )?;
         Ok(())

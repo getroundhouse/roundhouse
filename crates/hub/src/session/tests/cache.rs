@@ -85,7 +85,7 @@ fn found_expired(hub: &Hub) -> bool {
 
 fn columns(dir: &Path) -> Vec<String> {
     let db = Connection::open(dir.join("hub.db")).unwrap();
-    let mut statement = db.prepare("SELECT name FROM pragma_table_info('sessions')").unwrap();
+    let mut statement = db.prepare("SELECT name FROM pragma_table_info('chats')").unwrap();
     statement.query_map([], OneValue::read).unwrap().map(Result::unwrap).collect()
 }
 

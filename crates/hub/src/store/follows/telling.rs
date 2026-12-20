@@ -9,7 +9,7 @@ use rusqlite::{Connection, params};
 
 use super::super::StoreError;
 use super::super::queue::push_on;
-use super::super::reading::session_on;
+use super::super::sessions::session_on;
 use super::super::starts::FilesLetGo;
 use super::told::Told;
 

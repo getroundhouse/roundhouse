@@ -1,4 +1,4 @@
-use protocol::client::terminals::{TerminalClose, TerminalOpen, TerminalRows};
+use protocol::client::terminals::{TerminalClose, TerminalOpen};
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, HubNotice, HubStatus, ReplyOutcome};
 use protocol::frame;
 use protocol::model::{RecordKey, Records, Rev, Terminal};
@@ -27,11 +27,6 @@ fn every_request_a_client_makes_of_a_terminal_keeps_its_form() {
     client_asked(
         ClientRequest::TerminalOpen(open),
         r#"{"method":"terminal_open","workspace_id":"w","id":"t","size":{"cols":80,"rows":24}}"#,
-    );
-    let rows = TerminalRows { id: "t".into(), numbering: Numbering::new(2), from: RowNumber::new(40), count: 100 };
-    client_asked(
-        ClientRequest::TerminalRows(rows),
-        r#"{"method":"terminal_rows","id":"t","numbering":2,"from":40,"count":100}"#,
     );
     client_asked(
         ClientRequest::TerminalClose(TerminalClose { id: "t".into() }),
@@ -77,21 +72,6 @@ fn what_a_hub_sends_a_client_that_watches_keeps_its_form() {
             r#"{"frame":"terminal_picture","subscription_id":4,"picture":{"numbering":3,"size":{"cols":80,"rows":24},"#,
             r#""top":900,"first":30,"rows":[{"from":901,"rows":[{"s":[{"t":"hi","y":0}],"w":true,"y":[{"f":2}]}]}],"#,
             r#""kept_from":800}}"#,
-        ),
-    );
-
-    let rows = TerminalRowsReply {
-        numbering: Numbering::new(3),
-        first: RowNumber::new(30),
-        top: RowNumber::new(900),
-        from: RowNumber::new(40),
-        rows: vec![row],
-    };
-    keeps_its_form(
-        &HubFrame::Reply { id: 7, outcome: ReplyOutcome::Response(ClientResponse::TerminalRows(rows)) },
-        concat!(
-            r#"{"frame":"reply","id":7,"response":{"result":"terminal_rows","numbering":3,"first":30,"top":900,"#,
-            r#""from":40,"rows":[{"s":[{"t":"hi","y":0}],"w":true,"y":[{"f":2}]}]}}"#,
         ),
     );
 }

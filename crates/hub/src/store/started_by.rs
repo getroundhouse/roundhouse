@@ -68,7 +68,7 @@ mod tests {
         let (workspace_rev, session_rev) = (workspace("w").rev, session("s").rev);
         conn.execute_batch(
             "UPDATE workspaces SET started_by = 'not JSON' WHERE id = 'w';
-             UPDATE sessions SET started_by = '{\"by\":\"a_schedule\"}' WHERE id = 's';",
+             UPDATE chats SET started_by = '{\"by\":\"a_schedule\"}' WHERE id = 's';",
         )
         .unwrap();
         assert_eq!((workspace("w").started_by, session("s").started_by), (StartedBy::Unknown, StartedBy::Unknown));

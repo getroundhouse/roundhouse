@@ -56,7 +56,7 @@ fn a_prompt_or_an_answer_from_the_person_is_when_they_were_last_active_and_nothi
     ];
     for (run, body, by_the_person) in sent {
         // Earlier than any clock could say, so a change can't land on the same moment.
-        let forget = "UPDATE sessions SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
+        let forget = "UPDATE chats SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
         lock(&store.writer).execute_batch(forget).unwrap();
 
         let appended = store.append(&"s".into(), run, &body, None, None, None).unwrap();
@@ -84,7 +84,7 @@ fn a_request_and_the_hubs_answer_are_recorded_one_after_the_other_and_leave_the_
         by_setting: true,
     };
     // Earlier than any clock could say, so a change can't land on the same moment.
-    let forget = "UPDATE sessions SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
+    let forget = "UPDATE chats SET user_active_at_ms = 1; UPDATE workspaces SET user_active_at_ms = 1";
     lock(&store.writer).execute_batch(forget).unwrap();
     let before = session(&store);
 
@@ -108,7 +108,7 @@ fn the_next_turn_moves_it_and_its_revision() {
     change(&store, Running, TurnEdge::Starts);
     change(&store, Idle, TurnEdge::Ends(None));
     // Earlier than any clock could say, so the next turn can't land on the same moment.
-    lock(&store.writer).execute("UPDATE sessions SET turn_started_at_ms = 1", []).unwrap();
+    lock(&store.writer).execute("UPDATE chats SET turn_started_at_ms = 1", []).unwrap();
     let before = session(&store);
 
     let prompt = change(&store, Running, TurnEdge::Starts);

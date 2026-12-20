@@ -11,7 +11,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::follows::{Judged, Told, open_follows_on, tell_on};
 use super::super::queue::take_out_on;
-use super::super::reading::session_on;
+use super::super::sessions::session_on;
 use super::super::workspaces::workspace_on;
 use super::super::{OneValue, Store, StoreError, lock, seq_column, text_of};
 use super::files::{FilesLetGo, let_go_of_taken_out_on};
@@ -206,8 +206,8 @@ fn started_chat_on(
     }
     let holding = conn
         .query_row(
-            "SELECT id FROM sessions WHERE workspace_id = ?1 AND (
-                 EXISTS (SELECT 1 FROM events WHERE session_id = sessions.id AND client_msg_id = ?2)
+            "SELECT id FROM chats WHERE workspace_id = ?1 AND (
+                 EXISTS (SELECT 1 FROM events WHERE session_id = chats.id AND client_msg_id = ?2)
                  OR EXISTS (SELECT 1 FROM json_each(queued) WHERE json_extract(value, '$.client_msg_id') = ?2))",
             params![workspace.as_str(), prompt_id(follow).as_str()],
             OneValue::read::<String>,
@@ -224,7 +224,7 @@ fn unqueue_on(conn: &Connection, session: &SessionId, follow: &FollowId) -> Resu
 }
 
 fn workspace_of(conn: &Connection, session: &SessionId) -> Result<WorkspaceId, StoreError> {
-    let query = "SELECT workspace_id FROM sessions WHERE id = ?";
+    let query = "SELECT workspace_id FROM chats WHERE id = ?";
     let workspace = conn.query_row(query, [session.as_str()], OneValue::read::<String>).optional()?;
     workspace.map(WorkspaceId::from).ok_or_else(|| StoreError::NotFound { kind: "session", id: session.to_string() })
 }

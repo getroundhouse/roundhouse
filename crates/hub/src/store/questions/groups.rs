@@ -92,7 +92,7 @@ pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<
             "UPDATE chat_questions SET dropped = ?3, draft_typed_at_ms = ?4,
                 draft = CASE WHEN ?3 THEN (
                     SELECT json_extract(e.body, '$.from.reply.answers') FROM events e
-                    JOIN sessions s ON s.id = e.session_id
+                    JOIN chats s ON s.id = e.session_id
                     WHERE e.session_id = ?1 AND e.seq = ?2 AND s.closed_at_ms IS NULL
                 ) END
              WHERE session_id = ?1 AND replied = ?2 AND dropped <> ?3

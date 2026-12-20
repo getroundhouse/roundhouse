@@ -139,7 +139,8 @@ fn allowed_by_the_hub(session: &LiveSession, body: &EventBody) -> Option<Approva
     let EventBody::ApprovalRequested { approval_id, request, .. } = body else { return None };
     let set_to = session.hub().is_ok_and(|hub| hub.allows_asked_in_full_access());
     let state = session.state.lock();
-    the_hub_allows(state.kind, state.settings.mode, request, set_to).then(|| approval_id.clone())
+    the_hub_allows(state.execution.conversation.agent, state.execution.settings.mode, request, set_to)
+        .then(|| approval_id.clone())
 }
 
 /// A call asked about with full access, which comes whatever the mode, as Claude's CLI asks before a command it can't

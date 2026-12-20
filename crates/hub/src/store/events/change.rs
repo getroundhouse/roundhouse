@@ -1,7 +1,7 @@
 use protocol::capability::settings::Settings;
 use protocol::event::{AgentTask, TurnOutcome};
 use protocol::model::{AgentKind, AgentSessionId, Interaction, RunId, Seq, SessionId, SessionStatus};
-use rusqlite::{Connection, params};
+use rusqlite::{Transaction, params};
 
 use super::super::{StoreError, seq_column, text_of};
 
@@ -93,31 +93,25 @@ impl From<SessionStatus> for SessionChange {
 
 /// Applies `change` to the session's record, in the transaction that records the event.
 pub(super) fn change_session(
-    tx: &Connection,
+    tx: &Transaction<'_>,
     session_id: &SessionId,
     seq: Seq,
     ts_ms: i64,
     change: SessionChange,
 ) -> Result<(), StoreError> {
     let id = session_id.as_str();
-    tx.execute(
-        "UPDATE sessions SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
-        params![seq_column(seq), ts_ms, id],
-    )?;
+    tx.execute("UPDATE chats SET last_seq = ?, updated_at_ms = ? WHERE id = ?", params![seq_column(seq), ts_ms, id])?;
     change_conversation(tx, id, change.fresh, change.initialized)?;
     if let Some(claims) = change.claims {
         super::super::claims::set_claims(tx, session_id, &claims)?;
     }
     match change.interaction {
         Some(Interaction::Conversation { device }) => {
-            tx.execute(
-                "UPDATE sessions SET conversation = ? WHERE id = ?",
-                params![serde_json::to_string(&device)?, id],
-            )?;
+            tx.execute("UPDATE chats SET conversation = ? WHERE id = ?", params![serde_json::to_string(&device)?, id])?;
         }
         // Only while it's on, so a prompt typed in a chat that's typing anyway doesn't move the record's revision.
         Some(Interaction::Typing) => {
-            tx.execute("UPDATE sessions SET conversation = NULL WHERE id = ? AND conversation IS NOT NULL", [id])?;
+            tx.execute("UPDATE chats SET conversation = NULL WHERE id = ? AND conversation IS NOT NULL", [id])?;
         }
         Some(Interaction::Unknown) | None => {}
     }
@@ -125,38 +119,34 @@ pub(super) fn change_session(
         super::super::sessions::set_settings(tx, session_id, &settings, change.title.as_ref())?;
     }
     if let Some(held) = change.queue_held {
-        tx.execute("UPDATE sessions SET queue_held = ? WHERE id = ?", params![held, id])?;
+        tx.execute("UPDATE chats SET queue_held = ? WHERE id = ?", params![held, id])?;
     }
     if let Some((run, through)) = change.recorded {
         tx.execute(
-            "UPDATE sessions SET recorded_run = ?, recorded_through = ? WHERE id = ?",
+            "UPDATE chat_execution SET recorded_run = ?, recorded_through = ? WHERE chat_id = ?",
             params![run.get().cast_signed(), through.cast_signed(), id],
         )?;
     }
     let Some(StatusChange { status, turn, background_tasks }) = change.status else { return Ok(()) };
     if let Some(tasks) = background_tasks {
-        tx.execute(
-            "UPDATE sessions SET background_tasks = ? WHERE id = ?",
-            params![serde_json::to_string(&tasks)?, id],
-        )?;
+        tx.execute("UPDATE chats SET background_tasks = ? WHERE id = ?", params![serde_json::to_string(&tasks)?, id])?;
     }
     let status = text_of(&status);
     match turn {
-        TurnEdge::Starts => tx.execute(
-            "UPDATE sessions SET status = ?, turn_started_at_ms = ? WHERE id = ?",
-            params![status, ts_ms, id],
-        )?,
+        TurnEdge::Starts => {
+            tx.execute("UPDATE chats SET status = ?, turn_started_at_ms = ? WHERE id = ?", params![status, ts_ms, id])?
+        }
         TurnEdge::Ends(outcome) => tx.execute(
-            "UPDATE sessions SET status = ?, reply_seq = ?, reply_outcome = ? WHERE id = ?",
+            "UPDATE chats SET status = ?, reply_seq = ?, reply_outcome = ? WHERE id = ?",
             params![status, seq_column(seq), outcome.as_ref().map(text_of), id],
         )?,
-        TurnEdge::Neither => tx.execute("UPDATE sessions SET status = ? WHERE id = ?", params![status, id])?,
+        TurnEdge::Neither => tx.execute("UPDATE chats SET status = ? WHERE id = ?", params![status, id])?,
     };
     Ok(())
 }
 
 fn change_conversation(
-    tx: &Connection,
+    tx: &Transaction<'_>,
     id: &str,
     fresh: Option<FreshConversation>,
     initialized: Option<Initialized>,
@@ -164,22 +154,26 @@ fn change_conversation(
     if let Some(fresh) = fresh {
         if let Some(agent) = fresh.new_agent {
             tx.execute(
-                "UPDATE sessions SET agent = ?, account_id = NULL, account_source = NULL,
-                 placed_automatically = 0, needs_an_account = 0 WHERE id = ?",
+                "UPDATE chat_execution SET agent = ?, account_id = NULL, account_source = NULL,
+                 placed_automatically = 0, needs_an_account = 0 WHERE chat_id = ?",
                 params![text_of(&agent), id],
             )?;
         }
         tx.execute(
-            "UPDATE sessions SET agent_session_id = ?, agent_opened = 0, agent_capabilities = NULL,
-             recorded_run = NULL, recorded_through = NULL WHERE id = ?",
+            "UPDATE chat_execution SET agent_session_id = ?, agent_opened = 0, agent_capabilities = NULL,
+             recorded_run = NULL, recorded_through = NULL WHERE chat_id = ?",
             params![fresh.id.as_ref().map(AgentSessionId::as_str), id],
         )?;
     }
     if let Some(init) = initialized {
-        tx.execute(
-            "UPDATE sessions SET agent_opened = 1, agent_session_id = coalesce(?, agent_session_id) WHERE id = ?",
-            params![init.conversation.as_ref().map(protocol::model::AgentSessionId::as_str), id],
-        )?;
+        // Writing agent_opened advances the chat revision, even if only the private resume ID changed.
+        tx.execute("UPDATE chat_execution SET agent_opened = 1 WHERE chat_id = ? AND NOT agent_opened", [id])?;
+        if let Some(conversation) = init.conversation {
+            tx.execute(
+                "UPDATE chat_execution SET agent_session_id = ?1 WHERE chat_id = ?2 AND agent_session_id IS NOT ?1",
+                params![conversation.as_str(), id],
+            )?;
+        }
     }
     Ok(())
 }

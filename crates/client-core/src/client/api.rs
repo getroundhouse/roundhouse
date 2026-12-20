@@ -153,14 +153,6 @@ impl Connection {
         self.call(conversation::SessionSpeaking { id: id.clone(), through })
     }
 
-    pub fn session_mark_read(&self, id: &SessionId, through_seq: Seq) -> Result<Session> {
-        self.call(sessions::SessionMarkRead { id: id.clone(), through_seq })
-    }
-
-    pub fn session_mark_unread(&self, id: &SessionId) -> Result<Session> {
-        self.call(sessions::SessionMarkUnread { id: id.clone() })
-    }
-
     pub fn session_cancel(&self, id: &SessionId) -> Result<()> {
         self.call(agent::SessionCancel { id: id.clone() })
     }

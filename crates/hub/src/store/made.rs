@@ -4,7 +4,7 @@ use protocol::model::{ClientRequestId, DiffComment, Workspace};
 use rusqlite::{Connection, OptionalExtension, Row};
 
 use super::comments::{CommentColumns, comment_from_row};
-use super::sessions::{SessionColumns, session_from_row};
+use super::sessions::{select_chat, session_from_row};
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Store, StoreError, StoredSession, lock};
 
@@ -16,15 +16,15 @@ pub enum Made<T> {
 }
 
 pub trait MadeByRequest: Sized {
-    const TABLE: &'static str;
     /// With its revision, as [`Self::from_row`] reads it.
-    const COLUMNS: &'static str;
+    fn select(suffix: &str) -> String;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self>;
 }
 
 impl MadeByRequest for Workspace {
-    const COLUMNS: &'static str = WorkspaceColumns::LIST;
-    const TABLE: &'static str = "workspaces";
+    fn select(suffix: &str) -> String {
+        format!("SELECT {} FROM workspaces {suffix}", WorkspaceColumns::LIST)
+    }
 
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         workspace_from_row(row)
@@ -32,8 +32,9 @@ impl MadeByRequest for Workspace {
 }
 
 impl MadeByRequest for StoredSession {
-    const COLUMNS: &'static str = SessionColumns::LIST;
-    const TABLE: &'static str = "sessions";
+    fn select(suffix: &str) -> String {
+        select_chat(suffix)
+    }
 
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         session_from_row(row)
@@ -41,8 +42,9 @@ impl MadeByRequest for StoredSession {
 }
 
 impl MadeByRequest for DiffComment {
-    const COLUMNS: &'static str = CommentColumns::LIST;
-    const TABLE: &'static str = "diff_comments";
+    fn select(suffix: &str) -> String {
+        format!("SELECT {} FROM diff_comments {suffix}", CommentColumns::LIST)
+    }
 
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         comment_from_row(row)
@@ -61,12 +63,12 @@ pub(super) fn made_by<T: MadeByRequest>(
     client_request_id: Option<&ClientRequestId>,
 ) -> rusqlite::Result<Option<T>> {
     let Some(id) = client_request_id else { return Ok(None) };
-    let query = format!("SELECT {} FROM {} WHERE client_request_id = ?", T::COLUMNS, T::TABLE);
+    let query = T::select("WHERE client_request_id = ?");
     conn.query_row(&query, [id.as_str()], T::from_row).optional()
 }
 
 /// Reads back the record just inserted with `id`, as stored, with its revision.
 pub(super) fn inserted<T: MadeByRequest>(conn: &Connection, id: &str) -> rusqlite::Result<Made<T>> {
-    let query = format!("SELECT {} FROM {} WHERE id = ?", T::COLUMNS, T::TABLE);
+    let query = T::select("WHERE id = ?");
     Ok(Made::New(conn.query_row(&query, [id], T::from_row)?))
 }

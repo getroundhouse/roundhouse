@@ -23,7 +23,7 @@ impl Store {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let last_seq = tx
-            .query_row("SELECT last_seq FROM sessions WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
+            .query_row("SELECT last_seq FROM chats WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
             .optional()?;
         let mut seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "session", id: session_id.to_string() })?;
         let interaction = interaction_of(&tx, session_id)?;
@@ -57,13 +57,13 @@ fn finish_session(
 ) -> Result<(), StoreError> {
     if let Some(ts_ms) = last_ts {
         tx.execute(
-            "UPDATE sessions SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
+            "UPDATE chats SET last_seq = ?, updated_at_ms = ? WHERE id = ?",
             params![seq_column(seq), ts_ms, session_id.as_str()],
         )?;
     }
     if let Some(tasks) = background_tasks {
         tx.execute(
-            "UPDATE sessions SET background_tasks = ? WHERE id = ?",
+            "UPDATE chats SET background_tasks = ? WHERE id = ?",
             params![serde_json::to_string(tasks)?, session_id.as_str()],
         )?;
     }

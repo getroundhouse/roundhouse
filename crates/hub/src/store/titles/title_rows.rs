@@ -1,9 +1,11 @@
 use protocol::model::{Record, Session, SessionId, Title, TitleSource, Workspace, WorkspaceId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
-use super::super::sessions::{SessionColumns, session_from_row};
-use super::super::workspaces::{WorkspaceColumns, workspace_from_row};
-use super::super::{ByColumn, Columns, Saved, Store, StoreError, columns, lock, text_at, text_of};
+use super::super::sessions::session_from_row;
+use super::super::workspaces::workspace_from_row;
+use super::super::{
+    ByColumn, Columns, MadeByRequest, Saved, Store, StoreError, StoredSession, columns, lock, text_at, text_of,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retitle<'a> {
@@ -94,18 +96,16 @@ struct Table<'a> {
     id: &'a str,
     name: &'static str,
     kind: &'static str,
-    columns: &'static str,
+    select: fn(&str) -> String,
 }
 
 impl TitleTarget {
     fn table(&self) -> Table<'_> {
         match self {
             Self::Workspace(id) => {
-                Table { id: id.as_str(), name: "workspaces", kind: "workspace", columns: WorkspaceColumns::LIST }
+                Table { id: id.as_str(), name: "workspaces", kind: "workspace", select: Workspace::select }
             }
-            Self::Chat(id) => {
-                Table { id: id.as_str(), name: "sessions", kind: "session", columns: SessionColumns::LIST }
-            }
+            Self::Chat(id) => Table { id: id.as_str(), name: "chats", kind: "session", select: StoredSession::select },
         }
     }
 
@@ -124,7 +124,7 @@ impl TitleTarget {
         how: Retitle<'_>,
         from_row: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Retitled<T>, StoreError> {
-        let Table { id, name, kind, columns } = self.table();
+        let Table { id, name, kind, select } = self.table();
         // Read on the writer, which stays locked until the update is done, so no title is set in between.
         let still_there = match how {
             Retitle::Regenerated { over, set } => {
@@ -146,7 +146,7 @@ impl TitleTarget {
         let update = format!("UPDATE {name} SET title = ?1, title_source = ?2 WHERE id = ?3 AND ({})", how.replaces());
         let changed = still_there && conn.execute(&update, params![title.as_str(), text_of(&how.source()), id])? > 0;
         let record = conn
-            .query_row(&format!("SELECT {columns} FROM {name} WHERE id = ?"), [id], from_row)
+            .query_row(&select("WHERE id = ?"), [id], from_row)
             .optional()?
             .ok_or_else(|| StoreError::NotFound { kind, id: id.to_string() })?;
         Ok(Retitled { record, changed })

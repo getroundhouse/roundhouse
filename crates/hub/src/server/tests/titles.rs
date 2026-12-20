@@ -98,7 +98,7 @@ async fn a_waiting_title_edit_needs_the_original_registration_at_the_writer() {
 async fn an_admitted_title_edit_still_counts_through_publication_after_the_caller_leaves() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let (start, release) = pause_edit(&hub, "title ON sessions");
+    let (start, release) = pause_edit(&hub, "title ON chats");
     let mut feed = hub.subscribe_feed();
     let (editing, registration) = revocable_service(hub.clone(), &hub.updates.clients.connection());
     let request = chat("Admitted");

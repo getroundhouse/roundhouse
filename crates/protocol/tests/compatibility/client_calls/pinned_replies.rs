@@ -41,8 +41,7 @@ pinned! {
     "proposals.rs" => [Proposal(_), ProposalRevisions(_)],
     "questions.rs" => [OpenQuestion(_)],
     "references.rs" => [References(_)],
-    "terminals.rs" => [Terminal(_), TerminalRows(_)],
-    "terminal_text.rs" => [TerminalBounds(_), TerminalText(_)],
+    "terminals.rs" => [Terminal(_)],
     "terminal_fit.rs" => [TerminalFit(_)],
     "subscribe.rs" => [Subscribed(_)],
 }

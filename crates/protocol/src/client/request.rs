@@ -18,7 +18,7 @@ use crate::model::{
     GithubApp, GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Session, Terminal,
     Workspace, WorktreeFile, WorktreeFiles,
 };
-use crate::terminal::{TerminalBoundsReply, TerminalFitReply, TerminalRowsReply, TerminalTextReply};
+use crate::terminal::TerminalFitReply;
 
 // Goes at client protocol 8 for JSON application calls. Keep Hello, refusals and Unsupported.
 #[protocol]
@@ -226,10 +226,6 @@ pub trait Client {
     fn session_close(request: sessions::SessionClose) -> Session;
     #[call(stream = independent, retry = durable)]
     fn session_reopen(request: sessions::SessionReopen) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_mark_read(request: sessions::SessionMarkRead) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_mark_unread(request: sessions::SessionMarkUnread) -> Session;
 
     #[call(stream = independent, retry = never)]
     fn session_conversation_start(request: conversation::SessionConversationStart) -> Session;
@@ -263,12 +259,6 @@ pub trait Client {
 
     #[call(stream = independent, retry = safe)]
     fn terminal_open(request: terminals::TerminalOpen) -> Terminal;
-    #[call(stream = independent, retry = safe)]
-    fn terminal_rows(request: terminals::TerminalRows) -> TerminalRowsReply;
-    #[call(stream = independent, retry = safe)]
-    fn terminal_bounds(request: terminals::TerminalBounds) -> TerminalBoundsReply;
-    #[call(stream = independent, retry = safe)]
-    fn terminal_text(request: terminals::TerminalText) -> TerminalTextReply;
 
     #[call(stream = transfer, retry = safe)]
     fn workspace_file_diff(request: workspaces::WorkspaceFileDiff) -> FileDiff;

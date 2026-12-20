@@ -12,7 +12,7 @@ use super::new_workspace_draft::new_workspace_draft;
 use super::proposals::proposals_of;
 use super::replies_heard::replies_heard_of;
 use super::repos::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};
-use super::sessions::{SessionColumns, session_from_row};
+use super::sessions::{select_chat, session_from_row};
 use super::subagents::subagents_of;
 use super::tool_servers::tool_servers;
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
@@ -31,14 +31,15 @@ impl Store {
     pub(crate) fn open_ambient_agent_providers(&self) -> Result<Vec<(AgentKind, ProviderName)>, StoreError> {
         use super::{ByColumn as _, text_at};
         super::columns! {
-            struct Ambient { agent = "s.agent", provider = "w.provider" }
+            struct Ambient { agent = "x.agent", provider = "w.provider" }
         }
         let c = Ambient::at(0);
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
-            "SELECT DISTINCT {} FROM sessions s
+            "SELECT DISTINCT {} FROM chats s
+             JOIN chat_execution x ON x.chat_id = s.id
              JOIN workspaces w ON w.id = s.workspace_id
-             WHERE s.closed_at_ms IS NULL AND w.archived_at_ms IS NULL AND s.account_source = 'ambient'",
+             WHERE s.closed_at_ms IS NULL AND w.archived_at_ms IS NULL AND x.account_source = 'ambient'",
             Ambient::LIST
         ))?;
         let rows = statement
@@ -51,10 +52,9 @@ impl Store {
     pub fn list_records(&self) -> Result<Records, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
-        let sessions =
-            rows(&tx, &format!("SELECT {} FROM sessions ORDER BY created_at_ms, id", SessionColumns::LIST), |row| {
-                session_from_row(row).map(|stored| stored.session)
-            })?;
+        let sessions = rows(&tx, &select_chat("ORDER BY created_at_ms, id"), |row| {
+            session_from_row(row).map(|stored| stored.session)
+        })?;
         let records = Records {
             projects: rows(
                 &tx,

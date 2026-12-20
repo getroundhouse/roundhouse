@@ -21,6 +21,7 @@ mod lines;
 mod list_watch_tests;
 mod lists;
 mod live_log;
+mod marks;
 mod older_side;
 mod open_file;
 mod open_session;
