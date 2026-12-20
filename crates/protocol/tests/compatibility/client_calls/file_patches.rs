@@ -1,6 +1,6 @@
 use protocol::client::{ClientRequest, ClientResponse, files};
 use protocol::frame;
-use protocol::model::{FilePatched, FileVersion, TextHash};
+use protocol::model::{FilePatched, FilePath, FileVersion, TextHash};
 use protocol::worker::{self, WorkerRequest, WorkerResponse};
 
 use super::{answered, asked};
@@ -22,24 +22,24 @@ fn a_file_s_version_is_git_s_id_of_its_bytes() {
 
 #[test]
 fn a_patch_to_a_file_and_what_became_of_it_keep_their_form() {
-    let made_from = TextHash::of("one\n");
-    let patch = files::WorkspaceFilePatch { id: "w".into(), path: "a.rs".into(), patch: PATCH.into(), made_from };
-    let to_worker = worker::FilePatch {
-        path: "/w".into(),
-        file: "a.rs".into(),
-        patch: PATCH.into(),
-        made_from: TextHash::of("one\n"),
-    };
     let fields = r#""patch":"@@ -1 +1 @@\n-one\n+1\n","made_from":"c7059bb19433cc3cabaa6236c83d56668a843dd2""#;
-
-    asked(
-        ClientRequest::WorkspaceFilePatch(patch),
-        &format!(r#"{{"method":"workspace_file_patch","id":"w","path":"a.rs",{fields}}}"#),
-    );
-    worker_asked(
-        WorkerRequest::FilePatch(to_worker),
-        &format!(r#"{{"method":"file_patch","path":"/w","file":"a.rs",{fields}}}"#),
-    );
+    for (file, form) in [
+        ("a.rs".into(), r#""a.rs""#),
+        (FilePath::Outside { absolute: "/notes.md".into() }, r#"{"absolute":"/notes.md"}"#),
+    ] {
+        let made_from = TextHash::of("one\n");
+        let patch = files::WorkspaceFilePatch { id: "w".into(), path: file.clone(), patch: PATCH.into(), made_from };
+        let to_worker =
+            worker::FilePatch { path: "/w".into(), file, patch: PATCH.into(), made_from: TextHash::of("one\n") };
+        asked(
+            ClientRequest::WorkspaceFilePatch(patch),
+            &format!(r#"{{"method":"workspace_file_patch","id":"w","path":{form},{fields}}}"#),
+        );
+        worker_asked(
+            WorkerRequest::FilePatch(to_worker),
+            &format!(r#"{{"method":"file_patch","path":"/w","file":{form},{fields}}}"#),
+        );
+    }
     let version = Some(FileVersion::of(b"1\n"));
     for (patched, outcome) in [
         (FilePatched::Applied { version }, r#""applied","version":"d00491fd7e5bb6fa28c517a0bb32b8b506539d4d""#),

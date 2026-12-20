@@ -307,3 +307,26 @@ fn an_archive_refused_for_work_it_would_lose_changes_nothing() {
     assert!(marker.exists());
     assert!(!worktree.exists());
 }
+
+#[test]
+fn an_explicit_file_outside_the_worktree_opens_and_saves_on_the_worker() {
+    use protocol::client::files::WorkspaceFileRead;
+    use protocol::model::FilePath;
+
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (workspace, _) = daemon.workspace(&client);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("SKILL.md");
+    std::fs::write(&file, "# Before\n").unwrap();
+    let absolute = file.to_str().unwrap().to_owned();
+    assert!(client.workspace_file_read(&workspace.id, &absolute).is_err());
+    let path = FilePath::Outside { absolute };
+    let read = client.call(WorkspaceFileRead { id: workspace.id.clone(), path: path.clone() }).unwrap();
+    assert!(!read.ignored);
+    assert_eq!(read.contents, FileContents::Text { text: "# Before\n".into(), version: None });
+    let edit = "@@ -1 +1 @@\n-# Before\n+# After\n".to_string();
+    let patched = client.workspace_file_patch(&workspace.id, path, edit, TextHash::of("# Before\n")).unwrap();
+    assert_eq!(patched, FilePatched::Applied { version: None });
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "# After\n");
+}

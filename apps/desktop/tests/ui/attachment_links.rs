@@ -37,7 +37,7 @@ fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_c
     let path = ".context/attachments/layout #1 (2).log";
     hub.on_worker_request(move |request| {
         if let WorkerRequest::FileRead(read) = request
-            && read.file == path
+            && read.file == path.into()
         {
             assert_eq!(root, std::path::Path::new(&read.path));
             let text = std::fs::read_to_string(root.join(path)).unwrap();

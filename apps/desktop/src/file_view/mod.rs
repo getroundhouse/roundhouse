@@ -11,6 +11,7 @@ mod editing;
 mod following;
 mod header;
 mod linked_line;
+mod outside;
 mod preview;
 mod reading;
 mod video;

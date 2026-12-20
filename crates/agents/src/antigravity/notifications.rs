@@ -238,7 +238,7 @@ async fn flush_text(shared: &Shared) {
                     message_id: Some(id.into()),
                     subagent: None,
                     model: Some(model),
-                    blocks: vec![ContentBlock::Text { text, images: Vec::new() }],
+                    blocks: vec![ContentBlock::text(text)],
                     first_index: Some(0),
                 },
                 None,

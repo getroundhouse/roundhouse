@@ -177,7 +177,7 @@ fn sync_dispatch(
         })),
         R::ListFiles(_) => Ok(W::Files(worker.files.worktree.clone())),
         R::FolderRead(read) => Ok(W::Files(worker.files.folder_read(&read.folder)?)),
-        R::FileRead(read) => Ok(W::FileContents(worker.files.file_read(&read.file)?)),
+        R::FileRead(read) => Ok(W::FileContents(worker.files.file_read(read.file.as_str())?)),
         R::FileReadRange(read) => {
             Ok(W::FileRange(worker.files.file_read_range(&read.file, read.start, read.length)?))
         }
@@ -187,7 +187,7 @@ fn sync_dispatch(
             Ok(W::FilePages(worker.files.file_pages(&pages.file, pages.page_lines, &pages.pages)?))
         }
         R::FilePatch(patch) => {
-            Ok(W::FilePatched(worker.files.file_patch(&patch.file, &patch.patch, &patch.made_from)?))
+            Ok(W::FilePatched(worker.files.file_patch(patch.file.as_str(), &patch.patch, &patch.made_from)?))
         }
         R::AgentStart(spec) => {
             let caps = worker.default_capabilities.clone();

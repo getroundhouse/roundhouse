@@ -27,3 +27,16 @@ pub fn joined(folder: &str, path: &str) -> Option<String> {
     }
     Some(parts.join("/"))
 }
+
+/// The path in a file URL, only when the host is local to the worker.
+pub fn worker_file(rest: &str) -> Option<&str> {
+    let Some(authority) = rest.strip_prefix("//") else { return rest.starts_with('/').then_some(rest) };
+    let (host, path) = authority.split_at(authority.find('/')?);
+    (host.is_empty() || host.eq_ignore_ascii_case("localhost")).then_some(path)
+}
+
+/// Recognize a worker's drive letter on any client.
+pub fn drive_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    matches!(bytes, [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+}

@@ -30,7 +30,7 @@ fn agent(blocks: Vec<ContentBlock>) -> EventBody {
 }
 
 fn says(text: &str) -> EventBody {
-    agent(vec![ContentBlock::Text { text: text.into(), images: Vec::new() }])
+    agent(vec![ContentBlock::text(text)])
 }
 
 fn call(id: &str, call: Call) -> EventBody {

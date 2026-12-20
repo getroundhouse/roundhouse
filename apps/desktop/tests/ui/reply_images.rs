@@ -22,7 +22,6 @@ fn png(height: u32) -> Vec<u8> {
 }
 
 fn emit_reply_with_shot(turn: &AgentTurn, message_id: MessageId, text: String, data: Vec<u8>) {
-    let places = text.matches("](shot.png)").count();
     let attachment = Attachment {
         id: AttachmentId::from(turn.next_id("img")),
         name: "shot.png".into(),
@@ -30,12 +29,11 @@ fn emit_reply_with_shot(turn: &AgentTurn, message_id: MessageId, text: String, d
         size_bytes: u64::try_from(data.len()).unwrap(),
     };
     let linked = LinkedImage { address: "shot.png".into(), attachment: attachment.clone() };
-    let images = std::iter::repeat_n(linked, places).collect();
     let body = EventBody::Assistant {
         message_id: Some(message_id),
         subagent: None,
         model: None,
-        blocks: vec![ContentBlock::Text { text, images }],
+        blocks: vec![ContentBlock::Text { text, images: vec![linked], skipped_images: Vec::new() }],
         first_index: None,
     };
     turn.event_with_attachments(body, vec![NewAttachment { attachment, data: AttachmentBytes::new(data) }]);

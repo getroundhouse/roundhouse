@@ -71,12 +71,12 @@ impl EventEmitter<FileViewEvent> for FileView {}
 
 impl FileView {
     /// The lines of a file read for the first time, which the person types in.
-    pub(super) fn lines_to_type_in(lines: Lines, window: &mut Window, cx: &mut Context<Self>) -> Editing {
+    pub(super) fn lines_to_type_in(&self, lines: Lines, window: &mut Window, cx: &mut Context<Self>) -> Editing {
         let viewer = crate::long_lines::viewer(window, cx);
         let typing = cx.subscribe(&viewer, |t, _, event: &CodeViewEvent, cx| t.lines_say(*event, cx));
         let edit = UnsavedEdit::new(lines.text());
         viewer.update(cx, |viewer, cx| {
-            viewer.set_editable(true, window, cx);
+            viewer.set_editable(!self.outside(), window, cx);
             viewer.show(lines, window, cx);
         });
         Editing {
@@ -180,9 +180,9 @@ impl FileView {
     }
 
     fn send(&mut self, to_save: ToSave, cx: &mut Context<Self>) {
-        let Some(path) = self.path.clone() else { return };
+        let Some(path) = self.file.clone() else { return };
         let ticket = to_save.ticket();
-        let reply = self.hub.save_edit(&self.workspace_id, &path, to_save);
+        let reply = self.hub.save_edit(&self.workspace_id, path, to_save);
         let Some(editing) = self.contents.editing_mut() else { return };
         editing.saving = Some(cx.spawn(async move |this, cx| {
             let answer = reply.recv().await;
@@ -204,7 +204,7 @@ impl FileView {
         }
         self.follow(steps, cx);
         // A Markdown file's rendering and a drawing's picture are of the file as it's read.
-        if self.path.as_deref().is_some_and(|path| is_markdown(path) || is_drawing(path)) {
+        if self.path().is_some_and(|path| is_markdown(path) || is_drawing(path)) {
             self.read(cx);
         }
     }

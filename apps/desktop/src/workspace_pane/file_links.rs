@@ -5,7 +5,7 @@ use gpui_kit::Context;
 use protocol::attachment::Attachment;
 use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFolderRead;
-use protocol::model::SessionId;
+use protocol::model::{FilePath, SessionId};
 use transcript::{FileLink, FileTarget};
 
 use super::file_tab::TabTo;
@@ -57,7 +57,7 @@ impl WorkspacePane {
             let Some(path) = link.in_worktree(pane.workspace().path.as_deref(), None) else {
                 return cx.emit(PaneEvent::Error(format!("{name} isn't in this worktree")));
             };
-            pane.open_file(path.into(), cx);
+            pane.open_file(path, cx);
         });
     }
 
@@ -67,14 +67,20 @@ impl WorkspacePane {
         if !self.prepare_file_tab(cx) {
             return;
         }
-        let Some(path) = link.in_worktree(self.workspace().path.as_deref(), folder) else {
+        let root = self.workspace().path.as_deref();
+        let Some(path) = link.in_worktree(root, folder) else {
+            if folder.is_none()
+                && let Some(absolute) = link.outside_file(root)
+            {
+                return self.go(TabTo::File(FilePath::Outside { absolute }, link.line), cx);
+            }
             return cx.emit(PaneEvent::Error(format!("{} isn't in this worktree", link.path)));
         };
         if link.target != FileTarget::File {
             return self.inspect(path.into(), link.line, link.target == FileTarget::Deletion, cx);
         }
         if link.line.is_some() {
-            return self.go(TabTo::File(path.into(), link.line), cx);
+            return self.go(TabTo::File(FilePath::Worktree(path), link.line), cx);
         }
         // The worker reads no folder by an empty path, and the top is always one.
         if path.is_empty() {
@@ -88,7 +94,7 @@ impl WorkspacePane {
                 if only_a_folder {
                     cx.emit(PaneEvent::Error(format!("{named} isn't a folder in this worktree")));
                 } else {
-                    pane.open_file(path.into(), cx);
+                    pane.open_file(path, cx);
                 }
             }
             Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&format!("open {named}"), &e))),

@@ -327,10 +327,15 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
                 .map_err(|e| ApiError::new(ErrorCode::Internal, format!("reading a folder stopped: {e}")))??;
             Ok(reply(files))
         }
-        Incoming::FileRead(FileRead { path, file }, reply) => {
-            let (root, name) = state.file_location(path.clone(), &file).await?;
-            Ok(reply(crate::files::worktree_file(&given, Path::new(&path), &file, (&root, &name)).await?))
-        }
+        Incoming::FileRead(FileRead { path, file }, reply) => match file {
+            protocol::model::FilePath::Worktree(file) => {
+                let (root, name) = state.file_location(path.clone(), &file).await?;
+                Ok(reply(crate::files::worktree_file(&given, Path::new(&path), &file, (&root, &name)).await?))
+            }
+            protocol::model::FilePath::Outside { .. } => {
+                Ok(reply(crate::files::read(Path::new(&path), file).await?.into()))
+            }
+        },
         Incoming::FileReadRange(FileReadRange { path, file, start, length }, reply) => {
             let range = ByteRange::new(start, length)?;
             let (root, name) = state.file_location(path, &file).await?;
@@ -351,8 +356,8 @@ pub(super) async fn handle<T: protocol::worker::Respond>(
         }
         Incoming::FilePatch(FilePatch { path, file, patch: hunks, made_from }, reply) => {
             let _alone = state.patch_lock.lock().await;
-            let (root, name) = state.file_location(path, &file).await?;
-            Ok(reply(crate::files::patch(&root, &name, &hunks, &made_from).await?))
+            let (root, name) = state.editor_location(path, file).await?;
+            Ok(reply(crate::files::patch(&root, name, &hunks, &made_from).await?))
         }
         Incoming::AgentControl(request, reply) => control_agent(state, request).await.map(reply),
         Incoming::AgentStart(spec, reply) => start_agent(state, forwarders, spec).await.map(reply),

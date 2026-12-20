@@ -1,11 +1,11 @@
-//! Text an agent writes is untrusted, so only an image or video the transcript can show, inside the worktree once every
-//! link is followed, can be read.
+//! Proposals stay inside the worktree. Agent replies can also embed an image at an explicit path on the worker.
 
 #[cfg(test)]
 mod tests;
 
+mod dimensions;
 mod reading;
 
-pub(crate) use reading::attachment;
 #[cfg(test)]
 use reading::read;
+pub(crate) use reading::{attachment, in_reply};

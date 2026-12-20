@@ -183,3 +183,25 @@ fn conversation_mode_turned_on_keeps_its_form() {
     assert_eq!(serde_json::to_string(&started).unwrap(), stored);
     assert_eq!(serde_json::from_str::<EventBody>(stored).unwrap(), started);
 }
+
+#[test]
+fn earlier_readers_can_ignore_skipped_images_and_still_read_the_saved_ones() {
+    use protocol::attachment::{Attachment, MediaType};
+    use protocol::event::{ContentBlock, LinkedImage, SkippedImage};
+
+    let attachment = Attachment { id: "shot".into(), name: "a.png".into(), media_type: MediaType::Png, size_bytes: 70 };
+    let saved = LinkedImage { address: "/a.png".into(), attachment };
+    let skipped = SkippedImage { address: "/b.png".into(), message: "b.png wasn't found".into() };
+    let mut block = ContentBlock::Text {
+        text: "![b](/b.png) ![a](/a.png)".into(),
+        images: vec![saved],
+        skipped_images: vec![skipped],
+    };
+    let before = r#"{"type":"text","text":"![b](/b.png) ![a](/a.png)","images":[{"address":"/a.png","attachment":{"id":"shot","name":"a.png","media_type":"image/png","size_bytes":70}}]}"#;
+    let now = r#"{"type":"text","text":"![b](/b.png) ![a](/a.png)","images":[{"address":"/a.png","attachment":{"id":"shot","name":"a.png","media_type":"image/png","size_bytes":70}}],"skipped_images":[{"address":"/b.png","message":"b.png wasn't found"}]}"#;
+
+    super::keeps_its_form(&block, now);
+    let ContentBlock::Text { skipped_images, .. } = &mut block else { unreachable!() };
+    skipped_images.clear();
+    super::keeps_its_form(&block, before);
+}

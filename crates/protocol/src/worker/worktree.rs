@@ -93,14 +93,14 @@ pub struct FolderRead {
     pub folder: String,
 }
 
-/// Refused unless `file` is a file within the same bounds as [`FolderRead`].
+/// Reads a file as [`crate::client::files::WorkspaceFileRead`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FileRead {
     pub path: String,
-    pub file: String,
+    pub file: model::FilePath,
 }
 
-/// Refused as [`FileRead`] is, and when `length` is 0 or more than [`model::MAX_RANGE_BYTES`].
+/// Refused as [`FolderRead`] is, and when `length` is 0 or more than [`model::MAX_RANGE_BYTES`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FileReadRange {
     pub path: String,
@@ -120,7 +120,7 @@ pub struct FileReadAt {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FilePatch {
     pub path: String,
-    pub file: String,
+    pub file: model::FilePath,
     pub patch: String,
     pub made_from: TextHash,
 }

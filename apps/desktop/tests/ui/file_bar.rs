@@ -29,7 +29,7 @@ fn open(ui: &mut Ui<'_>, path: &str) {
     ui.wait("the reply's link", |ui| ui.has(chip(&link)));
     ui.click(chip(&link));
     ui.wait("the file's bar", |ui| {
-        ui.has("file-path") && ui.cx.read_entity(&viewer(ui), |viewer, _| viewer.path.as_deref() == Some(path))
+        ui.has("file-path") && ui.cx.read_entity(&viewer(ui), |viewer, _| viewer.path() == Some(path))
     });
 }
 

@@ -175,7 +175,7 @@ mod tests {
     }
 
     fn reply(message: &str, first_index: Option<u32>, texts: &[&str]) -> EventBody {
-        let text = |text: &&str| ContentBlock::Text { text: (*text).to_string(), images: Vec::new() };
+        let text = |text: &&str| ContentBlock::text(*text);
         let blocks = texts.iter().map(text).collect();
         EventBody::Assistant { message_id: Some(message.into()), subagent: None, model: None, blocks, first_index }
     }

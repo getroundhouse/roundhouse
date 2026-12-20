@@ -11,7 +11,7 @@ use gpui_kit::{AppContext as _, AsyncApp, Context, SharedString, SvgRenderer, We
 use protocol::attachment::{MediaType, describe_size};
 use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFileRead;
-use protocol::model::{ChangeSummary, FileContents, FileVersion, Observed};
+use protocol::model::{ChangeSummary, FileContents, FilePath, FileVersion, Observed};
 use transcript::{VideoPlayer, VideoSource};
 
 use super::preview::{is_drawing, is_markdown};
@@ -105,7 +105,7 @@ impl FileView {
     }
 
     pub(super) fn held_in(&self, changes: Option<&Observed<ChangeSummary>>) -> Option<Held> {
-        let path = self.path.as_ref()?;
+        let FilePath::Worktree(path) = self.file.as_ref()? else { return None };
         match changes? {
             Observed::Current { value } | Observed::AsOf { value, .. } => Some(Held::at(value, path)),
             Observed::NotKnown | Observed::Unknown => None,
@@ -126,15 +126,15 @@ impl FileView {
     /// Reads the file, for the edit, as asked for with `ticket`, while the lines show. While a read is out, it's read
     /// once more as that one lands, through the edit, whose newer ticket answers what it waits for.
     pub(super) fn read_with(&mut self, ticket: Option<Ticket>, cx: &mut Context<Self>) {
-        let Some(path) = self.path.clone() else { return };
+        let Some(path) = self.file.clone() else { return };
         if !self.following.ask(self.reads + 1) {
             return;
         }
         self.reads += 1;
         let asked = Asked { read: self.reads, shown: self.shown, edit: ticket };
         let (hub, id, renderer) = (self.hub.clone(), self.workspace_id.clone(), cx.svg_renderer());
+        let file = WorkspaceFileRead { id: id.clone(), path: path.clone() };
         cx.spawn(async move |this, cx| {
-            let file = WorkspaceFileRead { id: id.clone(), path: path.to_string() };
             let reading = hub.clone();
             let read = cx.background_spawn(async move { reading.call(file) }).await;
             if let Ok(file) = &read {
@@ -152,7 +152,7 @@ impl FileView {
                 }
                 Read::Image(media_type, data) => show_image(&this, cx, asked, media_type, data, version).await,
                 Read::Video(media_type, bytes) => {
-                    let source = VideoSource::Worktree { hub, workspace: id, path: path.to_string() };
+                    let source = VideoSource::Worktree { hub, workspace: id, path: path.as_str().to_owned() };
                     show_video(&this, cx, asked, media_type, bytes, source).await;
                 }
                 Read::Text(text) => show_text(&this, cx, asked, &path, text, version, renderer).await,
@@ -189,7 +189,7 @@ impl FileView {
     ) {
         if let Some(editing) = self.contents.editing_mut() {
             let Some(ticket) = asked.edit else { return };
-            let path = self.path.as_deref().unwrap_or_default();
+            let path = self.file.as_ref().map_or("", FilePath::as_str);
             let steps = editing.edit.read(ticket, edit::Read::NotText(why_not_text(path, &contents)));
             if !self.follow(steps, cx) {
                 return;
@@ -288,13 +288,13 @@ async fn show_text(
     this: &WeakEntity<FileView>,
     cx: &mut AsyncApp,
     asked: Asked,
-    path: &SharedString,
+    path: &FilePath,
     text: String,
     version: Option<FileVersion>,
     drawn_with: SvgRenderer,
 ) {
-    let drawing = is_drawing(path);
-    let colours = Colours::Language(look::language(path).to_string().into());
+    let drawing = is_drawing(path.as_str());
+    let colours = Colours::Language(look::language(path.as_str()).to_string().into());
     let read_text = cx.background_spawn(async move {
         let hash = hash(text.as_bytes());
         let unchanged = asked.shown == Some(hash);
@@ -316,7 +316,7 @@ async fn show_text(
     let Ok(window) = this.read_with(cx, |t, _| t.window) else { return };
     let _ = cx.update_window(window, |_, window, cx| {
         let _ = this.update(cx, |t, cx| {
-            if let Some(rendered) = rendered.filter(|_| is_markdown(path) && t.reads == asked.read) {
+            if let Some(rendered) = rendered.filter(|_| is_markdown(path.as_str()) && t.reads == asked.read) {
                 t.document.update(cx, |document, cx| document.show(path.clone(), rendered, cx));
             }
             t.take_text(asked, Taken { came, picture, hash, version }, window, cx);
@@ -334,7 +334,7 @@ impl FileView {
                 if self.keeps_its_lines(&lines, version.as_ref(), cx) {
                     return;
                 }
-                let editing = Self::lines_to_type_in(*lines, window, cx);
+                let editing = self.lines_to_type_in(*lines, window, cx);
                 let contents = match picture {
                     Picture::Drawn(image) => Contents::Drawing(image, editing),
                     Picture::AsItIs | Picture::None => Contents::Lines(editing),

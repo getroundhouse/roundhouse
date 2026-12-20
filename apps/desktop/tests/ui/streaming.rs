@@ -27,7 +27,7 @@ fn finish_stream(turn: &mut AgentTurn, msg_id: MessageId, text: String, result: 
         message_id: Some(msg_id.clone()),
         subagent: None,
         model,
-        blocks: vec![ContentBlock::Text { text, images: Vec::new() }],
+        blocks: vec![ContentBlock::text(text)],
         first_index: Some(0),
     });
     turn.delta(StreamDelta {

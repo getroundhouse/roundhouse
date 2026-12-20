@@ -67,8 +67,8 @@ pub use draft::{
 };
 pub use file_patches::{FilePatched, TextHash};
 pub use files::{
-    ByteRange, FileContents, FileOpened, FilePage, FilePages, FileRange, MAX_RANGE_BYTES, MAX_TEXT_BYTES, OpenedText,
-    PageLine, WorktreeFile, WorktreeFiles,
+    ByteRange, FileContents, FileOpened, FilePage, FilePages, FilePath, FileRange, MAX_RANGE_BYTES, MAX_TEXT_BYTES,
+    OpenedText, PageLine, WorktreeFile, WorktreeFiles,
 };
 pub use follow::{
     EndedWait, Follow, FollowEnd, FollowEnded, FollowOf, FollowUntil, PullRequestFollow, ToldBy, Watching,

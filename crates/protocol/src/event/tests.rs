@@ -96,6 +96,8 @@ fn an_image_in_the_worktree_is_named_by_its_path_however_it_was_written() {
     assert_eq!(LinkedImage::path("docs/shot.png").as_deref(), Some("docs/shot.png"));
     assert_eq!(LinkedImage::path("/work/repo/shot.png").as_deref(), Some("/work/repo/shot.png"));
     assert_eq!(LinkedImage::path("file:///work/repo/a%20shot.png").as_deref(), Some("/work/repo/a shot.png"));
+    assert_eq!(LinkedImage::path("file://localhost/tmp/a.png").as_deref(), Some("/tmp/a.png"));
+    assert_eq!(LinkedImage::path("file:///D:/shots/a.png").as_deref(), Some("D:/shots/a.png"));
     assert_eq!(LinkedImage::path("100%.png").as_deref(), Some("100%.png"), "a % that escapes nothing stays");
     assert_eq!(
         LinkedImage::path("%FF.png").as_deref(),
@@ -109,6 +111,8 @@ fn an_image_on_the_web_or_written_into_the_text_isnt_read_from_the_worktree() {
     assert_eq!(LinkedImage::path("https://example.com/shot.png"), None);
     assert_eq!(LinkedImage::path("data:image/png;base64,R0lGODlh"), None);
     assert_eq!(LinkedImage::path(""), None);
+    assert_eq!(LinkedImage::path("//example.com/shot.png"), None);
+    assert_eq!(LinkedImage::path("file://elsewhere/shot.png"), None);
 }
 
 #[cfg(feature = "markdown")]

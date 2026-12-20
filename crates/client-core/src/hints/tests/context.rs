@@ -32,10 +32,9 @@ pub(super) fn sample_log() -> SessionLog {
             message_id: None,
             subagent: None,
             model: None,
-            blocks: vec![ContentBlock::Text {
-                text: "Runs on Core ML and the Neural Engine via `cblas_sgemm`, unlike Whisper or `MAX_HINTS`.".into(),
-                images: Vec::new(),
-            }],
+            blocks: vec![ContentBlock::text(
+                "Runs on Core ML and the Neural Engine via `cblas_sgemm`, unlike Whisper or `MAX_HINTS`.",
+            )],
             first_index: None,
         },
     ));

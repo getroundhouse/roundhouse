@@ -1,6 +1,6 @@
 use protocol::client::{ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, workspaces};
 use protocol::frame;
-use protocol::model::{AgentKind, CommentDraft, DiffSide, GithubToken, LoginToken, Reserve};
+use protocol::model::{AgentKind, CommentDraft, DiffSide, FilePath, GithubToken, LoginToken, Reserve};
 
 use super::asked;
 
@@ -205,6 +205,11 @@ fn every_request_about_what_a_workspace_holds_keeps_its_form() {
     asked(
         ClientRequest::WorkspaceFileRead(files::WorkspaceFileRead { id: "w".into(), path: "a.rs".into() }),
         r#"{"method":"workspace_file_read","id":"w","path":"a.rs"}"#,
+    );
+    let path = FilePath::Outside { absolute: "/notes.md".into() };
+    asked(
+        ClientRequest::WorkspaceFileRead(files::WorkspaceFileRead { id: "w".into(), path }),
+        r#"{"method":"workspace_file_read","id":"w","path":{"absolute":"/notes.md"}}"#,
     );
     let at = files::WorkspaceFileReadAt { id: "w".into(), commit: "c1".into(), path: "a.rs".into() };
     asked(

@@ -65,7 +65,7 @@ async fn a_session_started_again_after_what_ended_the_row_starts_from_none() {
     let link = stand_in_worker(&hub);
     let run = RunId::new(1);
     let live = carried_on(&hub, &link, run);
-    let said = ContentBlock::Text { text: "Picking up.".into(), images: Vec::new() };
+    let said = ContentBlock::text("Picking up.");
     let says =
         EventBody::Assistant { message_id: None, subagent: None, model: None, blocks: vec![said], first_index: None };
     let mut bodies = vec![request_failed("limit", None)];

@@ -28,6 +28,7 @@ computer.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
 memchr.workspace = true
 notify.workspace = true
 patching.workspace = true
@@ -43,6 +44,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tool-server-http.workspace = true
 tracing.workspace = true
+usvg.workspace = true
 uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]

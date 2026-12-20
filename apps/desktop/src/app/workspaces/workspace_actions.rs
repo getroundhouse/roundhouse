@@ -30,7 +30,8 @@ impl AppView {
             let Some(records) = self.feed() else { return };
             let (conversations, tool_sign_in) = (self.conversations.clone(), self.tool_sign_in.clone());
             let linked = self.linked.clone();
-            let of_hub = OfHub { linked, records, conversations, tool_sign_in };
+            let machine = self.hub.remote.as_ref().map_or(crate::names::THIS_MACHINE, |hub| &hub.hub_name).to_owned();
+            let of_hub = OfHub { linked, machine, records, conversations, tool_sign_in };
             let chat = self.chat_to_show.take_if(|(at, ..)| *at == id).map(|(_, chat, proposal)| (chat, proposal));
             let pane = cx.new(|cx| WorkspacePane::new(of_hub, shown, chat, window, cx));
             let (busy, retitling) = (self.busy.clone(), self.retitling.contains(&id));

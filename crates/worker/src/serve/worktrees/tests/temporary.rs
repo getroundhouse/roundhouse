@@ -147,7 +147,7 @@ async fn all_files_can_browse_read_and_edit_through_the_link() {
     assert_eq!(logs.paths, [".context/tmp/logs/run"]);
 
     let file = logs.paths[0].clone();
-    let read = FileRead { path: path.clone(), file: file.clone() };
+    let read = FileRead { path: path.clone(), file: file.as_str().into() };
     let WorkerResponse::FileContents(read) = ask(read.into_request()).await.unwrap() else { panic!() };
     let WorktreeFile { contents: FileContents::Text { text, .. }, ignored } = read else { panic!() };
     assert_eq!(text, "hello\n");
@@ -158,7 +158,7 @@ async fn all_files_can_browse_read_and_edit_through_the_link() {
 
     let save = FilePatch {
         path: path.clone(),
-        file,
+        file: file.as_str().into(),
         patch: "@@ -1 +1 @@\n-hello\n+saved\n".into(),
         made_from: TextHash::of(&text),
     };

@@ -20,7 +20,7 @@ fn said(seq: u64, message: &str, words: &str) -> SessionEvent {
 }
 
 fn said_in_block(seq: u64, message: &str, first_index: Option<u32>, words: &str) -> SessionEvent {
-    let blocks = vec![ContentBlock::Text { text: words.into(), images: Vec::new() }];
+    let blocks = vec![ContentBlock::text(words)];
     let body =
         EventBody::Assistant { message_id: Some(message.into()), subagent: None, model: None, blocks, first_index };
     SessionEvent { interaction: InteractionMode::Conversation, ..event(Seq::new(seq), body) }

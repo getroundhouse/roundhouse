@@ -42,7 +42,7 @@ fn heard(body: EventBody) -> AgentOutput {
 }
 
 fn words(text: &str) -> ContentBlock {
-    ContentBlock::Text { text: text.into(), images: Vec::new() }
+    ContentBlock::text(text)
 }
 
 fn streams(call: Option<&str>, change: DeltaChange) -> AgentOutput {

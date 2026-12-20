@@ -71,7 +71,11 @@ impl Said {
                 path: workspace.path.clone().map(SharedString::from),
                 version,
                 moving_to,
-                runs_on: crate::names::runs_on(providers, workspace, here),
+                runs_on: crate::names::runs_on(
+                    providers,
+                    workspace,
+                    if here { crate::names::THIS_MACHINE } else { "This hub" },
+                ),
                 ports,
             },
         }
@@ -80,8 +84,13 @@ impl Said {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use client_core::records::HubRecords;
-    use protocol::model::{Observation, Observed, OtherBuild, Records, Rev};
+    use protocol::client::providers::Configurations;
+    use protocol::model::{
+        ConfiguredProvider, Observation, Observed, OtherBuild, ProviderSettings, ProviderStatus, Records, Rev,
+    };
 
     use super::*;
 
@@ -117,6 +126,17 @@ mod tests {
         );
         let remote = Workspace { provider: "retired".into(), ..workspace };
         assert_eq!(said_of(&remote, None, "").runs_on.as_ref(), "retired");
+
+        let saved = ConfiguredProvider {
+            name: remote.provider.clone(),
+            settings: Some(ProviderSettings { label: Some("Build Mac".into()), ..Default::default() }),
+            kind: None,
+            is_default: false,
+            status: ProviderStatus::Disconnected,
+            rev: Rev::new(1),
+        };
+        let providers = Configurations { through: saved.rev, items: vec![saved], display: BTreeMap::new() };
+        assert_eq!(crate::names::runs_on(Some(&providers), &remote, "Studio").as_ref(), "Build Mac");
     }
 
     /// The hub names a worker's build only when it isn't the hub's build.

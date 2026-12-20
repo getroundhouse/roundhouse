@@ -159,7 +159,7 @@ impl AgentTurn {
             message_id: Some(message_id.clone()),
             subagent: None,
             model,
-            blocks: vec![ContentBlock::Text { text, images: Vec::new() }],
+            blocks: vec![ContentBlock::text(text)],
             first_index: None,
         });
         message_id

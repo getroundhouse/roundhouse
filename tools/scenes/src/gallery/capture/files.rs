@@ -36,7 +36,7 @@ impl Driver {
             let viewer = selected_pane(view).and_then(|pane| pane.read(cx).diff.as_ref().map(|d| d.viewer.clone()));
             viewer.is_some_and(|viewer| {
                 let viewer = viewer.read(cx);
-                viewer.path.as_deref() == Some(path)
+                viewer.path() == Some(path)
                     && (viewer.shown_text(cx).is_some()
                         || viewer.shown_image(cx).is_some()
                         || viewer.shown_video().is_some())

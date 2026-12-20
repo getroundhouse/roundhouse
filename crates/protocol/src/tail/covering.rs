@@ -23,7 +23,7 @@ fn exited() -> EventBody {
 }
 
 fn answers() -> EventBody {
-    let blocks = vec![ContentBlock::Text { text: "Found it.".into(), images: Vec::new() }];
+    let blocks = vec![ContentBlock::text("Found it.")];
     EventBody::Assistant { message_id: Some("m1".into()), subagent: None, model: None, blocks, first_index: None }
 }
 

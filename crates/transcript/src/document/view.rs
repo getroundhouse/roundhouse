@@ -9,7 +9,7 @@ use gpui_kit::{
     ListAlignment, ListOffset, ListState, ParentElement as _, Pixels, Render, SharedString, StrikethroughStyle,
     StyleRefinement, Styled, Task, Window, div, list, px,
 };
-use protocol::model::WorkspaceId;
+use protocol::model::{FilePath, WorkspaceId};
 
 use super::block::{ChangedBlock, color, tinted};
 use super::changes::{Change, changed};
@@ -100,23 +100,23 @@ impl Document {
 
     /// Another name starts it at its top, and the same one, read again, keeps where it's scrolled to. What was selected
     /// goes, since the blocks it was in may not be there now.
-    pub fn show(&mut self, name: SharedString, text: SharedString, cx: &mut Context<Self>) {
+    pub fn show(&mut self, name: FilePath, text: SharedString, cx: &mut Context<Self>) {
         self.cut(name, cx, move || top_blocks(&text).into_iter().map(|block| (block, Change::Kept)).collect());
     }
 
     /// A block that changed shows as it was, then as it is.
-    pub fn show_changes(&mut self, name: SharedString, was: SharedString, is: SharedString, cx: &mut Context<Self>) {
-        self.cut(name, cx, move || changed(&was, &is));
+    pub fn show_changes(&mut self, name: &str, was: SharedString, is: SharedString, cx: &mut Context<Self>) {
+        self.cut(name.into(), cx, move || changed(&was, &is));
     }
 
     fn cut(
         &mut self,
-        name: SharedString,
+        name: FilePath,
         cx: &mut Context<Self>,
         cut: impl FnOnce() -> Vec<(TopBlock, Change)> + Send + 'static,
     ) {
         // Another's blocks aren't shown under its name while it's cut.
-        if self.shown.as_ref().is_some_and(|shown| shown.name != name) {
+        if self.shown.as_ref().is_some_and(|shown| shown.name.as_ref() != name.as_str()) {
             self.let_go(cx);
             self.list.reset(0);
             cx.notify();
@@ -128,13 +128,24 @@ impl Document {
         }));
     }
 
-    fn shown(&mut self, name: SharedString, blocks: Rc<[(TopBlock, Change)]>, cx: &mut Context<Self>) {
+    fn shown(&mut self, file: FilePath, blocks: Rc<[(TopBlock, Change)]>, cx: &mut Context<Self>) {
+        let (name, folder) = match file {
+            FilePath::Worktree(path) => {
+                let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder).to_owned();
+                (path, Some(folder))
+            }
+            FilePath::Outside { absolute } => (absolute, None),
+        };
+        let name = SharedString::from(name);
         let (texts, mut selection) = texts(&self.focus, cx);
         for (ix, (block, _)) in blocks.iter().enumerate() {
             texts.read_ahead(element(&name, ix), at(ix), block.leaves.clone());
         }
-        let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
-        selection.file_links = self.files.as_ref().map(|files| files.in_folder(folder));
+        selection.file_links = self.files.as_ref().map(|files| match folder.as_deref() {
+            Some(folder) => files.in_folder(folder),
+            // Still handle web links. No local link in an outside document can open a file.
+            None => crate::FileLinks::new(|_, _, _| {}),
+        });
         (self.texts, self.selection) = (texts, selection);
         // The list's splice moves where it's scrolled to the top of what it replaces, so it's put back.
         if self.shown.as_ref().is_some_and(|shown| shown.name != name) {
@@ -154,9 +165,12 @@ impl Document {
         cx.notify();
     }
 
-    fn images_of(&self, folder: &str, cx: &mut Context<Self>) -> Option<LinkedImages<()>> {
+    fn images_of(&self, folder: Option<String>, cx: &mut Context<Self>) -> Option<LinkedImages<()>> {
         let (hub, workspace) = self.worktree.clone()?;
-        let folder = folder.to_string();
+        let source = match folder {
+            Some(folder) => ReadFrom::Worktree { workspace, folder },
+            None => ReadFrom::Outside,
+        };
         let this = cx.weak_entity();
         // Every block is measured again, keeping where the list is scrolled to, since a picture read again says nothing
         // of which blocks drew it.
@@ -166,7 +180,7 @@ impl Document {
                 cx.notify();
             });
         };
-        Some(LinkedImages::new(hub, ReadFrom::Worktree { workspace, folder }, arrived))
+        Some(LinkedImages::new(hub, source, arrived))
     }
 
     fn headings(&self) -> Vec<usize> {

@@ -126,7 +126,7 @@ mod tests {
             let prompt = Prompt::new(format!("Look at `{word}`."));
             append(&EventBody::UserPrompt { client_msg_id: None, prompt, from: PromptFrom::Person });
             if i == 0 {
-                let text = ContentBlock::Text { text: "Look at `SubagentOnly`.".into(), images: Vec::new() };
+                let text = ContentBlock::text("Look at `SubagentOnly`.");
                 append(&EventBody::Assistant {
                     message_id: None,
                     subagent: Some("a".into()),

@@ -115,7 +115,7 @@ fn chat(entries: &[ChatEntry]) -> SessionLog {
                 prompt: Prompt::new(text.as_str()),
                 from: PromptFrom::Person,
             },
-            ChatEntry::Agent(text) => assistant(ContentBlock::Text { text: text.clone(), images: Vec::new() }),
+            ChatEntry::Agent(text) => assistant(ContentBlock::text(text.clone())),
             ChatEntry::Call(call) => {
                 assistant(ContentBlock::Call { id: format!("call-{seq}").into(), call: call.clone() })
             }

@@ -299,7 +299,7 @@ impl Render for FileDiff {
                 v_flex()
                     .size_full()
                     .child(file_header::header(
-                        file_header::Named { path: file.path(), ignored: false, note: renamed },
+                        file_header::Named { path: file.path(), ignored: false, renamed, machine: None },
                         layout,
                         None,
                         Some(tools),

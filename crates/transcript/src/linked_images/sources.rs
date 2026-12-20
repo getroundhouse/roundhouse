@@ -14,6 +14,8 @@ pub(crate) enum ReadFrom {
     /// A file in a workspace's worktree, whose images are read from the worktree as they are now. `folder` is the
     /// file's, as `docs` is for `docs/plan.md`, and an address that doesn't start with `/` is from there.
     Worktree { workspace: WorkspaceId, folder: String },
+    /// Outside documents can draw embedded data and diagrams, never files from the worktree.
+    Outside,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -55,6 +57,7 @@ impl ReadFrom {
                     media_type.is_image().then_some(Source::Kept { session, id })
                 }
             }
+            ReadFrom::Outside => None,
             ReadFrom::Worktree { workspace, folder } => {
                 Some(Source::Worktree { workspace: workspace.clone(), path: in_worktree(folder, uri)? })
             }
@@ -134,6 +137,8 @@ mod tests {
 
     #[test]
     fn nothing_above_the_worktree_is_read() {
+        assert_eq!(ReadFrom::Outside.source("/shot.png", &[]), None);
+        assert_eq!(ReadFrom::Outside.source("shot.png", &[]), None);
         assert_eq!(in_worktree("docs", "../../secret.png"), None);
         assert_eq!(in_worktree("", "../secret.png"), None);
         assert_eq!(in_worktree("docs", "/../secret.png"), None);

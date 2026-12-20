@@ -4,7 +4,7 @@ use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment
 use protocol::capability::approvals::{ApprovalMode, Beyond, Unasked};
 use protocol::capability::settings::{Effort, Settings};
 use protocol::frame;
-use protocol::model::{AgentKind, AgentLogin, GithubRepositoryName, LoginToken, ModelName, RunId};
+use protocol::model::{AgentKind, AgentLogin, FilePath, GithubRepositoryName, LoginToken, ModelName, RunId};
 use protocol::worker::{
     self, AgentSpec, RepoSource, ToolsToken, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
     WorktreeFolder,
@@ -181,6 +181,11 @@ fn every_request_about_the_worktree_keeps_its_form() {
     asked(folder, r#"{"method":"folder_read","path":"/w","folder":"target"}"#);
     let file = WorkerRequest::FileRead(worker::FileRead { path: "/w".into(), file: "a.rs".into() });
     asked(file, r#"{"method":"file_read","path":"/w","file":"a.rs"}"#);
+    let file = FilePath::Outside { absolute: "/notes.md".into() };
+    asked(
+        WorkerRequest::FileRead(worker::FileRead { path: "/w".into(), file }),
+        r#"{"method":"file_read","path":"/w","file":{"absolute":"/notes.md"}}"#,
+    );
     let at =
         WorkerRequest::FileReadAt(worker::FileReadAt { path: "/w".into(), commit: "c1".into(), file: "a.rs".into() });
     asked(at, r#"{"method":"file_read_at","path":"/w","commit":"c1","file":"a.rs"}"#);

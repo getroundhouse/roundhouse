@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::num::NonZeroU32;
 
-use protocol::markdown_path;
+use protocol::markdown_path::{self, drive_path, worker_file};
 
 /// A path as the link names it, on the worker's machine.
 #[derive(Clone, Debug)]
@@ -56,12 +56,6 @@ impl<'a> Address<'a> {
     }
 }
 
-fn worker_file(rest: &str) -> Option<&str> {
-    let Some(authority) = rest.strip_prefix("//") else { return rest.starts_with('/').then_some(rest) };
-    let (host, path) = authority.split_at(authority.find('/')?);
-    (host.is_empty() || host.eq_ignore_ascii_case("localhost")).then_some(path)
-}
-
 /// The line in a line, line:column or line-range suffix.
 fn line_number(suffix: &str) -> Option<&str> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -87,11 +81,6 @@ fn is_scheme(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
 }
 
-fn drive_path(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    matches!(bytes, [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
-}
-
 impl FileLink {
     /// A tool or a saved attachment names a literal path. A colon, hash or percent sign belongs to the filename.
     pub fn from_worker(path: &str, first: Option<u32>) -> Self {
@@ -103,14 +92,32 @@ impl FileLink {
         }
     }
 
-    /// A reply's absolute path must belong to the worker's worktree. In a document, a leading slash names the
-    /// worktree's top. The worktree's top is an empty path. The worker checks the resulting path again on disk as it
-    /// follows symlinks.
-    pub fn in_worktree(&self, root: Option<&str>, folder: Option<&str>) -> Option<String> {
-        let windows = root.is_some_and(|root| drive_path(root) || root.starts_with(r"\\"));
+    /// Only chat can name an outside file. A document's links, relative names that climb above the root, folders
+    /// and other machines never take this route. Use the worker's path syntax even on another platform.
+    pub fn outside_file(&self, root: Option<&str>) -> Option<String> {
+        let root = root.filter(|root| !root.is_empty())?;
+        let windows = drive_path(root) || root.starts_with(r"\\");
+        let path = self.worker_path(windows);
+        let local = if windows { drive_path(&path) } else { path.starts_with('/') && !path.starts_with("//") };
+        (self.base != Base::OtherHost && local && !path.ends_with('/') && !path.split('/').any(|part| part == ".."))
+            .then(|| path.into_owned())
+    }
+
+    fn worker_path(&self, windows: bool) -> Cow<'_, str> {
         let path = slashes(&self.path, windows);
         // A Windows file URL has a slash before its drive letter.
-        let path = path.strip_prefix('/').filter(|p| self.base == Base::Worker && drive_path(p)).unwrap_or(&path);
+        if self.base == Base::Worker && path.strip_prefix('/').is_some_and(drive_path) {
+            return Cow::Owned(path[1..].to_owned());
+        }
+        path
+    }
+
+    /// In a document, a leading slash names the worktree's top, represented by an empty path.
+    /// The worker checks the resulting path again on disk as it follows symlinks.
+    pub fn in_worktree(&self, root: Option<&str>, folder: Option<&str>) -> Option<String> {
+        let windows = root.is_some_and(|root| drive_path(root) || root.starts_with(r"\\"));
+        let worker_path = self.worker_path(windows);
+        let path = worker_path.as_ref();
         let absolute = match self.base {
             Base::OtherHost => return None,
             Base::Worker => true,

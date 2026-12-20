@@ -143,7 +143,7 @@ async fn a_session_followed_from_where_a_client_got_to_is_sent_its_events_from_t
     let given = Given::new(dir.path()).await;
     let run = RunId::new(1);
     for (text, subagent) in [("one", None), ("two", None), ("looked", Some("helper")), ("three", None)] {
-        let blocks = vec![ContentBlock::Text { text: text.into(), images: Vec::new() }];
+        let blocks = vec![ContentBlock::text(text)];
         let subagent = subagent.map(Into::into);
         let body = EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None };
         given

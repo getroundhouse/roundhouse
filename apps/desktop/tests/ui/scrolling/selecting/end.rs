@@ -56,7 +56,7 @@ fn what_the_agent_is_writing(ui: &mut Ui<'_>, hub: &TestHub, session: &SessionId
                 message_id: Some(msg_id.clone()),
                 subagent: None,
                 model,
-                blocks: vec![ContentBlock::Text { text: full, images: Vec::new() }],
+                blocks: vec![ContentBlock::text(full)],
                 first_index: Some(0),
             });
             turn.delta(StreamDelta {

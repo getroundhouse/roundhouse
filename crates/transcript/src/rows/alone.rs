@@ -66,7 +66,7 @@ pub(super) fn foot(m: &Model, shared: &Shared, window: &Window, cx: &App) -> Opt
     let report = report(m)?;
     let key = ItemKey::Call(shown(m)?.call.clone());
     let element = find::view_id(&(key.clone(), Part::Report));
-    let draws = shared.agent_text(Of::Foot, &[]);
+    let draws = shared.agent_text(Of::Foot);
     let report = from_blocks(&Written::unfound(TextAt::first_of(Of::Foot), element, report), draws, shared);
     Some(row().child(agent::report_block(&key, report, window, cx)).into_any_element())
 }
@@ -163,7 +163,7 @@ mod tests {
     }
 
     fn text(text: &str) -> ContentBlock {
-        ContentBlock::Text { text: text.to_string(), images: Vec::new() }
+        ContentBlock::text(text)
     }
 
     fn said(seq: Seq, texts: &[&str]) -> SessionEvent {

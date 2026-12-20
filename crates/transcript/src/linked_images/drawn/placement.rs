@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 use look::Hand as _;
 use parking_lot::Mutex;
-use protocol::event::LinkedImage;
+use protocol::event::{LinkedImage, SkippedImage};
 
 use super::super::LinkedImages;
 use super::super::loading::Ready;
@@ -45,12 +45,15 @@ pub(in super::super) fn to_draw<W: Waiter>(
     linked: &LinkedImages<W>,
     waiter: W,
     kept: &[LinkedImage],
+    skipped: &[SkippedImage],
     extensions: MarkdownExtensions,
 ) -> MarkdownExtensions {
-    let lookup = Lookup { linked: linked.clone(), waiter, kept: kept.into() };
+    let lookup = Lookup { linked: linked.clone(), waiter, kept: kept.into(), skipped: skipped.into() };
     let alone = lookup.clone();
     extensions
-        .block_renderer(ALONE, move |node: &MarkdownNode, _: &mut Window, cx: &mut App| alone.alone(node, cx))
+        .block_renderer(ALONE, move |node: &MarkdownNode, window: &mut Window, cx: &mut App| {
+            alone.alone(node, window, cx)
+        })
         .plugin(DrawsAmongWords(lookup))
 }
 
@@ -143,7 +146,7 @@ impl<W: Waiter> MarkdownPlugin for DrawsAmongWords<W> {
         let text = context.text_style().to_run(1);
         let text = window.text_system().shape_line(" ".into(), context.font_size(), &[text], None);
         let baseline = in_the_middle(height, text.ascent, text.descent);
-        Some(InlineElement::new(self.0.among_words(image, height, cx)).with_baseline(baseline))
+        Some(InlineElement::new(self.0.among_words(image, height, window, cx)).with_baseline(baseline))
     }
 }
 
@@ -152,11 +155,25 @@ struct Lookup<W> {
     pub(super) linked: LinkedImages<W>,
     pub(super) waiter: W,
     pub(super) kept: Arc<[LinkedImage]>,
+    skipped: Arc<[SkippedImage]>,
 }
 
 impl<W: Waiter> Lookup<W> {
-    pub(super) fn alone(&self, node: &MarkdownNode, cx: &mut App) -> AnyElement {
+    fn failure(&self, image: &Pointed, window: &Window, cx: &App) -> Option<AnyElement> {
+        let failure = self.skipped.iter().find(|skipped| skipped.address == image.address)?;
+        Some(
+            crate::rows::failed_line("File not saved", &failure.message, window, cx)
+                .id(image.element())
+                .test_support()
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn alone(&self, node: &MarkdownNode, window: &Window, cx: &mut App) -> AnyElement {
         let drawn = node.data::<Pointed>().and_then(|image| {
+            if let Some(error) = self.failure(image, window, cx) {
+                return Some(error);
+            }
             let Ready { picture, player } = self.ready(image, cx)?;
             Some(match player {
                 // In a row, as an image is, so it's no taller than its own shape.
@@ -169,7 +186,10 @@ impl<W: Waiter> Lookup<W> {
     }
 
     /// A video among words is its still, which a click opens over the window, to play there.
-    pub(super) fn among_words(&self, image: &Pointed, height: Pixels, cx: &mut App) -> AnyElement {
+    pub(super) fn among_words(&self, image: &Pointed, height: Pixels, window: &Window, cx: &mut App) -> AnyElement {
+        if let Some(error) = self.failure(image, window, cx) {
+            return error;
+        }
         let Some(Ready { picture, player }) = self.ready(image, cx) else {
             return div().size(height).into_any_element();
         };

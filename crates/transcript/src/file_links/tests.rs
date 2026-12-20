@@ -57,3 +57,24 @@ fn a_web_address_keeps_its_query_and_fragment_and_a_bare_fragment_opens_no_file(
     assert_eq!(target("/doc", "", None), None);
     assert_eq!(target("file://another-machine/guide", "/", None), None);
 }
+
+#[test]
+fn only_a_local_absolute_file_can_open_outside_in_chat() {
+    let outside = |url, root| {
+        let Address::File(file) = Address::read(url) else { return None };
+        file.outside_file(Some(root))
+    };
+    let unix = "/work/repo";
+    assert_eq!(outside("file:///tmp/my%20notes.md:12", unix).as_deref(), Some("/tmp/my notes.md"));
+    for url in ["../file", "/work/repo/../file", "/tmp/", "//host/share", "file://elsewhere/name", "file:////host/path"]
+    {
+        assert_eq!(outside(url, unix), None, "{url}");
+    }
+    let windows = r"C:\repo";
+    for address in [r"D:\shared\a.rs:12", "file:///D:/shared/a.rs"] {
+        assert_eq!(outside(address, windows).as_deref(), Some("D:/shared/a.rs"));
+    }
+    for url in [r"\\server\share\file", r"D:\dir\..\name", r"D:\folder\", "/x"] {
+        assert_eq!(outside(url, windows), None);
+    }
+}

@@ -124,7 +124,7 @@ fn still_writing(
             match block.kind {
                 BlockKind::Text => {
                     let unheard_from = read_out.and_then(|heard| heard.unheard_from(block.index, &block.text));
-                    out.push(drawn(Part::Text, unheard_from, shared.agent_text(Of::Tail, &[])));
+                    out.push(drawn(Part::Text, unheard_from, shared.agent_text(Of::Tail)));
                 }
                 BlockKind::Thinking => {
                     out.push(thought(still_thinking(&block.text, thinking_open), window, cx).into_any_element());

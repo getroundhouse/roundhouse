@@ -79,6 +79,9 @@ impl AppView {
     /// dialog with no folder to choose. The app reaches a paired hub only over the network, by a key the system's
     /// credential store keeps, and a test has neither.
     pub fn as_if_paired_with(&mut self, hub: crate::app::PairedHub, cx: &mut Context<Self>) {
+        for pane in self.panes.values() {
+            pane.update(cx, |pane, _| pane.hub_machine.clone_from(&hub.hub_name));
+        }
         self.hub.remote = Some(hub);
         cx.notify();
     }

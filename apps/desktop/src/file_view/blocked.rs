@@ -23,9 +23,10 @@ impl FileView {
             look::button(id, look::ButtonKind::Borderless, look::ControlSize::Small, words)
                 .on_click(cx.listener(move |t, _, _, cx| t.choose(choice, cx)))
         };
+        let discard = if self.outside() { "Use the version on disk" } else { "Use the worktree's version" };
         let answers = match blocked {
             Blocked::Clash => [
-                ("use-the-worktree-s", "Use the worktree's version", Choice::DropMine),
+                ("use-the-worktree-s", discard, Choice::DropMine),
                 ("save-mine-over-it", "Save mine over it", Choice::SaveMine),
             ],
             Blocked::Failed(_) => {

@@ -275,7 +275,13 @@ impl Render for WorkspacePane {
         let tabs = self.tab_row(window, cx).into_any_element();
         let tab =
             self.diff.as_ref().filter(|_| self.showing() == Showing::File).map(|diff| match self.file_tab_opened() {
-                Some(Opened::File) => diff.viewer.clone().into_any_element(),
+                Some(Opened::File) => {
+                    if diff.viewer.read(cx).outside() {
+                        let name = crate::names::runs_on(providers, self.workspace(), &self.hub_machine);
+                        diff.viewer.update(cx, |view, cx| view.set_machine(name, cx));
+                    }
+                    diff.viewer.clone().into_any_element()
+                }
                 Some(Opened::Diff { .. }) | None => diff.file.clone().into_any_element(),
             });
         let showing = match tab {

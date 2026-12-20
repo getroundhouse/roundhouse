@@ -275,7 +275,11 @@ impl ImageDiff {
                     Some(path) => side(hub.call(WorkspaceFileReadAt { id: id.clone(), commit: base, path }), shown.0),
                 };
                 let after = after.map_or(Some(Side::Absent), |path| {
-                    side(hub.call(WorkspaceFileRead { id, path }).map(|file| file.contents), shown.1)
+                    side(
+                        hub.call(WorkspaceFileRead { id, path: protocol::model::FilePath::Worktree(path) })
+                            .map(|file| file.contents),
+                        shown.1,
+                    )
                 });
                 (before, after)
             });

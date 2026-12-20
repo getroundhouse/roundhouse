@@ -34,7 +34,7 @@ fn its_work() -> Vec<EventBody> {
             blocks: vec![typed_result("read", CallOutput::Words { text: "# Hello".into() }, false)],
         },
         EventBody::SubagentContext { subagent: "task_c1".into(), tokens: 1_200 },
-        says(None, vec![ContentBlock::Text { text: found.into(), images: Vec::new() }]),
+        says(None, vec![ContentBlock::text(found)]),
         EventBody::SubagentEnded {
             subagent: "task_c1".into(),
             outcome: TaskOutcome::Finished,

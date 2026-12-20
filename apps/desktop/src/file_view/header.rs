@@ -9,7 +9,7 @@ use crate::file_header;
 
 impl FileView {
     pub(super) fn header(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let path = self.path.as_ref()?;
+        let path = self.path()?;
         let about = |said: String| div().flex_none().text_color(look::colors(cx).text_muted).child(said);
         let typed = self.says_of_typing().map(|says| about(says.to_string()).id("file-saving").test_support());
         let (said, end) = match &self.contents {
@@ -35,7 +35,8 @@ impl FileView {
         let tools = (!tools.is_empty()).then(|| file_header::tools().children(tools));
         // A file the changes list is one git doesn't ignore, as one added by force, which no read has said since.
         let ignored = self.ignored && !self.following.changed();
-        let named = file_header::Named { path, ignored, note: None };
+        let machine = self.outside().then(|| self.machine.clone());
+        let named = file_header::Named { path, ignored, renamed: None, machine };
         Some(file_header::header(named, None, said, tools, window, cx).into_any_element())
     }
 

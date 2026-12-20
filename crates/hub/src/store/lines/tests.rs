@@ -17,7 +17,7 @@ fn subagents_message() -> EventBody {
         message_id: None,
         subagent: Some("call-1".into()),
         model: None,
-        blocks: vec![ContentBlock::Text { text: "x".into(), images: Vec::new() }],
+        blocks: vec![ContentBlock::text("x")],
         first_index: None,
     }
 }

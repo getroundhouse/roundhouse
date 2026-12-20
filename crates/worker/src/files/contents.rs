@@ -6,7 +6,7 @@ use std::path::Path;
 use process::Environment;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{CommitId, FileContents, FileVersion, MAX_TEXT_BYTES, WorktreeFiles};
+use protocol::model::{CommitId, FileContents, FilePath, FileVersion, MAX_TEXT_BYTES, WorktreeFiles};
 
 use crate::git::files::{Tracked, entries};
 use crate::worktree_file::relative;
@@ -120,11 +120,11 @@ pub(crate) fn read_folder(root: &Path, name: &str, folder: &str) -> Result<Workt
     Ok(WorktreeFiles { paths, folders, truncated })
 }
 
-/// Reads any kind of file, where [`crate::images::read`] reads only an image or a video, since a person chose this
+/// Reads any kind of file, where [`crate::images::in_reply`] reads only an image or a video, since a person chose this
 /// path, and the agent's text chose that one, as [`until_still`] does. A text or an image is versioned by the bytes
 /// sent, which a client compares with the summary's version, so one read in the middle of a write is read again.
-pub(crate) async fn read(worktree: &Path, path: &str) -> Result<FileContents, ApiError> {
-    let (worktree, path) = (worktree.to_path_buf(), path.to_string());
+pub(crate) async fn read(worktree: &Path, path: impl Into<FilePath>) -> Result<FileContents, ApiError> {
+    let (worktree, path) = (worktree.to_path_buf(), path.into());
     let (contents, _) = until_still(move || read_now(&worktree, &path, read_once)).await?;
     Ok(contents)
 }
@@ -132,13 +132,14 @@ pub(crate) async fn read(worktree: &Path, path: &str) -> Result<FileContents, Ap
 /// [`read`], once, reading the file opened with `read`, and whether it held still.
 pub(super) fn read_now(
     worktree: &Path,
-    path: &str,
+    path: &FilePath,
     read: impl Fn(&std::fs::File, &str) -> Result<Held, ApiError>,
 ) -> Result<(FileContents, bool), ApiError> {
-    relative(path)?;
-    let file = crate::worktree_file::find(worktree, path)?;
-    let versioned = !crate::worktree_file::ends_in_a_link(worktree, path, &file);
-    let Taken { held, still } = take(&file, path, read)?;
+    let (file, versioned) = crate::worktree_file::for_editor(worktree, path)?;
+    let Taken { held, still } = take(&file, path.as_str(), read)?;
+    if matches!(path, FilePath::Outside { .. }) && matches!(held, Held::Video(..)) {
+        return Err(ApiError::new(ErrorCode::InvalidRequest, "Videos must be in the worktree"));
+    }
     Ok((held.sent(versioned), still))
 }
 
