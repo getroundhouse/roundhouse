@@ -18,7 +18,7 @@ pub struct ProcessIdentity {
 }
 
 /// A memory export has one sum point per resource and one resource per run.
-/// Return the identities in wire order so the hub can authorize the matching
+/// Return the identities in wire order so the hub can align the matching
 /// Arrow rows without taking any free-form attributes from the worker.
 pub fn memory_processes(bytes: &[u8]) -> Option<Vec<ProcessIdentity>> {
     if bytes.is_empty() || bytes.len() > MAX_METRIC_BYTES {

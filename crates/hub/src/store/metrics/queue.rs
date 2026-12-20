@@ -92,3 +92,15 @@ fn serve(dir: Option<&Path>, mut jobs: mpsc::Receiver<Job>) {
         }
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_writer_leaves_memory_unknown_after_250_ms() {
+    let (send, _unread) = mpsc::channel(1);
+    let store = Metrics { writer: Mutex::new(Some(send)), ..Metrics::default() };
+    let start = tokio::time::Instant::now();
+
+    let result = tokio::time::timeout(Duration::from_secs(1), store.latest(super::tests::target())).await;
+
+    assert_eq!(result.unwrap(), None);
+    assert_eq!(start.elapsed(), Duration::from_millis(250));
+}

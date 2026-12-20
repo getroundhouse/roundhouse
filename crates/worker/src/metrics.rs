@@ -77,14 +77,18 @@ impl Metrics {
     pub(crate) async fn deliver(self: Arc<Self>, connection: Connection) {
         loop {
             let next = self.pending.lock().next(Instant::now());
-            let Some((sequence, wait)) = next else {
-                self.ready.notified().await;
-                continue;
+            let batch = match next {
+                Ok(Some(batch)) => batch,
+                Ok(None) => {
+                    self.ready.notified().await;
+                    continue;
+                }
+                Err(wait) => {
+                    tokio::time::sleep(wait).await;
+                    continue;
+                }
             };
-            if !wait.is_zero() {
-                tokio::time::sleep(wait).await;
-            }
-            let Some(batch) = self.pending.lock().batch(Instant::now(), sequence) else { continue };
+            let sequence = batch.sequence;
             match tokio::time::timeout(REPLY_WITHIN, send(&connection, batch)).await {
                 Ok(Some(Receipt::Committed)) => self.pending.lock().remove(sequence, None),
                 Ok(Some(Receipt::Rejected)) => self.pending.lock().remove(sequence, Some(Discard::Rejected)),
@@ -126,22 +130,17 @@ impl Pending {
         }
     }
 
-    fn next(&mut self, now: Instant) -> Option<(u64, Duration)> {
+    fn next(&mut self, now: Instant) -> Result<Option<Batch>, Duration> {
         self.prune(now);
-        let batch = self.unsent.front()?;
-        Some((batch.sequence, self.rate.reserve(now.into_std(), batch.bytes.len())))
-    }
-
-    fn batch(&mut self, now: Instant, sequence: u64) -> Option<Batch> {
-        self.prune(now);
-        let batch = self.unsent.front().filter(|b| b.sequence == sequence)?;
+        let Some(batch) = self.unsent.front() else { return Ok(None) };
+        self.rate.try_take(now.into_std(), batch.bytes.len())?;
         let age = |at| u64::try_from(now.duration_since(at).as_millis()).unwrap_or(u64::MAX);
         let dropped = self.loss.as_ref().map(|loss| Dropped {
             oldest_age_ms: age(loss.first),
             newest_age_ms: age(loss.last),
             ..loss.counts
         });
-        Some(Batch { sequence, age_ms: age(batch.at), otlp: batch.bytes.clone().into(), dropped })
+        Ok(Some(Batch { sequence: batch.sequence, age_ms: age(batch.at), otlp: batch.bytes.clone().into(), dropped }))
     }
 }
 
@@ -162,16 +161,19 @@ mod tests {
         let queue = Metrics::default();
         queue.enqueue(vec![1]);
         let first = Instant::now();
-        assert_eq!(queue.pending.lock().next(first), Some((1, Duration::ZERO)));
+        let sent = queue.pending.lock().next(first).unwrap().unwrap();
+        assert_eq!(sent.sequence, 1);
         tokio::time::advance(Duration::from_secs(1)).await;
         queue.enqueue(vec![2]);
         let mut pending = queue.pending.lock();
-        let retry = pending.batch(Instant::now(), 1).unwrap();
+        let retry = pending.next(Instant::now()).unwrap().unwrap();
         assert_eq!((retry.sequence, retry.age_ms), (1, 1000));
-        assert!(pending.batch(first + KEEP, 1).is_none());
+        assert_eq!(retry.otlp, sent.otlp);
+        let successor = pending.next(first + KEEP).unwrap().unwrap();
+        assert_eq!(successor.sequence, 2);
         pending.remove(1, None);
-        assert_eq!(pending.next(first + KEEP), Some((2, Duration::ZERO)));
-        let loss = pending.batch(first + KEEP, 2).unwrap().dropped.unwrap();
+        assert_eq!(pending.next(first + KEEP).unwrap().unwrap().sequence, 2);
+        let loss = successor.dropped.unwrap();
         assert_eq!(
             loss,
             Dropped { expired: 1, bytes: 1, oldest_age_ms: 300_000, newest_age_ms: 300_000, ..Dropped::default() }
@@ -179,6 +181,29 @@ mod tests {
         pending.remove(2, None);
         assert!(pending.loss.is_none());
         assert_eq!(pending.bytes, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_full_queue_keeps_sending_when_arrivals_evict_the_front_during_every_wait() {
+        let queue = Metrics::default();
+        let size = 32 * 1024;
+        queue.enqueue(vec![0; MAX_METRIC_BYTES]);
+        let burst = queue.pending.lock().next(Instant::now()).unwrap().unwrap();
+        queue.pending.lock().remove(burst.sequence, None);
+        for _ in 0..CAPACITY / size {
+            queue.enqueue(vec![1; size]);
+        }
+
+        for (sequence, evicted) in [(4, 2), (6, 1), (8, 1)] {
+            assert_eq!(queue.pending.lock().next(Instant::now()).err(), Some(Duration::from_secs(2)));
+            for _ in 0..2 {
+                tokio::time::advance(Duration::from_secs(1)).await;
+                queue.enqueue(vec![1; size]);
+            }
+            let batch = queue.pending.lock().next(Instant::now()).unwrap().unwrap();
+            assert_eq!((batch.sequence, batch.dropped.unwrap().evicted), (sequence, evicted));
+            queue.pending.lock().remove(batch.sequence, None);
+        }
     }
 
     #[test]
@@ -189,9 +214,10 @@ mod tests {
         }
         let mut pending = queue.pending.lock();
         assert_eq!(pending.bytes, CAPACITY);
-        assert_eq!(pending.next(Instant::now()), Some((2, Duration::ZERO)));
+        let now = Instant::now();
+        assert_eq!(pending.next(now).unwrap().unwrap().sequence, 2);
         pending.remove(2, Some(Discard::Rejected));
-        let batch = pending.batch(Instant::now(), 3).unwrap();
+        let batch = pending.next(now + Duration::from_secs(4)).unwrap().unwrap();
         let loss = batch.dropped.unwrap();
         assert_eq!((loss.evicted, loss.rejected, loss.bytes), (1, 1, 131_072));
         assert!(rrpc::encode(batch).unwrap().len() <= protocol::worker::metrics::MAX_FRAME);

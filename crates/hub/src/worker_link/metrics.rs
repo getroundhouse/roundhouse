@@ -19,7 +19,6 @@ struct Source {
     workspace: WorkspaceId,
     instance: InstanceId,
     project: ProjectId,
-    connected: Instant,
 }
 
 impl WorkerLink {
@@ -39,7 +38,6 @@ impl WorkerLink {
             workspace: id.clone(),
             instance: instance.clone(),
             project: project.clone(),
-            connected: Instant::now(),
         };
         let (link, hub, connection) = (self.clone(), Arc::downgrade(hub), connection.clone());
         tokio::spawn(async move {
@@ -59,8 +57,7 @@ impl Source {
             let Ok(Ok(bytes)) = timeout(Duration::from_secs(5), recv.read_to_end(MAX_FRAME)).await else {
                 continue;
             };
-            let delay = rate.reserve(Instant::now().into_std(), bytes.len());
-            if !delay.is_zero() {
+            while let Err(delay) = rate.try_take(Instant::now().into_std(), bytes.len()) {
                 tokio::time::sleep(delay).await;
             }
             let Some(hub) = hub.upgrade() else { return };
@@ -81,16 +78,8 @@ impl Source {
         if hub.running_worker(&self.workspace).is_none_or(|link| link.id != self.link) {
             return Receipt::Retry;
         }
-        let runs = hub.runs_on_worker(&self.workspace, self.link);
-        let Some(points) = Readings::from_otlp(&batch.otlp, &runs) else { return Receipt::Rejected };
-        // A greeting or launch can race the first collection. Once the hub
-        // has had time to attach, a stopped agent mustn't block live peers.
-        if points.unmatched && (batch.age_ms < 2_000 || self.connected.elapsed() < Duration::from_secs(2)) {
-            return Receipt::Retry;
-        }
-        if points.is_empty() {
-            return Receipt::Rejected;
-        }
+        // A replay can precede chat recovery or outlive a run. Match the run to a chat only at read time.
+        let Some(points) = Readings::from_otlp(&batch.otlp) else { return Receipt::Rejected };
         let input = Collection {
             worker: self.worker.clone(),
             instance: self.instance.clone(),
@@ -103,5 +92,38 @@ impl Source {
             points,
         };
         if hub.metrics.record(input).await { Receipt::Committed } else { Receipt::Retry }
+    }
+}
+
+#[tokio::test]
+async fn a_worker_can_replay_every_run_before_the_hub_has_restored_its_chats() {
+    use protocol::model::RunId;
+
+    use crate::hub::tests::{hub_in, stand_in_worker};
+    use crate::store::metrics::{Target, memory_batch};
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let link = stand_in_worker(&hub);
+    let source = Source {
+        worker: "worker".into(),
+        link: link.id,
+        instance: "i".into(),
+        workspace: "w".into(),
+        project: "p".into(),
+    };
+    let batch = Batch { sequence: 1, age_ms: 8000, dropped: None, otlp: memory_batch().into() };
+    let bytes = rrpc::encode(batch).unwrap();
+
+    assert_eq!(source.record(&hub, &bytes).await, Receipt::Committed);
+
+    for (run, expected) in [(7, 100), (8, 200)] {
+        let target = Target {
+            worker: source.worker.clone(),
+            instance: source.instance.clone(),
+            workspace: source.workspace.clone(),
+            run: RunId::new(run),
+        };
+        assert_eq!(hub.metrics.latest(target).await.unwrap().resident_bytes, expected);
     }
 }

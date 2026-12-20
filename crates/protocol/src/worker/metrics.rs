@@ -46,7 +46,7 @@ pub enum Receipt {
     /// The batch is durable, including when an earlier reply was lost.
     #[n(1)]
     Committed,
-    /// Keep the batch while the store or a run is unavailable.
+    /// Keep the batch while the link or store is unavailable.
     #[n(2)]
     Retry,
     /// Invalid data cannot become usable on a retry.

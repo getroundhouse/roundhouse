@@ -11,3 +11,5 @@ mod tests;
 pub(crate) use database::{Collection, Latest, Target};
 pub(crate) use ingest::Readings;
 pub(crate) use queue::Metrics;
+#[cfg(test)]
+pub(crate) use tests::memory_batch;

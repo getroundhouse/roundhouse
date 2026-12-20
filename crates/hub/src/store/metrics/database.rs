@@ -2,14 +2,13 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use duckdb::{Config, Connection, OptionalExt as _, params};
-use protocol::model::{InstanceId, ProjectId, RunId, SessionId, WorkspaceId};
+use protocol::model::{InstanceId, ProjectId, RunId, WorkspaceId};
 use protocol::worker::metrics::Dropped;
 
 use super::ingest::Readings;
 use super::retention::Retention;
 
-/// The receiving link supplies all identifiers except run and CLI number.
-/// The hub verified the run against the live session on that link.
+/// The admitted link identifies the source. Run and process identifiers are worker reports.
 pub(crate) struct Collection {
     pub(crate) worker: String,
     pub(crate) instance: InstanceId,
@@ -25,7 +24,7 @@ pub(crate) struct Collection {
 pub(crate) struct Target {
     pub(crate) worker: String,
     pub(crate) instance: InstanceId,
-    pub(crate) session: SessionId,
+    pub(crate) workspace: WorkspaceId,
     pub(crate) run: RunId,
 }
 
@@ -79,8 +78,12 @@ impl Database {
         }
         self.connection.query_row(
             "SELECT coalesce(max(batch), 0) AS previous, count(*) FILTER (WHERE batch = ?) > 0 AS duplicate
-             FROM agent_memory WHERE worker = ?",
-            params![input.sequence, input.worker],
+             FROM (
+                 SELECT batch FROM agent_memory WHERE worker = ?
+                 UNION ALL
+                 SELECT last_batch AS batch FROM agent_memory_minutes WHERE worker = ?
+             )",
+            params![input.sequence, input.worker, input.worker],
             |row| Ok((!row.get::<_, bool>("duplicate")?).then_some(row.get("previous")?)),
         )
     }
@@ -105,11 +108,11 @@ impl Database {
             .query_row(
                 "WITH point AS (
                     SELECT worker, batch, pid, cli, resident_bytes, observed_ns, received_ms, age_ms, missed
-                    FROM agent_memory WHERE run_id = ? AND session_id = ? AND instance = ? AND worker = ?
+                    FROM agent_memory WHERE run_id = ? AND workspace = ? AND instance = ? AND worker = ?
                     ORDER BY batch DESC LIMIT 1
                 ) SELECT point.*, expired, evicted, rejected, dropped_bytes, oldest_age_ms, newest_age_ms
                   FROM point LEFT JOIN metric_gaps USING (worker, batch)",
-                params![target.run.get(), target.session.as_str(), target.instance.as_str(), target.worker],
+                params![target.run.get(), target.workspace.as_str(), target.instance.as_str(), target.worker],
                 |row| {
                     Ok(Latest {
                         pid: row.get("pid")?,
@@ -171,7 +174,7 @@ impl Collection {
         Ok(weight)
     }
 
-    /// Both tables use 72 bytes of fixed-width fields. Points add a session ID.
+    /// Both raw readings and gaps use 72 bytes of fixed-width fields.
     pub(super) fn weight(&self) -> u64 {
         let text = self.worker.len()
             + self.instance.as_str().len()

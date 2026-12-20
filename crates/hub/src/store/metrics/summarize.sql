@@ -1,5 +1,5 @@
 INSERT INTO agent_memory_minutes AS kept
-SELECT worker, instance, workspace, project, session_id, run_id, cli, pid,
+SELECT worker, instance, workspace, project, run_id, cli, pid,
        (observed_ns // 60000000000) * 60000 AS minute_ms, max(received_ms),
        count(*), min(resident_bytes), max(resident_bytes), avg(resident_bytes),
        arg_max(resident_bytes, batch), sum(missed), max(weight) + 24, max(batch)

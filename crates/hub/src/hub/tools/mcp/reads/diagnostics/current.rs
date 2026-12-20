@@ -68,7 +68,7 @@ async fn latest(
     let target = Target {
         worker: link.metric_source()?,
         instance: workspace.instance_id.clone(),
-        session: session.id.clone(),
+        workspace: workspace.id.clone(),
         run,
     };
     let point = hub.metrics.latest(target).await?;

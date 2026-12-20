@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
 use opentelemetry_proto::tonic::common::v1::{AnyValue, InstrumentationScope, KeyValue, any_value};
 use opentelemetry_proto::tonic::metrics::v1::number_data_point::Value;
@@ -49,10 +47,19 @@ fn resource(run: i64, pid: i64, observed_ns: u64, value: Option<Value>) -> Resou
     }
 }
 
+pub(crate) fn memory_batch() -> Vec<u8> {
+    ExportMetricsServiceRequest {
+        resource_metrics: vec![
+            resource(7, 101, 10_000_000, Some(Value::AsInt(100))),
+            resource(8, 102, 10_000_000, Some(Value::AsInt(200))),
+        ],
+    }
+    .encode_to_vec()
+}
+
 fn readings(resource_metrics: Vec<ResourceMetrics>) -> Option<Readings> {
-    let runs = HashMap::from([(RunId::new(7), "s".into()), (RunId::new(9), "other".into())]);
     let request = ExportMetricsServiceRequest { resource_metrics };
-    Readings::from_otlp(&request.encode_to_vec(), &runs)
+    Readings::from_otlp(&request.encode_to_vec())
 }
 
 fn sample(sequence: u64, received_ms: i64, bytes: i64) -> Collection {
@@ -69,8 +76,8 @@ fn sample(sequence: u64, received_ms: i64, bytes: i64) -> Collection {
     }
 }
 
-fn target() -> Target {
-    Target { worker: "worker-a".into(), instance: "i".into(), session: "s".into(), run: RunId::new(7) }
+pub(super) fn target() -> Target {
+    Target { worker: "worker-a".into(), instance: "i".into(), workspace: "w".into(), run: RunId::new(7) }
 }
 
 #[test]
@@ -90,12 +97,28 @@ fn reopening_after_a_lost_receipt_keeps_one_point_and_a_late_batch_cannot_replac
     for other in [
         Target { worker: "worker-b".into(), ..target() },
         Target { instance: "other".into(), ..target() },
-        Target { session: "other".into(), ..target() },
+        Target { workspace: "other".into(), ..target() },
         Target { run: RunId::new(8), ..target() },
     ] {
         assert_eq!(store.latest(&other).unwrap(), None);
     }
     assert_eq!(count(&store, "agent_memory"), 3);
+}
+
+#[test]
+fn an_idle_workers_next_batch_follows_its_last_retained_minute_after_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Database::open(Some(dir.path())).unwrap();
+    store.record(&sample(1, DAY, 100)).unwrap();
+    store.record(&Collection { worker: "worker-b".into(), ..sample(2, 2 * DAY + 1, 200) }).unwrap();
+    assert_eq!(count(&store, "agent_memory_minutes"), 1);
+    assert_eq!(store.latest(&target()).unwrap(), None);
+    drop(store);
+
+    let mut store = Database::open(Some(dir.path())).unwrap();
+    store.record(&sample(2, 2 * DAY + 2, 300)).unwrap();
+
+    assert_eq!(store.latest(&target()).unwrap().unwrap().missed_batches, 0);
 }
 
 #[test]
@@ -174,7 +197,7 @@ fn only_a_confirmed_gap_carries_the_producers_loss_report() {
 }
 
 #[test]
-fn skipping_an_ended_run_keeps_the_other_chats_values_and_nanoseconds_together() {
+fn a_replayed_batch_preserves_each_runs_values_and_nanoseconds_once() {
     let mut store = Database::open(None).unwrap();
     let ns = 1_797_227_921_986_123_457;
     let bytes = 9_007_199_254_740_993;
@@ -184,26 +207,28 @@ fn skipping_an_ended_run_keeps_the_other_chats_values_and_nanoseconds_together()
         resource(7, 103, ns + 2, Some(Value::AsInt(0))),
     ])
     .unwrap();
-    assert!(points.unmatched);
     let input = Collection { points, age_ms: 12, ..sample(1, DAY, 1) };
     store.record(&input).unwrap();
     store.record(&input).unwrap();
-    assert_eq!(count(&store, "agent_memory"), 2);
+    assert_eq!(count(&store, "agent_memory"), 3);
     let first = store.latest(&target()).unwrap().unwrap();
     assert_eq!((first.pid, first.resident_bytes, first.age_ms), (103, 0, 12));
-    let other = Target { run: RunId::new(9), session: "other".into(), ..target() };
+    let middle = store.latest(&Target { run: RunId::new(8), ..target() }).unwrap().unwrap();
+    assert_eq!((middle.pid, middle.resident_bytes), (102, 999));
+    let other = Target { run: RunId::new(9), ..target() };
     let last = store.latest(&other).unwrap().unwrap();
     assert_eq!((last.pid, last.resident_bytes), (101, bytes.cast_unsigned()));
     let stored: i64 = store
         .connection
         .query_row(
-            "SELECT observed_ns FROM agent_memory WHERE session_id = 's' AND workspace = 'w' AND project = 'p'",
+            "SELECT observed_ns FROM agent_memory WHERE run_id = 7 AND workspace = 'w' AND project = 'p'",
             [],
             |row| row.get("observed_ns"),
         )
         .unwrap();
     assert_eq!(stored.cast_unsigned(), ns + 2);
-    assert!(readings(vec![resource(8, 102, ns, Some(Value::AsInt(4)))]).unwrap().is_empty());
+    store.record(&sample(2, 2 * DAY + 1, 300)).unwrap();
+    assert_eq!(count(&store, "agent_memory_minutes"), 3);
 }
 
 #[test]
