@@ -9,8 +9,9 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use super::rust_standards::{add_rust_files, covered_crates};
 use super::workspace::workspace;
 
-/// The only Rust files allowed to spawn `cargo`: the iOS build CLI and policy's own read-only `metadata`/`tree` helper.
-const ALLOWED_CARGO_SPAWNERS: &[&str] = &["tools/iphone/src/cargo.rs", "tools/policy/tests/policy/workspace.rs"];
+/// Only the iOS and release build tools and policy's read-only `metadata`/`tree` helper may spawn `cargo`.
+const ALLOWED_CARGO_SPAWNERS: &[&str] =
+    &["tools/iphone/src/cargo.rs", "tools/policy/tests/policy/workspace.rs", "tools/publish/src/build.rs"];
 
 /// Finds `Command::new(env!("CARGO"))` and `Command::new("cargo")` in a file's tokens, ignoring comments and strings.
 fn spawns_cargo(code: TokenStream) -> bool {

@@ -18,7 +18,7 @@ use crate::store::Store;
 /// feed, reads the feed back, then the older channel's feed, if `bridge` wrote one, and then deletes the packages that
 /// left the feed. Archives and signed records stay.
 pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Result<()> {
-    let feed = run.channel.feed();
+    let feed = run.target.feed();
     let pair = read_pair(&run.feed(), &feed)?.filter(|pair| run.matches(pair));
     let pair = pair.context("the feed to publish isn't signed with the app's key")?;
     let before = match read_pair(&run.base(), &feed)? {
@@ -31,11 +31,10 @@ pub(crate) fn upload(store: &dyn Store, run: &Run, version: &str) -> anyhow::Res
     let hub_record = signed_record(run, version, &pair.file)?;
     put_files(store, run, &added)?;
     if let Some((name, record)) = hub_record {
+        let hub = run.target.plan(version).hub.context("this target publishes no hub")?;
         // The download inherits the uploaded archive's content type and cache policy.
-        let (download, signed) = rayon::join(
-            || store.copy(&run.channel.hub_archive(version), &run.channel.hub_download()),
-            || record.put(store, &name),
-        );
+        let (download, signed) =
+            rayon::join(|| store.copy(&hub.archive.file, &hub.download), || record.put(store, &name));
         download?;
         signed?;
     }
@@ -106,8 +105,8 @@ fn put_files(store: &dyn Store, run: &Run, added: &[&Value]) -> anyhow::Result<(
             uploads.push((file_name(archive)?, "application/gzip", Some(archive)));
         }
     }
-    let downloads = run.channel.downloads();
-    uploads.extend(downloads.iter().map(|(name, kind)| (name.as_str(), *kind, None)));
+    let downloads = run.target.downloads();
+    uploads.extend(downloads.iter().map(|download| (download.file.as_str(), download.content_type, None)));
     uploads.into_par_iter().try_for_each(|(name, kind, listed)| {
         let path = releases.join(name);
         let data = fs::read(&path).with_context(|| format!("reading {}", path.display()))?;

@@ -57,7 +57,7 @@ pub(crate) fn list(work: &Work, version: &str, built: &[Built]) -> anyhow::Resul
     }
     let published = work.published()?;
     if !published.all_older_than(version)? {
-        eprintln!("{version} isn't newer than every provider listed for {}, so it has none to publish", work.channel());
+        eprintln!("{version} isn't newer than every provider listed for {}, so it has none to publish", work.target());
         return Ok(None);
     }
     let mut made = Vec::new();

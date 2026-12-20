@@ -1,0 +1,15 @@
+[package]
+name = "distributions"
+description = "The programs, downloads and checks for each Roundhouse release target."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+update-feed.workspace = true
+
+[lints]
+workspace = true

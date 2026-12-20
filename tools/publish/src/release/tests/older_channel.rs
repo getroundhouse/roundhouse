@@ -3,19 +3,19 @@
 
 use std::fs;
 
+use distributions::Target;
 use serde_json::Value;
 
 use super::bench::{Bench, each, floors, refused, these};
-use crate::channel::Channel;
 use crate::release::feed::{assets_of, feed_of, file_matches, file_name, files_of, of_version};
 use crate::release::{bridge, upload};
 
 /// Runs a test on each channel that took over from an older one, with the name of that one's feed.
 fn each_that_took_over(test: impl Fn(&Bench, &str)) {
-    let took_over: Vec<&Channel> = Channel::all().iter().filter(|channel| channel.older_feed().is_some()).collect();
+    let took_over: Vec<Target> = Target::ALL.into_iter().filter(|channel| channel.older_feed().is_some()).collect();
     assert_eq!(took_over.len(), 2, "the Mac and amd64 Windows took over from an older channel");
     for channel in took_over {
-        eprintln!("on {}", channel.name);
+        eprintln!("on {}", channel.name());
         test(&Bench::new(channel), &channel.older_feed().unwrap());
     }
 }
@@ -132,7 +132,7 @@ fn a_channel_that_took_over_from_none_writes_no_older_feed_to_sign() {
 
         let written = bridge(&run, "0.1.1").unwrap();
 
-        let expected = bench.channel.older_feed().map(|older| run.bridge().join(older));
+        let expected = bench.target.older_feed().map(|older| run.bridge().join(older));
         assert_eq!(written, expected);
     });
 }

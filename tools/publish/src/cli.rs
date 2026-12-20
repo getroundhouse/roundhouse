@@ -1,14 +1,15 @@
 use std::path::PathBuf;
 
+use anyhow::Context as _;
 use clap::{Args, Parser, Subcommand};
+use distributions::Target;
 
-use crate::channel::Channel;
 use crate::checking::Host;
 use crate::work::Work;
 use crate::{built, checking, providers, release, store};
 
 #[derive(Parser)]
-#[command(about = "Publishes what a release's workflow built")]
+#[command(about = "Plan, build, package and publish Roundhouse releases")]
 struct Cli {
     #[command(subcommand)]
     publishes: Publishes,
@@ -16,6 +17,31 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Publishes {
+    /// Print the release version of this commit.
+    Version,
+    /// Build the release binaries on the target machine and print the build stamp.
+    Build {
+        /// Build the independent providers and write providers.json.
+        #[arg(long)]
+        providers: bool,
+        /// Stamp local changes with the current time.
+        #[arg(long)]
+        allow_dirty: bool,
+        /// Directory for the programs and their metadata.
+        out: PathBuf,
+    },
+    /// Package a native build or programs built on another runner.
+    Package(crate::package::Package),
+    /// Check native binaries or an extracted archive in isolation.
+    Smoke(crate::smoke::SmokeTest),
+    /// Print the distributions, signing and smoke checks for a release as JSON, without building or publishing.
+    Plan {
+        /// A target such as linux-arm64. Omit to show all targets.
+        #[arg(long, value_parser = target_named)]
+        target: Option<Target>,
+        #[arg(long)]
+        version: String,
+    },
     /// A platform's release, as an update: its packages, its feed, and what people download.
     Release {
         #[command(subcommand)]
@@ -39,32 +65,21 @@ enum ReleaseStep {
         #[arg(long)]
         version: String,
     },
-    /// Write the feed to sign, and print its path.
+    /// Write the feed and all supporting metadata for this target.
     Merge {
         #[command(flatten)]
         run: Run,
         #[arg(long)]
         version: String,
-        /// How many of the newest releases the feed keeps.
-        #[arg(long)]
+        /// Keep the latest releases in addition to required upgrade steps.
+        #[arg(long, default_value_t = 10)]
         keep: usize,
-        /// What `tools/build.sh --package` wrote of the build's floors.
+        /// Both update floors from the native build.
         #[arg(long)]
-        worker_versions: PathBuf,
-    },
-    /// Write the feed to sign of the channel this one took over from, and print its path.
-    Bridge {
-        #[command(flatten)]
-        run: Run,
+        floors: PathBuf,
+        /// Sign the generated files with `FEED_SIGNING_KEY`.
         #[arg(long)]
-        version: String,
-    },
-    /// Write the record to sign for the release's archives and print its path.
-    Record {
-        #[command(flatten)]
-        run: Run,
-        #[arg(long)]
-        version: String,
+        sign: bool,
     },
     /// Upload the release's packages and the signed feed.
     Upload {
@@ -79,7 +94,7 @@ enum ReleaseStep {
     Check {
         #[command(flatten)]
         run: Run,
-        #[arg(long)]
+        #[arg(long, default_value = update_feed::URL)]
         url: String,
         #[arg(long)]
         version: String,
@@ -101,9 +116,12 @@ enum ProvidersStep {
         run: Run,
         #[arg(long)]
         version: String,
-        /// What `tools/build.sh --providers` wrote of the build's providers.
+        /// What `cargo rh build --providers` wrote of the build's providers.
         #[arg(long)]
         built: PathBuf,
+        /// Sign the generated list with `FEED_SIGNING_KEY`.
+        #[arg(long)]
+        sign: bool,
     },
     /// Upload the release's providers and the signed list.
     Upload {
@@ -118,7 +136,7 @@ enum ProvidersStep {
     Check {
         #[command(flatten)]
         run: Run,
-        #[arg(long)]
+        #[arg(long, default_value = update_feed::URL)]
         url: String,
         #[arg(long)]
         version: String,
@@ -127,28 +145,58 @@ enum ProvidersStep {
 
 #[derive(Args)]
 struct Run {
-    /// Which platform's, as its feed names it, such as `linux-arm64`.
-    #[arg(long)]
-    channel: String,
+    /// Target key in the feed name, such as linux-arm64.
+    #[arg(long, value_parser = target_named)]
+    target: Target,
     /// The run's folder.
     #[arg(long)]
     work: PathBuf,
 }
 
 impl Run {
-    fn work(self) -> anyhow::Result<Work> {
-        Work::new(self.work, self.channel, update_feed::KEY)
+    fn work(self) -> Work {
+        Work::new(self.work, self.target, update_feed::KEY)
     }
 
-    fn release(self) -> anyhow::Result<release::Run> {
-        Ok(release::Run { dir: self.work, channel: Channel::named(&self.channel)?, key: update_feed::KEY })
+    fn release(self) -> release::Run {
+        release::Run { dir: self.work, target: self.target, key: update_feed::KEY }
     }
+}
+
+pub(crate) fn target_named(name: &str) -> anyhow::Result<Target> {
+    Target::named(name).with_context(|| {
+        let names = Target::ALL.map(Target::name).join(", ");
+        format!("{name:?} isn't a release target. Choose one of {names}")
+    })
 }
 
 pub(crate) fn run() -> anyhow::Result<()> {
     // A release has up to four large uploads. Bound the buffers even on runners with many cores.
     rayon::ThreadPoolBuilder::new().num_threads(4).build_global()?;
     match Cli::parse().publishes {
+        Publishes::Package(args) => args.run(),
+        Publishes::Smoke(args) => args.run(),
+        Publishes::Version => {
+            println!("{}", distributions::version(std::path::Path::new("."))?);
+            Ok(())
+        }
+        Publishes::Build { providers, allow_dirty, out } => {
+            let stamp = crate::build::Stamp::read(allow_dirty)?;
+            crate::build::build(&stamp, &out, providers)?;
+            println!("{}", stamp.build);
+            Ok(())
+        }
+        Publishes::Plan { target, version } => {
+            release::parse_version(&version)?;
+
+            let plans: Vec<_> = Target::ALL
+                .into_iter()
+                .filter(|candidate| target.is_none_or(|only| only == *candidate))
+                .map(|target| target.plan(&version))
+                .collect();
+            println!("{}", serde_json::to_string_pretty(&plans)?);
+            Ok(())
+        }
         Publishes::Release { step } => run_release(step),
         Publishes::Providers { step } => run_providers(step),
     }
@@ -158,31 +206,33 @@ fn environment(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
-/// Prints the file a step wrote for the workflow to sign, if it wrote one.
-fn print(written: Option<PathBuf>) {
-    if let Some(written) = written {
-        println!("{}", written.display());
-    }
+fn sign_metadata(files: &[PathBuf]) -> anyhow::Result<()> {
+    let pem = environment("FEED_SIGNING_KEY").context("set FEED_SIGNING_KEY to the private PEM key")?;
+    crate::sign::sign(files, &pem, update_feed::KEY)
 }
 
 fn run_release(step: ReleaseStep) -> anyhow::Result<()> {
     match step {
         ReleaseStep::Prepare { run, store, version } => {
-            let found = release::prepare(store::open(&store, &environment)?.as_ref(), &run.release()?, &version)?;
+            let found = release::prepare(store::open(&store, &environment)?.as_ref(), &run.release(), &version)?;
             println!("{found}");
         }
-        ReleaseStep::Merge { run, version, keep, worker_versions } => {
-            let floors = release::Floors::read(&worker_versions)?;
-            print(Some(release::merge(&run.release()?, &version, keep, &floors)?));
+        ReleaseStep::Merge { run, version, keep, floors, sign } => {
+            let floors = release::Floors::read(&floors)?;
+            let files = release::metadata(&run.release(), &version, keep, &floors)?;
+            if sign {
+                sign_metadata(&files)?;
+            }
+            for path in files {
+                println!("{}", path.display());
+            }
         }
-        ReleaseStep::Bridge { run, version } => print(release::bridge(&run.release()?, &version)?),
-        ReleaseStep::Record { run, version } => print(release::record(&run.release()?, &version)?),
         ReleaseStep::Upload { run, store, version } => {
-            release::upload(store::open(&store, &environment)?.as_ref(), &run.release()?, &version)?;
+            release::upload(store::open(&store, &environment)?.as_ref(), &run.release(), &version)?;
         }
         ReleaseStep::Check { run, url, version } => {
             let host = Host::new(&url, checking::TRIES, checking::BETWEEN);
-            println!("{}", release::check(&host, &run.release()?, &version)?.join("\n"));
+            println!("{}", release::check(&host, &run.release(), &version)?.join("\n"));
         }
     }
     Ok(())
@@ -191,19 +241,45 @@ fn run_release(step: ReleaseStep) -> anyhow::Result<()> {
 fn run_providers(step: ProvidersStep) -> anyhow::Result<()> {
     match step {
         ProvidersStep::Read { run, store } => {
-            let listed = providers::read(store::open(&store, &environment)?.as_ref(), &run.work()?)?;
+            let listed = providers::read(store::open(&store, &environment)?.as_ref(), &run.work())?;
             println!("{listed} listed");
         }
-        ProvidersStep::List { run, version, built: said } => {
-            print(providers::list(&run.work()?, &version, &built::read(&said)?)?);
+        ProvidersStep::List { run, version, built: said, sign } => {
+            if let Some(path) = providers::list(&run.work(), &version, &built::read(&said)?)? {
+                if sign {
+                    sign_metadata(std::slice::from_ref(&path))?;
+                }
+                println!("{}", path.display());
+            }
         }
         ProvidersStep::Upload { run, store, version } => {
-            providers::upload(store::open(&store, &environment)?.as_ref(), &run.work()?, &version)?;
+            providers::upload(store::open(&store, &environment)?.as_ref(), &run.work(), &version)?;
         }
         ProvidersStep::Check { run, url, version } => {
-            let served = checking::check(&url, &run.work()?, &version, checking::TRIES, checking::BETWEEN)?;
+            let served = checking::check(&url, &run.work(), &version, checking::TRIES, checking::BETWEEN)?;
             println!("{}", served.join("\n"));
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_uses_the_same_set_of_release_targets() {
+        for name in ["linux-arm64", "osx", "canary", "linux-x64"] {
+            let valid = Target::named(name).is_some();
+            for args in [
+                vec!["plan", "--version", "0.1.42"],
+                vec!["package"],
+                vec!["release", "check", "--version", "0.1.42", "--work", "work"],
+                vec!["providers", "read", "--work", "work", "--store", "store"],
+            ] {
+                let parsed = Cli::try_parse_from(["rh"].into_iter().chain(args).chain(["--target", name]));
+                assert_eq!(parsed.is_ok(), valid, "{name}");
+            }
+        }
+    }
 }

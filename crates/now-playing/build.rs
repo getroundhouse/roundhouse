@@ -6,7 +6,7 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::process::Command;
 
-/// `tools/build.sh` looks for it by this name.
+/// `cargo rh build` looks for it by this name.
 const LIBRARY: &str = "libroundhouse_now_playing.dylib";
 
 /// Set only as the library is compiled, so it takes only the part perl runs.

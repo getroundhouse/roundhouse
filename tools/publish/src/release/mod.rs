@@ -11,7 +11,7 @@
 
 mod bridge;
 mod check;
-mod feed;
+pub(crate) mod feed;
 mod floors;
 mod merge;
 mod prepare;
@@ -21,11 +21,14 @@ mod run;
 mod tests;
 mod upload;
 
-pub(crate) use bridge::bridge;
+use bridge::bridge;
 pub(crate) use check::check;
+pub(crate) use feed::parse_version;
 pub(crate) use floors::Floors;
-pub(crate) use merge::merge;
+#[cfg(test)]
+use merge::merge;
+pub(crate) use merge::metadata;
 pub(crate) use prepare::prepare;
-pub(crate) use record::record;
+use record::record;
 pub(crate) use run::Run;
 pub(crate) use upload::upload;

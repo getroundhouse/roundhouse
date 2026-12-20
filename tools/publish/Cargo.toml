@@ -1,6 +1,6 @@
 [package]
 name = "publish"
-description = "Publishes what a release's workflow built: a release as an update, and a platform's list of providers."
+description = "Builds, packages, checks and publishes Roundhouse releases and providers."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -11,27 +11,30 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+base64.workspace = true
 clap.workspace = true
+distributions.workspace = true
 fetching.workspace = true
+jiff.workspace = true
+memchr.workspace = true
 object_store.workspace = true
 protocol.workspace = true
 rayon.workspace = true
 ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 update-feed.workspace = true
 
 [dev-dependencies]
 fetching = { workspace = true, features = ["testing"] }
-tempfile.workspace = true
 update-feed = { workspace = true, features = ["testing"] }
 waiting.workspace = true
 
 # For the tests of the hub's install script, which only a Unix runs: the key the script is given, written as it holds
 # one, its stand-ins, and a session with no terminal to run it in, as the starter starts one.
 [target.'cfg(unix)'.dev-dependencies]
-base64.workspace = true
 process = { workspace = true, features = ["testing"] }
 session-starter = { workspace = true, features = ["testing"] }
 

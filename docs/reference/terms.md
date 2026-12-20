@@ -9,6 +9,9 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 | Term | Meaning | In code |
 |---|---|---|
 | Roundhouse | This product: the desktop app, the CLI, and the hubs and workers behind them. The hub's copy and the Mac bundle use `Roundhouse Hub`. The bundled worker is `Roundhouse Worker` | `roundhouse`, `roundhoused`, `roundhouse-worker`, `roundhouse-desktop` |
+| Release target | The operating system and processor that run a build, such as Linux on ARM64. Velopack uses the target name as its feed key | `distributions::Target` |
+| Distribution | The programs and resources shipped together for a target, such as the desktop app, standalone hub, sandbox worker or a provider | `distributions::Plan`, `distributions::Contents` |
+| Update floors | The oldest worker protocol a hub supports and the oldest release it can update from. A client below a floor needs an intermediate release | `roundhoused floors`, `WorkerVersions`, `UpdatesFrom` |
 | Hub | The server that clients connect to. It owns workspaces, sessions and their logs, and leaves the work itself to workers | `hub` |
 | Hub installed as a service | A hub that `roundhouse hub install` registered with the machine's service manager, from the hub's archive, often on its own machine, such as a server. A client updates it when someone says, and never starts one in its place. Not a hub a client starts, which the app updates, nor one someone runs themselves, which nothing updates | `roundhouse hub install`, `Paths::service_current`, `local_hub::service`, `ConnectError::ServiceStopped` |
 | Worker | The process that does a workspace's work: its agents, git and scripts. It reports to its hub. There's one per workspace | `worker` |

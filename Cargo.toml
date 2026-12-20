@@ -81,6 +81,7 @@ members = [
     "tools/guide",
     "tools/third-party-sync",
     "tools/agents-managed-sync",
+    "tools/distributions",
     "tools/update-steps",
     "tools/publish",
     "tools/build-profile",
@@ -173,6 +174,7 @@ default-members = [
     "tools/guide",
     "tools/third-party-sync",
     "tools/agents-managed-sync",
+    "tools/distributions",
     "tools/update-steps",
     "tools/publish",
     "tools/build-profile",
@@ -266,6 +268,7 @@ phonon = { path = "crates/phonon" }
 speaking = { path = "crates/speaking" }
 conversation = { path = "crates/conversation" }
 now-playing = { path = "crates/now-playing" }
+distributions = { path = "tools/distributions" }
 update-feed = { path = "crates/update-feed" }
 windows-resources = { path = "crates/windows-resources" }
 waiting = { path = "crates/waiting" }

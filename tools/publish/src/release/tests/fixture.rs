@@ -4,11 +4,11 @@
 use std::fs;
 use std::path::Path;
 
+use distributions::Target;
 use serde_json::{Value, json};
 use update_feed::{HubRecord, fixture};
 
 use super::bench::floors;
-use crate::channel::Channel;
 use crate::release::feed::{HUB, UPDATES_FROM, WORKER_VERSIONS, assets_of, described, feed_of, file_name, newest_full};
 use crate::release::record::signed_record;
 use crate::release::{Run, record};
@@ -23,8 +23,8 @@ fn fixture_s(name: &str) -> Vec<u8> {
     fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-fn mac() -> Channel {
-    Channel::named("macos-arm64").unwrap()
+fn mac() -> Target {
+    Target::named("macos-arm64").unwrap()
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn the_feed_the_app_and_a_hub_read_lists_the_hub_s_archive_as_this_writes_it() {
     let assets = assets_of(fixture::FEED).unwrap();
     let hub = newest_full(&assets).unwrap().unwrap().get(HUB).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join(mac().hub_archive("0.1.1"));
+    let archive = dir.path().join(mac().plan("0.1.1").hub.unwrap().archive.file);
     fs::write(&archive, "hub").unwrap();
     let fields = |of: &Value| -> Vec<String> {
         let Value::Object(fields) = of else { panic!("{of:?} isn't an object") };
@@ -72,7 +72,7 @@ fn the_feed_the_app_and_a_hub_read_lists_the_hub_s_archive_as_this_writes_it() {
 #[test]
 fn the_record_a_hub_reads_is_the_one_this_writes_of_the_fixture_s_release() {
     let dir = tempfile::tempdir().unwrap();
-    let run = Run { dir: dir.path().to_owned(), channel: mac(), key: fixture::KEY };
+    let run = Run { dir: dir.path().to_owned(), target: mac(), key: fixture::KEY };
     write(&run.feed().join(FEED), fixture::FEED).unwrap();
 
     let written = record(&run, "0.1.1").unwrap().unwrap();
@@ -87,5 +87,5 @@ fn the_record_a_hub_reads_is_the_one_this_writes_of_the_fixture_s_release() {
     let (name, signed) = signed_record(&run, "0.1.1", fixture::FEED).unwrap().unwrap();
     assert_eq!(name, RECORD);
     let archive = of.read(&signed.file, &signed.signature, &fixture::KEY).unwrap();
-    assert_eq!(archive.hub.file_name, mac().hub_archive("0.1.1"));
+    assert_eq!(archive.hub.file_name, mac().plan("0.1.1").hub.unwrap().archive.file);
 }

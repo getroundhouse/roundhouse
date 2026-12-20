@@ -13,7 +13,7 @@ pub struct Floor {
 /// `None` while it updates from any release. It moves only at a break in the worker protocol.
 pub const FLOOR: Option<Floor> = Some(Floor { release: "0.1.870", migrations: 72 });
 
-/// What a build says of itself in the update feed. `roundhoused worker-versions` prints it, and
+/// What a build says of itself in the update feed. `roundhoused floors` prints it, and
 /// `tools/publish` reads that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Floors {

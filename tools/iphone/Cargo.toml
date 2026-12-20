@@ -10,6 +10,7 @@ license.workspace = true
 anyhow.workspace = true
 base64.workspace = true
 clap = { workspace = true, features = ["env"] }
+distributions.workspace = true
 jiff.workspace = true
 ring.workspace = true
 serde_json.workspace = true

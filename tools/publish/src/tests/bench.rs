@@ -101,7 +101,7 @@ impl Bench {
         self.runs.set(self.runs.get() + 1);
         let dir = self.dir.path().join(format!("run-{}", self.runs.get()));
         fs::create_dir_all(dir.join("releases")).unwrap();
-        Work::new(dir, channel.to_owned(), self.key).unwrap()
+        Work::new(dir, distributions::Target::named(channel).unwrap(), self.key)
     }
 
     /// What packaging does: puts the archive of each of the build's providers where the run looks for it.

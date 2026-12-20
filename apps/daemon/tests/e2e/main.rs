@@ -40,6 +40,7 @@ mod failing;
 mod feed;
 #[cfg(unix)]
 mod finding_a_hub;
+mod floors;
 mod git_credential;
 mod github_accounts;
 #[cfg(unix)]
@@ -100,7 +101,6 @@ mod worker_preflight;
 mod worker_reconnect;
 mod worker_seven;
 mod worker_state;
-mod worker_versions;
 #[cfg(unix)]
 mod workspace_lines;
 mod workspaces;

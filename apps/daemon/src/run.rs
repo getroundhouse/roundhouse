@@ -35,9 +35,9 @@ enum Role {
         service: bool,
     },
     /// Prints this build's two floors, as `update_feed::Floors` has them, for the release workflow to write in the
-    /// update feed. It's named for the first floor, the worker protocol's versions, until #2275 renames it.
+    /// update feed.
     #[command(hide = true)]
-    WorkerVersions,
+    Floors,
     /// Start the hub in a new session, apart from the client.
     #[command(hide = true, name = process::STARTS_IN_A_SESSION)]
     StartInSession {
@@ -91,7 +91,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
                 .start()?;
             return hub_role::run(hub_start(on_demand, service), config);
         }
-        Role::WorkerVersions => println!("{}", serde_json::to_string(&update_feed::FLOORS)?),
+        Role::Floors => println!("{}", serde_json::to_string(&update_feed::FLOORS)?),
         Role::PrintEnvironment => process::print_environment(std::env::vars_os(), &mut std::io::stdout().lock())?,
         Role::StartInSession { asked } => return Err(process::exec_in_session(&asked).into()),
     }

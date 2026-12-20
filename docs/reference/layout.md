@@ -129,6 +129,8 @@ apps/
   microsandbox-provider/  `roundhouse-microsandbox`, the provider that runs each workspace in a microVM
 design/boards/     Design boards by area and the `boards` command to check and draw them
 tools/             Checks, builds and packaging, as `docs/reference/commands.md` lists
+  distributions/   Release targets, programs, archive layouts, signing and smoke checks
+  publish/         `cargo rh` builds, packages, checks, signs and publishes releases
   board/           The parts of a board and how to check and draw them
   board-files/     Finding each board and making it a Rust module for `boards`
   scenes/          App states that boards and galleries draw on a Mac

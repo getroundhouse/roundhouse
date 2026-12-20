@@ -1,4 +1,4 @@
-//! What a build says of its providers, which `tools/build.sh --providers` writes beside them from what
+//! What a build says of its providers, which `cargo rh build --providers` writes beside them from what
 //! each provider's `describe` prints.
 
 use std::fs;

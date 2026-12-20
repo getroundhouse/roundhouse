@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use std::process::Child;
 use std::time::Duration;
 
+use distributions::Target;
 use process::{Signal, signal_group};
 use waiting::thread::up_to;
 
 use super::installer::{Installer, NO_TERMINAL, RAN, archive, finished, hub, release};
-use crate::channel::Channel;
 use crate::release::feed::{HUB, assets_of, described, feed_of, is_full, newest_full, version_of};
 use crate::release::tests::bench::Bench;
 
@@ -41,7 +41,7 @@ fn it_installs_the_newest_hub_its_machine_s_feed_lists_with_what_was_typed() {
     for version in ["0.1.9", "0.1.10"] {
         release(&installer.bench, version);
     }
-    release(&installer.bench.on(&Channel::named("linux-arm64").unwrap()), "0.1.9");
+    release(&installer.bench.on(Target::LinuxArm64), "0.1.9");
 
     for (processor, version) in [("x86_64", "0.1.10"), ("aarch64", "0.1.9"), ("arm64", "0.1.9")] {
         installer.machine("Linux", processor);
@@ -99,8 +99,9 @@ fn a_feed_or_a_hub_that_isnt_what_the_release_signed_is_refused_and_nothing_of_i
     release(bench, "0.1.2");
     let published = bench.held();
     let signature = bench.in_bucket(&bench.signature());
-    let another_hub =
-        || fs::write(bench.in_bucket(&bench.hub_name("0.1.2")), hub(&bench.channel, "someone else's hub")).unwrap();
+    let another_hub = || {
+        fs::write(bench.in_bucket(&bench.hub_name("0.1.2")), hub(bench.target, "0.1.2", "someone else's hub")).unwrap()
+    };
     let a_feed_listing_it = || {
         another_hub();
         let signed = fs::read(&signature).unwrap();
@@ -109,7 +110,7 @@ fn a_feed_or_a_hub_that_isnt_what_the_release_signed_is_refused_and_nothing_of_i
     };
     let one_signed_with_another_key = || {
         another_hub();
-        list_what_the_bucket_holds(bench, &Bench::new(&bench.channel));
+        list_what_the_bucket_holds(bench, &Bench::new(&bench.target));
     };
     let one_with_no_signature = || {
         a_feed_listing_it();

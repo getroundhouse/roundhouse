@@ -1,13 +1,11 @@
 use std::time::Duration;
 
 use anyhow::Context as _;
+use distributions::Target;
 use fetching::Fetcher;
 use update_feed::{Feed, Floors, Stranded};
 
 const UPDATE_URL: &str = include_str!("../../../crates/update-feed/update-feed.url");
-
-/// Every platform, by its channel, since each platform's apps step through each break in the worker protocol.
-const CHANNELS: [&str; 5] = ["macos-arm64", "linux-amd64", "linux-arm64", "win-amd64", "win-arm64"];
 
 /// As `FEED_LIMIT_BYTES` in the app's `updates::source` has it.
 const FEED_LIMIT_BYTES: u64 = 1024 * 1024;
@@ -17,12 +15,12 @@ const FEED_LIMIT_BYTES: u64 = 1024 * 1024;
 pub(crate) fn leave_a_step(floors: Floors) -> anyhow::Result<()> {
     let fetcher = Fetcher::new(Duration::from_secs(60));
     let mut stranded = Vec::new();
-    for channel in CHANNELS {
-        let url = format!("{}/releases.{channel}.json", UPDATE_URL.trim_ascii());
+    for target in Target::ALL {
+        let url = format!("{}/{}", UPDATE_URL.trim_ascii(), target.feed());
         let feed = fetcher.bytes(&url, FEED_LIMIT_BYTES)?;
         let feed: Feed = serde_json::from_slice(&feed).with_context(|| format!("reading {url}"))?;
         if let Some(why) = feed.stranded_by(floors)? {
-            stranded.push(format!("{channel}: {}", said(why, floors)));
+            stranded.push(format!("{}: {}", target.name(), said(why, floors)));
         }
     }
     anyhow::ensure!(
@@ -33,7 +31,10 @@ pub(crate) fn leave_a_step(floors: Floors) -> anyhow::Result<()> {
          docs/standards/merging.md says. Queue it again once they have.",
         stranded.join("\n")
     );
-    println!("A build with these floors leaves every app on {} a release to step to.", CHANNELS.join(", "));
+    println!(
+        "A build with these floors leaves every app on {} a release to step to.",
+        Target::ALL.map(Target::name).join(", ")
+    );
     Ok(())
 }
 

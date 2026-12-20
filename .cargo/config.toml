@@ -39,3 +39,6 @@ rustflags = ["--cfg", "tokio_unstable"]
 [target.'cfg(all(target_os = "linux", target_env = "gnu", any(target_arch = "aarch64", target_arch = "x86_64")))']
 linker = "clang"
 rustflags = ["-C", "link-arg=-fuse-ld=mold", "-C", "link-arg=-Wl,--no-fork"]
+
+[alias]
+rh = "run --quiet --locked -p publish --"

@@ -23,9 +23,10 @@ on:
   pull_request:
     # Cargo.lock changes on ordinary PRs too. A manual run on the branch can check a dependency's new build tools.
     paths:
+      - tools/distributions/**
       - tools/package/**
       - tools/publish/**
-      - tools/build.sh
+      - apps/daemon/src/run.rs
       - tools/ci/linux-toolchain.sh
       - tools/ci/pinned-mold.sh
       - tools/ci/pinned-zig.sh
@@ -74,7 +75,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # package.sh counts the commits for the version.
           fetch-depth: 0
           persist-credentials: false
           # Keep target/ on the Studio's disk between builds.
@@ -96,51 +96,41 @@ jobs:
             custom, path=${{ env.DOTNET_INSTALL_DIR }}, version=${{ steps.sdk.outputs.version }}
       - run: .github/mac-tools/rust.sh
       - run: .github/mac-tools/zig.sh
-      - name: Build
-        id: build
-        run: |
-          build="$(tools/build.sh --package "$RUNNER_TEMP/binaries")"
-          echo "build=$build" >> "$GITHUB_OUTPUT"
       # release-macos publishes with it on a Mac, and compiles nothing, so it's built here, as build-publisher builds
       # the one the other platforms publish with.
       - name: Build the tool that publishes the release
         run: cargo build --release --locked -p publish
+      - name: Build
+        id: build
+        run: |
+          build="$(target/release/roundhouse-publish build "$RUNNER_TEMP/binaries")"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ steps.sdk.outputs.version }}
           check-latest: false
-      # So package.sh checks the signature, hardened runtime and entitlements. Then the feed, as release-macos writes
-      # it before it signs, against an empty folder for the bucket, so the tool has read what this vpk made.
-      - name: Package, signed ad hoc, and write the feed
-        env:
-          CHANNEL: macos-arm64
+      - name: Package ad hoc and check the release metadata
         run: |
           publish=target/release/roundhouse-publish
-          version="$(tools/package/package.sh --print-version)"
-          mkdir "$RUNNER_TEMP/bucket"
-          "$publish" release prepare --channel "$CHANNEL" --store "$RUNNER_TEMP/bucket" --version "$version" \
-            --work "$RUNNER_TEMP/package"
-          tools/package/package.sh --prebuilt "$RUNNER_TEMP/binaries" --out "$RUNNER_TEMP/package" --sign -
-          "$publish" release merge --channel "$CHANNEL" --version "$version" --keep 10 \
-            --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$RUNNER_TEMP/package"
-          "$publish" release bridge --channel "$CHANNEL" --version "$version" --work "$RUNNER_TEMP/package"
-          "$publish" release record --channel "$CHANNEL" --version "$version" --work "$RUNNER_TEMP/package"
+          version="$("$publish" version)"
+          work="$RUNNER_TEMP/package"
+          "$publish" release prepare --target macos-arm64 --store "$RUNNER_TEMP/bucket" --version "$version" --work "$work"
+          "$publish" package --prebuilt "$RUNNER_TEMP/binaries" --out "$work" --sign -
+          "$publish" release merge --target macos-arm64 --version "$version" --work "$work" --floors "$RUNNER_TEMP/binaries/floors.json"
       # Short, since a hub a failed step left running could hold it open.
       - name: Run the packaged CLI, hub and worker
         timeout-minutes: 5
         env:
           BUILD: ${{ steps.build.outputs.build }}
         run: |
-          tools/package/smoke.sh "$RUNNER_TEMP/package/Roundhouse.app/Contents/MacOS" "$BUILD" "$RUNNER_TEMP/smoke"
+          target/release/roundhouse-publish smoke --from desktop "$RUNNER_TEMP/package/Roundhouse.app/Contents/MacOS" --build "$BUILD" --work "$RUNNER_TEMP/smoke"
       - name: Run the CLI, hub and worker from the hub's archive
         timeout-minutes: 5
         env:
           BUILD: ${{ steps.build.outputs.build }}
         run: |
-          mkdir "$RUNNER_TEMP/hub"
-          version="$(tools/package/package.sh --print-version)"
-          tar -xzf "$RUNNER_TEMP/package/releases/Roundhouse-$version-macos-arm64-hub.tar.gz" -C "$RUNNER_TEMP/hub"
-          tools/package/smoke.sh "$RUNNER_TEMP/hub" "$BUILD" "$RUNNER_TEMP/smoke-hub"
+          target/release/roundhouse-publish smoke --from archives "$RUNNER_TEMP/package/releases" \
+            --build "$BUILD" --work "$RUNNER_TEMP/smoke-hub"
       - name: Show the hubs' logs
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" "$RUNNER_TEMP/smoke-hub/home/hub.log" || true
@@ -176,11 +166,10 @@ jobs:
       S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
       S3_REGION: ${{ vars.RELEASES_REGION }}
       NOTARY_PROFILE: roundhouse
-      # How many of the newest releases the feed keeps, with their packages in the bucket, besides the last before each
-      # break in the worker protocol. A hub's archive stays in the bucket whatever this is.
-      KEEP: "10"
+      TARGET: macos-arm64
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout-history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -196,15 +185,10 @@ jobs:
       - run: |
           chmod +x "$RUNNER_TEMP/publisher/roundhouse-publish"
           echo "PUBLISH=$RUNNER_TEMP/publisher/roundhouse-publish" >> "$GITHUB_ENV"
-          echo "CHANNEL=macos-arm64" >> "$GITHUB_ENV"
           echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
           echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
-          version="$(tools/package/package.sh --print-version)"
+          version="$("$RUNNER_TEMP/publisher/roundhouse-publish" version)"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          key="$(cat crates/update-feed/update-feed.key)"
-          echo "FEED_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
-          url="$(cat crates/update-feed/update-feed.url)"
-          echo "UPDATE_URL=$url" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/binaries"
           tar -xf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries"
 
@@ -212,11 +196,11 @@ jobs:
       # this signs.
       - name: Read the published feed
         id: feed
-        env:
+        env: &store-credentials
           AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
-        run: |
-          state="$("$PUBLISH" release prepare --channel "$CHANNEL" --store "$STORE" --version "$VERSION" \
+        run: &read-feed |
+          state="$("$PUBLISH" release prepare --target "$TARGET" --store "$STORE" --version "$VERSION" \
             --work "$PACKAGE")"
           echo "$VERSION is $state"
           echo "state=$state" >> "$GITHUB_OUTPUT"
@@ -224,7 +208,7 @@ jobs:
       - name: Put the Developer ID and the notarizing key in a separate keychain
         if: steps.feed.outputs.state == 'new'
         uses: ./.github/actions/mac-signing-keys
-        with:
+        with: &mac-signing-keys
           keychain: ${{ env.KEYCHAIN }}
           notary-profile: ${{ env.NOTARY_PROFILE }}
           p12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
@@ -236,9 +220,10 @@ jobs:
       - name: Package, sign and notarize
         if: steps.feed.outputs.state == 'new'
         run: |
-          tools/package/package.sh --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE" --sign "$IDENTITY" \
+          "$PUBLISH" package --target "$TARGET" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE" --sign "$IDENTITY" \
             --keychain "$KEYCHAIN" --notary-profile "$NOTARY_PROFILE"
-      - name: Remove the signing keychain
+      - &delete-keychain
+        name: Remove the signing keychain
         if: always()
         run: security delete-keychain "$KEYCHAIN" 2> /dev/null || true
       # Before the feed is signed, so a hub this Mac won't run stops the release rather than reaching installed apps.
@@ -246,41 +231,30 @@ jobs:
       - name: Run the notarized CLI, hub and worker
         if: steps.feed.outputs.state == 'new'
         timeout-minutes: 5
-        run: tools/package/smoke.sh "$PACKAGE/Roundhouse.app/Contents/MacOS" "$VERSION" "$RUNNER_TEMP/smoke"
-      - name: Show the hub's log
+        run: |
+          "$PUBLISH" smoke --from desktop "$PACKAGE/Roundhouse.app/Contents/MacOS" --build "$VERSION" --work "$RUNNER_TEMP/smoke"
+      - &show-hub-log
+        name: Show the hub's log
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
 
-      - name: Sign the new feed
+      - &sign-release
+        name: Write and sign the release metadata
         if: steps.feed.outputs.state == 'new'
         env:
           FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
         run: |
-          feed="$("$PUBLISH" release merge --channel "$CHANNEL" --version "$VERSION" --keep "$KEEP" \
-            --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$PACKAGE")"
-          # The older channel's feed too, for an app or a hub still looking there, as tools/publish/src/channel.rs
-          # says.
-          older="$("$PUBLISH" release bridge --channel "$CHANNEL" --version "$VERSION" --work "$PACKAGE")"
-          # The record of the hub's archive too, which a hub reads once the feed has stopped listing its release.
-          record="$("$PUBLISH" release record --channel "$CHANNEL" --version "$VERSION" --work "$PACKAGE")"
-          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
-          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
-          # Against the app's key too, since apps refuse any other.
-          tools/package/feed-signature.sh sign "$feed" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-          tools/package/feed-signature.sh sign "$record" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-          if [ -n "$older" ]; then
-            tools/package/feed-signature.sh sign "$older" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-          fi
-      - name: Publish
+          "$PUBLISH" release merge --sign --target "$TARGET" --version "$VERSION" --work "$PACKAGE" \
+            --floors "$RUNNER_TEMP/binaries/floors.json"
+      - &upload-release
+        name: Publish
         if: steps.feed.outputs.state == 'new'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+        env: *store-credentials
         run: |
-          "$PUBLISH" release upload --channel "$CHANNEL" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
+          "$PUBLISH" release upload --target "$TARGET" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
       - name: Check what apps read
-        run: |
-          "$PUBLISH" release check --channel "$CHANNEL" --url "$UPDATE_URL" --version "$VERSION" --work "$PACKAGE"
+        run: &check-release |
+          "$PUBLISH" release check --target "$TARGET" --version "$VERSION" --work "$PACKAGE"
 
   # On the free runners, since only the next Windows build waits. Named per processor, so release-windows can find it.
   build-windows:
@@ -306,10 +280,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-history
       - uses: ./.github/actions/zig
       # ARM64's libvpx is all C.
       - if: matrix.arch == 'amd64'
@@ -324,28 +295,28 @@ jobs:
             target/
           key: release-windows-${{ matrix.arch }}-${{ matrix.runner }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: release-windows-${{ matrix.arch }}-${{ matrix.runner }}-
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - &install-sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.21.0
       - name: Build
         id: build
-        env:
+        env: &sccache
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
           SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
         run: |
           rustup target add "$CARGO_BUILD_TARGET"
-          build="$(tools/build.sh --package "$RUNNER_TEMP/binaries")"
+          build="$(cargo rh build "$RUNNER_TEMP/binaries")"
           echo "build=$build" >> "$GITHUB_OUTPUT"
       # Packaging on Linux can't run these.
-      - name: Run the built CLI, hub and worker
+      - &smoke-binaries
+        name: Run the built CLI, hub and worker
         timeout-minutes: 5
         env:
           BUILD: ${{ steps.build.outputs.build }}
-        run: tools/package/smoke.sh "$RUNNER_TEMP/binaries" "$BUILD" "$RUNNER_TEMP/smoke"
-      - name: Show the hub's log
-        if: always()
-        run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
+        run: cargo rh smoke "$RUNNER_TEMP/binaries" --build "$BUILD" --work "$RUNNER_TEMP/smoke"
+      - *show-hub-log
       # On a PR too, since packaging is checked from them.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -367,146 +338,6 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Only a processor whose build failed fails here.
-  package-windows:
-    needs: [build-windows, build-publisher]
-    if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [amd64, arm64]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-binaries-${{ matrix.arch }}
-          path: ${{ runner.temp }}/binaries
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
-      # Then the feed, as release-windows writes it before it signs, against an empty folder for the bucket, so the
-      # tool has read what this vpk made.
-      - env:
-          ARCH: ${{ matrix.arch }}
-          CHANNEL: win-${{ matrix.arch }}
-        run: |
-          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
-          chmod +x "$publish"
-          version="$(tools/package/package-windows.sh --print-version)"
-          mkdir "$RUNNER_TEMP/bucket"
-          "$publish" release prepare --channel "$CHANNEL" --store "$RUNNER_TEMP/bucket" --version "$version" \
-            --work "$RUNNER_TEMP/package"
-          tools/package/package-windows.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" \
-            --out "$RUNNER_TEMP/package"
-          "$publish" release merge --channel "$CHANNEL" --version "$version" --keep 10 \
-            --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$RUNNER_TEMP/package"
-          "$publish" release bridge --channel "$CHANNEL" --version "$version" --work "$RUNNER_TEMP/package"
-      - run: ls -l "$RUNNER_TEMP/package/releases"
-
-  release-windows:
-    needs: [build-windows, build-publisher]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Only the processor, so the job is named as its build is, and as release-windows alone on a PR.
-        arch: [amd64, arm64]
-    environment: release
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    concurrency:
-      group: release-publish-windows-${{ matrix.arch }}-${{ github.ref }}
-    permissions:
-      contents: read
-      # To see whether this processor's build was replaced.
-      actions: read
-    env:
-      ARCH: ${{ matrix.arch }}
-      CHANNEL: win-${{ matrix.arch }}
-      STORE: s3://${{ vars.RELEASES_BUCKET }}
-      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
-      S3_REGION: ${{ vars.RELEASES_REGION }}
-      KEEP: "10"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # This job starts even when a newer merge replaced this processor's build, since needs covers the whole matrix.
-      - name: See whether a newer merge's build replaced this one's
-        id: own-build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB: build-windows (${{ matrix.arch }})
-        run: .github/replaced-build.sh
-      - if: steps.own-build.outputs.replaced != 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-binaries-${{ matrix.arch }}
-          path: ${{ runner.temp }}/binaries
-      - if: steps.own-build.outputs.replaced != 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
-      - if: steps.own-build.outputs.replaced != 'true'
-        run: |
-          chmod +x "$RUNNER_TEMP/publisher/roundhouse-publish"
-          echo "PUBLISH=$RUNNER_TEMP/publisher/roundhouse-publish" >> "$GITHUB_ENV"
-          echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
-          version="$(tools/package/package-windows.sh --print-version)"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          key="$(cat crates/update-feed/update-feed.key)"
-          echo "FEED_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
-          url="$(cat crates/update-feed/update-feed.url)"
-          echo "UPDATE_URL=$url" >> "$GITHUB_ENV"
-
-      - name: Read the published feed
-        id: feed
-        if: steps.own-build.outputs.replaced != 'true'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
-        run: |
-          state="$("$PUBLISH" release prepare --channel "$CHANNEL" --store "$STORE" --version "$VERSION" \
-            --work "$PACKAGE")"
-          echo "$VERSION is $state"
-          echo "state=$state" >> "$GITHUB_OUTPUT"
-      - name: Package
-        if: steps.feed.outputs.state == 'new'
-        run: tools/package/package-windows.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE"
-      - name: Sign the new feed
-        if: steps.feed.outputs.state == 'new'
-        env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
-        run: |
-          feed="$("$PUBLISH" release merge --channel "$CHANNEL" --version "$VERSION" --keep "$KEEP" \
-            --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$PACKAGE")"
-          older="$("$PUBLISH" release bridge --channel "$CHANNEL" --version "$VERSION" --work "$PACKAGE")"
-          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
-          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
-          tools/package/feed-signature.sh sign "$feed" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-          if [ -n "$older" ]; then
-            tools/package/feed-signature.sh sign "$older" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-          fi
-      - name: Publish
-        if: steps.feed.outputs.state == 'new'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
-        run: |
-          "$PUBLISH" release upload --channel "$CHANNEL" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
-      - name: Check what apps read
-        if: steps.own-build.outputs.replaced != 'true'
-        run: |
-          "$PUBLISH" release check --channel "$CHANNEL" --url "$UPDATE_URL" --version "$VERSION" --work "$PACKAGE"
-
   # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
   build-linux:
     name: build-linux (${{ matrix.arch }})
@@ -526,7 +357,7 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
+    env: &linux-build-env
       DEBIAN_FRONTEND: noninteractive
       # ci.yml's LINUX_PACKAGES, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
       # unpack Zig.
@@ -541,11 +372,13 @@ jobs:
       RUSTUP_VERSION: 1.29.3
     steps:
       # Before the checkout, which needs git for the history.
-      - name: Install what the build needs
+      - &install-linux-prerequisites
+        name: Install what the build needs
         run: |
           apt-get update -qq
           xargs apt-get install -y -qq --no-install-recommends <<< "$PACKAGES"
-      - name: Install rustup
+      - &install-rustup
+        name: Install rustup
         run: |
           case "$(uname -m)" in
             x86_64) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
@@ -558,10 +391,7 @@ jobs:
           chmod +x "$init"
           "$init" -y -q --default-toolchain none --profile minimal --no-modify-path
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-history
       # The container runs as root, and git won't read a repository another user owns until told to.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: tools/ci/pinned-mold.sh
@@ -578,38 +408,16 @@ jobs:
             target/
           key: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ steps.toolchain.outputs.hash }}-
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
+      - *install-sccache
       - name: Build
         id: build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        env: *sccache
         run: |
-          build="$(tools/build.sh --package "$RUNNER_TEMP/binaries")"
+          build="$(cargo rh build "$RUNNER_TEMP/binaries")"
           echo "build=$build" >> "$GITHUB_OUTPUT"
-      - name: Run the built CLI, hub and worker
-        timeout-minutes: 5
-        env:
-          BUILD: ${{ steps.build.outputs.build }}
-        run: tools/package/smoke.sh "$RUNNER_TEMP/binaries" "$BUILD" "$RUNNER_TEMP/smoke"
-      - name: Show the hub's log
-        if: always()
-        run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
-      - name: Check and run the sandbox worker on its target processor
-        timeout-minutes: 2
-        env:
-          BUILD: ${{ steps.build.outputs.build }}
-        run: |
-          CARGO_RESOLVER_FEATURE_UNIFICATION=selected cargo tree --locked -p worker-app \
-            --edges normal --prefix none > "$RUNNER_TEMP/worker-dependencies"
-          if grep -E '^(hub|cli|duckdb|libduckdb-sys) ' "$RUNNER_TEMP/worker-dependencies"; then
-            echo "Unexpected dependency in the sandbox worker" >&2
-            exit 1
-          fi
-          tools/package/smoke-worker.sh "$RUNNER_TEMP/binaries" "$BUILD" "$RUNNER_TEMP/worker"
+      # The native smoke test packs and extracts both archives before launching their programs.
+      - *smoke-binaries
+      - *show-hub-log
       # A tar, since artifacts drop file modes. Its path is the one inside the container, which runner.temp isn't.
       - id: tar
         run: |
@@ -635,6 +443,124 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  # Linux and Windows share the packaging and publishing steps on Ubuntu. Their jobs wait only for
+  # their own builders. PRs check the release against an empty store without access to keys.
+  package-windows:
+    needs: [build-windows, build-publisher]
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PLATFORM: windows
+      TARGET: win-${{ matrix.arch }}
+    steps: &check-cross-packages
+      - *checkout-history
+      - name: Download the binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.PLATFORM }}-binaries-${{ matrix.arch }}
+          path: ${{ runner.temp }}/binaries
+      - name: Download the publisher
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: publisher-linux-amd64
+          path: ${{ runner.temp }}/publisher
+      - name: Unpack Linux binaries and install AppImage tools
+        if: env.PLATFORM == 'linux'
+        env:
+          LINUX_PACKAGES: squashfs-tools
+        run: |
+          tar -xf "$RUNNER_TEMP/binaries/binaries.tar" -C "$RUNNER_TEMP/binaries"
+          .github/install-linux-packages.sh
+      - name: Package and check the release metadata
+        run: |
+          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
+          chmod +x "$publish"
+          version="$("$publish" version)"
+          work="$RUNNER_TEMP/package"
+          "$publish" release prepare --target "$TARGET" --store "$RUNNER_TEMP/bucket" --version "$version" --work "$work"
+          "$publish" package --target "$TARGET" --prebuilt "$RUNNER_TEMP/binaries" --out "$work"
+          "$publish" release merge --target "$TARGET" --version "$version" --work "$work" --floors "$RUNNER_TEMP/binaries/floors.json"
+          ls -l "$work/releases"
+
+  release-windows:
+    needs: [build-windows, build-publisher]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Only the processor, so the job is named as its build is, and as release-windows alone on a PR.
+        arch: [amd64, arm64]
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: release-publish-windows-${{ matrix.arch }}-${{ github.ref }}
+    permissions:
+      contents: read
+      # To see whether this processor's build was replaced.
+      actions: read
+    env:
+      PLATFORM: windows
+      TARGET: win-${{ matrix.arch }}
+      STORE: s3://${{ vars.RELEASES_BUCKET }}
+      S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
+      S3_REGION: ${{ vars.RELEASES_REGION }}
+    steps: &publish-cross-packages
+      - *checkout-history
+      # A newer merge can replace one processor's build, while the other still needs publishing.
+      - name: Check for a replacement build
+        id: own-build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: build-${{ env.PLATFORM }} (${{ matrix.arch }})
+        run: .github/replaced-build.sh
+      - name: Download the binaries
+        if: steps.own-build.outputs.replaced != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.PLATFORM }}-binaries-${{ matrix.arch }}
+          path: ${{ runner.temp }}/binaries
+      - name: Download the publisher
+        if: steps.own-build.outputs.replaced != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: publisher-linux-amd64
+          path: ${{ runner.temp }}/publisher
+      - name: Unpack Linux binaries and install AppImage tools
+        if: steps.own-build.outputs.replaced != 'true' && env.PLATFORM == 'linux'
+        env:
+          LINUX_PACKAGES: squashfs-tools
+        run: |
+          tar -xf "$RUNNER_TEMP/binaries/binaries.tar" -C "$RUNNER_TEMP/binaries"
+          .github/install-linux-packages.sh
+      - name: Set up the publisher
+        if: steps.own-build.outputs.replaced != 'true'
+        run: |
+          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
+          chmod +x "$publish"
+          echo "PUBLISH=$publish" >> "$GITHUB_ENV"
+          echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
+          version="$("$publish" version)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Read the published feed
+        id: feed
+        if: steps.own-build.outputs.replaced != 'true'
+        env: *store-credentials
+        run: *read-feed
+      - name: Package
+        if: steps.feed.outputs.state == 'new'
+        run: '"$PUBLISH" package --target "$TARGET" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE"'
+      - *sign-release
+      - *upload-release
+      - name: Check what apps read
+        if: steps.own-build.outputs.replaced != 'true'
+        run: *check-release
+
   package-linux:
     needs: [build-linux, build-publisher]
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
@@ -645,39 +571,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      LINUX_PACKAGES: squashfs-tools
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: linux-binaries-${{ matrix.arch }}
-          path: ${{ runner.temp }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
-      - run: .github/install-linux-packages.sh
-      # Then the feed, as release-linux writes it before it signs, against an empty folder for the bucket, so the tool
-      # has read what this vpk made.
-      - env:
-          ARCH: ${{ matrix.arch }}
-          CHANNEL: linux-${{ matrix.arch }}
-        run: |
-          publish="$RUNNER_TEMP/publisher/roundhouse-publish"
-          chmod +x "$publish"
-          version="$(tools/package/package-linux.sh --print-version)"
-          mkdir "$RUNNER_TEMP/binaries" "$RUNNER_TEMP/bucket"
-          tar -xf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries"
-          "$publish" release prepare --channel "$CHANNEL" --store "$RUNNER_TEMP/bucket" --version "$version" \
-            --work "$RUNNER_TEMP/package"
-          tools/package/package-linux.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$RUNNER_TEMP/package"
-          "$publish" release merge --channel "$CHANNEL" --version "$version" --keep 10 \
-            --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$RUNNER_TEMP/package"
-          "$publish" release record --channel "$CHANNEL" --version "$version" --work "$RUNNER_TEMP/package"
-      - run: ls -l "$RUNNER_TEMP/package/releases"
+      PLATFORM: linux
+      TARGET: linux-${{ matrix.arch }}
+    steps: *check-cross-packages
 
   release-linux:
     needs: [build-linux, build-publisher]
@@ -695,87 +591,12 @@ jobs:
       contents: read
       actions: read
     env:
-      ARCH: ${{ matrix.arch }}
-      CHANNEL: linux-${{ matrix.arch }}
+      PLATFORM: linux
+      TARGET: linux-${{ matrix.arch }}
       STORE: s3://${{ vars.RELEASES_BUCKET }}
       S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
       S3_REGION: ${{ vars.RELEASES_REGION }}
-      KEEP: "10"
-      LINUX_PACKAGES: squashfs-tools
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: See whether a newer merge's build replaced this one's
-        id: own-build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB: build-linux (${{ matrix.arch }})
-        run: .github/replaced-build.sh
-      - if: steps.own-build.outputs.replaced != 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: linux-binaries-${{ matrix.arch }}
-          path: ${{ runner.temp }}
-      - if: steps.own-build.outputs.replaced != 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publisher-linux-amd64
-          path: ${{ runner.temp }}/publisher
-      - if: steps.own-build.outputs.replaced != 'true'
-        run: .github/install-linux-packages.sh
-      - if: steps.own-build.outputs.replaced != 'true'
-        run: |
-          chmod +x "$RUNNER_TEMP/publisher/roundhouse-publish"
-          echo "PUBLISH=$RUNNER_TEMP/publisher/roundhouse-publish" >> "$GITHUB_ENV"
-          echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
-          version="$(tools/package/package-linux.sh --print-version)"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          key="$(cat crates/update-feed/update-feed.key)"
-          echo "FEED_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
-          url="$(cat crates/update-feed/update-feed.url)"
-          echo "UPDATE_URL=$url" >> "$GITHUB_ENV"
-          mkdir "$RUNNER_TEMP/binaries"
-          tar -xf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries"
-
-      - name: Read the published feed
-        id: feed
-        if: steps.own-build.outputs.replaced != 'true'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
-        run: |
-          state="$("$PUBLISH" release prepare --channel "$CHANNEL" --store "$STORE" --version "$VERSION" \
-            --work "$PACKAGE")"
-          echo "$VERSION is $state"
-          echo "state=$state" >> "$GITHUB_OUTPUT"
-      - name: Package
-        if: steps.feed.outputs.state == 'new'
-        run: tools/package/package-linux.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE"
-      - name: Sign the new feed
-        if: steps.feed.outputs.state == 'new'
-        env:
-          FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
-        run: |
-          feed="$("$PUBLISH" release merge --channel "$CHANNEL" --version "$VERSION" --keep "$KEEP" \
-            --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$PACKAGE")"
-          record="$("$PUBLISH" release record --channel "$CHANNEL" --version "$VERSION" --work "$PACKAGE")"
-          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
-          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
-          tools/package/feed-signature.sh sign "$feed" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-          tools/package/feed-signature.sh sign "$record" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-      - name: Publish
-        if: steps.feed.outputs.state == 'new'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
-        run: |
-          "$PUBLISH" release upload --channel "$CHANNEL" --store "$STORE" --version "$VERSION" --work "$PACKAGE"
-      - name: Check what apps read
-        if: steps.own-build.outputs.replaced != 'true'
-        run: |
-          "$PUBLISH" release check --channel "$CHANNEL" --url "$UPDATE_URL" --version "$VERSION" --work "$PACKAGE"
+    steps: *publish-cross-packages
 
   # The providers publish apart from the releases, in the jobs from here on, and no release waits on one of them. Each
   # platform's are built and packaged where no key is, on a pull request too. A Mac's are then signed, and one job
@@ -791,14 +612,9 @@ jobs:
         with:
           persist-credentials: false
       - run: tools/ci/pinned-mold.sh
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
+      - *install-sccache
       - name: Build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        env: *sccache
         run: cargo build --release --locked -p publish
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -824,61 +640,29 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      DEBIAN_FRONTEND: noninteractive
-      # ci.yml's LINUX_PACKAGES, then what these steps need, with zstd so actions/cache skips gzip, and xz-utils to
-      # unpack Zig.
-      PACKAGES: >-
-        pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
-        libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
-        libasound2-dev
-        nasm
-        build-essential ca-certificates curl git jq
-        zstd xz-utils
-      # renovate: datasource=github-tags depName=rust-lang/rustup
-      RUSTUP_VERSION: 1.29.3
+    env: *linux-build-env
     steps:
-      # Before the checkout, which needs git for the history.
-      - name: Install what the build needs
-        run: |
-          apt-get update -qq
-          xargs apt-get install -y -qq --no-install-recommends <<< "$PACKAGES"
-      - name: Install rustup
-        run: |
-          case "$(uname -m)" in
-            x86_64) sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;;
-            aarch64) sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;;
-          esac
-          init="$RUNNER_TEMP/rustup-init"
-          curl -sSf -o "$init" \
-            "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$(uname -m)-unknown-linux-gnu/rustup-init"
-          echo "$sum  $init" | sha256sum -c -
-          chmod +x "$init"
-          "$init" -y -q --default-toolchain none --profile minimal --no-modify-path
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *install-linux-prerequisites
+      - *install-rustup
+      - *checkout-history
       # The container runs as root, and git won't read a repository another user owns until told to.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: tools/ci/pinned-mold.sh
       - uses: ./.github/actions/zig
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
+      - *install-sccache
       - name: Build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
-        run: tools/build.sh --providers "$RUNNER_TEMP/built"
+        env: *sccache
+        run: cargo rh build --providers "$RUNNER_TEMP/built"
       - name: Package
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          tools/package/package-linux.sh --arch "$ARCH" --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers"
-      # A tar, since artifacts drop file modes. Its path is the one inside the container, which runner.temp isn't.
+          cargo rh package --target "linux-$ARCH" --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers"
+      - name: Check the packaged providers
+        run: |
+          version="$(cargo rh version)"
+          cargo rh smoke --from providers "$RUNNER_TEMP/providers" --build "$version" --work "$RUNNER_TEMP/smoke"
+      # Keep executable modes across the artifact upload.
       - id: tar
         run: |
           tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
@@ -897,29 +681,28 @@ jobs:
     concurrency:
       group: release-build-providers-macos-${{ github.ref }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # build.sh counts the commits for the version.
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.21.0
+      - *checkout-history
+      - *install-sccache
       - name: Build
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
-        run: tools/build.sh --providers "$RUNNER_TEMP/built"
-      # So package.sh checks the signature and the hardened runtime, and runs each provider signed so.
+        env: *sccache
+        run: |
+          cargo build --release --locked -p publish
+          target/release/roundhouse-publish build --providers "$RUNNER_TEMP/built"
+      # So the publisher checks the signature and the hardened runtime, and runs each provider signed so.
       - name: Package, signed ad hoc
-        run: tools/package/package.sh --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers" --sign -
+        run: |
+          target/release/roundhouse-publish package --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers" --sign -
+      - name: Check the packaged providers
+        run: |
+          publish=target/release/roundhouse-publish
+          "$publish" smoke --from providers "$RUNNER_TEMP/providers" --build "$("$publish" version)" --work "$RUNNER_TEMP/smoke"
       # Tars, since artifacts drop file modes. A pull request's package goes to publish-providers as it is, to be
       # listed. On main the build goes to sign-providers-macos, whose package is the one published.
       - name: Keep the providers
         run: |
           tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
-          tar -cf "$RUNNER_TEMP/built.tar" -C "$RUNNER_TEMP/built" .
+          # The signing job uses this build's tool and never runs Cargo.
+          tar -cf "$RUNNER_TEMP/built.tar" -C "$RUNNER_TEMP/built" . -C "$GITHUB_WORKSPACE/target/release" roundhouse-publish
       - if: github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -948,10 +731,7 @@ jobs:
     env:
       NOTARY_PROFILE: roundhouse
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-history
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: macos-providers-built
@@ -962,21 +742,12 @@ jobs:
           tar -xf "$RUNNER_TEMP/built.tar" -C "$RUNNER_TEMP/built"
       - name: Put the Developer ID and the notarizing key in a separate keychain
         uses: ./.github/actions/mac-signing-keys
-        with:
-          keychain: ${{ env.KEYCHAIN }}
-          notary-profile: ${{ env.NOTARY_PROFILE }}
-          p12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
-          p12-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
-          api-key: ${{ secrets.APPLE_API_KEY_P8 }}
-          api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
-          api-issuer: ${{ secrets.APPLE_API_ISSUER_ID }}
+        with: *mac-signing-keys
       - name: Package, sign and notarize
         run: |
-          tools/package/package.sh --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers" --sign "$IDENTITY" \
+          "$RUNNER_TEMP/built/roundhouse-publish" package --providers "$RUNNER_TEMP/built" --out "$RUNNER_TEMP/providers" --sign "$IDENTITY" \
             --keychain "$KEYCHAIN" --notary-profile "$NOTARY_PROFILE"
-      - name: Remove the signing keychain
-        if: always()
-        run: security delete-keychain "$KEYCHAIN" 2> /dev/null || true
+      - *delete-keychain
       - run: tar -cf "$RUNNER_TEMP/providers.tar" -C "$RUNNER_TEMP/providers" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1005,32 +776,24 @@ jobs:
       S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
       S3_REGION: ${{ vars.RELEASES_REGION }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # package-linux.sh counts the commits for the version.
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-history
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: publisher-linux-amd64
           path: ${{ runner.temp }}/publisher
-      # Each platform's package, in a folder named as its artifact is, providers-CHANNEL.
+      # Each platform's package, in a folder named as its artifact is, providers-TARGET.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: providers-*
           path: ${{ runner.temp }}/packages
-      # A folder for each channel, as the tool takes one, with its package: providers.json and releases/.
+      # A folder for each target, as the tool takes one, with its package: providers.json and releases/.
       - name: Unpack each platform's providers
         run: |
           publish="$RUNNER_TEMP/publisher/roundhouse-publish"
           chmod +x "$publish"
           echo "PUBLISH=$publish" >> "$GITHUB_ENV"
-          version="$(tools/package/package-linux.sh --print-version)"
+          version="$("$publish" version)"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          key="$(cat crates/update-feed/update-feed.key)"
-          echo "FEED_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
-          url="$(cat crates/update-feed/update-feed.url)"
-          echo "UPDATE_URL=$url" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             echo "STORE=s3://$BUCKET" >> "$GITHUB_ENV"
           else
@@ -1039,64 +802,48 @@ jobs:
           fi
           for package in "$RUNNER_TEMP"/packages/providers-*/providers.tar; do
             [ -f "$package" ] || { echo "::error::No platform's providers arrived"; exit 1; }
-            channel="$(basename "$(dirname "$package")")"
-            channel="${channel#providers-}"
-            mkdir -p "$RUNNER_TEMP/work/$channel"
-            tar -xf "$package" -C "$RUNNER_TEMP/work/$channel"
-            echo "$channel" >> "$RUNNER_TEMP/channels"
+            target="$(basename "$(dirname "$package")")"
+            target="${target#providers-}"
+            mkdir -p "$RUNNER_TEMP/work/$target"
+            tar -xf "$package" -C "$RUNNER_TEMP/work/$target"
           done
-          cat "$RUNNER_TEMP/channels"
-      # Checks each published list's signature before the feed's key is set up, so nothing else in the bucket gets
-      # into a list this signs.
-      - name: Read the published lists
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+      - name: Read and verify the published lists
+        env: *store-credentials
         run: |
-          while read -r channel; do
-            "$PUBLISH" providers read --channel "$channel" --store "$STORE" --work "$RUNNER_TEMP/work/$channel"
-          done < "$RUNNER_TEMP/channels"
-      # $RUNNER_TEMP/listed names each channel with a list to publish, and the list.
-      - name: Write the lists
+          for work in "$RUNNER_TEMP"/work/*; do
+            "$PUBLISH" providers read --target "${work##*/}" --store "$STORE" --work "$work"
+          done
+      - name: Check the provider lists against an empty store
+        if: github.ref != 'refs/heads/main'
         run: |
-          touch "$RUNNER_TEMP/listed"
-          while read -r channel; do
-            work="$RUNNER_TEMP/work/$channel"
-            list="$("$PUBLISH" providers list --channel "$channel" --version "$VERSION" \
+          for work in "$RUNNER_TEMP"/work/*; do
+            list="$("$PUBLISH" providers list --target "${work##*/}" --version "$VERSION" \
               --built "$work/providers.json" --work "$work")"
-            if [ -n "$list" ]; then
-              echo "$channel $list" >> "$RUNNER_TEMP/listed"
-              cat "$list"
-              echo
-            elif [ "$GITHUB_REF" != refs/heads/main ]; then
-              echo "::error::The build has no providers to list for $channel"
-              exit 1
-            fi
-          done < "$RUNNER_TEMP/channels"
-      - name: Sign the lists
+            test -n "$list"
+            cat "$list"
+            echo
+          done
+      # A newer build may already be listed for some targets. Only publish the lists this run made.
+      - name: Write and sign the provider lists
         if: github.ref == 'refs/heads/main'
         env:
           FEED_SIGNING_KEY: ${{ secrets.FEED_SIGNING_KEY }}
         run: |
-          trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
-          (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
-          while read -r _ list; do
-            tools/package/feed-signature.sh sign "$list" "$RUNNER_TEMP/feed.pem" "$FEED_PUBLIC_KEY"
-          done < "$RUNNER_TEMP/listed"
+          for work in "$RUNNER_TEMP"/work/*; do
+            list="$("$PUBLISH" providers list --sign --target "${work##*/}" --version "$VERSION" \
+              --built "$work/providers.json" --work "$work")"
+            if [ -n "$list" ]; then echo "$work"; fi
+          done > "$RUNNER_TEMP/listed"
       - name: Publish
         if: github.ref == 'refs/heads/main'
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_RELEASES_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_RELEASES_KEY }}
+        env: *store-credentials
         run: |
-          while read -r channel _; do
-            "$PUBLISH" providers upload --channel "$channel" --store "$STORE" --version "$VERSION" \
-              --work "$RUNNER_TEMP/work/$channel"
+          while read -r work; do
+            "$PUBLISH" providers upload --target "${work##*/}" --store "$STORE" --version "$VERSION" --work "$work"
           done < "$RUNNER_TEMP/listed"
       - name: Check what hubs read
         if: github.ref == 'refs/heads/main'
         run: |
-          while read -r channel _; do
-            "$PUBLISH" providers check --channel "$channel" --url "$UPDATE_URL" --version "$VERSION" \
-              --work "$RUNNER_TEMP/work/$channel"
+          while read -r work; do
+            "$PUBLISH" providers check --target "${work##*/}" --version "$VERSION" --work "$work"
           done < "$RUNNER_TEMP/listed"

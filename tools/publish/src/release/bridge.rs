@@ -35,8 +35,8 @@ fn offered_on_older(feed: &[u8], version: &str) -> anyhow::Result<Vec<Value>> {
 /// package of `version` the feed `merge` wrote has and the full packages that feed keeps for apps to step to, and
 /// returns its path. `None` for any other channel.
 pub(crate) fn bridge(run: &Run, version: &str) -> anyhow::Result<Option<PathBuf>> {
-    let Some(older) = run.channel.older_feed() else { return Ok(None) };
-    let feed = run.feed().join(run.channel.feed());
+    let Some(older) = run.target.older_feed() else { return Ok(None) };
+    let feed = run.feed().join(run.target.feed());
     let feed = fs::read(&feed).with_context(|| format!("reading the feed to publish, {}", feed.display()))?;
     let path = run.bridge().join(older);
     write(&path, &feed_of(offered_on_older(&feed, version)?)?)?;
@@ -47,7 +47,7 @@ pub(crate) fn bridge(run: &Run, version: &str) -> anyhow::Result<Option<PathBuf>
 /// exactly what `offered_on_older` takes from `feed`. `None` if it wrote none. What the older channel's feed held
 /// before isn't kept, or read.
 pub(crate) fn bridged(run: &Run, version: &str, feed: &[u8]) -> anyhow::Result<Option<(String, Signed)>> {
-    let Some(name) = run.channel.older_feed() else { return Ok(None) };
+    let Some(name) = run.target.older_feed() else { return Ok(None) };
     let Some(older) = read_pair(&run.bridge(), &name)? else { return Ok(None) };
     anyhow::ensure!(run.matches(&older), "{name} isn't signed with the app's key");
     anyhow::ensure!(
@@ -60,6 +60,6 @@ pub(crate) fn bridged(run: &Run, version: &str, feed: &[u8]) -> anyhow::Result<O
 /// The older channel's feed this run wrote, by its name, whether or not it's signed. `None` if it wrote none, as a
 /// run that found its version published already didn't.
 pub(crate) fn written(run: &Run) -> anyhow::Result<Option<(String, Signed)>> {
-    let Some(name) = run.channel.older_feed() else { return Ok(None) };
+    let Some(name) = run.target.older_feed() else { return Ok(None) };
     Ok(read_pair(&run.bridge(), &name)?.map(|older| (name, older)))
 }

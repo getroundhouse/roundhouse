@@ -129,7 +129,7 @@ fn look(
     }
 }
 
-/// As `tools/build.sh` names a provider's program.
+/// As `cargo rh build` names a provider's program.
 fn program_name(name: &str) -> String {
     format!("roundhouse-{name}{}", std::env::consts::EXE_SUFFIX)
 }

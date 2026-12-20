@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Signs the update feed, or checks its signature. Velopack only checks each package against the checksum the feed
+# Independently verifies release signatures with OpenSSL. Velopack only checks each package against the checksum the feed
 # gives, so whoever could change the feed could change the app. `crates/update-feed/src/signature/` defines the
 # signature, and the form of the public key.
 #
-#   tools/package/feed-signature.sh sign FEED PRIVATE_KEY PUBLIC_KEY   Write FEED.sig, then check it as verify does
 #   tools/package/feed-signature.sh verify FEED PUBLIC_KEY             Check FEED.sig against the key the app holds
 #   tools/package/feed-signature.sh public PRIVATE_KEY                 Print the public key the way the app holds it
 #   tools/package/feed-signature.sh openssl                            Print the OpenSSL this uses
@@ -63,18 +62,10 @@ verify() {
     || die "$feed.sig doesn't match $feed and that public key"
 }
 
-sign() {
-  local feed=$1 private=$2 public=$3
-  "$OPENSSL" pkeyutl -sign -inkey "$private" -rawin -in "$feed" -out "$feed.sig"
-  # A key that doesn't match the app's would publish a feed every app refuses.
-  verify "$feed" "$public"
-}
-
 OPENSSL="$(find_openssl)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 case "${1:-}" in
-  sign) [ $# -eq 4 ] || die "sign needs FEED PRIVATE_KEY PUBLIC_KEY"; sign "$2" "$3" "$4" ;;
   verify) [ $# -eq 3 ] || die "verify needs FEED PUBLIC_KEY"; verify "$2" "$3" ;;
   public) [ $# -eq 2 ] || die "public needs PRIVATE_KEY"; public "$2" ;;
   openssl) [ $# -eq 1 ] || die "openssl takes nothing"; echo "$OPENSSL" ;;
