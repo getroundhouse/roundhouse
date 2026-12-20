@@ -147,6 +147,9 @@ fn a_panel_keeps_whats_typed_while_theres_no_hub_and_adds_it_once_theres_one_aga
     ui.wait("a hub to ask", |ui| ui.on("mcp-panel-go"));
     ui.click("mcp-panel-go");
     ui.wait("it to be added", |ui| named(ui, "Runbooks").is_some() && !ui.has("mcp-panel"));
+
+    // Model discovery can remove a worker's directory between listing it and opening it.
+    local_hub::stop_hub(&daemon.hub.paths).unwrap();
     assert_eq!(files_holding(daemon.dir.path(), KEY, "").len(), 1, "with the key that was typed");
 }
 
