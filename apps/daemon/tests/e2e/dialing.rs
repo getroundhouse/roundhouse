@@ -67,23 +67,32 @@ async fn call(
 pub(crate) struct NextHub {
     runtime: tokio::runtime::Runtime,
     hub: HubEndpoint,
-    _connection: connection_iroh::Connection,
+    connection: connection_iroh::Connection,
     send: connection_iroh::SendStream,
     recv: connection_iroh::RecvStream,
 }
 
 impl NextHub {
     pub(crate) fn admitting(data_dir: &Path) -> Self {
+        Self::with_hello(data_dir, hello())
+    }
+
+    fn with_hello(data_dir: &Path, offer: Hello) -> Self {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let key_file = data_dir.join(protocol::paths::LOOPBACK_WORKER_ENDPOINT_FILE);
-        let (hub, connection, mut send, mut recv) = runtime.block_on(async {
+        let (hub, connection, send, recv) = runtime.block_on(async {
             let hub = HubEndpoint::bind(&key_file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
             let (connection, send, recv, _, _) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
             (hub, connection, send, recv)
         });
-        let greeted = runtime.block_on(call(&mut send, &mut recv, 1, hello()));
-        assert!(matches!(greeted, WorkerOutcome::Response(WorkerResponse::Hello(_))), "{greeted:?}");
-        Self { runtime, hub, _connection: connection, send, recv }
+        let mut next = Self { runtime, hub, connection, send, recv };
+        let streams = offer.streams;
+        let greeted = next.call(1, WorkerRequest::Hello(offer));
+        assert!(
+            matches!(&greeted, WorkerOutcome::Response(WorkerResponse::Hello(r)) if r.streams == streams),
+            "{greeted:?}"
+        );
+        next
     }
 
     /// Passes over whatever else the worker sends first, such as what its watches find.
@@ -113,14 +122,62 @@ impl NextHub {
     }
 }
 
-fn hello() -> WorkerRequest {
-    WorkerRequest::Hello(Hello {
+fn hello() -> Hello {
+    Hello {
         durable_retries_v1: false,
         streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: None,
+        metrics_v1: false,
         keep_running_without_hub: true,
-    })
+    }
+}
+
+#[test]
+fn an_unacknowledged_batch_waits_for_a_hub_that_offers_metrics_again() {
+    use protocol::worker::metrics::{Batch, MAX_FRAME};
+
+    use crate::support::{TestDaemon, wait_for_turn_end};
+
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
+    client.session_prompt(&chat.id, "say:ready", None).unwrap();
+    wait_for_turn_end(&client, &chat.id, 1);
+    drop(client);
+    crate::carrying_on::restart(&mut daemon);
+
+    let connect =
+        |metrics_v1| NextHub::with_hello(&daemon.paths().data_dir, Hello { streams: true, metrics_v1, ..hello() });
+    let read = |hub: &NextHub| -> Batch {
+        hub.runtime.block_on(async {
+            tokio::time::timeout(TIMEOUT, async {
+                let (_receipt, mut stream) = hub.connection.accept_bi().await.unwrap();
+                rrpc::decode(&stream.read_to_end(MAX_FRAME).await.unwrap()).unwrap()
+            })
+            .await
+            .unwrap()
+        })
+    };
+    let first = connect(true);
+    let sent = read(&first);
+    first.close();
+
+    let older = connect(false);
+    older.runtime.block_on(async {
+        tokio::select! {
+            _ = older.connection.accept_bi() => panic!("the worker sent a batch without an offer"),
+            () = waiting::task::for_what_mustnt_happen(std::time::Duration::from_millis(250)) => {}
+        }
+    });
+    older.close();
+    let mut last = connect(true);
+    let replay = read(&last);
+
+    assert_eq!(replay.sequence, sent.sequence);
+    assert_eq!(replay.otlp, sent.otlp);
+    assert_eq!(last.call(2, WorkerRequest::Stop), WorkerOutcome::Response(WorkerResponse::Ok));
+    last.close();
 }
 
 /// A worker whose connection drops, as when its hub restarts, dials again with the same key.
@@ -140,8 +197,7 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
         let mut worker = worker_command(dir.path(), &ticket).spawn().unwrap();
 
         let (first, mut send, mut recv, key, said) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
-        let WorkerRequest::Hello(mut offer) = hello() else { unreachable!() };
-        offer.streams = true;
+        let offer = Hello { streams: true, ..hello() };
         let greeted = call(&mut send, &mut recv, 1, WorkerRequest::Hello(offer)).await;
         assert!(matches!(&greeted, WorkerOutcome::Response(WorkerResponse::Hello(reply)) if reply.streams));
         let (mut held, _reply) = first.open_bi().await.unwrap();
@@ -156,7 +212,7 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
         first.close(0u32.into(), b"the hub went");
         let (_again, mut send, mut recv, key_again, said_again) =
             tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
-        let greeted_again = call(&mut send, &mut recv, 1, hello()).await;
+        let greeted_again = call(&mut send, &mut recv, 1, WorkerRequest::Hello(hello())).await;
         // The next hub didn't offer streams. The very same RPC now needs a tagged reply on control.
         let setup = WorkerRequest::SetupLog(protocol::worker::SetupLog { path: String::new() });
         let log = call(&mut send, &mut recv, 2, setup).await;

@@ -26,7 +26,7 @@ pub(crate) fn start(
 
 pub(crate) struct Launched {
     pub(crate) child: process::GroupChild,
-    pub(crate) pid: u32,
+    pub(crate) record: process::ProcessRecord,
     pub(crate) stdin: ChildStdin,
     pub(crate) stdout: ChildStdout,
     pub(crate) stderr: ChildStderr,
@@ -42,8 +42,9 @@ impl Launched {
         pid_file: Option<&Path>,
     ) -> Result<Self, AgentError> {
         let pid = child.id().unwrap_or_default();
+        let record = process::ProcessRecord::capture(pid);
         if let Some(path) = pid_file
-            && let Err(error) = process::ProcessRecord::write(path, pid)
+            && let Err(error) = record.save(path)
         {
             warn!(
                 name: "agent.process_unrecorded",
@@ -58,7 +59,7 @@ impl Launched {
         else {
             return Err(AgentError::NoPipes { bin: bin.display().to_string() });
         };
-        Ok(Launched { child, pid, stdin, stdout, stderr })
+        Ok(Launched { child, record, stdin, stdout, stderr })
     }
 }
 

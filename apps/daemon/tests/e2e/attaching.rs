@@ -80,6 +80,7 @@ impl Attached {
             streams: false,
             protocol_version: WORKER_PROTOCOL_VERSION,
             oldest_protocol_version: None,
+            metrics_v1: false,
             keep_running_without_hub,
         });
         let answer = self.call(1, hello);

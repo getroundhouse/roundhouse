@@ -10,21 +10,21 @@ pub struct Telemetry {
     levels: Levels,
     json: Option<BoxMakeWriter>,
     text: Option<BoxMakeWriter>,
+    export: Export,
+}
+
+enum Export {
+    None,
     #[cfg(feature = "local-export")]
-    local: Option<crate::export::Local>,
+    Local(crate::export::Local),
+    #[cfg(feature = "hub-export")]
+    Hub(crate::hub::Hub),
 }
 
 impl Telemetry {
     /// `directives` is the value of `ROUNDHOUSE_LOG`, if set.
     pub fn new(service: &'static str, directives: Option<&str>) -> Self {
-        Self {
-            service,
-            levels: Levels::new(directives),
-            json: None,
-            text: None,
-            #[cfg(feature = "local-export")]
-            local: None,
-        }
+        Self { service, levels: Levels::new(directives), json: None, text: None, export: Export::None }
     }
 
     #[must_use]
@@ -43,16 +43,28 @@ impl Telemetry {
     #[cfg(feature = "local-export")]
     #[must_use]
     pub fn local_export(mut self, dir: &std::path::Path, open: crate::export::Open) -> Self {
-        self.local = Some(crate::export::Local { dir: dir.to_owned(), open });
+        self.export = Export::Local(crate::export::Local { dir: dir.to_owned(), open });
+        self
+    }
+
+    /// Queue approved OTLP protobuf batches for the hub, as described in docs/principles/observability.md.
+    /// The SDK calls `enqueue` on its collection thread. Return without waiting for delivery.
+    #[cfg(feature = "hub-export")]
+    #[must_use]
+    pub fn metrics_to_hub(mut self, enqueue: impl Fn(Vec<u8>) + Send + Sync + 'static) -> Self {
+        self.export = Export::Hub(crate::hub::Hub(Box::new(enqueue)));
         self
     }
 
     /// Call once before creating instruments. Install the log first so it can report exporter failures.
     pub fn start(self) -> Result<(), AlreadyStarted> {
         logs::start(self.service, self.levels, self.json, self.text)?;
-        #[cfg(feature = "local-export")]
-        if let Some(local) = self.local {
-            local.start(self.service);
+        match self.export {
+            Export::None => {}
+            #[cfg(feature = "local-export")]
+            Export::Local(local) => local.start(self.service),
+            #[cfg(feature = "hub-export")]
+            Export::Hub(hub) => hub.start(self.service),
         }
         Ok(())
     }

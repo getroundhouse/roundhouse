@@ -88,7 +88,7 @@ pub(super) async fn supervise(
             let _ = launched.child.wait().await;
             break (status, stderr_tail);
         }
-        shared.run.replaced(launched.pid);
+        shared.run.replaced(launched.record);
         launched.group.finished();
         child = launched.child;
         stdout = launched.stdout;

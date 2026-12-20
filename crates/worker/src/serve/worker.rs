@@ -43,6 +43,7 @@ const QUEUED_ASKS: usize = 64;
 
 pub struct Config {
     pub build: Build,
+    pub metrics: Option<Arc<crate::Metrics>>,
     pub workspaces_root: PathBuf,
     pub state_dir: PathBuf,
     /// Shared by every worker its provider runs on the machine, and outlives any instance.

@@ -42,7 +42,7 @@ full_package() {
 }
 
 # Standalone hub archives carry the notices in the daemon's long help.
-NOTICES=(minicbor.txt zstd.txt)
+NOTICES=(minicbor.txt zstd.txt duckdb.txt)
 stage_notice() {
   local file
   for file in "${NOTICES[@]}"; do

@@ -8,7 +8,16 @@ use crate::{AgentError, AgentProcess};
 
 /// An agent whose process can exit while the worker still holds its handle and has yet to forward the exit.
 #[derive(Default)]
-pub struct Process(std::sync::atomic::AtomicBool);
+pub struct Process {
+    gone: std::sync::atomic::AtomicBool,
+    cli: Option<crate::CliProcess>,
+}
+
+impl Process {
+    pub fn with_cli(cli: crate::CliProcess) -> Self {
+        Self { cli: Some(cli), ..Self::default() }
+    }
+}
 
 #[async_trait::async_trait]
 impl AgentProcess for Process {
@@ -20,16 +29,16 @@ impl AgentProcess for Process {
         Err(AgentError::UnknownRequest("the stand-in takes no controls".into()))
     }
 
-    fn pid(&self) -> u32 {
-        0
+    fn cli(&self) -> Option<crate::CliProcess> {
+        self.cli.clone()
     }
 
     fn is_gone(&self) -> bool {
-        self.0.load(std::sync::atomic::Ordering::SeqCst)
+        self.gone.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     async fn stop(&self) {
-        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.gone.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
 

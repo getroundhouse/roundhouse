@@ -119,7 +119,7 @@ pub(super) async fn open_process(
         opened: Mutex::new(None),
         tool_servers: tokio::sync::Mutex::default(),
         controls: tokio::sync::Mutex::new(()),
-        run: Run::new(launched.pid, options.pid_file.clone(), output),
+        run: Run::new(launched.record, options.pid_file.clone(), output),
         turn_started: watch::channel(None).0,
         turn_done: watch::channel(None).0,
         tap,

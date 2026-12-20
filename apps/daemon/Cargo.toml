@@ -23,7 +23,7 @@ connection-iroh.workspace = true
 computer.workspace = true
 computer-helper.workspace = true
 hub.workspace = true
-telemetry.workspace = true
+telemetry = { workspace = true, features = ["hub-export"] }
 private-files.workspace = true
 process.workspace = true
 providers.workspace = true

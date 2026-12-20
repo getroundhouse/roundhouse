@@ -1,4 +1,4 @@
-//! SQLite storage. Synchronous, and only called through `spawn_blocking`.
+//! SQLite chat storage and the independent `DuckDB` telemetry writer.
 
 #[cfg(test)]
 use std::path::Path;
@@ -33,6 +33,7 @@ mod lines;
 mod logins;
 mod made;
 mod memory;
+pub(crate) mod metrics;
 #[cfg(any(test, feature = "testing"))]
 mod migrated;
 mod new_workspace_draft;

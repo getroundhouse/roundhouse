@@ -8,6 +8,7 @@ mod children;
 pub mod connection;
 mod frames;
 mod git_credential;
+pub mod metrics;
 mod one_off;
 pub mod preflight;
 pub mod previous;

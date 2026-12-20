@@ -20,6 +20,8 @@ Check the diagnostics for this chat. Did my last prompt reach the agent? What ch
 
 The agent can read the events the hub recorded, even when your desktop hides them. It can also check the worker’s connection without contacting the worker. A worker can stay connected after an agent exits.
 
+If a chat seems slow, ask how much memory its agent is using. The worker measures the running agent’s own process about once a second. A build or test the agent started runs separately. The answer includes when the worker measured memory and when the hub received the reading. The agent can tell you if the reading is old, if the clocks make its age uncertain or if there’s no reading for this run.
+
 Ask for the timeline around a failure to see the prompt, the steps it went through and the agent’s reply in order. If you only need the events, ask for diagnostics without the messages.
 
 For example, a request can fail just after the agent's access expires. Ask whether the agent requested new access, whether the hub supplied it and whether the credential command delivered it. The timing alone can't tell you why the request failed.

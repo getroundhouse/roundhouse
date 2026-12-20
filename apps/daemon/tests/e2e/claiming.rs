@@ -30,6 +30,7 @@ fn hello(worker: &mut Child) -> WorkerOutcome {
         streams: false,
         protocol_version: WORKER_PROTOCOL_VERSION,
         oldest_protocol_version: None,
+        metrics_v1: false,
         keep_running_without_hub: false,
     });
     let call = WorkerCall { id: 1, request };

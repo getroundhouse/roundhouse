@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
+hub-export = ["dep:opentelemetry_sdk", "dep:opentelemetry-proto", "dep:prost"]
 local-export = ["dep:opentelemetry_sdk", "dep:opentelemetry-proto"]
 testing = ["dep:parking_lot"]
 
@@ -15,6 +16,7 @@ opentelemetry.workspace = true
 opentelemetry_sdk = { workspace = true, optional = true }
 opentelemetry-proto = { workspace = true, optional = true }
 parking_lot = { workspace = true, optional = true }
+prost = { workspace = true, optional = true }
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
@@ -23,6 +25,7 @@ tracing-subscriber.workspace = true
 [dev-dependencies]
 log.workspace = true
 parking_lot.workspace = true
+telemetry = { workspace = true, features = ["hub-export"] }
 tempfile.workspace = true
 tokio.workspace = true
 

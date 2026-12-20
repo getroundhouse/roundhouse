@@ -44,7 +44,7 @@ pub(super) async fn begin(
         questions: options.questions.clone(),
         stdin: tokio::sync::Mutex::new(Some(launched.stdin)),
         // Its record goes with the run's other files, which a start cancelled before there's a run removes too.
-        run: Run::new(launched.pid, None, output.clone()),
+        run: Run::new(launched.record, None, output.clone()),
         confirmed: AtomicBool::new(false),
         held_output: Mutex::new(Vec::new()),
         unconfirmed_prompts: Mutex::new(Vec::new()),

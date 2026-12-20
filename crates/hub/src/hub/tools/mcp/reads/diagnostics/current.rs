@@ -2,7 +2,7 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use diagnostics::History;
 use protocol::event::diagnostic::LoginSource;
-use protocol::model::{AccountSource, AgentSignIn, RunId, Session, WorkspaceId};
+use protocol::model::{AccountSource, AgentSignIn, RunId, Session, Workspace, WorkspaceId};
 use serde_json::{Value, json};
 
 use super::super::calls::problem;
@@ -11,6 +11,8 @@ use super::super::pages;
 use super::super::values::time;
 use super::{Chat, Connection, Detail, Section, Selection, Snapshot, Worker};
 use crate::hub::tools::mcp::Caller;
+use crate::session::LiveSession;
+use crate::store::metrics::{Latest, Target};
 use crate::worker_link::WorkerLink;
 
 pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, input: &Input<'_>) -> Result<Value, Value> {
@@ -26,10 +28,16 @@ pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, inpu
     let workspace = hub.target_workspace(&id).await.map_err(|e| problem("workspace", &e))?;
     let evidence = history(caller, session.as_ref(), &selection).await?;
     let now = hub.running_worker(&id);
-    let state = session
-        .as_ref()
-        .and_then(|s| hub.sessions.lock().live.get(&s.id).cloned())
-        .and_then(|s| s.said_of_its_servers(hub, now.as_ref()?));
+    let live = session.as_ref().and_then(|s| hub.sessions.lock().live.get(&s.id).cloned());
+    let state = live.as_ref().and_then(|s| s.said_of_its_servers(hub, now.as_ref()?));
+    let process = match (&live, &now, &state) {
+        (Some(s), Some(link), Some((run, _)))
+            if cursor.is_none() && selection.requested(false).any(|k| k == Section::Run) =>
+        {
+            latest(caller, &workspace, s, link, *run).await
+        }
+        _ => None,
+    };
     let run = state.as_ref().map(|(r, _)| *r).or_else(|| {
         if now.is_some() {
             return None;
@@ -39,6 +47,7 @@ pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, inpu
     let chat = session.as_ref().map(|s| Chat {
         session: s,
         history: &evidence,
+        process,
         run,
         selected_login: selected(hub, s),
         servers: state.as_ref().and_then(|(_, servers)| servers.as_deref()),
@@ -46,6 +55,25 @@ pub(in crate::hub::tools::mcp::reads) async fn current(caller: &Caller<'_>, inpu
     let worker = worker_status(caller, &id, now.as_deref());
     let snapshot = Snapshot { build: hub.build(), workspace: &workspace, worker, chat, read_at_ms: hub.now_ms() };
     servers(super::snapshot::snapshot(&snapshot, &selection, time), cursor, &selection, run)
+}
+
+async fn latest(
+    caller: &Caller<'_>,
+    workspace: &Workspace,
+    session: &LiveSession,
+    link: &WorkerLink,
+    run: RunId,
+) -> Option<Latest> {
+    let hub = caller.hub;
+    let target = Target {
+        worker: link.metric_source()?,
+        instance: workspace.instance_id.clone(),
+        workspace: workspace.id.clone(),
+        run,
+    };
+    let point = hub.metrics.latest(target).await?;
+    // A replacement can start while the database is reading.
+    (hub.running_worker(&workspace.id)?.id == link.id && session.runs_on(link.id, run)).then_some(point)
 }
 
 fn selection(input: &Input<'_>) -> Result<Selection, Value> {

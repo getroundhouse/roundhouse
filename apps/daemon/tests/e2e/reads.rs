@@ -3,7 +3,7 @@ use std::path::Path;
 
 use client_core::Connection;
 use protocol::link::Link;
-use protocol::model::{AgentKind, NewWorkspaceDraftToKeep, Session, Workspace};
+use protocol::model::{AgentKind, NewWorkspaceDraftToKeep, Session, SessionId, Workspace};
 use serde_json::{Value, json};
 
 use crate::support::{TestDaemon, calls, wait_for_approval, wait_for_turn_end};
@@ -191,7 +191,6 @@ fn an_agent_can_follow_its_own_prompt_from_the_message_to_the_reply_in_one_read(
     let records = answers(calls::run(&client, &chat.id, &script, 2));
     let [current, timeline] = records.as_slice() else { panic!("{records:?}") };
     assert_eq!(current["worker"]["connection"], "connected", "{current}");
-    assert_eq!(current["run"]["process"], json!({"state":"unknown","reason":"not_reported"}));
     assert_eq!(current["resources"]["state"], "unknown");
     assert_eq!(current["login"]["coverage"]["helper"], "not_applicable");
     assert!(current["login"]["helper"].get("calls").is_none());
@@ -227,7 +226,8 @@ fn the_next_hub_can_match_the_reconnected_run_to_its_recorded_start_and_reply() 
         call("get_transcript", &json!({"view":"diagnostics","kinds":["agent_started","turn_ended"]})),
     ]
     .join(";");
-    let records = answers(calls::run(&daemon.client(), &chat.id, &script, 2));
+    let client = daemon.client();
+    let records = answers(calls::run(&client, &chat.id, &script, 2));
     let [current, page] = records.as_slice() else { panic!("{records:?}") };
     assert_eq!(current["worker"]["connection"], "connected");
     let run = &current["run"];
@@ -238,5 +238,37 @@ fn the_next_hub_can_match_the_reconnected_run_to_its_recorded_start_and_reply() 
     assert_eq!(start["run"], id);
     assert_eq!(reply["kind"], "turn_ended");
     assert_eq!(reply["run"], id);
-    assert_eq!(run["process"]["state"], "unknown");
+    let pid = crate::support::started_pid(&crate::support::read_all(&client, &chat.id)).unwrap();
+    let process = current_process(&client, &chat.id, 2);
+    assert_eq!(process["pid"], pid);
+}
+
+#[test]
+fn a_running_agent_can_read_its_own_resident_memory() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
+    client.session_prompt(&chat.id, "say:ready", None).unwrap();
+    let events = wait_for_turn_end(&client, &chat.id, 1);
+    let pid = crate::support::started_pid(&events).unwrap();
+    let database = daemon.paths().data_dir.join("telemetry/telemetry.duckdb");
+    crate::support::wait_until("a collection before any diagnostic reads", || database.exists());
+    let process = current_process(&client, &chat.id, 1);
+    assert_eq!(process["pid"], pid);
+    assert_eq!(process["cli"], 1);
+    assert!(process["observed_at"].is_string() && process["received_at"].is_string());
+    assert_eq!(process["missed_batches"], 0);
+}
+
+fn current_process(client: &Connection, chat: &SessionId, mut turn: usize) -> Value {
+    let script = call("get_diagnostics", &json!({"sections":["run"]}));
+    let process = waiting::thread::until_ok(std::time::Duration::from_secs(15), || {
+        turn += 1;
+        let result = answers(calls::run(client, chat, &script, turn));
+        let [current] = result.as_slice() else { panic!("{result:?}") };
+        let process = &current["run"]["process"];
+        if process["state"] == "current" { Ok(process.clone()) } else { Err(current.to_string()) }
+    });
+    assert!(process["resident_bytes"].as_u64().is_some_and(|bytes| bytes > 0), "{process}");
+    process
 }

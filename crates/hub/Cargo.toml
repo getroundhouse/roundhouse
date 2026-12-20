@@ -19,6 +19,8 @@ testing = [
 
 [dependencies]
 diagnostics.workspace = true
+duckdb.workspace = true
+otlp2records.workspace = true
 rrpc.workspace = true
 rrpc-jobs.workspace = true
 rrpc-runtime.workspace = true
@@ -33,7 +35,7 @@ fetching.workspace = true
 # Reads the archive of the release an update goes to.
 flate2.workspace = true
 github.workspace = true
-telemetry.workspace = true
+telemetry = { workspace = true, features = ["hub-export"] }
 jiff.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
@@ -58,6 +60,8 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+opentelemetry-proto.workspace = true
+prost.workspace = true
 browser = { workspace = true, features = ["testing"] }
 chrome-standin = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }

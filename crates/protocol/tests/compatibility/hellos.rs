@@ -97,6 +97,7 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
         streams: false,
         protocol_version: 4,
         oldest_protocol_version: Some(3),
+        metrics_v1: false,
         keep_running_without_hub: true,
     });
     let line =
@@ -109,6 +110,7 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
         streams: false,
         protocol_version: 3,
         oldest_protocol_version: None,
+        metrics_v1: false,
         keep_running_without_hub: false,
     });
     assert_eq!(before_ranges, before, "and before a hub could ask its worker to keep running without it");

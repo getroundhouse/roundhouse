@@ -15,11 +15,21 @@ pub struct ProcessRecord {
 }
 
 impl ProcessRecord {
+    /// Capture at launch, before the child can be reaped. An unavailable start time
+    /// leaves the PID usable for supervision but never matches a usage reading.
+    pub fn capture(pid: u32) -> Self {
+        Self { pid, started: start_time(pid).unwrap_or_default() }
+    }
+
     pub fn write(path: &Path, pid: u32) -> io::Result<()> {
+        Self::capture(pid).save(path)
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(path, format!("{pid}\n{}\n", start_time(pid).unwrap_or_default()))
+        std::fs::write(path, format!("{}\n{}\n", self.pid, self.started))
     }
 
     /// `None` also for a record without a start time, which can't prove which process it means.

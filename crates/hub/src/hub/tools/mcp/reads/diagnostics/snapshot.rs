@@ -36,7 +36,7 @@ fn section(snapshot: &Snapshot<'_>, section: Section, detail: Detail, time: &imp
             "protocol":snapshot.worker.protocol,
         }),
         Section::Resources => not_reported(),
-        Section::Run => for_chat(snapshot, |chat| run(chat, time)),
+        Section::Run => for_chat(snapshot, |chat| run(chat, snapshot.read_at_ms, time)),
         Section::Delivery => for_chat(snapshot, |chat| delivery(chat, time)),
         Section::Model => for_chat(snapshot, |chat| model(chat, time)),
         Section::Login => for_chat(snapshot, |chat| login(chat, snapshot.read_at_ms, time)),
@@ -70,13 +70,42 @@ fn omit_missing(value: &mut Value) {
     }
 }
 
-fn run(chat: &Chat<'_>, time: &impl Fn(i64) -> String) -> Value {
+fn run(chat: &Chat<'_>, now: i64, time: &impl Fn(i64) -> String) -> Value {
     let started = chat.started();
     json!({
         "state":"current","agent":chat.session.agent,"id":chat.run.map(|run| format!("r{run}")),
         "turn":chat.session.status,"turn_started_at":chat.session.turn_started_at_ms.map(time),
-        "process":not_reported(),"start_seq":started.map(|e|e.seq),"started_at":started.map(|e|time(e.at_ms)),
+        "process":process(chat.process.as_ref(), now, time),"start_seq":started.map(|e|e.seq),"started_at":started.map(|e|time(e.at_ms)),
         "previous":chat.history.exited().map(|e|event(e, time)),
+    })
+}
+
+fn process(point: Option<&crate::store::metrics::Latest>, now: i64, time: &impl Fn(i64) -> String) -> Value {
+    // Allow three one-second collections. Queue time is monotonic even if
+    // the clocks disagree, so old buffered data can never look current.
+    const FRESH_MS: i64 = 3_000;
+    let Some(point) = point else { return not_reported() };
+    let elapsed = now.saturating_sub(point.received_ms);
+    let age = point.age_ms.saturating_add(elapsed);
+    let state = if elapsed < 0 {
+        "uncertain"
+    } else if age > FRESH_MS {
+        "stale"
+    } else if !(0..=FRESH_MS).contains(&now.saturating_sub(point.observed_ms)) {
+        "uncertain"
+    } else {
+        "current"
+    };
+    let dropped = point.dropped.map(|loss| {
+        json!({
+            "expired":loss.expired, "evicted":loss.evicted, "rejected":loss.rejected, "bytes":loss.bytes,
+            "oldest_age_at_send_ms":loss.oldest_age_ms, "newest_age_at_send_ms":loss.newest_age_ms,
+        })
+    });
+    json!({
+        "state":state, "pid":point.pid, "cli":point.cli, "resident_bytes":point.resident_bytes,
+        "observed_at":time(point.observed_ms), "received_at":time(point.received_ms),
+        "queued_ms":point.age_ms, "missed_batches":point.missed_batches, "dropped":dropped,
     })
 }
 
@@ -160,4 +189,37 @@ fn failure(chat: &Chat<'_>, time: &impl Fn(i64) -> String) -> Value {
     result["previous_failure_seq"] = json!(failure.previous_failure_seq);
     result["next_success_seq"] = json!(failure.next_success_seq);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::metrics::Latest;
+
+    #[test]
+    fn a_recent_receipt_alone_cannot_make_a_reading_current() {
+        let mut sample = Latest {
+            observed_ms: 10_000,
+            received_ms: 10_500,
+            age_ms: 500,
+            missed_batches: 3,
+            dropped: None,
+            pid: 42,
+            cli: 1,
+            resident_bytes: 8_000,
+        };
+        let read = |point: Option<&Latest>, now| process(point, now, &|ms| ms.to_string());
+        assert_eq!(read(None, 10_500), json!({"state":"unknown","reason":"not_reported"}));
+        let current = read(Some(&sample), 13_000);
+        assert_eq!(current["state"], "current");
+        assert_eq!(current["observed_at"], "10000");
+        assert_eq!(current["received_at"], "10500");
+        assert_eq!(current["missed_batches"], 3);
+        assert_eq!(read(Some(&sample), 13_001)["state"], "stale");
+        assert_eq!(read(Some(&sample), 10_499)["state"], "uncertain");
+        sample.observed_ms = 20_000;
+        assert_eq!(read(Some(&sample), 10_500)["state"], "uncertain");
+        sample.age_ms = 9_000;
+        assert_eq!(read(Some(&sample), 10_500)["state"], "stale");
+    }
 }

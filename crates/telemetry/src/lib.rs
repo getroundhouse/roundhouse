@@ -4,6 +4,8 @@
 
 #[cfg(feature = "local-export")]
 mod export;
+#[cfg(feature = "hub-export")]
+mod hub;
 mod json;
 mod kept;
 mod levels;
@@ -11,6 +13,10 @@ mod logs;
 #[cfg(feature = "local-export")]
 mod metrics;
 mod panics;
+mod rate;
+#[cfg(feature = "hub-export")]
+mod received;
+mod resident;
 mod setup;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -23,4 +29,8 @@ mod traces;
 pub use export::flush;
 pub use kept::move_aside_if_long;
 pub use logs::AlreadyStarted;
+pub use rate::{MAX_METRIC_BYTES, MetricRate};
+#[cfg(feature = "hub-export")]
+pub use received::{ProcessIdentity, memory_processes};
+pub use resident::AgentMemory;
 pub use setup::Telemetry;

@@ -32,6 +32,7 @@ fn every_request_about_the_connection_keeps_its_form() {
         streams: false,
         protocol_version: 4,
         oldest_protocol_version: Some(3),
+        metrics_v1: false,
         keep_running_without_hub: true,
     });
     asked(

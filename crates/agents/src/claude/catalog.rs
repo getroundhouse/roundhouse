@@ -78,7 +78,8 @@ pub async fn models_for_until<T>(
             Err(error) => return Ok(Err(error)),
         },
     };
-    let Launched { mut child, pid, mut stdin, stdout, mut stderr } = launched;
+    let Launched { mut child, record, mut stdin, stdout, mut stderr } = launched;
+    let pid = record.pid;
     let running = GroupGuard::new(pid, options.pid_file.clone());
     let stderr_task = tokio::spawn(async move {
         let mut bytes = Vec::new();
