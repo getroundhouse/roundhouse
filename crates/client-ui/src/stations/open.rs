@@ -1,10 +1,7 @@
 use std::time::Instant;
 
 use gpui_kit::base::motion::transition;
-use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement as _, ParentElement as _, Styled as _,
-    WeakFocusHandle, Window, div,
-};
+use gpui_kit::{AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement as _, WeakFocusHandle, Window};
 use look::motion;
 
 use super::{Journey, Station, back, station_card, train};
@@ -25,10 +22,8 @@ impl WorkspaceDetails {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        // The title is a single line. The card's warnings and station story can wrap.
-        let card = div().whitespace_normal();
         let Some(station) = Station::for_workspace(&self.name) else {
-            return card.child(self.card(warnings, None, window, cx)).into_any_element();
+            return self.card(warnings, None, window, cx).into_any_element();
         };
         let key = (ElementId::from("workspace-station"), self.name.clone());
         let state = window.use_keyed_state(key, cx, |_, cx| Open {
@@ -81,6 +76,6 @@ impl WorkspaceDetails {
                 }));
             self.card(warnings, Some(train), window, cx)
         };
-        card.child(content).into_any_element()
+        content.into_any_element()
     }
 }
