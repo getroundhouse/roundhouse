@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::super::follows::Judged;
 use super::super::proposals::take_back_answer_on;
-use super::super::reading::session_on;
 use super::super::sent::queued_by_the_person;
+use super::super::sessions::session_on;
 use super::super::starts::{let_go_of_taken_out_on, prompt_removed_on};
 use super::super::{OneValue, Reading, Saved, Store, StoreError, lock, required_json_at, seq_of};
 
@@ -57,7 +57,7 @@ pub enum Changed {
 /// since the tool looked up the chat.
 pub(in crate::store) fn check_prompt_target(conn: &Connection, id: &SessionId) -> Result<(), StoreError> {
     let ready = conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sessions s JOIN workspaces w ON s.workspace_id = w.id
+        "SELECT EXISTS (SELECT 1 FROM chats s JOIN workspaces w ON s.workspace_id = w.id
           WHERE s.id = ? AND s.closed_at_ms IS NULL AND w.status = ?)",
         params![id.as_str(), super::super::text_of(&WorkspaceStatus::Ready)],
         OneValue::read::<bool>,
@@ -241,7 +241,7 @@ impl Store {
 
     pub fn sessions_with_queues(&self) -> Result<Vec<SessionId>, StoreError> {
         let conn = lock(&self.reader);
-        let mut statement = conn.prepare("SELECT id FROM sessions WHERE queued <> '[]'")?;
+        let mut statement = conn.prepare("SELECT id FROM chats WHERE queued <> '[]'")?;
         let ids = statement.query_map([], OneValue::read::<String>)?;
         Ok(ids.map(|id| id.map(SessionId::from)).collect::<rusqlite::Result<_>>()?)
     }
@@ -257,7 +257,7 @@ pub(in super::super) fn take_out_on(
     let mut queue = read_queue(conn, id)?;
     let Some(at) = queue.iter().position(|queued| queued.client_msg_id == *client_msg_id) else { return Ok(None) };
     let taken = queue.remove(at);
-    conn.execute("UPDATE sessions SET queued = ? WHERE id = ?", params![serde_json::to_string(&queue)?, id.as_str()])?;
+    conn.execute("UPDATE chats SET queued = ? WHERE id = ?", params![serde_json::to_string(&queue)?, id.as_str()])?;
     Ok(Some(taken))
 }
 
@@ -312,7 +312,7 @@ fn sent_at(conn: &Connection, id: &SessionId, client_msg_id: &ClientMessageId) -
 
 pub(in super::super) fn read_queue(conn: &Connection, id: &SessionId) -> Result<Vec<QueuedPrompt>, StoreError> {
     let queue = conn
-        .query_row("SELECT queued FROM sessions WHERE id = ?", [id.as_str()], |row| required_json_at(row, OneValue))
+        .query_row("SELECT queued FROM chats WHERE id = ?", [id.as_str()], |row| required_json_at(row, OneValue))
         .optional()?;
     queue.ok_or_else(|| StoreError::NotFound { kind: "session", id: id.to_string() })
 }
@@ -320,7 +320,7 @@ pub(in super::super) fn read_queue(conn: &Connection, id: &SessionId) -> Result<
 /// Writes the session's queue only if it changed, so the revision moves only then, and says whether it did.
 fn write_queue(conn: &Connection, id: &SessionId, queue: &[QueuedPrompt]) -> Result<bool, StoreError> {
     let json = serde_json::to_string(queue)?;
-    Ok(conn.execute("UPDATE sessions SET queued = ?1 WHERE id = ?2 AND queued <> ?1", params![json, id.as_str()])? > 0)
+    Ok(conn.execute("UPDATE chats SET queued = ?1 WHERE id = ?2 AND queued <> ?1", params![json, id.as_str()])? > 0)
 }
 
 fn rewrite_queue(conn: &Connection, id: &SessionId, queue: &[QueuedPrompt]) -> Result<Reading, StoreError> {

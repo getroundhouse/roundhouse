@@ -50,7 +50,7 @@ impl LiveSession {
         if self.closed_since_asked() {
             return Err(ApiError::new(ErrorCode::Conflict, "this chat is closed"));
         }
-        let on = self.state.lock().login.clone();
+        let on = self.state.lock().execution.login.clone();
         let login = match hub.launching(self.agent(), on).await? {
             Launching::Handed(handed) => Some(handed),
             Launching::Ambient => None,
@@ -133,11 +133,11 @@ impl LiveSession {
     }
 
     async fn starting_with(&self, hub: &Hub) -> Result<(Start, ChatSettings, InteractionMode), ApiError> {
-        let (opened, conversation, settings, interaction) = {
+        let (conversation, settings, interaction) = {
             let state = self.state.lock();
-            (state.agent_opened, state.agent_session_id.clone(), state.settings.clone(), state.interaction.mode())
+            (state.execution.conversation.clone(), state.execution.settings.clone(), state.interaction.mode())
         };
-        let start = self.conversation_start(hub, opened, conversation).await?;
+        let start = self.conversation_start(hub, conversation).await?;
         Ok((start, settings, interaction))
     }
 
@@ -257,7 +257,7 @@ impl LiveSession {
         let (id, filed) = (self.id.clone(), account.clone());
         let placed = *placed;
         let recorded = hub.blocking(move |store| store.record_run_login(&id, asked, &filed, placed)).await?;
-        self.state.lock().login = recorded.on;
+        self.state.lock().execution.login = recorded.on;
         if recorded.forgot_cache {
             self.cache_forgotten().await;
         }

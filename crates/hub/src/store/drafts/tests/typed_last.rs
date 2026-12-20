@@ -106,7 +106,7 @@ fn a_draft_kept_before_its_time_was_is_replaced_by_any_change() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
     store.set_draft(&id(), &DraftToKeep::new("kept by an older hub"), None).unwrap();
-    lock(&store.writer).execute("UPDATE sessions SET draft_typed_at_ms = NULL", []).unwrap();
+    lock(&store.writer).execute("UPDATE chats SET draft_typed_at_ms = NULL", []).unwrap();
 
     let typed_long_ago = store.set_draft(&id(), &DraftToKeep::new("typed long ago"), Some(1)).unwrap();
 

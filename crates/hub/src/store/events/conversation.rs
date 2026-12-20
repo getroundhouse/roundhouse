@@ -41,7 +41,7 @@ impl Conversation {
                AND kind = 'user_prompt' AND seq NOT IN (
                  SELECT json_extract(body,'$.prompt') FROM events WHERE session_id = ?1
                  AND kind IN ('prompt_taken','prompt_dropped') AND json_extract(body,'$.prompt') IS NOT NULL
-                 UNION ALL SELECT value FROM sessions, json_each(sessions.untaken) WHERE sessions.id = ?1)
+                 UNION ALL SELECT value FROM chats, json_each(chats.untaken) WHERE chats.id = ?1)
                UNION ALL
                SELECT seq, body FROM events WHERE session_id = ?1 AND seq <= ?2 AND subagent IS NULL
                AND kind = 'turn_ended'

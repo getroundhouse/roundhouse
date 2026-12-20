@@ -85,8 +85,7 @@ pub(super) fn groups(
 }
 
 /// Read one workspace directly on each arrow press, without walking the hub’s posting list.
-const IN_WORKSPACE: &str =
-    "SELECT m.id FROM sessions s JOIN transcript_messages m ON m.chat=s.id WHERE s.workspace_id=?1";
+const IN_WORKSPACE: &str = "SELECT m.id FROM chats s JOIN transcript_messages m ON m.chat=s.id WHERE s.workspace_id=?1";
 const WITH_TRIGRAMS: &str = "SELECT rowid FROM transcript_grams WHERE transcript_grams MATCH ?1";
 /// A query shorter than a trigram reads every message.
 const EVERY_MESSAGE: &str = "SELECT id FROM transcript_messages WHERE ?1 IS NULL";

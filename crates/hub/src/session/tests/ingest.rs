@@ -220,8 +220,8 @@ async fn the_mode_the_agent_says_is_written_only_with_the_event_that_says_it() {
     let store = store_of(&hub);
     // How far the log had gone as of each write of the session's mode, which only recording an event moves.
     let watch = "CREATE TEMP TABLE mode_writes (seq INTEGER);
-        CREATE TEMP TRIGGER mode_written AFTER UPDATE OF mode ON sessions BEGIN
-            INSERT INTO mode_writes VALUES (NEW.last_seq);
+        CREATE TEMP TRIGGER mode_written AFTER UPDATE OF mode ON chat_execution BEGIN
+            INSERT INTO mode_writes SELECT last_seq FROM chats WHERE id = NEW.chat_id;
         END";
     store.holding_writes().execute_batch(watch).unwrap();
     let says = async |run, mode| {
@@ -251,7 +251,7 @@ async fn the_mode_the_agent_says_is_written_only_with_the_event_that_says_it() {
     assert_eq!(said.len(), 2, "each is in the log");
     assert_eq!(written, [said[0]], "once, as the first from the current run was recorded");
     assert_eq!(store.get_session(&live.id).unwrap().session.mode, plan_mode());
-    assert_eq!(live.state.lock().settings.mode, plan_mode(), "the next launch starts in it");
+    assert_eq!(live.state.lock().execution.settings.mode, plan_mode(), "the next launch starts in it");
     let told = std::iter::from_fn(|| feed.try_recv().ok()).filter_map(|notice| {
         let protocol::client::HubNotice::Session(told) = &*notice else { return None };
         Some(told.mode)

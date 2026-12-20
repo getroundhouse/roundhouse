@@ -88,8 +88,8 @@ async fn a_change_with_no_agent_running_is_saved_leaving_the_rest_and_the_first_
     let mut feed = hub.subscribe_feed();
     // How far the log had got at each write of the chat's settings, which only recording an event moves.
     let watch = "CREATE TEMP TABLE settings_writes (seq INTEGER);
-        CREATE TEMP TRIGGER settings_written AFTER UPDATE OF model, mode, effort ON sessions BEGIN
-            INSERT INTO settings_writes VALUES (NEW.last_seq);
+        CREATE TEMP TRIGGER settings_written AFTER UPDATE OF model, mode, effort ON chat_execution BEGIN
+            INSERT INTO settings_writes SELECT last_seq FROM chats WHERE id = NEW.chat_id;
         END";
     hub.store.holding_writes().execute_batch(watch).unwrap();
 

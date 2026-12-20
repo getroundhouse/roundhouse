@@ -50,7 +50,7 @@ fn failing_to_queue_news_rolls_back_the_event_and_follow_until_retry() {
     with_its_prompt_queued(&store);
     let prompt = sent(&store);
     let event = EventBody::PromptTaken { prompt };
-    let refuse_news = "CREATE TEMP TRIGGER refuse_news BEFORE UPDATE OF queued ON sessions
+    let refuse_news = "CREATE TEMP TRIGGER refuse_news BEFORE UPDATE OF queued ON chats
                        WHEN OLD.id = 's' BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END";
     store.holding_writes().execute_batch(refuse_news).unwrap();
 

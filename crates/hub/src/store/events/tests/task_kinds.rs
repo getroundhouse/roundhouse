@@ -65,7 +65,7 @@ fn a_task_stored_with_no_kind_is_given_command_once_and_nothing_else_is_written(
     let body = |seq: u64| stored(&store, &format!("SELECT body FROM events WHERE session_id = 's' AND seq = {seq}"));
     assert!(body(1).contains(r#"{"id":"t1","description":"Run the tests","kind":"command"}"#), "{}", body(1));
     assert_eq!(body(2), format!(r#"{{"type":"agent_tasks","tasks":{KINDS},"stopped":[]}}"#), "left as it was");
-    let column = |id: &str| stored(&store, &format!("SELECT background_tasks FROM sessions WHERE id = '{id}'"));
+    let column = |id: &str| stored(&store, &format!("SELECT background_tasks FROM chats WHERE id = '{id}'"));
     assert_eq!((column("t"), column("u")), (KINDS.to_string(), "not json".to_string()));
     assert_eq!(column("v"), not_tasks, "left as it was, since a list that holds what isn't a task didn't read");
     assert_eq!(stored(&store, "SELECT body FROM events WHERE session_id = 'u'"), "not json");

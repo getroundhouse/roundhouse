@@ -133,8 +133,8 @@ pub(in crate::store) fn insert_on(
     key: Option<&AskKey>,
 ) -> Result<Follow, StoreError> {
     let open: bool = tx.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sessions JOIN workspaces ON workspaces.id = sessions.workspace_id
-             WHERE sessions.id = ? AND workspaces.id = ? AND sessions.closed_at_ms IS NULL AND workspaces.status = ?)",
+        "SELECT EXISTS (SELECT 1 FROM chats JOIN workspaces ON workspaces.id = chats.workspace_id
+             WHERE chats.id = ? AND workspaces.id = ? AND chats.closed_at_ms IS NULL AND workspaces.status = ?)",
         params![follow.session_id.as_str(), follow.workspace_id.as_str(), text_of(&WorkspaceStatus::Ready)],
         OneValue::read,
     )?;

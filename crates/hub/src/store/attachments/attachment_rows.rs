@@ -27,7 +27,7 @@ impl Store {
         let conn = lock(&self.writer);
         // Under the writer's lock, so a session deleted meanwhile is found missing rather than failing the insert.
         let session: Option<i64> =
-            conn.query_row("SELECT 1 FROM sessions WHERE id = ?", [session_id.as_str()], OneValue::read).optional()?;
+            conn.query_row("SELECT 1 FROM chats WHERE id = ?", [session_id.as_str()], OneValue::read).optional()?;
         if session.is_none() {
             return Err(StoreError::NotFound { kind: "session", id: session_id.to_string() });
         }
@@ -80,7 +80,7 @@ impl Store {
         }
         let c = ImageColumns::at(0);
         let mut statement = conn.prepare_cached(&format!(
-            "SELECT {} FROM sessions s \
+            "SELECT {} FROM chats s \
              JOIN events e ON e.session_id = s.id AND e.kind = 'user_prompt' \
              JOIN json_each(e.body, '$.attachments') a \
              WHERE s.workspace_id = ? ORDER BY e.ts_ms, s.created_at_ms, e.seq, a.key",

@@ -90,7 +90,7 @@ async fn a_session_from_before_opens_with_its_context_and_todos_not_known() {
 
     let db = Connection::open(dir.path().join("hub.db")).unwrap();
     let columns: Vec<String> = db
-        .prepare("SELECT name FROM pragma_table_info('sessions')")
+        .prepare("SELECT name FROM pragma_table_info('chats')")
         .unwrap()
         .query_map([], OneValue::read)
         .unwrap()
@@ -112,7 +112,7 @@ async fn a_sessions_context_and_todos_are_forgotten_with_it() {
     hub.observations_written().await;
     drop(hub);
     let db = Connection::open(dir.path().join("hub.db")).unwrap();
-    db.execute("DELETE FROM sessions WHERE id = 's'", []).unwrap();
+    db.execute("DELETE FROM chats WHERE id = 's'", []).unwrap();
 
     let again = hub_in_again(dir.path());
 

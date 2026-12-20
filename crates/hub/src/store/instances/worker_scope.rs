@@ -35,7 +35,7 @@ impl Store {
         let sql = format!(
             "SELECT {} FROM instances i LEFT JOIN workspaces w
                    ON w.instance_id = i.id AND w.status = ?3 AND w.path IS NOT NULL AND i.stage = ?5
-                   LEFT JOIN sessions s ON s.workspace_id = w.id AND s.id = ?6 AND s.closed_at_ms IS NULL
+                   LEFT JOIN chats s ON s.workspace_id = w.id AND s.id = ?6 AND s.closed_at_ms IS NULL
                    WHERE i.id = ?1 AND i.worker_key = ?2 AND i.stage != ?4",
             ScopeColumns::LIST
         );

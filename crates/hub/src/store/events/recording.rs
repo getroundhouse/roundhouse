@@ -1,7 +1,7 @@
 use protocol::client::log::ReadLimit;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ApprovalId, ClientMessageId, InteractionMode, Place, RunId, Seq, SessionId, SubagentId};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use super::super::approvals::note_approvals;
 use super::super::claims::clear_claims;
@@ -51,7 +51,7 @@ pub(super) fn clear_decision_draft(
 ) -> Result<(), StoreError> {
     let EventBody::ApprovalResolved { approval_id, .. } = body else { return Ok(()) };
     conn.execute(
-        "UPDATE sessions SET decision_draft = NULL WHERE id = ?1 AND json_extract(decision_draft, '$.approval_id') = ?2",
+        "UPDATE chats SET decision_draft = NULL WHERE id = ?1 AND json_extract(decision_draft, '$.approval_id') = ?2",
         params![session_id.as_str(), approval_id.as_str()],
     )?;
     Ok(())
@@ -72,7 +72,7 @@ struct Recording<'a> {
 }
 
 pub(super) const REROUTES: &str = "SELECT body FROM events WHERE session_id = ?1 AND kind = 'model_rerouted'
-     AND seq > (SELECT reply_seq FROM sessions WHERE id = ?1) AND run = ?2 ORDER BY seq";
+     AND seq > (SELECT reply_seq FROM chats WHERE id = ?1) AND run = ?2 ORDER BY seq";
 
 impl Recording<'_> {
     /// Read before the new reply takes the previous one's place. The log keeps reports through a hub restart.
@@ -99,13 +99,13 @@ impl Recording<'_> {
 
 fn next_seq(tx: &Connection, session_id: &SessionId) -> Result<Seq, StoreError> {
     let last_seq = tx
-        .query_row("SELECT last_seq FROM sessions WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
+        .query_row("SELECT last_seq FROM chats WHERE id = ?", [session_id.as_str()], |row| seq_of(row, OneValue))
         .optional()?;
     let last_seq = last_seq.ok_or_else(|| StoreError::NotFound { kind: "session", id: session_id.to_string() })?;
     Ok(last_seq.next())
 }
 
-fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
+fn append_in(tx: &Transaction<'_>, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
     let recorded = recording.body_for_log(tx, session_id)?;
     let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
     let seq = next_seq(tx, session_id)?;
@@ -386,11 +386,8 @@ pub(super) fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Resul
 }
 
 pub(super) fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<InteractionMode, StoreError> {
-    let on: bool = tx.query_row(
-        "SELECT conversation IS NOT NULL FROM sessions WHERE id = ?",
-        [session_id.as_str()],
-        OneValue::read,
-    )?;
+    let on: bool =
+        tx.query_row("SELECT conversation IS NOT NULL FROM chats WHERE id = ?", [session_id.as_str()], OneValue::read)?;
     Ok(if on { InteractionMode::Conversation } else { InteractionMode::Typing })
 }
 

@@ -1,13 +1,13 @@
 //! Closing a chat, or deleting one nothing was sent in, which ends what follows it or waits on it.
 
 use protocol::model::{AttachmentId, Rev, Session, SessionId};
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{TransactionBehavior, params};
 
 use super::super::drafts::forget_drafts;
 use super::super::follows::{Judged, call_off_chat_follows_on, chats};
 use super::super::operations::Pending;
-use super::super::{Columns, OneValue, Saved, Store, StoreError, current_rev, lock, starts};
-use super::session_rows::{SessionColumns, session_from_row};
+use super::super::{OneValue, Saved, Store, StoreError, current_rev, lock, starts};
+use super::session_rows::session_on;
 
 fn chat_closed_on(tx: &rusqlite::Connection, id: &SessionId, at_ms: i64) -> Result<Judged, StoreError> {
     let mut told = starts::chat_closed_on(tx, id, at_ms)?;
@@ -37,7 +37,7 @@ impl Store {
             }
             None => Judged::default(),
         };
-        tx.execute("UPDATE sessions SET closed_at_ms = ? WHERE id = ?", params![closed_at_ms, id.as_str()])?;
+        tx.execute("UPDATE chats SET closed_at_ms = ? WHERE id = ?", params![closed_at_ms, id.as_str()])?;
         let let_go_of = if let Some(at_ms) = closed_at_ms { forget_drafts(&tx, id, at_ms)? } else { Vec::new() };
         // A used chat still has to stop its agent. A retry must never try to close it again.
         self.commit_rpc(tx, || match closed_at_ms {
@@ -53,16 +53,7 @@ impl Store {
     pub fn delete_unused_session(&self, id: &SessionId) -> Result<Option<(Session, Rev, Judged)>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let Some(stored) = tx
-            .query_row(
-                &format!("SELECT {} FROM sessions WHERE id = ?", SessionColumns::LIST),
-                [id.as_str()],
-                session_from_row,
-            )
-            .optional()?
-        else {
-            return Err(StoreError::NotFound { kind: "session", id: id.to_string() });
-        };
+        let stored = session_on(&tx, id)?;
         let logged: bool =
             tx.query_row("SELECT EXISTS (SELECT 1 FROM events WHERE session_id = ?)", [id.as_str()], OneValue::read)?;
         if logged || !stored.session.queued.is_empty() {
@@ -70,7 +61,7 @@ impl Store {
         }
         let told = chat_closed_on(&tx, id, self.clock.now_ms())?;
         tx.execute("DELETE FROM attachments WHERE session_id = ?", [id.as_str()])?;
-        tx.execute("DELETE FROM sessions WHERE id = ?", [id.as_str()])?;
+        tx.execute("DELETE FROM chats WHERE id = ?", [id.as_str()])?;
         let rev = current_rev(&tx)?;
         self.commit_rpc(tx, || Saved::Session(id.clone()))?;
         Ok(Some((stored.session, rev, told)))

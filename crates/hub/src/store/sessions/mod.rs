@@ -9,10 +9,10 @@ mod tests;
 
 mod closing;
 mod conversations;
+mod execution;
+pub(super) use execution::set_settings;
 mod session_login;
 pub(crate) use session_login::SessionLogin;
-pub(super) use session_login::{on_the_hubs, session_login_of};
+pub(super) use session_login::{forgets_cache, on_the_hubs, session_login_of};
 mod session_rows;
-pub(super) use session_rows::{
-    SessionColumns, draft_column, forgets_cache, session_from_row, sessions_on, set_settings,
-};
+pub(super) use session_rows::{draft_column, select_chat, session_from_row, session_on, sessions_on};

@@ -33,10 +33,11 @@ impl TestHub {
             created_at_ms,
             updated_at_ms: created_at_ms,
             title,
+            agent_opened: Some(!events.is_empty()),
             ..protocol::fixtures::session(id.as_str())
         };
         let ws_before = self.hub.store().get_workspace(workspace).ok().and_then(|w| w.user_active_at_ms);
-        let stored = StoredSession { session, agent_session_id: None, agent_opened: !events.is_empty() };
+        let stored = StoredSession { session, agent_session_id: None };
         let pairs: Vec<_> = events
             .into_iter()
             .enumerate()

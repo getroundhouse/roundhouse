@@ -119,8 +119,9 @@ mod tests {
         let store = Store::open(path, &path.with_extension("backups")).unwrap();
         store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", 0).unwrap();
         store.insert_workspace(&fixtures::workspace("w"), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-        let session = fixtures::session("s");
-        store.insert_session(&StoredSession { session, agent_session_id: None, agent_opened: false }, None).unwrap();
+        let mut session = fixtures::session("s");
+        session.agent_opened = Some(false);
+        store.insert_session(&StoredSession { session, agent_session_id: None }, None).unwrap();
         let append = |body: &EventBody| drop(store.append(&"s".into(), None, body, None, None, None).unwrap());
         for (i, word) in words.iter().enumerate() {
             let prompt = Prompt::new(format!("Look at `{word}`."));

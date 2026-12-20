@@ -43,6 +43,6 @@ fn an_approval_is_open_on_the_record_from_its_request_until_its_resolved() {
     assert_eq!(append(&store, &answered("b")), Some(Vec::new()));
     assert_eq!(store.get_session(&"s".into()).unwrap().session.open_approvals, Vec::new());
 
-    lock(&store.writer).execute("UPDATE sessions SET open_approvals = 'not a list' WHERE id = 's'", []).unwrap();
+    lock(&store.writer).execute("UPDATE chats SET open_approvals = 'not a list' WHERE id = 's'", []).unwrap();
     assert!(store.get_session(&"s".into()).is_err(), "and isn't read as none");
 }

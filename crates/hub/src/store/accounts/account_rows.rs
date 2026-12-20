@@ -119,7 +119,7 @@ fn launched_under(tx: &Connection, session: &SessionId, under: &AgentAccount) ->
     let ambient = !on_the_hubs
         && id.is_some()
         && tx.execute(
-            "UPDATE sessions SET account_source = 'ambient' WHERE id = ? AND account_source IS NULL",
+            "UPDATE chat_execution SET account_source = 'ambient' WHERE chat_id = ? AND account_source IS NULL",
             [session.as_str()],
         )? > 0;
     let account = match (named, id) {
@@ -149,7 +149,7 @@ pub(in super::super) fn name_account(
 ) -> rusqlite::Result<Named> {
     let before = named(conn, session)?;
     let changed = conn.execute(
-        "UPDATE sessions SET account_id = ?1 WHERE id = ?2 AND account_id IS NOT ?1",
+        "UPDATE chat_execution SET account_id = ?1 WHERE chat_id = ?2 AND account_id IS NOT ?1",
         params![account.map(AccountId::as_str), session.as_str()],
     )? > 0;
     let account = if changed && before.is_none() && account.is_some() { used_by_session(conn, session)? } else { None };
@@ -157,25 +157,30 @@ pub(in super::super) fn name_account(
 }
 
 fn named(conn: &Connection, session: &SessionId) -> rusqlite::Result<Option<AccountId>> {
-    conn.query_row("SELECT account_id FROM sessions WHERE id = ?", [session.as_str()], OneValue::read::<Option<String>>)
-        .optional()
-        .map(|account| account.flatten().map(AccountId::from))
+    conn.query_row(
+        "SELECT account_id FROM chat_execution WHERE chat_id = ?",
+        [session.as_str()],
+        OneValue::read::<Option<String>>,
+    )
+    .optional()
+    .map(|account| account.flatten().map(AccountId::from))
 }
 
 /// Brings when the session's account was last used up to the session's last send, and returns its record if that
 /// changed it. An account used later, in another session, keeps that.
 pub(in super::super) fn used_by_session(conn: &Connection, session: &SessionId) -> rusqlite::Result<Option<Account>> {
     let changed = conn.execute(
-        "UPDATE accounts SET used_at_ms = sessions.user_active_at_ms FROM sessions
-             WHERE sessions.id = ?1 AND accounts.id = sessions.account_id
-                 AND sessions.user_active_at_ms > coalesce(accounts.used_at_ms, -1)",
+        "UPDATE accounts SET used_at_ms = chats.user_active_at_ms FROM chats
+             JOIN chat_execution ON chat_execution.chat_id = chats.id
+             WHERE chats.id = ?1 AND accounts.id = chat_execution.account_id
+                 AND chats.user_active_at_ms > coalesce(accounts.used_at_ms, -1)",
         [session.as_str()],
     )?;
     if changed == 0 {
         return Ok(None);
     }
     let id: String =
-        conn.query_row("SELECT account_id FROM sessions WHERE id = ?", [session.as_str()], OneValue::read)?;
+        conn.query_row("SELECT account_id FROM chat_execution WHERE chat_id = ?", [session.as_str()], OneValue::read)?;
     account(conn, &id.into())
 }
 

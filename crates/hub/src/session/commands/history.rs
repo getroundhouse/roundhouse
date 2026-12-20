@@ -1,28 +1,26 @@
 use protocol::capability::conversation::Start;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentSessionId, RunId};
+use protocol::model::RunId;
 use protocol::worker::RecentHistory;
 
 use super::super::LiveSession;
+use super::super::execution::AgentConversation;
 use crate::hub::Hub;
 use crate::worker_link::WorkerLinkId;
 
 impl LiveSession {
-    pub(super) async fn conversation_start(
-        &self,
-        hub: &Hub,
-        resume: bool,
-        conversation: Option<AgentSessionId>,
-    ) -> Result<Start, ApiError> {
+    pub(super) async fn conversation_start(&self, hub: &Hub, current: AgentConversation) -> Result<Start, ApiError> {
         let id = self.id.clone();
         let history = hub.blocking(move |store| store.pending_history(&id)).await?;
-        let conversation = if resume && let Some(conversation) = conversation {
+        let conversation = if current.opened
+            && let Some(conversation) = current.id
+        {
             if history.is_empty() {
                 return Ok(Start::Resume { conversation });
             }
-            hub.fresh_conversation_id(self.agent())?
+            hub.fresh_conversation_id(current.agent)?
         } else {
-            conversation
+            current.id
         };
         if history.is_empty() { Ok(Start::New { conversation }) } else { Ok(Start::Handoff { conversation, history }) }
     }

@@ -43,7 +43,7 @@ fn a_turn_and_its_news_commit_together_and_survive_a_restart() {
     store
         .holding_writes()
         .execute_batch(
-            "CREATE TEMP TRIGGER refuse_news BEFORE UPDATE OF queued ON sessions
+            "CREATE TEMP TRIGGER refuse_news BEFORE UPDATE OF queued ON chats
          WHEN OLD.id = 's' BEGIN SELECT RAISE(ABORT, 'queue unavailable'); END",
         )
         .unwrap();
@@ -200,7 +200,7 @@ fn a_chat_that_needs_an_account_reports_why_it_could_not_start() {
     let store = store_with_two_chats(dir.path());
     follow(&store);
     let target = "t".into();
-    store.holding_writes().execute("UPDATE sessions SET needs_an_account = 1 WHERE id = 't'", []).unwrap();
+    store.holding_writes().execute("UPDATE chat_execution SET needs_an_account = 1 WHERE chat_id = 't'", []).unwrap();
     let error = EventBody::AgentExited {
         reason: ExitReason::StartFailed,
         code: None,

@@ -89,7 +89,7 @@ fn taken(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<Option<Seq
 }
 
 fn waiting(conn: &Connection, hit: &SearchPosition) -> rusqlite::Result<bool> {
-    conn.prepare_cached("SELECT ?2 IN (SELECT value FROM json_each(untaken)) FROM sessions WHERE id=?1")?
+    conn.prepare_cached("SELECT ?2 IN (SELECT value FROM json_each(untaken)) FROM chats WHERE id=?1")?
         .query_row(params![hit.chat.as_str(), seq_column(hit.seq)], OneValue::read)
 }
 

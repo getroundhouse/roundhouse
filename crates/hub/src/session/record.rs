@@ -77,7 +77,7 @@ impl LiveSession {
             // The current agent saying it, which only a running one can, or the hub with one running.
             let agent = state.agent.is_some() || run.is_some();
             let still_current = run.is_some() && state.agent.map(|agent| agent.run) == run;
-            (state.progress.step(origin, body, agent), still_current, admitted, state.settings.mode)
+            (state.progress.step(origin, body, agent), still_current, admitted, state.execution.settings.mode)
         };
         admitted.apply(&mut change, origin, &body, still_current, mode_held);
         // A replaced run's late opening cannot make the next launch start over.
@@ -167,7 +167,7 @@ impl LiveSession {
                 }
             }
             if let Some(settings) = &made.settings {
-                state.settings = state.settings.clone().changed(settings);
+                state.execution.settings = state.execution.settings.clone().changed(settings);
             }
             let turn_ended = was_in_turn && !state.progress.status.in_turn();
             let left = left_conversation(had.as_ref(), &state.interaction);
@@ -363,10 +363,7 @@ fn take(state: &mut LiveState, origin: Origin, appended: &Appended, next: Next) 
         if origin.run().is_none_or(|run| state.agent.is_some_and(|a| a.run == run))
             && let EventBody::AgentInit { agent_session_id, .. } = body
         {
-            state.agent_opened = true;
-            if let Some(id) = agent_session_id {
-                state.agent_session_id = Some(id.clone());
-            }
+            state.execution.conversation.initialized(agent_session_id.as_ref());
         }
         if let Some(claims) =
             claims_of(origin.run(), body).filter(|claims| state.agent.is_some_and(|a| a.run == claims.run))

@@ -16,7 +16,7 @@ impl Store {
         let c = AtWork::at(0);
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
-            "SELECT {} FROM sessions
+            "SELECT {} FROM chats JOIN chat_execution ON chat_execution.chat_id = chats.id
                  WHERE account_source = 'hub' AND account_id IS NOT NULL AND closed_at_ms IS NULL
                      AND status IN (?, ?)
                  GROUP BY account_id",

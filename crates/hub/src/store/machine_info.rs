@@ -58,9 +58,10 @@ pub(super) fn remember_login(
     db.execute(
         "INSERT INTO machine_agent_logins(provider,instance,agent,machine,identity,read_at_ms)
          SELECT w.provider, CASE WHEN w.provider='local' THEN 'local' ELSE w.instance_id END,
-                s.agent, w.name, ?1, ?2
-         FROM sessions s JOIN workspaces w ON s.workspace_id=w.id
-         WHERE s.id=?3 AND s.account_source IS NOT 'hub'
+                x.agent, w.name, ?1, ?2
+         FROM chats s JOIN chat_execution x ON x.chat_id=s.id
+         JOIN workspaces w ON s.workspace_id=w.id
+         WHERE s.id=?3 AND x.account_source IS NOT 'hub'
          ON CONFLICT(provider,instance,agent) DO UPDATE SET machine=excluded.machine,
              identity=excluded.identity, read_at_ms=excluded.read_at_ms
          WHERE excluded.read_at_ms >= machine_agent_logins.read_at_ms",

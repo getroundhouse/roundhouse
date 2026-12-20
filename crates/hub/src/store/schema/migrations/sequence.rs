@@ -101,4 +101,5 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
          ) WITHOUT ROWID;"),
     Sql(super::codex_apps::CODEX_APPS_ON),
     Sql("ALTER TABLE hub_settings ADD COLUMN local_project_github INTEGER NOT NULL DEFAULT 0;"),
+    Sql(include_str!("chat_execution.sql")),
 ];

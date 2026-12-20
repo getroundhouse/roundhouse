@@ -31,7 +31,7 @@ pub(in crate::store) fn ensure_on(
     if let Some((open, _)) = open_follows_on(tx, same, params![target.as_str(), caller.as_str()])?.pop() {
         return Ok(open.id);
     }
-    let source = super::super::reading::session_on(tx, caller)?.session;
+    let source = super::super::sessions::session_on(tx, caller)?.session;
     let follow = Follow {
         id: uuid::Uuid::new_v4().to_string().into(),
         session_id: caller.clone(),
@@ -72,11 +72,8 @@ pub(in crate::store) fn closed_on(tx: &Connection, id: &SessionId, at_ms: i64) -
 }
 
 pub(in crate::store) fn archived_on(tx: &Connection, id: &WorkspaceId, at_ms: i64) -> Result<Judged, StoreError> {
-    let open = open_follows_on(
-        tx,
-        "kind='chat' AND followed IN (SELECT id FROM sessions WHERE workspace_id=?)",
-        [id.as_str()],
-    )?;
+    let open =
+        open_follows_on(tx, "kind='chat' AND followed IN (SELECT id FROM chats WHERE workspace_id=?)", [id.as_str()])?;
     end_on(tx, open, at_ms, FollowEnd::WorkspaceArchived)
 }
 

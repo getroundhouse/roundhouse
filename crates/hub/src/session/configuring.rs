@@ -31,7 +31,7 @@ impl LiveSession {
         if self.agent() != kind {
             return Err(ApiError::new(ErrorCode::Conflict, "the agent changed while choosing settings"));
         }
-        let current = self.state.lock().settings.clone();
+        let current = self.state.lock().execution.settings.clone();
         match discovered {
             Some((description, catalog)) => {
                 // Whoever asks, so a model the agent stopped offering can't be chosen as a full ID instead.
@@ -62,7 +62,7 @@ impl LiveSession {
             }
             agent_took_it = link.call(request).await? == Delivery::Delivered;
         }
-        let was = self.state.lock().settings.clone();
+        let was = self.state.lock().execution.settings.clone();
         // Confirm a live change in the same transaction that saves it. An idle edit needs just that transaction.
         Operation::resume(operation, async {
             match change.mode.filter(|mode| *mode != was.mode && !agent_took_it) {
@@ -83,7 +83,7 @@ impl LiveSession {
         let (id, saved) = (self.id.clone(), change.clone());
         hub.committing(move |store| store.set_session_settings(&id, &saved, title.as_ref())).await?;
         let mut state = self.state.lock();
-        state.settings = state.settings.clone().changed(&change);
+        state.execution.settings = state.execution.settings.clone().changed(&change);
         Ok(())
     }
 }

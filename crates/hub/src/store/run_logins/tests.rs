@@ -53,7 +53,7 @@ fn a_run_given_no_login_stops_a_chat_on_none_naming_a_held_logins_account_but_no
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_a_login(dir.path());
     let s = SessionId::from("s");
-    lock(&store.writer).execute("UPDATE sessions SET account_id = 'given' WHERE id = 's'", []).unwrap();
+    lock(&store.writer).execute("UPDATE chat_execution SET account_id = 'given' WHERE chat_id = 's'", []).unwrap();
 
     let on_none = store.file_run_login(&s, RunId::new(1)).unwrap();
     let named_on_none = account_of_s(&store);
@@ -173,7 +173,7 @@ fn a_chats_first_launch_under_a_held_login_forgets_another_accounts_cache_as_a_m
         let file = LoginFile::new();
         store.connect_login(&connecting(&"other".into(), "Personal", &file)).unwrap();
         let s = SessionId::from("s");
-        lock(&store.writer).execute("UPDATE sessions SET account_id = ? WHERE id = 's'", [named]).unwrap();
+        lock(&store.writer).execute("UPDATE chat_execution SET account_id = ? WHERE chat_id = 's'", [named]).unwrap();
         store.record_run_login(&s, RunId::new(1), &"given".into(), Placed::ByDefault).unwrap().forgot_cache
     };
 
@@ -248,7 +248,9 @@ fn a_chat_whose_record_says_the_hubs_but_names_no_account_is_put_on_its_next_lau
     let (store, other) = (store_with_a_login(dir.path()), store_with_session(other_dir.path()));
     let s = SessionId::from("s");
     for store in [&store, &other] {
-        lock(&store.writer).execute("UPDATE sessions SET account_source = 'hub' WHERE id = 's'", []).unwrap();
+        lock(&store.writer)
+            .execute("UPDATE chat_execution SET account_source = 'hub' WHERE chat_id = 's'", [])
+            .unwrap();
         assert_eq!(SessionLogin::of_record(&store.get_session(&s).unwrap().session), SessionLogin::NoneYet);
     }
 
