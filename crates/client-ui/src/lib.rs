@@ -1,4 +1,4 @@
-//! What every app draws of a hub's workspaces and chats. A chat's transcript is `transcript`'s, which uses this.
+//! What every app draws of a hub's workspaces and chats. A chat's transcript is `client-transcript`'s, which uses this.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

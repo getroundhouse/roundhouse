@@ -1,6 +1,7 @@
 //! The chat keeps its last proposal or subagent while the workspace's changes are in front.
 
 use client_core::records::{Snapshot, subagent_named};
+use client_transcript::{ProposalEvent, ProposalView, Transcript, TranscriptEvent, shown_kind, subagent_standing};
 use client_ui::LinkedProposal;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -8,7 +9,6 @@ use gpui_kit::{
     Subscription, Window, div,
 };
 use protocol::model::{ProposalId, SessionId, SubagentId};
-use transcript::{ProposalEvent, ProposalView, Transcript, TranscriptEvent, shown_kind, subagent_standing};
 
 use super::view::{ChatEvent, ChatView, prose_lines, read};
 use crate::chrome;

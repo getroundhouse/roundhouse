@@ -10,13 +10,13 @@
 
 use std::rc::Rc;
 
+use client_transcript::{QuestionCard, SelectStepBack, SelectStepOn, StepBack, StepOn};
 use gpui_kit::base::actions::{SelectDown, SelectLeft, SelectRight, SelectUp};
 use gpui_kit::component::input::{
     MoveDown, MoveLeft, MovePageDown, MovePageUp, MoveRight, MoveToEnd, MoveToStart, MoveUp, SelectAll,
     SelectToNextWordEnd, SelectToPreviousWordStart,
 };
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
-use transcript::{QuestionCard, SelectStepBack, SelectStepOn, StepBack, StepOn};
 
 use crate::app::hubs::SwitchHub;
 use crate::workspace_pane::CHAT_KEY_CONTEXT;
@@ -167,7 +167,7 @@ fn bind_hubs(cx: &mut App) {
 /// Select All, and copying, use the kit's own keys and bindings. The others move the end of what's selected that moved
 /// last, with the keys and actions the kit's text boxes move theirs with.
 fn bind_selecting(cx: &mut App) {
-    let focused = Some(transcript::KEY_CONTEXT);
+    let focused = Some(client_transcript::KEY_CONTEXT);
     // A word at a time is Option on a Mac, as in its text boxes, and Ctrl elsewhere, as in theirs.
     let by_word = if cx.platform_info().is_mac() { "alt-shift" } else { "ctrl-shift" };
     cx.bind_keys([
@@ -181,16 +181,16 @@ fn bind_selecting(cx: &mut App) {
     ]);
 }
 
-/// Binds the actions a text box moves its cursor with, which scroll a view that has no cursor, as `transcript` takes
-/// them.
+/// Binds the actions a text box moves its cursor with, which scroll a view that has no cursor, as `client-transcript`
+/// takes them.
 fn bind_scrolling(cx: &mut App) {
-    let focused = Some(transcript::KEY_CONTEXT);
+    let focused = Some(client_transcript::KEY_CONTEXT);
     let around_a_chat = Some(CHAT_KEY_CONTEXT);
     // After the kit's bindings, in the composer and a question's row for typing an answer, so these win there, and in
     // Find's bar, which, as a text box of one line, lets Up and Down go on to the chat too.
     let typed_around_a_chat = format!("{CHAT_KEY_CONTEXT} > Input");
     let typed_around_a_chat = Some(typed_around_a_chat.as_str());
-    let in_a_chat = format!("{CHAT_KEY_CONTEXT} > {}", transcript::KEY_CONTEXT);
+    let in_a_chat = format!("{CHAT_KEY_CONTEXT} > {}", client_transcript::KEY_CONTEXT);
     cx.bind_keys([
         key("up", MoveUp, focused, cx),
         key("down", MoveDown, focused, cx),

@@ -121,7 +121,7 @@ impl WorkspacePane {
 impl WorkspacePane {
     pub(in super::super) fn compact(&mut self, cx: &mut Context<Self>) {
         if let Some(transcript) = self.transcript() {
-            transcript.update(cx, transcript::Transcript::compact);
+            transcript.update(cx, client_transcript::Transcript::compact);
         }
     }
 }

@@ -3,13 +3,13 @@
 
 use std::time::{Duration, Instant};
 
+use client_transcript::Transcript;
 use desktop::app::AppView;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, AsyncApp, ElementId, Entity, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, SharedString, point, px,
 };
-use transcript::Transcript;
 
 /// How often a trackpad sends an event, at 60 Hz.
 const TICK: Duration = Duration::from_millis(16);

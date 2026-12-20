@@ -1,6 +1,6 @@
 // Following pull requests: a chat following one until its checks pass, as the app would show it, at a desk and on a
 // phone. What's decided and not yet in the app is built as the app would draw it, in the `on_boards` of `look` and
-// `transcript`, until the feature is. The rings on the following chat's window are placed by hand.
+// `client_transcript`, until the feature is. The rings on the following chat's window are placed by hand.
 
 use board::prelude::*;
 
@@ -49,7 +49,7 @@ fn followed(width: u16) -> Part {
                 reply("I've opened #12, and I'm following it until its required checks pass."),
                 frame(
                     "line",
-                    transcript::follow_line("line", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
+                    client_transcript::follow_line("line", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
                 ),
             ]),
         ),
@@ -58,7 +58,7 @@ fn followed(width: u16) -> Part {
             chat(width).id("problem").of([
                 frame(
                     "failed",
-                    transcript::call_line("failed", Lucide::GitPullRequest, "Checks failed")
+                    client_transcript::call_line("failed", Lucide::GitPullRequest, "Checks failed")
                         .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
                         .summary("lint")
                         .opens(false),
@@ -66,7 +66,7 @@ fn followed(width: u16) -> Part {
                 reply("The lint check failed on an unused import. I've removed it and pushed again."),
                 frame(
                     "line-again",
-                    transcript::follow_line("line-again", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
+                    client_transcript::follow_line("line-again", "2 required checks running").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
                 ),
             ]),
         ),
@@ -75,7 +75,7 @@ fn followed(width: u16) -> Part {
             chat(width).id("standing").of([
                 frame(
                     "left-to-you",
-                    transcript::call_line("left-to-you", Lucide::GitPullRequest, "Checks failed")
+                    client_transcript::call_line("left-to-you", Lucide::GitPullRequest, "Checks failed")
                         .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
                         .summary("lint")
                         .opens(false),
@@ -83,7 +83,7 @@ fn followed(width: u16) -> Part {
                 reply("The lint check failed on a rule that was turned on today, so I've left it for you to decide."),
                 frame(
                     "line-failed",
-                    transcript::follow_line("line-failed", "lint failed").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
+                    client_transcript::follow_line("line-failed", "lint failed").chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open)),
                 ),
             ]),
         ),
@@ -92,7 +92,7 @@ fn followed(width: u16) -> Part {
             chat(width).id("until").of([
                 frame(
                     "passed",
-                    transcript::call_line("passed", Lucide::GitPullRequest, "Checks passed")
+                    client_transcript::call_line("passed", Lucide::GitPullRequest, "Checks passed")
                         .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
                         .opens(false),
                 ),
@@ -104,7 +104,7 @@ fn followed(width: u16) -> Part {
             chat(width).id("you-stop").of([
                 frame(
                     "stopped",
-                    transcript::call_line("stopped", Lucide::BellOff, "Stopped following")
+                    client_transcript::call_line("stopped", Lucide::BellOff, "Stopped following")
                         .chip(look::chip(ChipKind::PullRequest, ChipSize::Regular, "#12").state(PullRequestState::Open))
                         .set_apart("by you")
                         .opens(false),

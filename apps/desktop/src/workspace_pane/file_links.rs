@@ -1,12 +1,12 @@
 //! Resolving names from the chat before opening a file, diff or folder.
 
 use client_core::{ClientError, Reply};
+use client_transcript::{FileLink, FileTarget};
 use gpui_kit::Context;
 use protocol::attachment::Attachment;
 use protocol::client::ErrorCode;
 use protocol::client::files::WorkspaceFolderRead;
 use protocol::model::{FilePath, SessionId};
-use transcript::{FileLink, FileTarget};
 
 use super::file_tab::TabTo;
 use super::{PaneEvent, WorkspacePane};
@@ -14,9 +14,9 @@ use crate::sidebar_tabs::SidebarTab;
 use crate::sides::Side;
 
 impl WorkspacePane {
-    pub(super) fn file_links(cx: &Context<Self>) -> transcript::FileLinks {
+    pub(super) fn file_links(cx: &Context<Self>) -> client_transcript::FileLinks {
         let pane = cx.weak_entity();
-        transcript::FileLinks::new(move |link, folder, cx| {
+        client_transcript::FileLinks::new(move |link, folder, cx| {
             let _ = pane.update(cx, |pane, cx| pane.follow_link(link, folder, cx));
         })
     }

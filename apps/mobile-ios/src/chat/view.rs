@@ -1,5 +1,6 @@
 use client_core::records::Snapshot;
 use client_core::{Agents, Hub, RecordsFeed, Round};
+use client_transcript::{Transcript, TranscriptEvent};
 use client_ui::references::Links;
 use client_ui::{MessageEditor, MessageOptions};
 use gpui_kit::component::input::InputEvent;
@@ -12,7 +13,6 @@ use gpui_kit::{
 use protocol::capability::output::TodoList;
 use protocol::client::sessions::SessionEnsure;
 use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
-use transcript::{Transcript, TranscriptEvent};
 
 use super::changes::{Changes, ReturnToChat};
 use super::chats::chats_menu;

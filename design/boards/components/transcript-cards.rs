@@ -1,7 +1,7 @@
 // The shared appearance of a request or failure in the transcript.
 use board::prelude::*;
+use client_transcript::on_boards::Entry;
 use client_ui::on_boards::{ImageChange, Reason};
-use transcript::on_boards::Entry;
 
 fn family() -> Part {
     section("Five moments in one conversation").id("family").of([
@@ -15,13 +15,13 @@ fn family() -> Part {
             .align(Align::Start)
             .of([
                 stack().id("requests").width(584).gap(Space::Large).of([
-                    frame("question", transcript::on_boards::entry(Entry::Question)),
-                    frame("run", transcript::on_boards::entry(Entry::Command)),
-                    frame("plan", transcript::on_boards::entry(Entry::Plan)),
+                    frame("question", client_transcript::on_boards::entry(Entry::Question)),
+                    frame("run", client_transcript::on_boards::entry(Entry::Command)),
+                    frame("plan", client_transcript::on_boards::entry(Entry::Plan)),
                 ]),
                 stack().id("context").width(584).gap(Space::Large).of([
                     frame("script", client_ui::on_boards::project_image_approval(ImageChange::Fix, Reason::InReview)),
-                    frame("retry", transcript::on_boards::entry(Entry::Failure)),
+                    frame("retry", client_transcript::on_boards::entry(Entry::Failure)),
                 ]),
             ]),
     ])

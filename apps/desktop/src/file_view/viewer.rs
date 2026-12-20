@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use client_core::unsaved_edit::State;
 use client_core::{Hub, Round};
+use client_transcript::Document;
 use code_view::CodeView;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -13,7 +14,6 @@ use gpui_kit::{
 use image_view::{ImageView, Placed, fitted};
 use protocol::model::{ChangeSummary, FilePath, FileVersion, Observed, WorkspaceId};
 use tempfile::TempPath;
-use transcript::Document;
 
 use super::contents::Contents;
 use super::following::Following;
@@ -75,7 +75,7 @@ impl FileView {
         hub: Hub,
         workspace_id: WorkspaceId,
         window: AnyWindowHandle,
-        links: transcript::FileLinks,
+        links: client_transcript::FileLinks,
         cx: &mut Context<Self>,
     ) -> Self {
         let releasing = cx.on_release(|t, cx| {
@@ -174,7 +174,7 @@ impl FileView {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn video_player(&self) -> Option<gpui_kit::Entity<transcript::VideoPlayer>> {
+    pub fn video_player(&self) -> Option<gpui_kit::Entity<client_transcript::VideoPlayer>> {
         let Contents::Video(video) = &self.contents else { return None };
         video.player()
     }

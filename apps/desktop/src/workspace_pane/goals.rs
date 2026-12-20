@@ -1,13 +1,13 @@
+use client_transcript::Transcript;
 use client_ui::goals::Effect;
 use gpui_kit::{Context, Window};
 use protocol::client::agent::SessionGoal;
 use protocol::model::SessionId;
-use transcript::Transcript;
 
 use super::{PaneEvent, WorkspacePane};
 
 impl WorkspacePane {
-    pub(super) fn goal_heading(&self, window: &Window, cx: &mut Context<Self>) -> Option<transcript::Headings> {
+    pub(super) fn goal_heading(&self, window: &Window, cx: &mut Context<Self>) -> Option<client_transcript::Headings> {
         let id = self.active.as_ref()?;
         let bar = &self.chats.get(id)?.goal;
         let (id, this) = (id.clone(), cx.weak_entity());

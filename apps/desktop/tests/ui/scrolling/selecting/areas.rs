@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use client_transcript::Transcript;
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -9,7 +10,6 @@ use gpui_kit::{
 use protocol::event::EventBody;
 use test_hub::TestHub;
 use test_hub::events::text;
-use transcript::Transcript;
 
 use super::super::{A_FRAME, press, turns};
 use super::kinds::{ADVISOR_LINE, REPORT, settled_at_its_last_row};

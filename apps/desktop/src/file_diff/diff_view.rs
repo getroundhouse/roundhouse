@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+use client_transcript::Document;
 use client_ui::diff::{Comparison, Host, Opened, Versions};
 use code_view::CodeView;
 use draft::Draft;
@@ -13,7 +14,6 @@ use gpui_kit::{
 };
 use layout::{Band, Row};
 use protocol::model::CommentDraft;
-use transcript::Document;
 use view::{DiffView, WholeFile};
 
 use super::viewer::Shared;
@@ -104,7 +104,7 @@ impl FileDiff {
         self.comparison.has_read_the_base()
     }
 
-    pub fn new(review: Entity<Review>, links: transcript::FileLinks, cx: &mut Context<Self>) -> Self {
+    pub fn new(review: Entity<Review>, links: client_transcript::FileLinks, cx: &mut Context<Self>) -> Self {
         // Comments show as they come and go, and the file again once the diff has loaded again.
         let observing = cx.observe(&review, |t, _, cx| {
             t.measure_comments_again(cx);

@@ -25,7 +25,7 @@ pub fn chip_kinds() -> Board {
 
 - **The file's folder is its area of the spec,** such as `chats`, and its function is named as the file is, with `_` for each `-`. The build finds it, so a board is listed nowhere.
 - **Every part is a function named for what it is,** and what a part holds is the array in `.of([…])`. So the file's indentation is the board's tree.
-- **`use board::prelude::*;` brings in everything a board names:** the parts, `look`, `client_ui` and `transcript` for their components, and the tokens.
+- **`use board::prelude::*;` brings in everything a board names:** the parts, `look`, `client_ui` and `client_transcript` for their components, and the tokens.
 - **A file opens with a `//` comment, not `//!`,** since the build takes it in with `include!`.
 
 ## The parts
@@ -50,7 +50,7 @@ The rail is drawn from the board's questions and decisions, so it can't disagree
 
 | What to show | How to draw it |
 |---|---|
-| A component in one state | Call the app's builder with plain values, as in `frame("read", transcript::call_line("read", Lucide::FileText, "Read the log"))` |
+| A component in one state | Call the app's builder with plain values, as in `frame("read", client_transcript::call_line("read", Lucide::FileText, "Read the log"))` |
 | A component holding other parts | `holder("error", look::banner(BannerKind::Error)).of([words("Try again.")])` |
 | A foundation's values | `frame("greys", values::greys())`. Add missing values in `tools/board/src/values/` |
 | An option under discussion | Name the builder by its full path, as in `frame("stop", look::on_boards::stop(size))`. Only boards may use `on_boards`, and each piece needs a board |

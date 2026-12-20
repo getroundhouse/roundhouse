@@ -109,10 +109,10 @@ fn composer(cx: &App) -> Section {
 
 fn transcript(cx: &App) -> Section {
     let mut section = Section::new("Transcript", Lucide::MessagesSquare);
-    section.action("Previous prompt", &transcript::StepBack, cx);
-    section.action("Next prompt", &transcript::StepOn, cx);
-    section.action("Select to the start of the prompt", &transcript::SelectStepBack, cx);
-    section.action("Select to the end of the prompt", &transcript::SelectStepOn, cx);
+    section.action("Previous prompt", &client_transcript::StepBack, cx);
+    section.action("Next prompt", &client_transcript::StepOn, cx);
+    section.action("Select to the start of the prompt", &client_transcript::SelectStepBack, cx);
+    section.action("Select to the end of the prompt", &client_transcript::SelectStepOn, cx);
     section.action("Return to the composer", &crate::BackToComposer, cx);
     section.action("Find in this chat", &crate::Find, cx);
     section.action("Show or hide chat diagnostics", &crate::ToggleChatDiagnostics, cx);
@@ -124,7 +124,7 @@ fn transcript(cx: &App) -> Section {
 
 fn reading(section: &mut Section, cx: &App) {
     use gpui_kit::base::actions::{SelectDown, SelectLeft, SelectRight, SelectUp};
-    let mut add = |name, actions: &[&dyn Action]| section.in_context(name, transcript::KEY_CONTEXT, actions, cx);
+    let mut add = |name, actions: &[&dyn Action]| section.in_context(name, client_transcript::KEY_CONTEXT, actions, cx);
     add("Scroll a line", &[&input::MoveUp, &input::MoveDown]);
     add("Scroll a page", &[&input::MovePageUp, &input::MovePageDown]);
     add("Go to the start or end", &[&input::MoveToStart, &input::MoveToEnd]);
@@ -198,10 +198,10 @@ fn other_areas(cx: &App) -> Vec<Section> {
     settings.action("Close the open panel", &crate::CloseSettingsPanel, cx);
 
     let mut navigation = Section::new("Rendered Markdown and proposals", Lucide::ScrollText);
-    navigation.action("Previous heading or part", &transcript::StepBack, cx);
-    navigation.action("Next heading or part", &transcript::StepOn, cx);
-    navigation.action("Select to the previous heading or part", &transcript::SelectStepBack, cx);
-    navigation.action("Select to the next heading or part", &transcript::SelectStepOn, cx);
+    navigation.action("Previous heading or part", &client_transcript::StepBack, cx);
+    navigation.action("Next heading or part", &client_transcript::StepOn, cx);
+    navigation.action("Select to the previous heading or part", &client_transcript::SelectStepBack, cx);
+    navigation.action("Select to the next heading or part", &client_transcript::SelectStepOn, cx);
     reading(&mut navigation, cx);
 
     let mut images = Section::new("Images", Lucide::Image);
@@ -242,11 +242,11 @@ fn dialogs(cx: &App) -> Vec<Section> {
     let mut card = Section::new("Question cards in the chat", Lucide::MessageCircleQuestionMark);
     card.in_context(
         "Previous or next question when outside the text field",
-        transcript::QuestionCard::KEY_CONTEXT,
+        client_transcript::QuestionCard::KEY_CONTEXT,
         &[&input::MoveLeft, &input::MoveRight],
         cx,
     );
-    card.action("Send answers on the focused card", &transcript::QuestionCard::SEND, cx);
+    card.action("Send answers on the focused card", &client_transcript::QuestionCard::SEND, cx);
     card.action("Add a line to an answer or note", &SEND, cx);
     let mut question = Section::new("Questions in the composer’s place", Lucide::CircleQuestionMark);
     question.input("Choose a numbered option", &["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
@@ -255,8 +255,8 @@ fn dialogs(cx: &App) -> Vec<Section> {
     question.input("Continue or send answers", &["enter"]);
     question.input("Leave the answer field", &["escape"]);
     question.input("Scroll the chat", &["pageup", "pagedown"]);
-    question.action("Previous prompt", &transcript::StepBack, cx);
-    question.action("Next prompt", &transcript::StepOn, cx);
+    question.action("Previous prompt", &client_transcript::StepBack, cx);
+    question.action("Next prompt", &client_transcript::StepOn, cx);
     let mut workspace = Section::new("New workspace", Lucide::Plus);
     workspace.action("Create workspace", &SEND, cx);
     workspace.action("Add a line", &LINE, cx);

@@ -58,7 +58,7 @@ impl Render for Sheet {
             .p(Space::Large)
             .items_start()
             .justify_between()
-            .child(transcript::agent_change("Claude Code", &agent.name, window, cx))
+            .child(client_transcript::agent_change("Claude Code", &agent.name, window, cx))
             .child(picker)
     }
 }

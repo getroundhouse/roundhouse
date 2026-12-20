@@ -15,7 +15,7 @@ name = "mobile"
 path = "src/lib.rs"
 
 [features]
-testing = ["client-core/testing", "client-ui/testing", "transcript/testing", "dictation/testing", "dictation-ui/testing"]
+testing = ["client-core/testing", "client-ui/testing", "client-transcript/testing", "dictation/testing", "dictation-ui/testing"]
 
 [dependencies]
 telemetry = { workspace = true, features = ["local-export"] }
@@ -28,7 +28,7 @@ client-dial.workspace = true
 client-endpoint.workspace = true
 # The phone's key in the Keychain.
 device-key.workspace = true
-transcript.workspace = true
+client-transcript.workspace = true
 client-ui.workspace = true
 code-view.workspace = true
 dictation.workspace = true

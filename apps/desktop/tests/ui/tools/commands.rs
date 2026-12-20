@@ -67,8 +67,8 @@ fn a_command_s_copy_button_shows_while_it_s_hovered_and_copies_all_of_it(cx: &mu
     assert_eq!(copied(&mut ui).as_deref(), Some(LONG));
 }
 
-/// Which of them says so, and in what words, is `transcript`'s rule, which a test there pins, so this shows only that
-/// an opened command draws it.
+/// Which of them says so, and in what words, is `client-transcript`'s rule, which a test there pins, so this shows only
+/// that an opened command draws it.
 #[gpui_kit::test]
 fn a_command_that_went_on_in_the_background_opens_to_a_line_saying_so(cx: &mut TestAppContext) {
     let went_on = |printed: &str| command_output(printed, None, Ended::Backgrounded { task: "task-1".into() });

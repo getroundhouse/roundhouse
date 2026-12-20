@@ -1,6 +1,8 @@
 //! Everything a board names, so its file starts `use board::prelude::*;` and names nothing else: the board's parts,
-//! `look`, `client_ui` and `transcript` for their components, and the tokens each part takes.
+//! `look`, `client_ui` and `client_transcript` for their components, and the tokens each part takes.
 
+// And `client_transcript` for the transcript's, such as `client_transcript::call_line(…)`.
+pub use client_transcript;
 pub use client_ui;
 // So a component that holds others, such as a list row, is given words or a component with `.child(…)`.
 pub use gpui_kit::ParentElement as _;
@@ -12,8 +14,6 @@ pub use look::{
     Corner, CountKind, DialogWidth, FieldKind, IconSize, Input, IssueState, KeyKind, PillKind, PullRequestState, Reach,
     RowSize, Signal, Size, Space, Strength, SwitchKind, Type, Width, Work,
 };
-// And `transcript` for the transcript's, such as `transcript::call_line(…)`.
-pub use transcript;
 
 // A board names `values` for a foundation's values drawn from `look`, such as `values::greys()`.
 pub use crate::model::{Align, Arrange, Canvas, Flex, Justify, Length, Sides, Status};

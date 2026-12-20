@@ -43,7 +43,7 @@ members = [
     "apps/desktop",
     "apps/mobile-ios",
     "apps/microsandbox-provider",
-    "crates/transcript",
+    "crates/client-transcript",
     "crates/client-ui",
     "crates/look",
     "crates/terminal-state",
@@ -242,7 +242,7 @@ local-hub = { path = "crates/local-hub" }
 telemetry = { path = "crates/telemetry" }
 hint-words = { path = "crates/hint-words" }
 kept-recordings = { path = "crates/kept-recordings" }
-transcript = { path = "crates/transcript" }
+client-transcript = { path = "crates/client-transcript" }
 client-ui = { path = "crates/client-ui" }
 look = { path = "crates/look" }
 dictation = { path = "crates/dictation" }

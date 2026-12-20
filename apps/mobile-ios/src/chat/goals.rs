@@ -1,7 +1,7 @@
+use client_transcript::Transcript;
 use client_ui::goals::Effect;
 use gpui_kit::{AnyElement, Context, Window};
 use protocol::client::agent::SessionGoal;
-use transcript::Transcript;
 
 use super::view::ChatView;
 

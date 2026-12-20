@@ -1,6 +1,6 @@
 // The count in the transcript and what opens under it.
 use board::prelude::*;
-use transcript::on_boards::RepeatedCalls;
+use client_transcript::on_boards::RepeatedCalls;
 
 fn pane(width: Width) -> Part {
     match width {
@@ -15,7 +15,7 @@ fn example(id: &'static str, width: Width, calls: RepeatedCalls) -> Part {
         .pad_y(Space::Large)
         .fill(Color::pane())
         .ink(Color::text())
-        .of([reuse(id, frame("calls", transcript::on_boards::repeated_calls(calls)))])
+        .of([reuse(id, frame("calls", client_transcript::on_boards::repeated_calls(calls)))])
 }
 
 fn closed(_: Combination, width: Width) -> Part {

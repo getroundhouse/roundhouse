@@ -1,12 +1,12 @@
 //! What the agent writes moves as the hub records it, so this runs on a real in-memory hub with a scripted agent.
 
+use client_transcript::Transcript;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Bounds, Entity, Pixels, TestAppContext};
 use protocol::event::{AgentRunState, ContentBlock, EventBody};
 use protocol::model::{MessageId, Seq, SessionId, SessionStatus};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use test_hub::TestHub;
-use transcript::Transcript;
 
 use super::super::wait_for_the_list_to_settle;
 use super::kinds::thought;
