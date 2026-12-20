@@ -26,7 +26,7 @@ pub(in crate::hub::tools::mcp::reads) fn diagnostics() -> Value {
     definition(
         "get_diagnostics",
         "Get diagnostics",
-        "Inspect hub records for this chat or another on the hub, including the last failure, login expiry, prompt delivery and worker connection. Never contacts a worker. Missing process measurements are unknown. Use get_transcript view diagnostics for events or timeline to include messages.",
+        "Inspect hub records for this chat or another on the hub, including the last failure, login expiry, prompt delivery and worker connection. The run section includes the latest agent process memory and its freshness when available. Never contacts a worker. Use get_transcript view diagnostics for events or timeline to include messages.",
         input,
         object(&["workspace_link", "read_at"], fields),
     )

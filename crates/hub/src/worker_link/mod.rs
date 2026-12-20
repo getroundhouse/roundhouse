@@ -34,6 +34,7 @@ mod at_once;
 mod carrier;
 mod following;
 mod greeting;
+mod metrics;
 mod reaching;
 mod reading;
 mod streams;

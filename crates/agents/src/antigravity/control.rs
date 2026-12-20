@@ -22,8 +22,8 @@ impl AgentProcess for AntigravityProcess {
         self.shared.context.options.questions.claims(super::claims::claims())
     }
 
-    fn pid(&self) -> u32 {
-        self.shared.run.pid()
+    fn cli(&self) -> Option<crate::CliProcess> {
+        self.shared.run.cli()
     }
 
     fn is_gone(&self) -> bool {

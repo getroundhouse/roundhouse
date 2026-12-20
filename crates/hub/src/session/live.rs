@@ -345,8 +345,13 @@ impl LiveSession {
     }
 
     pub(crate) fn runs_on(&self, link: WorkerLinkId, run: RunId) -> bool {
+        self.run_on(link) == Some(run)
+    }
+
+    pub(crate) fn run_on(&self, link: WorkerLinkId) -> Option<RunId> {
         let state = self.state.lock();
-        state.is_open() && state.agent == Some(AgentRun { link, run })
+        let agent = state.agent?;
+        (state.is_open() && agent.link == link).then_some(agent.run)
     }
 
     pub(super) fn is_closed(&self) -> bool {

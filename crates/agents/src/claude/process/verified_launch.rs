@@ -16,7 +16,7 @@ use crate::{AgentError, AgentOptions, AgentOutput};
 
 pub(super) struct Launched {
     pub(super) child: process::GroupChild,
-    pub(super) pid: u32,
+    pub(super) record: process::ProcessRecord,
     /// Kills the CLI's group if dropped before the run holds its pid, so a start that's cancelled or stopped leaves
     /// nothing running.
     pub(super) group: GroupGuard,
@@ -41,10 +41,10 @@ pub(super) async fn launch(
         stderr.spawn(crate::stdio::read_stderr(raw.stderr).in_current_span());
         let mut launched = Launched {
             child: raw.child,
-            pid: raw.pid,
             // With no record, which a guard removes as it's dropped, since the run's lasts until the run ends, when
             // `RunFiles` removes it.
-            group: GroupGuard::new(raw.pid, None),
+            group: GroupGuard::new(raw.record.pid, None),
+            record: raw.record,
             stdin: raw.stdin,
             stdout: Output::new(raw.stdout),
             stderr,

@@ -42,6 +42,7 @@ use crate::tool_servers::ToolServers;
 pub(super) struct HubParts {
     pub(super) build: Build,
     pub(super) store: Arc<Store>,
+    pub(super) metrics: crate::store::metrics::Metrics,
     pub(super) attachment_files: AttachmentFiles,
     pub(super) bundles: ArchiveBundles,
     pub(super) worker_logs_dir: Option<PathBuf>,
@@ -99,6 +100,7 @@ impl Hub {
             line_reads: Jobs::new(),
             changes_watches: changes_watch::Watches::default(),
             store: parts.store,
+            metrics: parts.metrics,
             attachment_files: parts.attachment_files,
             bundles: parts.bundles,
             worker_logs_dir: parts.worker_logs_dir,

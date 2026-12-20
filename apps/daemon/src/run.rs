@@ -16,7 +16,9 @@ use crate::{Config, hub_role, service_log, worker_role};
 #[command(after_long_help = concat!(
     include_str!("../../../tools/package/minicbor.txt"),
     "\n",
-    include_str!("../../../tools/package/zstd.txt")
+    include_str!("../../../tools/package/zstd.txt"),
+    "\n",
+    include_str!("../../../tools/package/duckdb.txt")
 ))]
 struct Args {
     #[command(subcommand)]
@@ -135,7 +137,7 @@ fn say_worker_versions() -> anyhow::Result<()> {
 }
 
 /// Logs to stderr, whatever this runs as, because a worker's stdout is its protocol stream.
-fn start_log(role: &Role) -> anyhow::Result<()> {
+fn start_log(role: &Role) -> anyhow::Result<Option<std::sync::Arc<worker::Metrics>>> {
     let directives = std::env::var(protocol::paths::ENV_LOG).ok();
     let piped = !std::io::stderr().is_terminal();
     let (service, json) = match role {
@@ -151,11 +153,17 @@ fn start_log(role: &Role) -> anyhow::Result<()> {
         | Role::EndWorker { .. } => ("roundhouse-daemon", false),
     };
     let log = telemetry::Telemetry::new(service, directives.as_deref());
+    let metrics =
+        matches!(role, Role::Worker { detach: false, .. }).then(|| std::sync::Arc::new(worker::Metrics::default()));
+    let log =
+        if let Some(queue) = metrics.clone() { log.metrics_to_hub(move |bytes| queue.enqueue(bytes)) } else { log };
     // As one that dials its hub from another machine is, whose stderr no hub keeps.
     if let Role::Worker { log: Some(file), .. } = role {
-        return Ok(log.json_to(std::sync::Arc::new(open_log(file)?)).start()?);
+        log.json_to(std::sync::Arc::new(open_log(file)?)).start()?;
+    } else {
+        if json { log.json_to(std::io::stderr) } else { log.text_to(std::io::stderr) }.start()?;
     }
-    Ok(if json { log.json_to(std::io::stderr) } else { log.text_to(std::io::stderr) }.start()?)
+    Ok(metrics)
 }
 
 pub(crate) fn open_log(path: &std::path::Path) -> anyhow::Result<std::fs::File> {
@@ -229,7 +237,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
     {
         service_log::begin_anew_if_long(&paths.log);
     }
-    start_log(&args.role)?;
+    let metrics = start_log(&args.role)?;
     let clis = agent_clis();
     // A worker that detaches runs nothing in a workspace, and passes them on to the worker it starts, which forgets
     // them itself.
@@ -261,7 +269,7 @@ pub fn run(config: Config) -> anyhow::Result<ExitCode> {
         ))??),
         Role::Worker { reach, log, detach, workspaces_root, state_dir, clones_dir } => worker_role::run(
             reach.transport(log.filter(|_| detach)),
-            worker_role::Given { workspaces_root, state_dir, clones_dir, clis, config },
+            worker_role::Given { workspaces_root, state_dir, clones_dir, clis, config, metrics },
         ),
     };
     // Its stderr may not be kept, so it says why it stopped where it says the rest.

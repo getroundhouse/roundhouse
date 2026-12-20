@@ -5,7 +5,18 @@ use protocol::worker::{
 use protocol::{StampedBuild, frame};
 use worker::Config;
 
-use super::{config, hello, replies_to};
+use super::{config, replies_to};
+
+pub(super) fn hello() -> WorkerRequest {
+    WorkerRequest::Hello(Hello {
+        durable_retries_v1: false,
+        streams: false,
+        protocol_version: WORKER_PROTOCOL_VERSION,
+        oldest_protocol_version: Some(WORKER_PROTOCOL_VERSION),
+        metrics_v1: false,
+        keep_running_without_hub: false,
+    })
+}
 
 /// One it doesn't know, and a known one with a value it can't read. Each is refused rather than left for the hub's call
 /// to wait on until the connection closes.
@@ -50,6 +61,7 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
             streams: false,
             protocol_version,
             oldest_protocol_version,
+            metrics_v1: false,
             keep_running_without_hub: false,
         })
     };

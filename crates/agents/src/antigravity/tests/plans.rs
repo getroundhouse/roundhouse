@@ -176,12 +176,20 @@ async fn mode_switches_swap_skip_permissions_flag_stop_background_tasks_and_keep
     let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
     let agent = h.started().await;
     let first_pid = agent.pid();
+    let first = agent.cli().unwrap();
+    assert_eq!(first.record.pid, first_pid);
+    assert!(first.record.usage().is_some());
     agent.prompt(Seq::FIRST, &Prompt::new("start bg")).await.unwrap();
     while !matches!(h.next().await, AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. }) {}
 
     let to_plan = Settings { mode: Some(super::super::claims::plan()), ..Settings::default() };
     agent.control(&Control::Change(to_plan)).await.unwrap();
     assert_ne!(agent.pid(), first_pid);
+    let next = agent.cli().unwrap();
+    assert_eq!(next.number, first.number + 1);
+    assert_eq!(next.record.pid, agent.pid());
+    assert!(next.record.usage().is_some());
+    assert!(first.record.usage().is_none());
     let (mut saw_dropped, mut saw_stopped) = (false, false);
     loop {
         if let AgentOutput::Event { body, .. } = h.next().await {

@@ -91,11 +91,11 @@ where
             Ok(WorkerRequest::Hello(asked)) => {
                 // Goes at worker protocol 7 if it requires streams on iroh. A hub on 6 can omit the offer.
                 let streams = asked.streams && dialed.is_some();
+                let metrics = asked.metrics_v1;
                 if let Some(keep) = greet(worker, &frames, asked, streams, reply).await {
                     keep_running = Some(keep);
                     if streams && let Some(connection) = dialed.take() {
-                        let _ = feeds.set(connection_rpc::feeds::Feeds::new(connection.clone()));
-                        calls.spawn(independent(worker.clone(), connection, frames.clone()));
+                        serve_streams(worker, connection, metrics, &feeds, &mut calls, &frames);
                     }
                 }
             }
@@ -137,6 +137,22 @@ async fn queue(
         let answer = handle(&worker.state, &worker.forwarders, request).await;
         let _ = frames.send(reply(answer)).await;
     });
+}
+
+fn serve_streams(
+    worker: &Worker,
+    connection: connection_iroh::Connection,
+    metrics: bool,
+    feeds: &std::sync::OnceLock<connection_rpc::feeds::Feeds>,
+    calls: &mut tokio::task::JoinSet<()>,
+    frames: &mpsc::Sender<Outgoing>,
+) {
+    if metrics && let Some(queue) = &worker.state.config.metrics {
+        queue.start(|| super::memory::observe(&worker.state));
+        calls.spawn(queue.clone().deliver(connection.clone()));
+    }
+    let _ = feeds.set(connection_rpc::feeds::Feeds::new(connection.clone()));
+    calls.spawn(independent(worker.clone(), connection, frames.clone()));
 }
 
 async fn independent(worker: Worker, connection: connection_iroh::Connection, frames: mpsc::Sender<Outgoing>) {

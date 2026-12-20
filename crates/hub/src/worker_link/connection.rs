@@ -108,6 +108,7 @@ impl WorkerLink {
                 ungreeted.greeted();
                 if serves.workspace().is_some() {
                     link.receive_pictures(&hub);
+                    link.receive_metrics(&hub, &serves, &instance_id);
                 }
                 followings.follow(&hub, &link, &serves, &span);
                 if let Serves::Workspace { id, .. } = serves {

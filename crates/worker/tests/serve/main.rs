@@ -16,12 +16,12 @@ mod windows;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use hellos::hello;
 use process::Program;
 use protocol::model::{AgentKind, RunId, SessionId};
 use protocol::worker::{
-    AgentSpec, AskAnswer, AskOutcome, AskReply, Hello, RepoSource, RunningAgentsReply, ServeTools, SetupDone,
-    SetupWorkspace, ToolsServing, ToolsToken, WORKER_PROTOCOL_VERSION, WorkerAsk, WorkerCall, WorkerFrame,
-    WorkerOutcome, WorkerRequest, WorkerResponse,
+    AgentSpec, AskAnswer, AskOutcome, AskReply, RepoSource, RunningAgentsReply, ServeTools, SetupDone, SetupWorkspace,
+    ToolsServing, ToolsToken, WorkerAsk, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 use protocol::{Build, frame};
 use serde_json::{Value, json};
@@ -37,16 +37,6 @@ use worker::{Config, CredentialHelper, Deleter, serve};
 const PTY_STARTER: &str = env!("CARGO_BIN_FILE_SESSION_STARTER_session_starter");
 /// A chat's helper with pretend apps, as `computer-helper-standin` says.
 const COMPUTER_HELPER: &str = env!("CARGO_BIN_FILE_COMPUTER_HELPER_STANDIN_computer_helper_standin");
-
-fn hello() -> WorkerRequest {
-    WorkerRequest::Hello(Hello {
-        durable_retries_v1: false,
-        streams: false,
-        protocol_version: WORKER_PROTOCOL_VERSION,
-        oldest_protocol_version: Some(WORKER_PROTOCOL_VERSION),
-        keep_running_without_hub: false,
-    })
-}
 
 /// Serving its tools is under way too.
 #[tokio::test]
@@ -197,6 +187,7 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
     std::fs::create_dir_all(dir.join("state")).unwrap();
     Config {
         build: Build::UNSTAMPED,
+        metrics: None,
         workspaces_root: dir.to_path_buf(),
         state_dir: dir.join("state"),
         clones_dir: dir.join("clones"),

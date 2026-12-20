@@ -47,6 +47,7 @@ impl Dialing {
         std::fs::create_dir(dir.path().join("state")).unwrap();
         let config = Config {
             build: Build::UNSTAMPED,
+            metrics: None,
             workspaces_root: dir.path().to_path_buf(),
             state_dir: dir.path().join("state"),
             clones_dir: dir.path().join("clones"),
@@ -126,6 +127,7 @@ impl Hub {
             streams: false,
             protocol_version: WORKER_PROTOCOL_VERSION,
             oldest_protocol_version: None,
+            metrics_v1: false,
             keep_running_without_hub,
         });
         let (greeted, _) = self.call(hello).await;

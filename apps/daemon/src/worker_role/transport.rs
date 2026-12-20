@@ -18,6 +18,7 @@ pub(crate) struct Given {
     pub clones_dir: PathBuf,
     pub clis: agents_managed::AgentClis,
     pub config: Config,
+    pub metrics: Option<std::sync::Arc<worker::Metrics>>,
 }
 
 pub(crate) fn run(transport: Transport, given: Given) -> anyhow::Result<()> {
@@ -45,6 +46,7 @@ pub(super) fn config(given: Given, refused: Option<String>) -> anyhow::Result<wo
         .context("finding this binary, which deletes worktrees, answers git, and starts shells and chats' helpers")?;
     Ok(worker::Config {
         build: given.config.build,
+        metrics: given.metrics,
         workspaces_root: given.workspaces_root,
         state_dir: given.state_dir,
         clones_dir: given.clones_dir,

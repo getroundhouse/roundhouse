@@ -6,6 +6,7 @@ mod dialing;
 mod given_servers;
 mod hello;
 mod holding;
+mod memory;
 mod moves;
 mod outbox;
 mod pictures;

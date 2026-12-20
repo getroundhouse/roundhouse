@@ -178,7 +178,7 @@ pub(super) fn open_process(
         &context.env,
         &context.options,
     )?;
-    let run = Run::new(launched.pid, context.options.pid_file.clone(), output);
+    let run = Run::new(launched.record, context.options.pid_file.clone(), output);
     let rpc = Arc::new(Rpc::new(launched.stdin, Dialect::JsonRpc2, "Antigravity", tap.clone()));
     let replacing = Arc::new(AtomicBool::new(false));
     let child_gone = Arc::new(AtomicBool::new(false));

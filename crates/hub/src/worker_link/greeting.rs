@@ -14,6 +14,7 @@ use crate::hub::Hub;
 use crate::versions;
 
 pub(super) struct Followings {
+    workspace: bool,
     pub(super) credential: Following<Credential>,
     pub(super) tool_servers: Following<Servers>,
 }
@@ -48,6 +49,7 @@ impl Followings {
             Serves::BaseImage { .. } | Serves::ProjectGit => Servers::none(),
         };
         Ok(Self {
+            workspace: serves.workspace().is_some(),
             credential: Following::new(Arc::clone(link), credential),
             tool_servers: Following::new(Arc::clone(link), tool_servers),
         })
@@ -70,9 +72,11 @@ impl WorkerLink {
     /// even what answers its first ask. A worker whose hello then fails has been sent the credential and the servers'
     /// keys too. *Unconfirmed:* queueing the sets before the hello's answer.
     pub(super) async fn greet(&self, within: Duration, mut followings: Followings) -> Result<Followings, ApiError> {
+        let streams = matches!(&self.carrier, super::carrier::Carrier::Dialed(_));
         let hello = Hello {
             durable_retries_v1: true,
-            streams: matches!(&self.carrier, super::carrier::Carrier::Dialed(_)),
+            streams,
+            metrics_v1: streams && followings.workspace,
             protocol_version: versions::WORKERS.newest,
             oldest_protocol_version: Some(versions::WORKERS.oldest),
             // So a restart leaves it running, for the next hub. The hub says when it means it to stop.
@@ -109,7 +113,7 @@ impl WorkerLink {
         let _ = self.version.set(protocol_version);
         let _ = self.reports.set(reports_what_it_holds);
         let _ = self.takes_history.set(takes_history);
-        let Followings { credential: following, tool_servers: servers } = &mut followings;
+        let Followings { credential: following, tool_servers: servers, .. } = &mut followings;
         // The worker handles these in order. A stalled credential also holds up the tool servers, so take the
         // answers in that order against the same deadline.
         let deadline = Instant::now() + SET_WITHIN;
@@ -154,6 +158,7 @@ mod tests {
             });
             let (_, servers) = watch::channel(SentToolServers::default());
             let followings = Followings {
+                workspace: true,
                 credential: Following::new(link.clone(), Credential::Machine),
                 tool_servers: Following::new(link.clone(), Servers::new(servers, "r".into())),
             };

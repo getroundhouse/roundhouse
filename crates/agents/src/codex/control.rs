@@ -23,8 +23,8 @@ impl AgentProcess for CodexProcess {
         claims
     }
 
-    fn pid(&self) -> u32 {
-        self.shared.run.pid()
+    fn cli(&self) -> Option<crate::CliProcess> {
+        self.shared.run.cli()
     }
 
     fn is_gone(&self) -> bool {

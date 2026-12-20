@@ -53,6 +53,7 @@ use crate::worker_link::WorkerLink;
 pub struct Hub {
     pub(super) build: Build,
     pub(super) store: Arc<Store>,
+    pub(crate) metrics: crate::store::metrics::Metrics,
     pub(super) attachment_files: AttachmentFiles,
     pub(super) bundles: ArchiveBundles,
     /// Where what each worker writes to stderr is kept, whichever provider runs it. `None` for a hub that keeps no
@@ -170,6 +171,7 @@ impl Hub {
         let incoming = Incoming::Network(Arc::clone(endpoints));
         let authorized_clients = AuthorizedClients::on_disk(dirs.client_list);
         Self::from_parts(HubParts {
+            metrics: crate::store::metrics::Metrics::in_dir(&dirs.data),
             build,
             logins: Arc::new(Logins::new(Arc::clone(&store), &dirs.data)),
             github_logins,

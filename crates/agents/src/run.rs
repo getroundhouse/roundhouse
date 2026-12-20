@@ -1,21 +1,21 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use parking_lot::Mutex;
+use process::ProcessRecord;
 use protocol::event::EventBody;
 use tokio::sync::{mpsc, watch};
 use tracing::{Span, warn};
 
-use crate::AgentOutput;
+use crate::{AgentOutput, CliProcess};
 
 /// Time for a CLI asked to exit to stop its own tools, before its group is killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
 
 pub(crate) struct Run {
-    /// Changes when Antigravity's adapter replaces its CLI, and when Claude's starts its CLI again to correct a
-    /// launch. It's 0 from the CLI's reaping until another replaces it, since the reaped pid may be another process's
-    /// by then.
-    pid: AtomicU32,
+    /// Change the launch number and record together when Antigravity or Claude replaces the CLI.
+    cli: Mutex<CliProcess>,
     /// Set before what the CLI said has all been read.
     gone: AtomicBool,
     requested: watch::Sender<bool>,
@@ -27,9 +27,9 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    pub(crate) fn new(pid: u32, pid_file: Option<PathBuf>, output: mpsc::Sender<AgentOutput>) -> Run {
+    pub(crate) fn new(record: ProcessRecord, pid_file: Option<PathBuf>, output: mpsc::Sender<AgentOutput>) -> Run {
         Run {
-            pid: AtomicU32::new(pid),
+            cli: Mutex::new(CliProcess { record, number: 1 }),
             gone: AtomicBool::new(false),
             requested: watch::channel(false).0,
             exited: watch::channel(false).0,
@@ -44,17 +44,24 @@ impl Run {
     }
 
     pub(crate) fn pid(&self) -> u32 {
-        self.pid.load(Ordering::SeqCst)
+        self.cli.lock().record.pid
     }
 
-    /// Called once the CLI before `pid` has exited.
-    pub(crate) fn replaced(&self, pid: u32) {
-        self.pid.store(pid, Ordering::SeqCst);
+    pub(crate) fn cli(&self) -> Option<CliProcess> {
+        let cli = self.cli.lock();
+        (cli.record.pid != 0).then(|| cli.clone())
+    }
+
+    /// Called once the previous CLI has exited.
+    pub(crate) fn replaced(&self, record: ProcessRecord) {
+        let mut cli = self.cli.lock();
+        cli.number += 1;
+        cli.record = record;
     }
 
     /// Forgets the pid, so nothing signals the reaped CLI's pid from now on.
     pub(crate) fn reaped(&self) {
-        self.pid.store(0, Ordering::SeqCst);
+        self.cli.lock().record.pid = 0;
     }
 
     pub(crate) fn is_gone(&self) -> bool {
@@ -151,7 +158,7 @@ mod tests {
     fn a_runs_span_is_the_one_it_was_launched_in_wherever_its_asked_for() {
         let logs = telemetry::testing::Logs::capture();
         let launched = error_span!("agent", session_id = "s");
-        let run = launched.in_scope(|| Run::new(1, None, mpsc::channel(1).0));
+        let run = launched.in_scope(|| Run::new(ProcessRecord::capture(std::process::id()), None, mpsc::channel(1).0));
 
         error_span!("another", session_id = "another").in_scope(|| {
             run.span().in_scope(|| warn!(name: "a.run", "A task of the run's"));
@@ -166,8 +173,11 @@ mod tests {
         let record = dir.path().join("run.pid");
         std::fs::write(&record, "1").unwrap();
         let (output, mut said) = mpsc::channel(8);
-        let run = Run::new(1, Some(record.clone()), output);
+        let run = Run::new(ProcessRecord::capture(std::process::id()), Some(record.clone()), output);
 
+        run.reaped();
+        assert!(run.cli().is_none());
+        assert_eq!(run.pid(), 0);
         run.exit(Some(0), None, vec!["bye".into()], true).await;
         run.event(EventBody::AgentState { state: AgentRunState::Idle }, None).await;
         stop_group(|| panic!("a run that has exited was signalled"), run.exited.subscribe()).await;
@@ -194,7 +204,7 @@ mod tests {
         let environment = process::testing::WholeEnvironment::for_a_test(dir.path()).given();
         let mut child = crate::starting::start(&mut command, sh, dir.path(), &environment).unwrap();
         let (output, mut said) = mpsc::channel(8);
-        let run = std::sync::Arc::new(Run::new(child.id().unwrap(), None, output));
+        let run = std::sync::Arc::new(Run::new(ProcessRecord::capture(child.id().unwrap()), None, output));
         tokio::spawn({
             let run = run.clone();
             async move {

@@ -14,6 +14,7 @@ pub(super) fn config(dir: &Path) -> Config {
     std::fs::create_dir_all(dir.join("state")).unwrap();
     Config {
         build: Build::UNSTAMPED,
+        metrics: None,
         workspaces_root: dir.join("ws"),
         state_dir: dir.join("state"),
         clones_dir: dir.join("clones"),

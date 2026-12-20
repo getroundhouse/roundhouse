@@ -5,11 +5,15 @@ use crate::provider::machines::GithubCredentials;
 
 /// A hub from before ranges leaves out the oldest version, since it speaks only the newest.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "each offer in the worker greeting is independent")]
 pub struct Hello {
     pub protocol_version: u32,
     /// Offer in a hello, acceptance in the reply. Without both, everything stays on the first stream.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub streams: bool,
+    /// The hub accepts worker-initiated OTLP streams after admission.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub metrics_v1: bool,
     /// Goes at worker protocol 8. Version 6 peers negotiate durable retries in the JSON Hello.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub durable_retries_v1: bool,

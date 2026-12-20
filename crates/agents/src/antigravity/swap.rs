@@ -63,7 +63,7 @@ async fn spawn_swapped_child(
     let replacing = Arc::new(AtomicBool::new(false));
     let child_gone = Arc::new(AtomicBool::new(false));
     let (exited_tx, exited_rx) = watch::channel(false);
-    shared.run.replaced(launched.pid);
+    shared.run.replaced(launched.record);
     *shared.rpc_slot.lock() = rpc.clone();
     *shared.child.lock() = ChildSlot { replacing: replacing.clone(), exited: exited_rx };
     let span = shared.run.span();

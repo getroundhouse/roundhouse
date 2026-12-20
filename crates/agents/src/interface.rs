@@ -2,6 +2,14 @@ use async_trait::async_trait;
 
 use crate::AgentError;
 
+/// A run can replace its CLI. The number identifies this lifetime within the run
+/// without sending the OS start token, which can include a machine's boot ID.
+#[derive(Clone)]
+pub struct CliProcess {
+    pub record: process::ProcessRecord,
+    pub number: u32,
+}
+
 #[async_trait]
 pub trait AgentProcess: Send + Sync {
     fn capabilities(&self) -> protocol::capability::Capabilities;
@@ -18,7 +26,11 @@ pub trait AgentProcess: Send + Sync {
     }
     /// The pid of the CLI, which leads its process group, or 0 once it has been reaped, since that pid may be another
     /// process's by then.
-    fn pid(&self) -> u32;
+    fn pid(&self) -> u32 {
+        self.cli().map_or(0, |cli| cli.record.pid)
+    }
+    /// Snapshot the launch record before measuring on another thread. Absent between CLIs and after exit.
+    fn cli(&self) -> Option<CliProcess>;
     /// The process has exited, or can't be reached. A new prompt needs a new process, even though
     /// its last output may still be on the way.
     fn is_gone(&self) -> bool;
