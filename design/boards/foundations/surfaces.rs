@@ -20,7 +20,7 @@ fn samples(_: Reach) -> Part {
     stack().width(300).align(Align::Start).gap(Space::Medium).of([
         frame(
             "prompt",
-            transcript::on_boards::quiet_prompt("Could you keep the filters next to search when the window gets narrower?"),
+            client_transcript::on_boards::quiet_prompt("Could you keep the filters next to search when the window gets narrower?"),
         ),
         frame(
             "panel",
@@ -36,7 +36,7 @@ fn choices(_: Combination) -> Part {
 }
 
 fn request(_: Reach) -> Part {
-    stack().width(320).of([frame("plan", transcript::on_boards::entry(transcript::on_boards::Entry::Plan))])
+    stack().width(320).of([frame("plan", client_transcript::on_boards::entry(client_transcript::on_boards::Entry::Plan))])
 }
 
 fn meaning(_: Reach) -> Part {

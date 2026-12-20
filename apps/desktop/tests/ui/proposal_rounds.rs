@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use client_transcript::ProposalView;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use protocol::model::{
@@ -10,7 +11,6 @@ use protocol::worker::{Revise, Withdraw};
 use serde_json::json;
 use test_hub::TestHub;
 use test_hub::events::{mcp, mcp_said};
-use transcript::ProposalView;
 
 use crate::proposals::a_proposal;
 use crate::subagents::showing;

@@ -164,6 +164,16 @@ pub(super) fn question(title: &'static str, choices: Choices, window: &mut Windo
     card(vec![Form { title, choices, ..badge() }], 0, window, cx)
 }
 
+pub(super) fn unanswered(
+    title: &'static str,
+    choices: Choices,
+    several: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> TranscriptCard {
+    card(vec![Form { title, choices, several, recommended: &[0], picked: &[], ..badge() }], 0, window, cx)
+}
+
 fn card(forms: Vec<Form>, showing: usize, window: &mut Window, cx: &mut App) -> TranscriptCard {
     let writing = forms[showing].writing;
     let (items, answers): (Vec<_>, Vec<_>) = forms.into_iter().map(Form::sample).unzip();

@@ -38,7 +38,7 @@ fn chat(_: Reach) -> Part {
                 .heading(look::card_heading("Summary"))
                 .child("The settings now show the project name."),
         ),
-        frame("request", transcript::on_boards::entry(transcript::on_boards::Entry::Plan)),
+        frame("request", client_transcript::on_boards::entry(client_transcript::on_boards::Entry::Plan)),
     ])
 }
 

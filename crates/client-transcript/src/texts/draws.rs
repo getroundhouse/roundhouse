@@ -19,8 +19,8 @@ pub(crate) enum Draws {
 }
 
 pub(crate) struct Extensions {
-    plugins: MarkdownExtensions,
-    resolver: Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>,
+    pub(crate) plugins: MarkdownExtensions,
+    pub(crate) resolver: Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>,
 }
 
 impl Draws {

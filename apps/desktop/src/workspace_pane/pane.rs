@@ -4,6 +4,7 @@ use attaching::{Composed, Waiting};
 use client_core::records::InWorkspace;
 use client_core::tool_servers::ReloadRequest;
 use client_core::{Drafts, Hub, RecordsFeed, Round};
+use client_transcript::Transcript;
 use client_ui::references::References;
 use conversation::Conversations;
 use file_tab::FileTab;
@@ -11,7 +12,6 @@ use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Task, Window};
 use protocol::attachment::Attachment;
 use protocol::model::{AgentKind, Seq, Session, SessionId, TerminalId, Workspace, WorkspaceStatus};
 use reading::Reading;
-use transcript::Transcript;
 
 use super::{
     OfHub, attaching, closed, composer, conversing, dictating, file_tab, proposal_tab, queue, reading, subagent_tab,

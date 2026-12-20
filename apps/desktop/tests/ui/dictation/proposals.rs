@@ -1,9 +1,9 @@
+use client_transcript::ProposalView;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{SessionId, SessionStatus};
 use spec_screens::proposal_chats;
 use test_hub::TestHub;
-use transcript::ProposalView;
 
 use super::support::{hearing, hold_option_space, let_go, live, ready, say};
 use crate::subagents::showing;

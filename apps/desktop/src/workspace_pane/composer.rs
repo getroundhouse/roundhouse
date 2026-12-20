@@ -255,19 +255,19 @@ impl WorkspacePane {
     pub(super) fn composer_row(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Settle the links shown this frame, even when the queue and composer no longer show any.
         self.composer_references.links.drawing(cx);
-        let transcript::Headings { above, tray: goal } = self.goal_heading(window, cx).unwrap_or_default();
+        let client_transcript::Headings { above, tray: goal } = self.goal_heading(window, cx).unwrap_or_default();
         let sections = [goal, self.steps_section(window, cx), self.queue_card(window, cx)];
         let tray = client_ui::composer_tray(sections.into_iter().flatten().collect(), window, cx);
         let column = v_flex().w_full().children(above).children(tray);
-        let around = |inside: AnyElement| transcript::around_column(column.child(inside));
+        let around = |inside: AnyElement| client_transcript::around_column(column.child(inside));
         if let Some(question) = self.transcript().and_then(|t| t.read(cx).question().cloned()) {
             return around(question.into_any_element())
                 .flex_none()
                 .pb(look::Space::Large)
-                .pt(transcript::ABOVE_THE_COMPOSER);
+                .pt(client_transcript::ABOVE_THE_COMPOSER);
         }
         if let Some(bar) = self.conversation_bar(window, cx) {
-            return around(bar).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER);
+            return around(bar).flex_none().pb(look::Space::Large).pt(client_transcript::ABOVE_THE_COMPOSER);
         }
         let planning = self.planning();
         let (surface, border) = plan_mode::colors(planning, look::colors(cx).control_edge, cx);
@@ -284,7 +284,7 @@ impl WorkspacePane {
         let root = v_flex().region(Region::Composer).w_full().border(look::EDGE).border_color(border).bg(surface);
         let root = composer.surface(root, planning, cx);
         let body = composer.body(root, None, |bar, cx| self.bar(bar, window, cx), window, cx);
-        around(body.into_any_element()).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER)
+        around(body.into_any_element()).flex_none().pb(look::Space::Large).pt(client_transcript::ABOVE_THE_COMPOSER)
     }
 
     /// The main action is twice as far from the rest as they are from each other, so it stands apart.

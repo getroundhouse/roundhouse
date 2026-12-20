@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use client_core::hints::Around;
 use client_core::records::Changes;
+use client_transcript::{PROPOSAL_ICON, ProposalEvent, ProposalView};
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, Focusable as _, IntoElement as _, ParentElement as _, Styled,
@@ -14,7 +15,6 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, InRegion as _, Region};
 use protocol::model::{Proposal, ProposalId, SessionId};
-use transcript::{PROPOSAL_ICON, ProposalEvent, ProposalView};
 
 use super::band::Band;
 use super::{PaneEvent, Showing, WorkspacePane, tab};

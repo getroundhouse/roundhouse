@@ -15,4 +15,4 @@ pub(crate) use of_transcript::of_transcript;
 pub(crate) use prompt::prompt_links;
 #[cfg(test)]
 pub(crate) use reading::parsed_at;
-pub(crate) use reading::{Seen, local_links, named, reading, seen_in};
+pub(crate) use reading::{Local, Named, REFERENCE, Seen, local_links, named, reading, seen_in};

@@ -2297,7 +2297,7 @@ struct TableColumnWidths {
     mono_family: SharedString,
     inline_code: HighlightStyle,
     /// Maxima from ordinary text only. Custom cells may shrink after an update.
-    widths: Vec<f32>,
+    widths: Vec<MeasuredColumn>,
     custom_cells: Vec<(usize, usize)>,
 }
 
@@ -3849,26 +3849,37 @@ fn table_cell_padding_x(style: &TextViewStyle, rem_size: Pixels) -> f32 {
     let padding = &style.table_cell().padding;
     let side = |length: Option<DefiniteLength>| match length {
         Some(DefiniteLength::Absolute(length)) => f32::from(length.to_pixels(rem_size)),
-        _ => CELL_PAD_PX / 2.,
+        _ => f32::from(rems(0.75).to_pixels(rem_size)),
     };
     side(padding.left) + side(padding.right)
 }
 
-const CELL_PAD_PX: f32 = 24.0; // px_3 horizontal padding
+const CELL_PAD_PX: f32 = 24.0; // reference padding, adjusted for the rendered style and rem size
 const CELL_MIN_PX: f32 = 48.0;
 const CELL_BORDER_PX: f32 = 1.0; // border_r_1 drawn by every column but the last
 
-/// The max-content width of every table column: the widest cell line,
-/// shaped with the runs the cell renders with, plus the cell's padding and
-/// border. Never capped: a cap would clip overflowing text *and* leave it
-/// outside the scrollable width, making it unreachable.
+/// Both widths include the reference padding and the column divider.
+/// The minimum keeps fixed elements and short words intact.
+#[derive(Clone, Copy)]
+struct MeasuredColumn {
+    max_content: f32,
+    min_content: f32,
+}
+
+impl MeasuredColumn {
+    fn include(&mut self, max_content: f32, min_content: f32, divider: f32) {
+        self.max_content = self.max_content.max(max_content + CELL_PAD_PX + divider);
+        self.min_content = self.min_content.max(min_content + CELL_PAD_PX + divider);
+    }
+}
+
 fn measure_table_columns(
     table: &Table,
     col_count: usize,
     node_cx: &NodeContext,
     window: &mut Window,
     cx: &mut App,
-) -> Vec<f32> {
+) -> Vec<MeasuredColumn> {
     let text_styles = TableTextStyles::new(&node_cx.style, window);
     let rem_size = window.rem_size();
     let mono_family = cx.theme().tokens.typography.mono;
@@ -3907,22 +3918,45 @@ fn measure_table_columns(
     // Resource-backed cells must be measured again, even when their text is
     // unchanged. Keep callbacks outside the cache lock and do not retain their
     // widths: a loaded image or a plugin can get narrower as well as wider.
-    let mut col_w = measured.widths.clone();
+    let mut columns = measured.widths.clone();
     for &(row_ix, ix) in &measured.custom_cells {
         let cell = &table.children[row_ix].children[ix];
         let items = cell.children.inline_flow_items(None, &[], &[], node_cx, cx);
         let style = text_styles.row_refinement(row_ix).clone();
-        let width = window.with_text_style(Some(style), |window| {
-            super::inline_flow::intrinsic_width(&items, window, cx)
+        let (width, fixed) = window.with_text_style(Some(style), |window| {
+            super::inline_flow::intrinsic_widths(&items, window, cx)
         });
         let border = if ix + 1 < col_count {
             CELL_BORDER_PX
         } else {
             0.
         };
-        col_w[ix] = col_w[ix].max(f32::from(width) + CELL_PAD_PX + border);
+        columns[ix].include(f32::from(width), f32::from(fixed), border);
     }
-    col_w
+    columns
+}
+
+/// Read the word widths from the same glyphs as the full line. This is a
+/// wrapping preference, not a hard constraint for long unspaced text.
+fn widest_table_word(text: &str, layout: &gpui::LineLayout) -> Pixels {
+    let mut widest = Pixels::ZERO;
+    let mut start = None;
+    for glyph in layout.runs.iter().flat_map(|run| run.glyphs.iter()) {
+        if text
+            .get(glyph.index..)
+            .is_some_and(|s| s.starts_with(char::is_whitespace))
+        {
+            if let Some(x) = start.take() {
+                widest = widest.max(glyph.position.x - x);
+            }
+        } else {
+            start.get_or_insert(glyph.position.x);
+        }
+    }
+    if let Some(x) = start {
+        widest = widest.max(layout.width - x);
+    }
+    widest
 }
 
 // The first measurement still visits all ordinary cells. This cache avoids
@@ -3934,8 +3968,16 @@ fn measure_table_text_columns(
     node_cx: &NodeContext,
     window: &mut Window,
     cx: &mut App,
-) -> (Vec<f32>, Vec<(usize, usize)>) {
-    let mut col_w = vec![CELL_MIN_PX; col_count];
+) -> (Vec<MeasuredColumn>, Vec<(usize, usize)>) {
+    // A long word can break. Don't let one force a whole column off screen.
+    const MAX_WORD_PX: f32 = 160.;
+    let mut col_w = vec![
+        MeasuredColumn {
+            max_content: CELL_MIN_PX,
+            min_content: 0.,
+        };
+        col_count
+    ];
     let mut custom_cells = Vec::new();
     for (row_ix, row) in table.children.iter().enumerate() {
         let text_style = text_styles.row(row_ix);
@@ -3956,6 +3998,7 @@ fn measure_table_text_columns(
             let text = cell.children.text();
             let highlights = cell.children.inline_highlights(node_cx, cx);
             let mut w = 0.0_f32;
+            let mut word = Pixels::ZERO;
             let mut line_start = 0;
             for line in text.split('\n') {
                 let start = line_start + (line.len() - line.trim_start().len());
@@ -3989,12 +4032,15 @@ fn measure_table_text_columns(
                         |range, highlight| (range, highlight.clone()),
                     );
                     let insets = code_insets(&highlights, font_size * scale, window.rem_size());
-                    line_w += insets.left + insets.right;
                     let runs = text_runs(range.len(), text_style, &highlights);
-                    line_w += window
-                        .text_system()
-                        .layout_line(&line[range], font_size * scale, &runs, None)
-                        .width;
+                    let text = &line[range];
+                    let layout =
+                        window
+                            .text_system()
+                            .layout_line(text, font_size * scale, &runs, None);
+                    let padding = insets.left + insets.right;
+                    line_w += padding + layout.width;
+                    word = word.max(padding + widest_table_word(text, &layout));
                 }
                 w = w.max(f32::from(line_w));
             }
@@ -4005,7 +4051,7 @@ fn measure_table_text_columns(
             } else {
                 0.
             };
-            *slot = slot.max(w + CELL_PAD_PX + border);
+            slot.include(w, f32::from(word).min(MAX_WORD_PX), border);
         }
     }
     (col_w, custom_cells)
@@ -4509,11 +4555,9 @@ impl BlockNode {
     ) -> impl IntoElement {
         // A scrolling column stops shrinking (and the table starts to scroll)
         // at a floor scaled to its content: roughly the width at which the
-        // text wraps to `CELL_WRAP_MAX_LINES` lines, clamped between the two
-        // bounds so moderate columns can still wrap meaningfully while one
-        // huge column cannot push the scroll threshold arbitrarily high.
+        // text wraps to `CELL_WRAP_MAX_LINES` lines. Let short phrases wrap
+        // down to the usual text minimum and cap the estimate for long prose.
         const CELL_WRAP_MAX_LINES: f32 = 2.0;
-        const CELL_WRAP_MIN_PX: f32 = 160.0;
         const CELL_WRAP_MAX_PX: f32 = 480.0;
         const TABLE_BORDER_PX: f32 = 2.0; // the frame's border_1, left + right
 
@@ -4544,13 +4588,16 @@ impl BlockNode {
         let columns: Vec<TableColumn> = col_w
             .iter()
             .enumerate()
-            .map(|(ix, &w)| {
-                let w = w + padding_delta;
+            .map(|(ix, column)| {
+                let w = column.max_content + padding_delta;
                 let floor = if scroll && nowrap {
                     w
                 } else if scroll {
+                    // Scrolling cannot reveal an element clipped inside its cell.
                     (w / CELL_WRAP_MAX_LINES)
-                        .clamp(CELL_WRAP_MIN_PX, CELL_WRAP_MAX_PX)
+                        .min(CELL_WRAP_MAX_PX)
+                        .max(wrap_min_px)
+                        .max(column.min_content + padding_delta)
                         .min(w)
                 } else {
                     w.min(wrap_min_px)
@@ -6197,8 +6244,16 @@ mod tests {
                 let measured = measure_table_columns(&table, 1, &node_cx, window, cx)[0];
                 let current = cached_column_widths(&table);
                 assert_eq!(
-                    measured,
-                    current.widths[0].max(expected as f32 + CELL_PAD_PX)
+                    measured.max_content,
+                    current.widths[0]
+                        .max_content
+                        .max(expected as f32 + CELL_PAD_PX)
+                );
+                assert_eq!(
+                    measured.min_content,
+                    current.widths[0]
+                        .min_content
+                        .max(expected as f32 + CELL_PAD_PX)
                 );
                 assert_eq!(current.custom_cells, vec![(1, 0)]);
                 if let Some(cached) = cached.replace(current.clone()) {
@@ -6206,6 +6261,19 @@ mod tests {
                 }
             }
         });
+    }
+
+    fn max_content_widths(
+        table: &Table,
+        col_count: usize,
+        node_cx: &NodeContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Vec<f32> {
+        measure_table_columns(table, col_count, node_cx, window, cx)
+            .into_iter()
+            .map(|column| column.max_content)
+            .collect()
     }
 
     fn cached_column_widths(table: &Table) -> Arc<TableColumnWidths> {
@@ -6261,7 +6329,10 @@ mod tests {
                             unreachable!()
                         };
                         // Ten glyphs at the table's 14px size, plus 24px cell padding.
-                        assert_eq!(cached_column_widths(table).widths, vec![expected_width]);
+                        assert_eq!(
+                            cached_column_widths(table).widths[0].max_content,
+                            expected_width
+                        );
                     }
                 },
             );
@@ -6315,7 +6386,7 @@ mod tests {
                         unreachable!()
                     };
                     // The same as a blockquote with this text style.
-                    assert_eq!(cached_column_widths(table).widths, vec![199.]);
+                    assert_eq!(cached_column_widths(table).widths[0].max_content, 199.);
                 },
             );
         });
@@ -6333,7 +6404,7 @@ mod tests {
                 vec![plain_cell(&format!(" \t{long} \nshort\n ")), plain_cell("")],
                 vec![plain_cell("short")],
                 vec![],
-                vec![plain_cell(""), plain_cell("a\nabcdefghijklmnop")],
+                vec![plain_cell(""), plain_cell("a\na long timetable")],
             ],
             vec![],
         );
@@ -6349,9 +6420,8 @@ mod tests {
             };
             let cached =
                 window.with_text_style(Some(style.subtract(&Default::default())), |window| {
-                    let (widths, shaped) = record_shaped_lines(|| {
-                        measure_table_columns(&table, 2, &node_cx, window, cx)
-                    });
+                    let (widths, shaped) =
+                        record_shaped_lines(|| max_content_widths(&table, 2, &node_cx, window, cx));
                     assert_eq!(widths, vec![40960. + CELL_PAD_PX + CELL_BORDER_PX, 184.]);
                     assert!(shaped.iter().any(|line| line == &long));
                     assert_eq!(
@@ -6361,10 +6431,17 @@ mod tests {
                     assert!(uncached.column_widths_cache.0.lock().unwrap().is_none());
 
                     let cached = cached_column_widths(&table);
+                    // The long string can break. The phrase needs only the
+                    // width of "timetable", which fits on one line.
+                    assert_eq!(
+                        cached.widths[0].min_content,
+                        160. + CELL_PAD_PX + CELL_BORDER_PX
+                    );
+                    assert_eq!(cached.widths[1].min_content, 90. + CELL_PAD_PX);
                     let cloned = table.clone();
                     for same in [&table, &cloned] {
                         let (again, shaped) = record_shaped_lines(|| {
-                            measure_table_columns(same, 2, &node_cx, window, cx)
+                            max_content_widths(same, 2, &node_cx, window, cx)
                         });
                         assert_eq!(again, widths);
                         assert!(shaped.is_empty());
@@ -6373,14 +6450,13 @@ mod tests {
 
                     // A different column count changes which cells draw borders.
                     assert_eq!(
-                        measure_table_columns(&cloned, 3, &node_cx, window, cx),
+                        max_content_widths(&cloned, 3, &node_cx, window, cx),
                         vec![widths[0], widths[1] + CELL_BORDER_PX, CELL_MIN_PX]
                     );
                     assert!(!Arc::ptr_eq(&cached, &cached_column_widths(&cloned)));
                     assert!(Arc::ptr_eq(&cached, &cached_column_widths(&table)));
                     assert!(
-                        measure_table_columns(&Table::default(), 0, &node_cx, window, cx)
-                            .is_empty()
+                        max_content_widths(&Table::default(), 0, &node_cx, window, cx).is_empty()
                     );
                     cached
                 });
@@ -6393,7 +6469,7 @@ mod tests {
             window.with_text_style(
                 Some(cached.text_styles.body.subtract(&Default::default())),
                 |window| {
-                    measure_table_columns(&table, 2, &node_cx, window, cx);
+                    max_content_widths(&table, 2, &node_cx, window, cx);
                     assert!(!Arc::ptr_eq(&cached, &cached_column_widths(&table)));
                 },
             );
@@ -6459,7 +6535,7 @@ mod tests {
                     ..Default::default()
                 };
                 window.with_text_style(Some(style.subtract(&Default::default())), |window| {
-                    let widths = measure_table_columns(&table, 2, &node_cx, window, cx);
+                    let widths = max_content_widths(&table, 2, &node_cx, window, cx);
                     for (width, expected) in widths.iter().zip(expected) {
                         assert!((width - expected).abs() < 0.01, "{width} != {expected}");
                     }
@@ -6467,10 +6543,7 @@ mod tests {
                     if let Some(previous) = previous.replace(cached.clone()) {
                         assert!(!Arc::ptr_eq(&previous, &cached));
                     }
-                    assert_eq!(
-                        measure_table_columns(&table, 2, &node_cx, window, cx),
-                        widths
-                    );
+                    assert_eq!(max_content_widths(&table, 2, &node_cx, window, cx), widths);
                     assert!(Arc::ptr_eq(&cached, &cached_column_widths(&table)));
                 });
             }
@@ -6502,7 +6575,7 @@ mod tests {
                     };
                     assert!(table.column_widths_cache.0.lock().unwrap().is_none());
                     assert_eq!(
-                        measure_table_columns(table, 1, &node_cx, window, cx),
+                        max_content_widths(table, 1, &node_cx, window, cx),
                         vec![expected]
                     );
                     let cached = cached_column_widths(table);
@@ -6549,7 +6622,7 @@ mod tests {
             cx.set_global(theme);
             let font_size = window.text_style().font_size.to_pixels(window.rem_size());
             (
-                measure_table_columns(&table, 1, &node_cx, window, cx),
+                max_content_widths(&table, 1, &node_cx, window, cx),
                 font_size,
             )
         });
@@ -6607,7 +6680,7 @@ mod tests {
             };
             window.with_text_style(Some(style.subtract(&Default::default())), |window| {
                 assert_eq!(
-                    measure_table_columns(&table, 1, &node_cx, window, cx),
+                    max_content_widths(&table, 1, &node_cx, window, cx),
                     vec![100. + CELL_PAD_PX]
                 );
             });

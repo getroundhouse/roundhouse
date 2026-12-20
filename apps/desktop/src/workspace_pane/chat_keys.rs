@@ -1,8 +1,8 @@
 //! Page Up and Page Down scroll the chat from the composer, or a question in its place, which have little use for
 //! them, so the chat can be read back while a prompt is written.
 
+use client_transcript::{StepBack, StepOn, Steps as _, Transcript, Way};
 use gpui_kit::{Context, Div, InteractiveElement as _, Window};
-use transcript::{StepBack, StepOn, Steps as _, Transcript, Way};
 
 use super::WorkspacePane;
 use crate::{BackToComposer, ChatPageDown, ChatPageUp};

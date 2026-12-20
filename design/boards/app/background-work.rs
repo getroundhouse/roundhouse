@@ -1,6 +1,6 @@
 // Work under the timer at the end of a chat.
 use board::prelude::*;
-use transcript::on_boards::Background;
+use client_transcript::on_boards::Background;
 
 fn chat(id: &'static str, width: u16, sample: Background) -> Part {
     stack()
@@ -8,7 +8,7 @@ fn chat(id: &'static str, width: u16, sample: Background) -> Part {
         .pad_x(Space::Small)
         .fill(Color::pane())
         .ink(Color::text())
-        .of([frame(id, transcript::on_boards::background(sample))])
+        .of([frame(id, client_transcript::on_boards::background(sample))])
 }
 
 fn examples(width: u16) -> Part {

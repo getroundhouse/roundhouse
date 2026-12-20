@@ -31,7 +31,7 @@ const KIT_INPUT: KitPart = KitPart {
     allowed: &[
         ("crates/look/src/fields/", "the component library's field, which holds the kit's input"),
         (
-            "crates/transcript/src/questions/panel/options.rs",
+            "crates/client-transcript/src/questions/panel/options.rs",
             "a secret answer is masked and lines up with the question's options",
         ),
     ],
@@ -113,7 +113,7 @@ const KIT_BUTTON_ALLOWED: &[(&str, &str)] = &[
     ),
     ("apps/desktop/src/workspace_pane/closed.rs", "closed chats, lit by its icon rather than a fill under the pointer"),
     (
-        "crates/transcript/src/list/transcript_list.rs",
+        "crates/client-transcript/src/list/transcript_list.rs",
         "the button back to a chat's end, edged over the chat's text, which keeps its look as it fades out",
     ),
 ];

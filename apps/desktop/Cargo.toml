@@ -23,7 +23,7 @@ testing = [
     "dictation/testing",
     "dictation-ui/testing",
     "image-view/testing",
-    "transcript/testing",
+    "client-transcript/testing",
 ]
 
 [dependencies]
@@ -37,7 +37,7 @@ device-key.workspace = true
 local-hub.workspace = true
 telemetry.workspace = true
 private-files.workspace = true
-transcript.workspace = true
+client-transcript.workspace = true
 client-ui.workspace = true
 # What an MP4 or a QuickTime file says of its video, which the file tab shows, and the system's player plays.
 video.workspace = true
@@ -132,7 +132,7 @@ telemetry = { workspace = true, features = ["testing"] }
 look = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 protocol = { workspace = true, features = ["testing"] }
-transcript = { workspace = true, features = ["testing"] }
+client-transcript = { workspace = true, features = ["testing"] }
 update-feed = { workspace = true, features = ["testing"] }
 worker = { workspace = true, features = ["testing"] }
 terminal-view = { workspace = true, features = ["testing"] }

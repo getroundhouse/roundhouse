@@ -187,7 +187,8 @@ fn answer_line(
     muted: Hsla,
     window: &Window,
 ) -> impl IntoElement {
-    let transcript::ProposalResponseLine { verb, title, said } = transcript::proposal_response_line(proposal, revision);
+    let client_transcript::ProposalResponseLine { verb, title, said } =
+        client_transcript::proposal_response_line(proposal, revision);
     let title = title.map(|title| look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title));
     h_flex()
         .flex_1()
@@ -196,7 +197,10 @@ fn answer_line(
         .items_center()
         .typeset(look::Type::Body, window)
         .child(
-            Icon::new(transcript::PROPOSAL_ICON).sized(look::IconSize::Regular, window).flex_none().text_color(muted),
+            Icon::new(client_transcript::PROPOSAL_ICON)
+                .sized(look::IconSize::Regular, window)
+                .flex_none()
+                .text_color(muted),
         )
         .child(div().flex_none().text_color(text).child(verb))
         .children(title)
@@ -232,7 +236,7 @@ fn news_line(
         .items_center()
         .typeset(look::Type::Body, window)
         .child(
-            Icon::new(transcript::follow_news_icon(news))
+            Icon::new(client_transcript::follow_news_icon(news))
                 .sized(look::IconSize::Regular, window)
                 .flex_none()
                 .text_color(muted),
@@ -253,7 +257,10 @@ fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla, windo
         .items_center()
         .typeset(look::Type::Body, window)
         .child(
-            Icon::new(transcript::COMPACTION_ICON).sized(look::IconSize::Regular, window).flex_none().text_color(muted),
+            Icon::new(client_transcript::COMPACTION_ICON)
+                .sized(look::IconSize::Regular, window)
+                .flex_none()
+                .text_color(muted),
         )
         .child(div().flex_none().text_color(text).child("Compact"))
         .children(keeping.map(|keeping| div().min_w_0().truncate().text_color(muted).child(keeping)))

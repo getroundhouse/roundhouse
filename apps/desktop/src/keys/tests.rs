@@ -29,7 +29,7 @@ fn the_reference_reads_the_registered_hub_order_aliases_and_terminal_exceptions(
         }
         let word = gpui_kit::component::input::SelectToPreviousWordStart;
         assert_eq!(
-            shortcuts(&word, Some(transcript::KEY_CONTEXT), cx),
+            shortcuts(&word, Some(client_transcript::KEY_CONTEXT), cx),
             [if mac { "alt-shift-left" } else { "ctrl-shift-left" }]
         );
         assert_eq!(shortcuts(&super::SEND, None, cx), ["enter"]);

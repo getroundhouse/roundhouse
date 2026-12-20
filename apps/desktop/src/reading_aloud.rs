@@ -3,11 +3,11 @@
 //! and the message is read once it's ready. Nothing is told to the hub, so the chat doesn't change.
 
 use client_core::conversation::{Part, Readiness};
+use client_transcript::{ReadAloud, TurnToRead};
 use conversation::{Aloud, Conversations};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::{Anchor, AnyElement, App, Entity, Global, IntoElement, SharedString, Subscription, WeakEntity};
 use look::Region;
-use transcript::{ReadAloud, TurnToRead};
 
 use crate::workspace_pane::{CardIds, SetUpCard};
 

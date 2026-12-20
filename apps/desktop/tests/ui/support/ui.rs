@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use client_transcript::Transcript;
 use desktop::app::{AppView, BuildLine, HubSource, Linking};
 use desktop::checkout::Checkout;
 use desktop::workspace_pane::WorkspacePane;
@@ -13,7 +14,6 @@ use gpui_kit::{
 use protocol::capability::approvals::ApprovalMode;
 use protocol::model::Seq;
 use tempfile::TempDir;
-use transcript::Transcript;
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 

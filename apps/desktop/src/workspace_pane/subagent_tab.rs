@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use client_core::records::{Snapshot, subagent_named};
+use client_transcript::{Transcript, TranscriptEvent, shown_kind, subagent_standing};
 use gpui_kit::component::{Icon, IconName, v_flex};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement as _,
@@ -11,7 +12,6 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Typeset as _};
 use protocol::model::{SessionId, Subagent, SubagentId};
-use transcript::{Transcript, TranscriptEvent, shown_kind, subagent_standing};
 
 use super::band::Band;
 use super::{PaneEvent, Showing, WorkspacePane, tab};

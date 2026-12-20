@@ -2,7 +2,7 @@
 // The Started row belongs to Agents working together.
 
 use board::prelude::*;
-use transcript::on_boards::Background;
+use client_transcript::on_boards::Background;
 
 fn both(draw: fn(Combination, Width) -> Part) -> Part {
     across().align(Align::Start).gap(Space::XXLarge).of([
@@ -33,7 +33,7 @@ fn reply(words: &str) -> Part {
 fn started() -> Part {
     frame(
         "started",
-        transcript::call_line("started", Lucide::AppWindow, "Started")
+        client_transcript::call_line("started", Lucide::AppWindow, "Started")
             .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "lisbon").doing(Signal::SettingUp, Work::NoPr))
             .summary("Fix the JSON parser so it accepts an empty array. Add a regression test."),
     )
@@ -42,14 +42,14 @@ fn started() -> Part {
 fn progress(id: &'static str, name: &'static str, mark: Signal, status: &'static str) -> Part {
     frame(
         id,
-        transcript::follow_line(id, status).chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, name).doing(mark, Work::NoPr)),
+        client_transcript::follow_line(id, status).chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, name).doing(mark, Work::NoPr)),
     )
 }
 
 fn sent() -> Part {
     frame(
         "sent",
-        transcript::call_line("sent", Lucide::MessagesSquare, "Prompt sent")
+        client_transcript::call_line("sent", Lucide::MessagesSquare, "Prompt sent")
             .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Fix JSON parsing").doing(Signal::Working, Work::NoPr))
             .opens(false),
     )
@@ -71,7 +71,7 @@ fn handoff(_: Combination, width: Width) -> Part {
             pane(width).id("receiving").of([
                 frame(
                     "from",
-                    transcript::on_boards::from_a_chat(
+                    client_transcript::on_boards::from_a_chat(
                         look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Parser cleanup").doing(Signal::Background, Work::NoPr),
                         "Fix the JSON parser so it accepts an empty array. Add a regression test.",
                     ),
@@ -115,11 +115,11 @@ fn several(_: Combination, width: Width) -> Part {
     stack().id("many").gap(Space::XLarge).of([
         example(
             "Four starts and a pull request",
-            pane(width).of([frame("group", transcript::on_boards::background(Background::Starts))]),
+            pane(width).of([frame("group", client_transcript::on_boards::background(Background::Starts))]),
         ),
         example(
             "The same group opened",
-            pane(width).of([frame("open-group", transcript::on_boards::background(Background::StartsOpen))]),
+            pane(width).of([frame("open-group", client_transcript::on_boards::background(Background::StartsOpen))]),
         ),
     ])
 }
@@ -127,7 +127,7 @@ fn several(_: Combination, width: Width) -> Part {
 fn warning(id: &'static str, reason: &'static str) -> Part {
     frame(
         id,
-        transcript::call_line(id, Lucide::MessagesSquare, "Prompt sent")
+        client_transcript::call_line(id, Lucide::MessagesSquare, "Prompt sent")
             .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Fix JSON parsing").doing(Signal::Working, Work::NoPr))
             .set_apart(reason)
             .opens(false),
@@ -143,7 +143,7 @@ fn delivered(_: Combination, width: Width) -> Part {
 fn dropped(id: &'static str, chat: &'static str, why: &'static str) -> Part {
     frame(
         id,
-        transcript::call_line(id, Lucide::MessagesSquare, "Prompt not sent")
+        client_transcript::call_line(id, Lucide::MessagesSquare, "Prompt not sent")
             .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, chat).doing(Signal::Idle, Work::NoPr))
             .set_apart(why)
             .opens(false),
@@ -161,7 +161,7 @@ fn no_prompt(_: Combination, width: Width) -> Part {
                 dropped("archived", "Untitled", "workspace archived"),
                 frame(
                     "settings",
-                    transcript::call_line("settings", Lucide::MessagesSquare, "Prompt not sent")
+                    client_transcript::call_line("settings", Lucide::MessagesSquare, "Prompt not sent")
                         .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Untitled").doing(Signal::Idle, Work::NoPr))
                         .summary("The requested model is unavailable.")
                         .opens(false),
@@ -173,14 +173,14 @@ fn no_prompt(_: Combination, width: Width) -> Part {
             pane(width).id("no-chat").of([
                 frame(
                     "archived-early",
-                    transcript::call_line("archived-early", Lucide::AppWindow, "Prompt not sent")
+                    client_transcript::call_line("archived-early", Lucide::AppWindow, "Prompt not sent")
                         .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "lisbon").doing(Signal::Idle, Work::NoPr))
                         .set_apart("workspace archived")
                         .opens(false),
                 ),
                 frame(
                     "no-start",
-                    transcript::call_line("no-start", Lucide::AppWindow, "Chat not started")
+                    client_transcript::call_line("no-start", Lucide::AppWindow, "Chat not started")
                         .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "lisbon").doing(Signal::Idle, Work::NoPr))
                         .summary("Couldn’t save the chat.")
                         .opens(false),
@@ -197,13 +197,13 @@ fn gone(_: Combination, width: Width) -> Part {
             pane(width).id("not-made").of([
                 frame(
                     "plain",
-                    transcript::call_line("plain", Lucide::Plug, "Start workspace")
+                    client_transcript::call_line("plain", Lucide::Plug, "Start workspace")
                         .chip(look::chip(ChipKind::Server, ChipSize::Regular, "roundhouse"))
                         .code("Fix the JSON parser so it accepts an empty array. Add a regression test."),
                 ),
                 frame(
                     "base",
-                    transcript::call_line("base", Lucide::AppWindow, "Couldn’t create")
+                    client_transcript::call_line("base", Lucide::AppWindow, "Couldn’t create")
                         .chip(look::unresolved_chip(ChipSize::Regular, "lisbon"))
                         .summary("Branch parser-fixes was not found.")
                         .opens(false),
@@ -214,7 +214,7 @@ fn gone(_: Combination, width: Width) -> Part {
             "The hub restarted during creation",
             pane(width).of([frame(
                 "restart",
-                transcript::call_line("restart", Lucide::AppWindow, "Couldn’t create")
+                client_transcript::call_line("restart", Lucide::AppWindow, "Couldn’t create")
                     .chip(look::unresolved_chip(ChipSize::Regular, "lisbon"))
                     .set_apart("hub restarted")
                     .opens(false),
@@ -227,7 +227,7 @@ fn stopped(_: Combination, width: Width) -> Part {
     pane(width).id("stopped").of([
         frame(
             "stop",
-            transcript::call_line("stop", Lucide::BellOff, "Stopped following")
+            client_transcript::call_line("stop", Lucide::BellOff, "Stopped following")
                 .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "lisbon").doing(Signal::SettingUp, Work::NoPr))
                 .set_apart("by you")
                 .opens(false),
@@ -238,19 +238,19 @@ fn stopped(_: Combination, width: Width) -> Part {
 
 fn unknown(_: Combination, width: Width) -> Part {
     stack().id("fallback").gap(Space::XLarge).of([
-        example("While following", pane(width).of([frame("unknown-kind", transcript::follow_line("unknown-kind", ""))])),
+        example("While following", pane(width).of([frame("unknown-kind", client_transcript::follow_line("unknown-kind", ""))])),
         example(
             "Only the reason is unfamiliar",
             pane(width).of([
                 frame(
                     "unknown-drop",
-                    transcript::call_line("unknown-drop", Lucide::MessagesSquare, "Prompt not sent")
+                    client_transcript::call_line("unknown-drop", Lucide::MessagesSquare, "Prompt not sent")
                         .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "Fix JSON parsing").doing(Signal::Idle, Work::NoPr))
                         .opens(false),
                 ),
                 frame(
                     "unknown-before-chat",
-                    transcript::call_line("unknown-before-chat", Lucide::AppWindow, "Prompt not sent")
+                    client_transcript::call_line("unknown-before-chat", Lucide::AppWindow, "Prompt not sent")
                         .chip(look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, "lisbon").doing(Signal::Idle, Work::NoPr))
                         .opens(false),
                 ),
@@ -258,7 +258,7 @@ fn unknown(_: Combination, width: Width) -> Part {
         ),
         example(
             "When the hub reports an unfamiliar event",
-            pane(width).of([frame("unknown-news", transcript::call_line("unknown-news", Lucide::Bell, "The workspace moved.").opens(false))]),
+            pane(width).of([frame("unknown-news", client_transcript::call_line("unknown-news", Lucide::Bell, "The workspace moved.").opens(false))]),
         ),
     ])
 }

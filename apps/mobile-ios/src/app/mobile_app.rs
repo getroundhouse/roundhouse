@@ -299,7 +299,7 @@ impl MobileApp {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub fn transcript(&self, cx: &App) -> Option<Entity<transcript::Transcript>> {
+    pub fn transcript(&self, cx: &App) -> Option<Entity<client_transcript::Transcript>> {
         self.open.chat.as_ref().and_then(|open| open.chat.read(cx).transcript())
     }
 
@@ -325,7 +325,7 @@ impl MobileApp {
     }
 
     #[cfg(feature = "testing")]
-    pub fn subagent_transcript(&self, cx: &App) -> Option<Entity<transcript::Transcript>> {
+    pub fn subagent_transcript(&self, cx: &App) -> Option<Entity<client_transcript::Transcript>> {
         self.open.chat.as_ref().and_then(|open| open.chat.read(cx).subagent_transcript())
     }
 }

@@ -9,7 +9,7 @@ use protocol::model::{IssueNumber, ReferenceAsk};
 
 use super::addresses::addressed;
 
-pub(super) const REFERENCE: &str = "reference";
+pub(crate) const REFERENCE: &str = "reference";
 
 /// Repository in lower case, since GitHub's names ignore case.
 pub(crate) type Seen = (String, IssueNumber);
@@ -19,16 +19,16 @@ pub(crate) fn named(node: &InlineNode) -> bool {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct Local {
-    pub(super) link: Option<Link>,
+pub(crate) struct Local {
+    pub(crate) link: Option<Link>,
     pub(super) at: usize,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct Named {
-    pub(super) ask: ReferenceAsk,
+pub(crate) struct Named {
+    pub(crate) ask: ReferenceAsk,
     /// Whether it's the first mention, which shows its title.
-    pub(super) first: bool,
+    pub(crate) first: bool,
     /// In the whole text, so repeat mentions in incrementally parsed blocks never share an ID.
     pub(super) at: usize,
 }

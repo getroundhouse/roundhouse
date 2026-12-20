@@ -1,5 +1,6 @@
 //! How the app looks, everywhere it's drawn: the foundations, and the components screens are built from. It's a
-//! separate crate since the apps and `transcript` both draw with it, and `transcript` can't depend on an app.
+//! separate crate since the apps and `client-transcript` both draw with it, and `client-transcript` can't depend on an
+//! app.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

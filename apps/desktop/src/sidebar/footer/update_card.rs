@@ -2,13 +2,14 @@ use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement, RenderOnce, Stateful,
-    Styled as _, TestSupportExt as _, Window, div,
+    AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement, RenderOnce, Role, Stateful,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{AppIconSize, AppIconStyle, Hand as _, Typeset as _};
 
 use super::update_details::{Details, Shown};
 use crate::app::{AppView, BuildLine, UpdateQuestion, UpdateTarget, Updating};
+use crate::waiting_line::waiting_line;
 
 /// When installing would lose what's typed, the card asks first, as its title, in place of its button. Finishing an
 /// update now stops agents, so that's a quiet button, and a dialog asks first.
@@ -93,10 +94,23 @@ fn ready_card(
     let title = question.map_or("Update ready", UpdateQuestion::title);
     let version = h_flex().gap(look::Space::XSmall).child(format!("Roundhouse {next} ·")).child(whats_new(window, cx));
     let about = card_text(title, version, window, cx);
+    let size = look::ControlSize::Regular;
     let action = if let Some(question) = question {
         asking(question, "Keep working", "Restart", AppView::restart_to_update_anyway, window, cx)
+    } else if let Some(progress) = app.restart_progress() {
+        waiting_line(progress, cx)
+            .id("preparing-restart")
+            .role(Role::Status)
+            .aria_label(progress)
+            .h(size.height(window))
+            .w_full()
+            .justify_center()
+            .typeset(size.text(), window)
+            .text_color(look::colors(cx).text)
+            .test_support()
+            .into_any_element()
     } else {
-        app.restart_button("restart-to-update", look::ControlSize::Regular, cx).full_width().into_any_element()
+        app.restart_button("restart-to-update", size, cx).full_width().into_any_element()
     };
     (about, Some(action))
 }

@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use std::time::Duration;
+
 use desktop::app::Quitting;
 use desktop::last_input::last_input_was;
 use gpui_kit::{App, TestAppContext};
@@ -63,4 +65,34 @@ fn native_shutdown_waits_for_the_file_save_with_an_activity_report_pending(cx: &
     assert_eq!(idle.held(), 1);
     assert!(commands.finished().try_recv().is_ok(), "the native quit hook timed out waiting for activity");
     release.join().unwrap();
+}
+
+#[gpui_kit::test]
+fn restart_progress_replaces_the_button_after_half_a_second_and_failure_brings_it_back(cx: &mut TestAppContext) {
+    let mut e = editing(cx, &numbered(3));
+    let save = e.hub.wire().hold(|request| matches!(request, ClientRequest::WorkspaceFilePatch(_)));
+    e.type_at_the_end_of(2, "x");
+    let ui = &mut e.ui;
+    ui.cx.update(|cx| desktop::updates::show_ready("9.9.9", cx));
+    let card = ui.bounds("update-card");
+    let button = ui.bounds("restart-to-update");
+
+    ui.click("restart-to-update");
+    ui.wait("the file save to reach the hub", |_| save.held() == 1);
+    ui.cx.executor().advance_clock(Duration::from_millis(499));
+    assert_eq!(ui.label("restart-to-update").as_deref(), Some("Restart to update"));
+    assert!(!ui.has("preparing-restart"));
+    ui.click_at(button.center());
+    ui.cx.executor().advance_clock(Duration::from_millis(1));
+
+    assert!(!ui.has("restart-to-update"));
+    assert_eq!(ui.label("preparing-restart").as_deref(), Some("Preparing to restart"));
+    assert_eq!(ui.bounds("preparing-restart"), button);
+    assert_eq!(ui.bounds("update-card"), card);
+    assert!(ui.has("update-details"));
+
+    save.let_go();
+    ui.wait("the stand-in updater to fail", |ui| ui.has("update-problem"));
+    assert!(!ui.has("preparing-restart"));
+    assert_eq!(ui.label("restart-to-update").as_deref(), Some("Restart to update"));
 }
