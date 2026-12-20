@@ -2,11 +2,18 @@
 //! is one all the others may depend on, and `protocol` has no IO.
 
 #![warn(clippy::wildcard_enum_match_arm)]
+#![cfg_attr(
+    all(windows, any(test, feature = "async-child")),
+    expect(unstable_features, reason = "Assign the job at creation without suspending and finding the child's thread"),
+    feature(windows_process_extensions_raw_attribute)
+)]
 
 mod busy;
 mod copying;
 mod environment;
 mod group;
+#[cfg(any(test, feature = "async-child"))]
+mod group_child;
 mod guard;
 mod os_user;
 mod piped;
@@ -34,6 +41,10 @@ pub use environment::{Environment, TakesEnvironment, runs as is_executable};
 #[cfg(unix)]
 pub use group::group_running;
 pub use group::{Detached, STARTS_IN_A_SESSION, Signal, exec_in_session, own_group, signal_group};
+#[cfg(all(windows, any(test, feature = "async-child")))]
+pub use group_child::Job;
+#[cfg(any(test, feature = "async-child"))]
+pub use group_child::{GroupChild, spawn_group};
 pub use guard::GroupGuard;
 pub use os_user::{HomeAndShell, home_and_shell};
 #[cfg(unix)]

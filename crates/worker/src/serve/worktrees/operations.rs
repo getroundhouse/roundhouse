@@ -134,6 +134,10 @@ pub(in super::super) async fn remove(state: &State, asked: RemoveWorkspace) -> R
     if let Some(stopped) = watching {
         stopped.ended().await;
     }
+    // A terminal's working directory prevents Windows moving the worktree aside. A child
+    // worktree can be removed without closing the workspace's terminals.
+    let _terminals =
+        if cfg!(windows) && asked.own.is_none() { Some(state.terminals.pause_for_removal().await) } else { None };
     let repo = state.clones.repository(&asked.source);
     git::remove_workspace(&state.git_environment.current(), &repo, &asked, &state.config.deleter).await?;
     if asked.own.is_none() {

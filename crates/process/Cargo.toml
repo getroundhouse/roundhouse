@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
+async-child = ["dep:tokio"]
 # What tests of the crates that start processes share. `protocol` names the variable that says which process is the
 # test.
 testing = ["dep:protocol", "protocol/testing", "dep:tempfile", "dep:tokio"]
@@ -14,7 +15,7 @@ testing = ["dep:protocol", "protocol/testing", "dep:tempfile", "dep:tokio"]
 protocol = { workspace = true, optional = true }
 # For `testing::tmp_dir`.
 tempfile = { workspace = true, optional = true }
-# For the pace a test's hub or worker looks whether its test has gone.
+# For supervised children and the pace a test's hub or worker checks whether its test has gone.
 tokio = { workspace = true, optional = true }
 tracing.workspace = true
 
@@ -24,6 +25,7 @@ libc.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",

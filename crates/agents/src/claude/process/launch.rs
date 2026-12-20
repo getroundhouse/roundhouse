@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use process::Environment;
 use protocol::model::AgentLogin;
 use protocol::worker::AgentSpec;
-use tokio::process::{Child, Command};
+use tokio::process::Command;
 
 use super::Tap;
 use crate::starting::Launched;
@@ -124,7 +124,7 @@ pub(in crate::claude) fn start(
     cwd: &Path,
     login: Option<&AgentLogin>,
     environment: &Environment,
-) -> Result<Child, AgentError> {
+) -> Result<process::GroupChild, AgentError> {
     crate::claude::login::run_under(command, login);
     crate::starting::start(command, bin, cwd, environment)
 }

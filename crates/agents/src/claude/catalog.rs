@@ -11,7 +11,6 @@ use protocol::model::ModelName;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
-use tokio::process::Child;
 
 use super::login_check::{self, Output};
 use super::process::{resolve_binary, start};
@@ -112,7 +111,7 @@ fn open(options: &AgentOptions, cwd: &Path) -> Result<Launched, AgentError> {
     Launched::new("Claude", &bin, child, options.pid_file.as_deref())
 }
 
-async fn stop_and_reap(child: &mut Child, pid: u32, clean_eof: bool) {
+async fn stop_and_reap(child: &mut process::GroupChild, pid: u32, clean_eof: bool) {
     if clean_eof && tokio::time::timeout(EOF_GRACE, child.wait()).await.is_ok() {
         return;
     }

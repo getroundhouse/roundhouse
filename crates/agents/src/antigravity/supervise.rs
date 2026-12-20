@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tokio::process::{Child, ChildStderr, ChildStdout};
+use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::{mpsc, watch};
 use tracing::Instrument as _;
 
@@ -11,7 +11,7 @@ use crate::jsonrpc::Rpc;
 use crate::stdio;
 
 pub(super) struct ChildPipes {
-    pub(super) child: Child,
+    pub(super) child: process::GroupChild,
     pub(super) stdout: ChildStdout,
     pub(super) stderr: ChildStderr,
     pub(super) rpc: Arc<Rpc>,

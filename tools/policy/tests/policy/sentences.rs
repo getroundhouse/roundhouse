@@ -23,7 +23,6 @@ const LONG_SENTENCES: &[(&str, usize)] = &[
     ("docs/guide/guides/dictate-a-prompt.md", 1),
     ("docs/guide/guides/talk-with-the-agent.md", 1),
     ("docs/guide/guides/watch-context-and-limits.md", 1),
-    ("docs/guide/help/troubleshooting.md", 1),
     ("docs/guide/reference/chats/context-compacting-and-the-cache.md", 1),
     ("docs/guide/reference/chats/questions-and-approvals.md", 2),
     ("docs/guide/reference/chats/what-a-chat-shows.md", 5),

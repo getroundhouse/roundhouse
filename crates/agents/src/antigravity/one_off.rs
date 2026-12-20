@@ -116,7 +116,6 @@ async fn probe(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    process::own_group(command.as_std_mut());
     let mut child = crate::starting::start(&mut command, bin, cwd, &options.environment)?;
     let pid = child.id().unwrap_or_default();
     let guard = GroupGuard::new(pid, options.pid_file.clone());

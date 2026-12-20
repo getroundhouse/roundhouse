@@ -186,14 +186,26 @@ impl Terminals {
         wait_for(ended).await;
     }
 
+    /// Keep new shells out until the move finishes. A refused removal leaves the workspace open,
+    /// so unlike worker shutdown this must let terminals start again.
+    pub(crate) async fn pause_for_removal(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        let starting = self.starting.lock().await;
+        self.stop_running().await;
+        starting
+    }
+
     /// Lets no more start.
     pub(crate) async fn stop_all(&self) {
+        let _starting = self.starting.lock().await;
+        self.inner.lock().closed = true;
+        self.stop_running().await;
+    }
+
+    /// Called with the start lock held, so a shell already starting is stopped with the rest.
+    async fn stop_running(&self) {
         let mut stopping = Vec::new();
         {
-            // Once a shell starting has, so it's stopped with the rest.
-            let _starting = self.starting.lock().await;
-            let mut inner = self.inner.lock();
-            inner.closed = true;
+            let inner = self.inner.lock();
             for running in inner.running.values() {
                 let _ = running.to_shell.send(ToShell::Stop);
                 stopping.push(running.ended.clone());

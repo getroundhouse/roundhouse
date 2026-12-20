@@ -32,7 +32,7 @@ const ENDED_EXIT_CODE: u32 = 1;
 
 /// Windows only starts ending a process when asked, and it almost always goes within a few milliseconds. One that takes
 /// longer is left to finish, so a stop isn't held up.
-const ENDING_WAIT_MS: u32 = 200;
+pub(crate) const ENDING_WAIT_MS: u32 = 200;
 
 /// A process held open, so its PID can't go to another process meanwhile.
 struct Process {

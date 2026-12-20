@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Stdio;
 
 use process::Environment;
-use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use tracing::warn;
 
 use crate::{AgentError, AgentOptions};
@@ -15,9 +15,9 @@ pub(crate) fn start(
     bin: &Path,
     cwd: &Path,
     environment: &Environment,
-) -> Result<Child, AgentError> {
+) -> Result<process::GroupChild, AgentError> {
     environment.apply(command.as_std_mut());
-    command.spawn().map_err(|source| AgentError::Start {
+    process::spawn_group(command).map_err(|source| AgentError::Start {
         bin: bin.display().to_string(),
         cwd: cwd.display().to_string(),
         source,
@@ -25,7 +25,7 @@ pub(crate) fn start(
 }
 
 pub(crate) struct Launched {
-    pub(crate) child: Child,
+    pub(crate) child: process::GroupChild,
     pub(crate) pid: u32,
     pub(crate) stdin: ChildStdin,
     pub(crate) stdout: ChildStdout,
@@ -35,7 +35,12 @@ pub(crate) struct Launched {
 impl Launched {
     /// Failing to record it at `pid_file` is only logged, since it loses no more than the provider's way to stop it
     /// if the worker is killed.
-    pub(crate) fn new(peer: &str, bin: &Path, mut child: Child, pid_file: Option<&Path>) -> Result<Self, AgentError> {
+    pub(crate) fn new(
+        peer: &str,
+        bin: &Path,
+        mut child: process::GroupChild,
+        pid_file: Option<&Path>,
+    ) -> Result<Self, AgentError> {
         let pid = child.id().unwrap_or_default();
         if let Some(path) = pid_file
             && let Err(error) = process::ProcessRecord::write(path, pid)
@@ -62,7 +67,6 @@ impl Launched {
 pub(crate) fn piped(bin: &Path, cwd: &Path) -> Command {
     let mut command = Command::new(bin);
     command.current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-    process::own_group(command.as_std_mut());
     command
 }
 

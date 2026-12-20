@@ -9,7 +9,7 @@ use process::{Environment, GroupGuard};
 use protocol::model::AgentLogin;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::process::{Child, ChildStdin};
+use tokio::process::ChildStdin;
 use tokio::sync::oneshot;
 use tracing::{Instrument as _, debug};
 
@@ -71,7 +71,7 @@ pub(in super::super) struct Starting {
 struct Spare {
     stdin: ChildStdin,
     stdout: Output,
-    _child: Child,
+    _child: process::GroupChild,
     _running: GroupGuard,
     _room: tempfile::TempDir,
 }

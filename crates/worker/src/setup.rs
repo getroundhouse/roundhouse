@@ -158,9 +158,8 @@ async fn run_in_bash(
         .stdout(out)
         .stderr(err)
         .kill_on_drop(true);
-    process::own_group(command.as_std_mut());
     given.apply(command.as_std_mut());
-    let mut child = command.spawn().map_err(failed)?;
+    let mut child = process::spawn_group(&mut command).map_err(failed)?;
     if let Some(pid) = child.id() {
         on_start(pid);
     }

@@ -7,7 +7,7 @@ use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
 use protocol::worker::AgentSpec;
-use tokio::process::{Child, ChildStdin};
+use tokio::process::ChildStdin;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tracing::{Instrument as _, warn};
@@ -30,7 +30,7 @@ pub(super) async fn supervise(
     mut options: AgentOptions,
     files: RunFiles,
     mut recovery: super::recovery::Recovery,
-    mut child: Child,
+    mut child: process::GroupChild,
     mut stdout: Output,
     mut stderr: JoinSet<Vec<String>>,
     shared: Arc<Shared>,

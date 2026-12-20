@@ -85,7 +85,7 @@ If a chat still has work in progress, wait for it to finish or choose **Archive 
 
 Archiving refuses when the worktree has uncommitted changes, commits on no branch, or submodules, so work isn't lost by accident. Commit or discard them, or say to go on when it asks. It refuses too when git can't read what's in the worktree, as when its folder was deleted or moved by hand, and says what couldn't be read. Say to go on if there's nothing in it to keep.
 
-On Windows, it also refuses when it couldn't move the worktree aside, which happens while a program has a file in it open, or is working in one of its folders, such as a build you started there that's still running, or a terminal. It names any program running from the worktree, which is the likeliest to be what holds it. Close that program, and archive again.
+On Windows, Roundhouse closes the workspace's terminals before moving the worktree aside. A program outside Roundhouse can still block the move by holding a file open or working in that folder. Roundhouse names any program it finds running from the worktree. Close the program or external terminal using the folder and archive again.
 
 If the project folder moved, [put it back in its original location](../guides/archive-and-restore.md#if-the-project-folder-moved) or back up your files before archiving. **Archive anyway** deletes the remaining files and could lose both commits and edits.
 
