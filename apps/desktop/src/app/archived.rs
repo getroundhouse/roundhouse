@@ -53,6 +53,10 @@ impl AppView {
         if !self.is_connected() {
             return;
         }
+        // The palette lists what was there as it opened.
+        if self.records.workspace(&id).is_none() {
+            return self.show_error("This workspace is no longer available.", cx);
+        }
         let chat = jump.as_ref().map(|j| (j.chat.clone(), None));
         self.jump = jump;
         self.visit_workspace(id, chat, window, cx);

@@ -3,6 +3,7 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::client::log::PlacedEvents;
+use protocol::client::records::{ArchiveChange, ChangeArchive};
 use protocol::client::{ClientRequest, ClientResponse};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Place, Seq, SessionStatus};
@@ -10,7 +11,7 @@ use test_hub::TestHub;
 use test_hub::events::{finished_turn, start_turn, taken, text, user_prompt, within};
 
 use crate::finding::FRAME;
-use crate::support::{Ui, one_chat, open_on_the_chat};
+use crate::support::{Ui, archive_elsewhere, one_chat, open_on_the_chat, with_a_chat};
 
 fn long() -> String {
     Vec::from_fn(50, |i| format!("Block {i}.")).join("\n\n")
@@ -119,4 +120,32 @@ fn going_home_while_the_chat_loads_takes_the_place_of_the_jump(cx: &mut TestAppC
     ui.wait_for_the_chat_to_settle();
     assert!(ui.visible("bubble/event/1/0"));
     assert!(!ui.visible("bubble/event/4/0"));
+}
+
+#[gpui_kit::test]
+fn opening_a_match_in_a_workspace_deleted_since_the_search_says_it_s_gone(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let old = hub.workspace(&project, "maple");
+    let mut events = Vec::new();
+    test_hub::events::turn(&mut events, user_prompt("keep this row"), [text("a", "Sure")]);
+    hub.chat(&old, SessionStatus::Idle, events);
+    archive_elsewhere(&hub, &old);
+    let current = with_a_chat(&hub, &project, "oak");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the active workspace", |ui| ui.pane().is_some());
+    ui.press("secondary-k");
+    ui.input("keep this row");
+    ui.press("enter");
+    ui.wait("a preview", |ui| ui.has("go-to-message"));
+
+    let delete =
+        ChangeArchive { id: old.clone(), expected: hub.workspace_record(&old).rev, change: ArchiveChange::Delete };
+    hub.connect("test").unwrap().call(delete).unwrap();
+    ui.wait("the deletion", |ui| ui.view().records().workspace(&old).is_none());
+    ui.press("enter");
+
+    ui.wait("the palette to close", |ui| !ui.has_dialog());
+    assert_eq!(ui.view().error.as_deref(), Some("This workspace is no longer available."));
+    assert_eq!(ui.view().selected(), Some(&current));
 }
