@@ -141,10 +141,6 @@ impl Disconnected {
         self.entries.lock().keys().cloned().collect()
     }
 
-    pub(crate) fn any(&self) -> bool {
-        !self.entries.lock().is_empty()
-    }
-
     pub(crate) fn next_ask(&self, instance_id: &InstanceId) -> Option<NextAsk> {
         let entries = self.entries.lock();
         let entry = entries.values().find(|entry| entry.instance_id == *instance_id)?;

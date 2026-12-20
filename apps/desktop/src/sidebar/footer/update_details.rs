@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Region, Typeset as _};
 
-use crate::app::{Agents, BuildLine, UpdateTarget, Updating};
+use crate::app::{BuildLine, UpdateTarget, Updating};
 
 const GAP: look::Space = look::Space::Small;
 /// The details' drawing priority: over everything else in the window, as a tooltip is.
@@ -30,7 +30,9 @@ impl Details {
                      running. Quitting installs it too."
                 ),
             ),
-            Updating::Finishing { hub, agents, terminals } => (hub, app, finishing(app, hub, *agents, *terminals)),
+            Updating::Finishing { hub } => {
+                (hub, app, "The hub will restart automatically. Agents keep running.".into())
+            }
             Updating::Hub { hub, target: UpdateTarget { version: next, .. }, updating: false, .. } => (
                 hub,
                 next,
@@ -97,43 +99,6 @@ impl Details {
     }
 }
 
-fn finishing(app: &str, hub: &str, agents: Agents, terminals: usize) -> String {
-    let start = format!("You're on version {app} of the app, and");
-    let (open, its_open, closed) = match terminals {
-        1 => ("a terminal open".to_string(), "its open terminal".to_string(), "that terminal is closed"),
-        _ => (format!("{terminals} terminals open"), format!("its {terminals} open terminals"), "they're closed"),
-    };
-    let agents = match (agents.working, agents.waiting_on_you) {
-        (0, 0) if terminals > 0 => {
-            return format!(
-                "{start} a previous version, {hub}, has {open}, which restarting it would end. The update finishes \
-                 by itself once {closed}."
-            );
-        }
-        (0, 0) => format!(
-            "{start} a previous version, {hub}, is still busy, such as with a setup script, or creating or \
-             archiving a workspace. The update finishes by itself once it's free."
-        ),
-        (_, 0) => format!(
-            "{start} agents are still running on a previous version, {hub}. The update finishes by itself once \
-             they're done."
-        ),
-        (0, _) => format!(
-            "{start} agents on a previous version, {hub}, are waiting on you, for an answer or an approval. The \
-             update finishes by itself once they have it and are done."
-        ),
-        (_, _) => format!(
-            "{start} agents are still running on a previous version, {hub}. Some are waiting on you, for an answer \
-             or an approval. The update finishes by itself once they're all done."
-        ),
-    };
-    match terminals {
-        0 => agents,
-        1 => format!("{agents} It waits for {its_open} too, since restarting the hub would end it."),
-        _ => format!("{agents} It waits for {its_open} too, since restarting the hub would end them."),
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Shown {
     open: bool,
@@ -182,59 +147,13 @@ mod tests {
 
     #[test]
     fn finishing_goes_from_the_hubs_build_to_the_apps() {
-        for working in [0, 2] {
-            let line = finishing_line(Agents { working, waiting_on_you: 0 });
-
-            assert_eq!(versions(&line), Some(("0.9.0".to_string(), "1.0.0".to_string())), "{working} agents");
-        }
-    }
-
-    #[test]
-    fn a_hub_with_nothing_to_finish_says_what_else_it_waits_on() {
-        let what_happens = what_happens(Agents::default());
-
-        assert!(what_happens.contains("is still busy, such as with a setup script"), "{what_happens}");
-    }
-
-    /// Only the agents that work get done by themselves, so "once they're done" alone would be wrong for the rest.
-    #[test]
-    fn agents_waiting_on_you_are_said_to_be() {
-        for (working, waiting_on_you) in [(0, 1), (2, 1)] {
-            let what_happens = what_happens(Agents { working, waiting_on_you });
-
-            assert!(what_happens.contains("waiting on you, for an answer or an approval"), "{what_happens}");
-        }
-        let what_happens = what_happens(Agents { working: 2, waiting_on_you: 0 });
-        assert!(!what_happens.contains("waiting on you"), "{what_happens}");
+        let line = updating(Updating::Finishing { hub: "0.9.0".to_string() });
+        let details = Details::of(&line).unwrap();
+        assert_eq!((details.from.as_str(), details.to.as_str()), ("0.9.0", "1.0.0"));
+        assert_eq!(details.what_happens, "The hub will restart automatically. Agents keep running.");
     }
 
     fn updating(update: Updating) -> BuildLine {
         BuildLine { app: "1.0.0".to_string(), other_hub: None, update: Some(update) }
-    }
-
-    #[test]
-    fn open_terminals_are_said_to_hold_it_up() {
-        let line = |agents, terminals| updating(Updating::Finishing { hub: "0.9.0".to_string(), agents, terminals });
-        let what_happens = |agents, terminals| Details::of(&line(agents, terminals)).unwrap().what_happens;
-        let working = Agents { working: 1, waiting_on_you: 0 };
-
-        let one = what_happens(Agents::default(), 1);
-        let two = what_happens(Agents::default(), 2);
-        let (one_with_agents, two_with_agents) = (what_happens(working, 1), what_happens(working, 2));
-
-        assert!(one.contains("has a terminal open") && one.contains("once that terminal is closed"), "{one}");
-        assert!(two.contains("has 2 terminals open") && two.contains("once they're closed"), "{two}");
-        let (one_waits, two_waits) =
-            ("its open terminal too, since restarting the hub would end it.", "its 2 open terminals");
-        assert!(one_with_agents.ends_with(one_waits), "{one_with_agents}");
-        assert!(two_with_agents.contains(two_waits) && two_with_agents.ends_with("end them."), "{two_with_agents}");
-    }
-
-    fn finishing_line(agents: Agents) -> BuildLine {
-        updating(Updating::Finishing { hub: "0.9.0".to_string(), agents, terminals: 0 })
-    }
-
-    fn what_happens(agents: Agents) -> String {
-        Details::of(&finishing_line(agents)).unwrap().what_happens
     }
 }

@@ -21,9 +21,6 @@ use crate::tool_sign_in::ToolSigningIn;
 use crate::workspace_pane::WorkspacePane;
 
 #[cfg(any(test, feature = "testing"))]
-pub const LOOK_AGAIN: std::time::Duration = restarts::LOOK_AGAIN;
-
-#[cfg(any(test, feature = "testing"))]
 pub const SOUNDS_APART: std::time::Duration = notifying::SOUNDS_APART;
 
 /// `at` has to be in the list, and `by` no bigger than the list.
@@ -63,7 +60,7 @@ pub struct AppView {
     /// As of when the panes were last told whether they're drawn.
     pub(super) in_front: bool,
     pub(super) conversations: Entity<conversation::Conversations>,
-    pub(super) restartable_hub: Option<restarts::OlderHub>,
+    pub(super) restarting_pid: Option<u32>,
     /// As of client-core's last change to them.
     pub(super) records: Snapshot,
     pub(super) selection: Selection,
@@ -105,9 +102,6 @@ pub struct AppView {
     pub quitting: Quitting,
     /// Reading the older hub's status, so pressing again doesn't read it twice.
     pub(super) asking: Option<Task<()>>,
-    /// Looks now and then for the older hub going idle, while connected to one, so the update can finish.
-    pub(super) finishing: Option<Task<()>>,
-    pub(super) looking: restarts::Looking,
     pub(super) shown: Option<super::pull_requests::Shown>,
     pub(super) cache_clock: Option<Task<()>>,
     pub(super) keeping: keeping_workers::KeepingWorkers,
@@ -161,7 +155,7 @@ impl AppView {
             progress,
             // Until the window says it's in front, so nothing is read that may not have been seen.
             in_front: false,
-            restartable_hub: None,
+            restarting_pid: None,
             records: Snapshot::default(),
             selection: Selection::default(),
             main: home::Main::default(),
@@ -188,8 +182,6 @@ impl AppView {
             hub_update_asked: None,
             quitting: Quitting::No,
             asking: None,
-            finishing: None,
-            looking: restarts::Looking::default(),
             shown: None,
             cache_clock: None,
             keeping: keeping_workers::KeepingWorkers::default(),
@@ -269,10 +261,6 @@ impl AppView {
 
     pub fn linking(&self) -> &Linking {
         &self.linking
-    }
-
-    pub fn looking_for_idle(&self) -> bool {
-        self.looking.is_active()
     }
 
     /// Each pane is told whether it's still drawn, which it is while connecting, since this is often in the middle of

@@ -40,7 +40,6 @@ pub(crate) fn in_memory_hub(clock: Clock) -> InMemoryHub {
         store: crate::store::Store::in_memory(clock, migrated_for_memory()).unwrap(),
         agents: Vec::new(),
         start: HubStart::ByHand,
-        keeps_workers: true,
         timers: Timers::FOR_TESTS,
         provider: Arc::new(provider),
         create_provider: None,

@@ -15,26 +15,12 @@ impl StandInHub {
         self.write("stand-in-running", agents);
     }
 
-    /// Besides the one asking.
-    pub(crate) fn set_requests(&self, requests: u32) {
-        self.write("stand-in-requests", requests);
+    pub(crate) fn set_terminals(&self, terminals: u32) {
+        self.write("stand-in-terminals", terminals);
     }
 
     pub(crate) fn set_setups(&self, setups: u32) {
         self.write("stand-in-setups", setups);
-    }
-
-    pub(crate) fn hold_status(&self) {
-        std::fs::write(self.1.join("stand-in-status-held"), "").unwrap();
-    }
-
-    pub(crate) fn holding_status(&self) -> bool {
-        self.1.join("stand-in-status-holding").exists()
-    }
-
-    /// Lets the held status be answered, with what it read as each was asked, and the rest at once.
-    pub(crate) fn answer_status(&self) {
-        std::fs::remove_file(self.1.join("stand-in-status-held")).unwrap();
     }
 
     /// Whether it was asked to restart rather than to stop.

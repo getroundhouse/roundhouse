@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use protocol::client::hub::HubClient;
-use protocol::client::{ErrorCode, HubStatus, admin};
+use protocol::client::{HubStatus, admin};
 use protocol::client_to_hub::INITIAL_READ;
 
 use super::{ClientError, Connection, Result, hub_is_missing};
@@ -32,17 +32,10 @@ impl Connection {
         self.stopping(result)
     }
 
-    /// A hub that stopping would cut something off refuses with Conflict.
-    pub fn hub_shutdown_if_idle(&self) -> Result<()> {
-        self.stopping(self.call(admin::HubShutdownIfIdle))
-    }
-
     fn request_restart(&self) -> Result<()> {
-        let result = if let Some(client) = self.application_client() {
-            HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::Pending::wait).map_err(Into::into)
-        } else {
-            self.call(admin::HubRestart)
-        };
+        let client = self.application_client().ok_or(rrpc::Error::Unsupported)?;
+        let result =
+            HubClient::new(client.clone()).restart().enqueue().and_then(rrpc::Pending::wait).map_err(Into::into);
         self.stopping(result)
     }
 
@@ -97,30 +90,12 @@ pub enum Restart {
 }
 
 /// Stops nothing: the workers carry on with their agents, for the next hub. Only a hub whose status says
-/// [`HubStatus::keeps_workers`] knows how. It waits first for a setup script that's running, so with one, this returns
-/// at once.
+/// [`HubStatus::keeps_workers`] knows how. Stay connected while known setup scripts or requests finish.
 pub fn restart_hub(connection: &Connection) -> Result<Restart> {
-    let setups = connection.hub_status()?.running_setups;
+    let status = connection.hub_status()?;
     connection.request_restart()?;
-    let exited = setups == 0 && exited_within(connection, STOP_TIMEOUT);
+    let exited = status.running_setups == 0 && status.requests == 0 && exited_within(connection, STOP_TIMEOUT);
     Ok(if exited { Restart::Exited } else { Restart::Finishing })
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum IdleStop {
-    Stopped,
-    /// It carries on, and so does this connection.
-    Busy,
-}
-
-/// The hub decides as it stops, so a prompt sent after the client last saw it idle isn't cut off. Asked on the client's
-/// own connection, since the hub counts a request on any other as one it would cut off.
-pub fn stop_hub_if_idle(connection: &Connection) -> Result<IdleStop> {
-    match connection.hub_shutdown_if_idle() {
-        Ok(()) => wait_for_exit(connection).map(|()| IdleStop::Stopped),
-        Err(ClientError::Api(e)) if e.code == ErrorCode::Conflict => Ok(IdleStop::Busy),
-        Err(e) => Err(e),
-    }
 }
 
 #[cfg(test)]
@@ -133,6 +108,22 @@ mod tests {
     use crate::Hub;
     use crate::client::queries::control_pipe;
     use crate::stand_in_hub::Does;
+
+    #[test]
+    fn a_restart_with_a_lost_reply_is_sent_only_once() {
+        use crate::client::queries::{Peer, Query};
+
+        let (client, heard) = control_pipe("desktop");
+        let (send, calls) = flume::unbounded();
+        client.use_client_seven(ClientToHub::client(Peer(send)), |_| panic!("unexpected watch")).unwrap();
+        let restart = std::thread::spawn(move || client.restart_and_wait());
+        let Query { request, respond } = calls.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(request.method.name, "Hub.restart");
+        respond.send(Err(Error::Timeout)).unwrap();
+        assert!(matches!(restart.join().unwrap(), Err(ClientError::Io(e)) if e.kind() == std::io::ErrorKind::TimedOut));
+        assert!(calls.is_empty());
+        assert!(!heard.try_iter().any(|call| matches!(call, ClientRequest::HubShutdown)));
+    }
 
     struct StatusRead {
         request: Request,

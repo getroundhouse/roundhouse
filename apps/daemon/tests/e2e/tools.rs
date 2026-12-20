@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use client_core::{Connection, IdleStop, stop_hub_if_idle};
+use client_core::Connection;
 use hub::GithubPullRequestState::{Failed, Open, Passed};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{DiffSide, Follow, SessionId, SessionStatus, ToldBy, WorkspaceId};
@@ -255,8 +255,8 @@ fn an_agent_stopping_its_follow_by_its_id_isnt_told_of_it() {
     assert_eq!(told(&read_all(&client, &chat.id)), []);
 }
 
-/// A hub that stops, or goes with the machine, takes the agent with it, so the next hub starts it again to tell it.
-fn a_follow_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon)) {
+/// Returns the agents that started the follow and heard its outcome.
+fn a_follow_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon)) -> (u32, u32) {
     let github = StandInGithub::start();
     github.say(7, Open);
     let (mut daemon, _gh) = github.daemon();
@@ -277,13 +277,13 @@ fn a_follow_lasts_across_a_restart(stop: impl FnOnce(&mut TestDaemon)) {
     assert_eq!((following.follows, following.queue_held), (vec![follow.clone()], false), "nothing was cut off");
     let id = follow.id.as_str();
     assert_eq!(told(&events), [(format!("The required checks passed on #7, which ended follow {id}."), 1)]);
-    let told_by = latest_started_pid(&events);
-    assert!(told_by.is_some_and(|told_by| told_by != agent), "the agent went with the hub, so another tells");
+    (agent, latest_started_pid(&events).unwrap())
 }
 
 #[test]
 fn a_follow_lasts_across_the_hub_going_with_its_workers() {
-    a_follow_lasts_across_a_restart(TestDaemon::kill_hub_and_workers);
+    let (before, after) = a_follow_lasts_across_a_restart(TestDaemon::kill_hub_and_workers);
+    assert_ne!(before, after);
 }
 
 #[test]
@@ -293,21 +293,16 @@ fn a_follow_lasts_across_the_hub_stopping_and_starting_again() {
         let mut hub = daemon.hub.take().unwrap();
         wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
     };
-    a_follow_lasts_across_a_restart(stop);
+    let (before, after) = a_follow_lasts_across_a_restart(stop);
+    assert_ne!(before, after);
 }
 
-/// The app stops an older hub to update it only if that cuts nothing off, which a chat whose only work is a follow
-/// doesn't.
 #[test]
-fn a_follow_lasts_across_the_hub_stopping_for_an_update() {
+fn the_same_agent_hears_the_outcome_of_its_follow_after_an_update() {
     let stop = |daemon: &mut TestDaemon| {
-        let client = daemon.client();
-        // The previous client's connection has closed, but the hub may not have seen it go yet. Wait only for that,
-        // so the assertion below still catches a follow being counted as work that would keep the hub running.
-        wait_until("the previous client to disconnect", || client.hub_status().unwrap().clients == 1);
-        let stopped = stop_hub_if_idle(&client).unwrap();
-        assert_eq!(stopped, IdleStop::Stopped, "a follow holds up no update");
+        daemon.client().restart_and_wait().unwrap();
         daemon.hub.take().unwrap().wait().unwrap();
     };
-    a_follow_lasts_across_a_restart(stop);
+    let (before, after) = a_follow_lasts_across_a_restart(stop);
+    assert_eq!(before, after);
 }

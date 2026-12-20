@@ -9,19 +9,6 @@ pub struct HubStatus;
 #[derive(Clone, Copy, Debug)]
 pub struct HubShutdown;
 
-/// Stops the hub only if that cuts nothing off, as [`HubStatus::is_idle`] says. The hub decides as it stops, so
-/// nothing can start between a client seeing it idle and stopping it. A busy hub refuses with `Conflict`.
-///
-/// [`HubStatus::is_idle`]: super::HubStatus::is_idle
-#[derive(Clone, Copy, Debug)]
-pub struct HubShutdownIfIdle;
-
-/// Leaves the workers running, for the next hub to connect to again, after waiting for running setup scripts and
-/// requests under way. Only a hub whose status says
-/// [`keeps_workers`](super::HubStatus::keeps_workers) knows it.
-#[derive(Clone, Copy, Debug)]
-pub struct HubRestart;
-
 /// Goes at client protocol 8. Clients on 6 report activity on the JSON control stream.
 ///
 /// Whether someone could be working in the client that sent it, which holds back a hub that updates itself. A

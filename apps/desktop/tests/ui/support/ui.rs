@@ -160,11 +160,6 @@ impl<'a> Ui<'a> {
         self.frame();
     }
 
-    pub(crate) fn wait_out_a_look(&mut self) {
-        self.cx.executor().advance_clock(desktop::app::LOOK_AGAIN);
-        self.frame();
-    }
-
     pub(crate) fn hover(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.frame();

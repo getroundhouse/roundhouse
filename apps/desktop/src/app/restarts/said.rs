@@ -54,10 +54,11 @@ pub(in super::super) fn left_running_note(status: &HubStatus) -> String {
     }
 }
 
-/// It only asks about a hub that's busy, so one with nothing running has a request under way, which restarting cuts
-/// off too.
 pub(super) fn finish_question(status: &HubStatus) -> String {
     match running(status) {
+        None if status.is_idle() => {
+            "The hub is still restarting. Stopping it now can interrupt work still under way.".into()
+        }
         None => "Nothing is running on the previous version, but something is still under way on it, such as \
                  creating or archiving a workspace. Restarting now cuts that off."
             .to_string(),
@@ -101,7 +102,7 @@ mod tests {
             running_setups: setups,
             requests: 1,
             keeping_awake: false,
-            keeps_workers: false,
+            keeps_workers: true,
             oldest_protocol_version: None,
             oldest_running_worker_protocol: None,
             open_terminals: 0,
@@ -129,6 +130,10 @@ mod tests {
 
     #[test]
     fn finishing_an_update_says_what_would_stop() {
+        assert_eq!(
+            finish_question(&HubStatus { requests: 0, ..running_on(0, 0) }),
+            "The hub is still restarting. Stopping it now can interrupt work still under way."
+        );
         assert_eq!(
             finish_question(&running_on(0, 0)),
             "Nothing is running on the previous version, but something is still under way on it, such as creating \

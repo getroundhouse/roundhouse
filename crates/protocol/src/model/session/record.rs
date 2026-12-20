@@ -86,8 +86,7 @@ impl SessionStatus {
             && background.iter().all(|task| task.kind == TaskKind::Wait)
     }
 
-    /// A hub asked to stop only if that cuts nothing off, as to update it, carries on for an agent that counts. Waits
-    /// don't, since the next hub keeps them and starts the agent again once one ends.
+    /// A wait alone does not count because the next hub keeps it and can start the agent when it ends.
     pub fn counts_as_running(self, background: &[AgentTask]) -> bool {
         self.is_active() && !self.only_waits(background)
     }

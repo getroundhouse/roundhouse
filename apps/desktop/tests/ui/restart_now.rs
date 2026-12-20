@@ -10,33 +10,36 @@ use crate::support::{TestDaemon, Ui};
 fn an_update_finishes_by_itself_while_the_dialog_asks_whether_to_restart_now(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
+    let mut older =
+        daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1", "--setups", "1"]);
     let mut ui = Ui::open(cx, &daemon);
     ask_to_finish(&mut ui);
 
-    older.set_running(0);
+    older.set_setups(0);
 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
     assert_eq!(ui.view().update_question, None);
     assert!(!ui.has_dialog(), "the dialog goes with the hub it asked about");
 }
 
-/// A request under way is what kept this one, which the app only hears has ended when it next looks.
 #[gpui_kit::test]
-fn restart_now_finishes_at_once_when_nothing_is_using_the_older_hub(cx: &mut TestAppContext) {
+fn restart_now_asks_even_when_a_pending_prompt_is_invisible_in_status(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
+    let mut older =
+        daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--setups", "1", "--pending-prompt"]);
     let mut ui = Ui::open(cx, &daemon);
-    // Connecting refreshes the window and asks the older hub whether it's idle; let that check finish while the
-    // request is still counted so it can't see 0 and finish the update before the click below.
-    ui.wait("the older hub's card to settle", |ui| ui.has("finish-update") && !ui.view().looking_for_idle());
-    older.set_requests(0);
+    older.set_setups(0);
 
-    ui.click("finish-update");
+    assert_eq!(
+        ask_to_finish(&mut ui),
+        "The hub is still restarting. Stopping it now can interrupt work still under way."
+    );
+    assert!(older.0.try_wait().unwrap().is_none());
+    ui.click("restart-now-confirm");
 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
-    assert!(!ui.has_dialog());
+    assert!(!older.restarted());
 }
 
 #[gpui_kit::test]
@@ -58,12 +61,16 @@ fn restart_now_says_when_what_it_cuts_off_is_something_else_using_the_older_hub(
 fn an_update_can_be_finished_from_the_sidebar_while_agents_run_on_the_older_hub(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
+    let mut older =
+        daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1", "--setups", "1"]);
     let mut ui = Ui::open(cx, &daemon);
     older.set_running(3);
 
     let detail = ask_to_finish(&mut ui);
-    assert!(detail.starts_with("This stops the 3 agents still running on the previous version."), "{detail}");
+    assert!(
+        detail.starts_with("This stops the 3 agents and 1 setup script still running on the previous version."),
+        "{detail}"
+    );
     assert!(ui.has_dialog());
     ui.click("restart-now-confirm");
 
@@ -82,7 +89,8 @@ fn an_update_can_be_finished_from_the_sidebar_while_agents_run_on_the_older_hub(
 fn return_restarts_now(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
+    let mut older =
+        daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1", "--setups", "1"]);
     let mut ui = Ui::open(cx, &daemon);
 
     ask_to_finish(&mut ui);
@@ -96,6 +104,7 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     let hub = test_hub::TestHub::builder()
         .build_info(test_hub::HubBuild::older("0.9.0", test_hub::BUILD_NUMBER - 1, true))
         .build();
+    hub.keep_alive(hub.hub().hold_request());
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     hub.chat(&workspace, protocol::model::SessionStatus::Running, Vec::new());
@@ -108,7 +117,8 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     assert!(!ui.has_dialog());
     assert_eq!(ui.view().update_question, None);
     assert!(matches!(ui.view().linking(), Linking::Ready));
-    assert_eq!(asked.count("hub_shutdown"), 0);
+    assert_eq!(asked.count("Hub.shutdown"), 0);
+    assert_eq!(asked.count("Hub.restart"), 1);
     assert!(ui.has("finish-update"), "the card is as it was, so it can still be restarted later");
 
     ask_to_finish(&mut ui);
@@ -116,14 +126,15 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
 
     assert!(!ui.has_dialog());
     assert_eq!(ui.view().update_question, None);
-    assert_eq!(asked.count("hub_shutdown"), 0);
+    assert_eq!(asked.count("Hub.shutdown"), 0);
 }
 
 #[gpui_kit::test]
 fn finishing_after_the_older_hub_has_gone_leaves_the_new_one_alone(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let _older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
+    let _older =
+        daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1", "--setups", "1"]);
     let mut ui = Ui::open(cx, &daemon);
     ask_to_finish(&mut ui);
     let Some(UpdateQuestion::Finish(said)) = ui.view().update_question.clone() else { panic!("no question") };
@@ -145,17 +156,23 @@ fn finishing_after_the_older_hub_has_gone_leaves_the_new_one_alone(cx: &mut Test
 fn finishing_now_asks_again_when_more_has_started_since_it_asked(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
+    let mut older =
+        daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1", "--setups", "1"]);
     let mut ui = Ui::open(cx, &daemon);
     assert!(ask_to_finish(&mut ui).starts_with("This stops the 1 agent "));
+    let mut confirm = |change: &str| {
+        ui.click("restart-now-confirm");
+        ui.wait("the question again", |ui| question_detail(ui).is_some_and(|d| d.contains(change)));
+    };
     older.set_running(2);
-
-    ui.click("restart-now-confirm");
-
-    ui.wait("the question again", |ui| question_detail(ui).is_some_and(|d| d.starts_with("This stops the 2 agents ")));
+    confirm("2 agents");
+    older.set_setups(2);
+    confirm("2 setup scripts");
+    older.set_terminals(2);
+    confirm("2 terminals");
     assert!(older.0.try_wait().unwrap().is_none());
     ui.click("restart-now-confirm");
-    ui.wait("a new hub", |ui| older.0.try_wait().unwrap().is_some() && matches!(ui.view().linking(), Linking::Ready));
+    wait_for_the_apps_own_hub(&mut ui, &mut older);
 }
 
 fn ask_to_finish(ui: &mut Ui<'_>) -> String {

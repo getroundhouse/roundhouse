@@ -39,13 +39,11 @@ Check for Updates looks right away: in the question mark's menu at the bottom of
 
 ## When the card says Finishing update
 
-A hub from before agents could outlive a restart still has to wait for its agents, and for its terminals, since restarting it ends their shells. Then the card says `Finishing update`, and how many agents it's waiting on and how many terminals are open, such as `1 terminal is open`, or `Waiting on other work` when what it waits for is a setup script.
+The card says `Waiting on other work` while the local hub finishes a setup script, handles a request or delivers a prompt to an agent. The app reconnects when the hub restarts. Agents and terminals keep running.
 
 ![The card while an update finishes](../../spec/screens/finishing-update.png)
 
-- **An agent waiting on you never finishes by itself,** so the card says that apart, as `1 agent is waiting on you`.
-- **`Waiting on other work` is a setup script, or something still under way,** such as creating or archiving a workspace. The app on another device, or the command line, being connected doesn't hold the update up. The app connects again once the hub has restarted.
-- **`Restart now` restarts the hub without waiting,** which stops those agents, and ends those terminals. A dialog asks first, and says how many. Each stopped agent picks up its conversation at its next prompt.
+If the update is stuck, choose **Restart now**. Roundhouse asks before stopping the hub. Confirming cuts off work still under way, stops agents and ends terminals. Each stopped agent picks up its conversation at its next prompt.
 
 ## A hub installed as a service
 

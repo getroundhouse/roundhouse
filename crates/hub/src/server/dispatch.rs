@@ -65,15 +65,6 @@ async fn perform<T: protocol::client::Respond>(
             hub.request_stop();
             reply(())
         }
-        R::HubShutdownIfIdle(reply) => {
-            hub.shutdown_if_idle()?;
-            reply(())
-        }
-        R::HubRestart(reply) => {
-            // Counted as it's read, so this request is among those under way until its reply has gone.
-            hub.request_restart(1);
-            reply(())
-        }
         R::ClientInUse(admin::ClientInUse { in_use }, reply) => {
             connection.in_use.set(in_use);
             reply(())

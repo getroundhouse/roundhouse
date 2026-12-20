@@ -43,7 +43,7 @@ mod view;
 mod window_buttons;
 mod workspaces;
 
-pub use build_line::{Agents, BuildLine, UpdateTarget, Updating};
+pub use build_line::{BuildLine, UpdateTarget, Updating};
 pub use client_dial::PairedHub;
 #[cfg(any(test, feature = "testing"))]
 pub use device_name::the_device_name_is;
@@ -65,7 +65,7 @@ pub use title_bar::the_title_bar_is;
 mod tests;
 
 mod app_view;
+#[cfg(any(test, feature = "testing"))]
+pub use app_view::SOUNDS_APART;
 pub(crate) use app_view::wrapped_step;
 pub use app_view::{AppView, Linking};
-#[cfg(any(test, feature = "testing"))]
-pub use app_view::{LOOK_AGAIN, SOUNDS_APART};

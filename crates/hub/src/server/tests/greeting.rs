@@ -101,7 +101,6 @@ fn cases() -> Vec<(&'static str, Vec<Step>)> {
         ("a hello this hub can't read", calls(vec![(&unreadable, mismatch("")), (STATUS, Then::Closes)])),
         ("a request before a hello", calls(vec![(setup, mismatch("")), (STATUS, Then::Closes)])),
         ("status before hello", calls(vec![(STATUS, mismatch(""))])),
-        ("restart before hello", calls(vec![(r#"{"method":"hub_restart"}"#, mismatch(""))])),
         ("shutdown before hello", calls(vec![(r#"{"method":"hub_shutdown"}"#, mismatch(""))])),
         (
             "a request this hub doesn't know",
@@ -174,6 +173,8 @@ async fn a_request_this_hub_no_longer_answers_is_refused_as_unsupported() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let retired = [
+        r#"{"method":"hub_restart"}"#,
+        r#"{"method":"hub_shutdown_if_idle"}"#,
         r#"{"method":"pairing_start"}"#,
         r#"{"method":"pairing_wait","code":"test"}"#,
         r#"{"method":"device_list"}"#,

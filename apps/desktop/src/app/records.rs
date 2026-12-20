@@ -50,8 +50,6 @@ impl AppView {
             pane.update(cx, WorkspacePane::catch_up);
         }
         self.read_on_screen_now(cx);
-        // An agent finishing is usually what lets an update finish.
-        self.finish_update_when_idle(cx);
         self.wind_cache_clock(cx);
         cx.notify();
     }

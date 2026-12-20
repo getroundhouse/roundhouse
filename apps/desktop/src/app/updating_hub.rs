@@ -17,7 +17,7 @@ impl AppView {
     /// The last complete report can explain a disconnect even once it is too old to authorize an update.
     pub(super) fn hub_was_updating(&self) -> bool {
         let status = self.updates.current().ok().flatten().map(|s| s.value);
-        if self.restartable_hub.is_some_and(|older| older.restarting) {
+        if self.restarting_pid.is_some() {
             return true;
         }
         if status.as_ref().is_some_and(|s| matches!(s.attempt, Some(UpdateAttempt::UnderWay { .. }))) {

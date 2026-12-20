@@ -123,12 +123,18 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
             Step::Click("restart-to-update"),
         ],
     },
-    Screen { name: "finishing-update", hub: Some(finishing_update), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
+    Screen {
+        name: "finishing-update",
+        hub: Some(finishing_update),
+        frame: SIDEBAR,
+        steps: &[Step::ClientSeven, Step::Select(FOCUS)],
+    },
     Screen {
         name: "update-details",
         hub: Some(finishing_update),
         frame: Frame::Exactly(Part::Region(Region::LeftSidebar), &[Part::Region(Region::UpdateDetails)]),
         steps: &[
+            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id("update-details"), shows: Region::UpdateDetails.id() },
         ],
@@ -137,7 +143,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
         name: "finish-update-question",
         hub: Some(finishing_update),
         frame: Frame::Dialog,
-        steps: &[Step::Select(FOCUS), Step::AskToFinish],
+        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::AskToFinish],
     },
     Screen { name: "own-hub", hub: Some(own_hub), frame: SIDEBAR, steps: &[Step::Select(FOCUS)] },
     Screen {

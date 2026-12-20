@@ -47,31 +47,29 @@ pub struct HubBuild {
     pub version: &'static str,
     pub number: u64,
     pub start: HubStart,
-    pub keeps_workers: bool,
 }
 
 impl Default for HubBuild {
     fn default() -> Self {
-        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::ByHand, keeps_workers: true }
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::ByHand }
     }
 }
 
 impl HubBuild {
-    /// Simulates an older hub build from before worker keep-alive.
     pub const fn older(version: &'static str, number: u64, on_demand: bool) -> Self {
         let start = if on_demand { HubStart::OnDemand } else { HubStart::ByHand };
-        Self { version, number, start, keeps_workers: false }
+        Self { version, number, start }
     }
 
     /// The default test build started on demand by the app.
     pub const fn on_demand() -> Self {
-        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::OnDemand, keeps_workers: true }
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::OnDemand }
     }
 
     /// The default test build installed as a service, which updates itself, so its settings have a switch for that. It
     /// reads no update feed, so it never finds a release by itself.
     pub const fn as_service() -> Self {
-        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::AsService, keeps_workers: true }
+        Self { version: BUILD, number: BUILD_NUMBER, start: HubStart::AsService }
     }
 }
 
@@ -266,7 +264,6 @@ fn build_hub_config(
         store,
         agents,
         start: hub_build.start,
-        keeps_workers: hub_build.keeps_workers,
         timers: Timers::FOR_TESTS,
         provider: local,
         extra_providers: vec![(remote, image_provider.then_some("microsandbox"))],

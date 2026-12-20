@@ -23,19 +23,18 @@ impl Hub {
         self.request_shutdown();
     }
 
-    /// Waits for every request except the caller's `own`, which counts until its reply has gone.
     #[expect(
         clippy::disallowed_methods,
         reason = "how often a restart checks for setup scripts, requests and prompts still on their way"
     )]
-    pub(crate) fn request_restart(self: &Arc<Self>, own: u32) {
+    pub(crate) fn request_restart(self: &Arc<Self>) {
         if self.restarting.swap(true, Ordering::SeqCst) {
             return;
         }
         let hub = self.clone();
         tokio::spawn(async move {
             while !hub.setup_gates.lock().is_empty()
-                || hub.requests.load(Ordering::SeqCst) > own
+                || hub.requests.load(Ordering::SeqCst) != 0
                 || !hub.close_prompts_for_restart()
             {
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -71,20 +70,6 @@ impl Hub {
 
     pub(crate) fn restarting(&self) -> bool {
         self.restarting.load(Ordering::SeqCst) && !self.stopping.load(Ordering::SeqCst)
-    }
-
-    /// What the client sent before this either still counts as a request or has left its mark, such as an agent at
-    /// work, since a prompt's agent is at work from when the prompt is recorded.
-    pub(crate) fn shutdown_if_idle(&self) -> Result<(), ApiError> {
-        let mut status = self.status();
-        // Counted as it's read, so the stop request itself doesn't keep the hub from stopping.
-        status.requests = status.requests.saturating_sub(1);
-        // A workspace whose worker can't be reached is at work, since the agents it runs may be, and stopping ends it.
-        if !status.is_idle() || self.disconnected.any() {
-            return Err(ApiError::new(ErrorCode::Conflict, "the hub is busy, so it wasn't stopped"));
-        }
-        self.request_stop();
-        Ok(())
     }
 
     /// Ends what the hub does by itself and stops its workers, with their agents, in the order a hub that runs does as

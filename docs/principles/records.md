@@ -15,7 +15,7 @@ Store records in the hub database unless they depend on a live process. [`Record
 
 **Commit a record and its revision together.** If an event changes a record, include both in the event's transaction. A client receiving that event must already be able to read the updated record.
 
-**Check preconditions as the hub acts.** A client's last read can already be stale. The request specifies the condition and the hub returns a distinct error code if it fails. For instance, `hub_shutdown_if_idle` returns `Conflict` if work has started. *Unconfirmed.*
+**Check preconditions as the hub acts.** A client's last read can already be stale. The request specifies the condition and the hub returns a distinct error code if it fails. *Unconfirmed.*
 
 **Release a gate before announcing completion.** A follow-up arriving during the final write waits for the gate to open. Otherwise a client that has already seen the completed record could get a stale `Conflict`.
 

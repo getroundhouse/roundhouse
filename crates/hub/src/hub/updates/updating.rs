@@ -57,7 +57,7 @@ impl Hub {
         .await
         .unwrap_or_else(|e| Err(format!("the update stopped: {e}")));
         match placed {
-            Ok(()) => self.request_restart(0),
+            Ok(()) => self.request_restart(),
             Err(why) => self.updates.change(|found| found.failed(why)),
         }
     }

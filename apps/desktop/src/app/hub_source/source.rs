@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{ClientError, Connection, FollowError, IdleStop, Introduction, Restart};
+use client_core::{ClientError, Connection, FollowError, Introduction, Restart};
 use client_dial::PairedHub;
 use client_endpoint::Route;
 use local_hub::{ConnectError, Daemon, Starting};
@@ -75,24 +75,15 @@ fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
 /// can't keep replacing each other's hub. A newer hub may have written what this app's hub can't open.
 pub(in super::super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> bool {
-    let older_build = matches!((hub.build_number, app_build), (Some(hub), Some(app)) if hub < app);
-    hub.on_demand && (older_build || hub.protocol_version < protocol::client::CLIENT_PROTOCOL_VERSION)
-}
-
-/// Whether to replace the hub: when it may restart, and only if that cuts nothing off, as [`HubStatus::is_idle`] says.
-pub(in super::super) fn should_replace(hub: &HubStatus, app_build: Option<u64>) -> bool {
-    may_restart(hub, app_build) && hub.is_idle()
+    hub.start() == HubStart::OnDemand
+        && hub.keeps_workers
+        && matches!((hub.build_number, app_build), (Some(hub), Some(app)) if hub < app)
 }
 
 pub(in super::super) fn runs_more_than(now: &HubStatus, said: &HubStatus) -> bool {
     now.running_sessions > said.running_sessions
         || now.running_setups > said.running_setups
         || now.open_terminals > said.open_terminals
-}
-
-/// One that keeps its workers running for the next hub, so a restart stops none of its agents.
-pub(in super::super) fn restarts_at_once(hub: &HubStatus, app_build: Option<u64>) -> bool {
-    may_restart(hub, app_build) && hub.keeps_workers
 }
 
 /// The oldest worker protocol the hub runs, for a hub the app restarts once it has updated, and whose workers outlive
@@ -198,26 +189,15 @@ impl HubSource {
         Ok(true)
     }
 
-    /// The hub has the last word on whether it's idle, and one that's busy after all is kept. One restarting that's
-    /// still finishing, as with a setup script running, is used until it goes.
+    /// Stay connected while the hub finishes a setup script, a request or a prompt handoff.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
             return Ok((connect_remote(remote)?, None));
         }
         let mut client = self.connect_or_start()?;
         let mut status = client.hub_status()?;
-        if restarts_at_once(&status, self.build_number) {
-            match client_core::restart_hub(&client)? {
-                Restart::Exited => client = self.connect_or_start()?,
-                // Not read again, since it can go at any moment.
-                Restart::Finishing => return Ok((client, Some(status))),
-            }
-            status = client.hub_status()?;
-        } else if should_replace(&status, self.build_number) {
-            match client_core::stop_hub_if_idle(&client)? {
-                IdleStop::Stopped => client = self.connect_or_start()?,
-                IdleStop::Busy => {}
-            }
+        if may_restart(&status, self.build_number) && client_core::restart_hub(&client)? == Restart::Exited {
+            client = self.connect_or_start()?;
             status = client.hub_status()?;
         }
         Ok((client, Some(status)))

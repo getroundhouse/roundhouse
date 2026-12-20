@@ -5,7 +5,7 @@ use client_core::link::{Link, LinkState};
 use gpui_kit::{Context, Task};
 use protocol::client::HubStatus;
 
-use super::{AppView, ConnectionFailure, HubSource, Linking, StoppedHub, Unconnected, hub_source, progress, restarts};
+use super::{AppView, ConnectionFailure, HubSource, Linking, StoppedHub, Unconnected, hub_source, progress};
 
 impl AppView {
     pub(super) fn start_link(hub: &mut HubSource, cx: &mut Context<Self>) -> (Link<HubSource>, Task<()>) {
@@ -123,16 +123,12 @@ impl AppView {
         }
         let Some(status) = status else { return };
         self.keep_workers_of(status, cx);
-        let build = self.hub.build_number;
-        let restarting = hub_source::restarts_at_once(status, build);
-        let older = restarts::OlderHub { pid: status.pid, restarting };
-        self.restartable_hub = hub_source::may_restart(status, build).then_some(older);
-        self.finishing = self.restartable_hub.map(|_| Self::keep_finishing(cx));
+        self.restarting_pid = hub_source::may_restart(status, self.hub.build_number).then_some(status.pid);
     }
 
     fn forget_the_hub(&mut self, cx: &mut Context<Self>) {
-        (self.restartable_hub, self.finishing) = (None, None);
-        self.looking = restarts::Looking::default();
+        self.restarting_pid = None;
+        self.asking = None;
         self.drop_restart_question(cx);
     }
 }

@@ -60,7 +60,7 @@ pub(crate) use follow::Carried;
 pub use follow::FollowError;
 pub use github_account::new_github_sign_in_id;
 pub use introduction::{ControlConnection, Introduction};
-pub use lifecycle::{IdleStop, Restart, restart_hub, stop_hub_if_idle};
+pub use lifecycle::{Restart, restart_hub};
 pub(crate) use lines::Place;
 pub use live_log::{LiveItem, LiveLog};
 pub use older_side::OlderSide;
