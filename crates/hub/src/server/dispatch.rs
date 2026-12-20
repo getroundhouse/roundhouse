@@ -273,6 +273,7 @@ async fn perform<T: protocol::client::Respond>(
             hub.live_session(&id).await?.retry_fresh(reply_seq).await?;
             reply(())
         }
+        R::SessionSelect(request, reply) => reply(hub.session_select(request).await?),
         R::SessionConfigure(sessions::SessionConfigure { id, settings }, reply) => {
             reply(hub.session_configure(id, settings).await?)
         }

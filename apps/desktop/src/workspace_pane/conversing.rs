@@ -107,8 +107,10 @@ impl WorkspacePane {
         let now = self.composer.text(cx);
         let said = said_since(&before, &now).trim().to_string();
         let transcript = self.transcript().filter(|_| !said.is_empty());
-        let sent = transcript
-            .is_some_and(|t| t.update(cx, |t, cx| t.send_prompt_with(Prompt::new(said.clone()).said_out_loud(), cx)));
+        let sent = transcript.zip(self.session()).is_some_and(|(t, session)| {
+            let prompt = Prompt::new(said.clone()).said_out_loud().with_composer(session);
+            t.update(cx, |t, cx| t.send_prompt_with(prompt, cx))
+        });
         // After it's sent, so an end asked for meanwhile comes after it.
         self.conversations.update(cx, |conversations, _| conversations.let_go(&chat, sent));
         if sent {

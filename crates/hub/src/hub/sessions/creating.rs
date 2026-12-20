@@ -7,7 +7,7 @@ use protocol::model::{
     AgentKind, ClientRequestId, Draft, QueueDelivery, QueueIntent, QueuedPrompt, Rev, Seq, Session, SessionId,
     SessionStatus, StartedBy, TitleSource, ToolUseId, WorkspaceId,
 };
-use protocol::prompt::{Prompt, PromptFrom};
+use protocol::prompt::{ComposerSelection, ModelSelection, Prompt, PromptFrom, SelectionOrigin};
 
 use super::super::{Hub, new_id};
 use crate::attachment_files::FileFor;
@@ -99,6 +99,15 @@ impl Hub {
         let ChatSettings { model, mode, effort } = settings;
         Ok(StoredSession {
             session: Session {
+                composer: Some(Box::new(ComposerSelection {
+                    origin: SelectionOrigin::Unknown,
+                    selection: ModelSelection {
+                        agent,
+                        model: model.clone(),
+                        effort: effort.clone(),
+                        speed: protocol::capability::settings::Speed::Standard,
+                    },
+                })),
                 account: None,
                 account_source: None,
                 agent_capabilities: None,

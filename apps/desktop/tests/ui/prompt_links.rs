@@ -31,7 +31,7 @@ fn a_workspace_copied_from_the_sidebar_can_be_pasted_edited_sent_and_opened(cx: 
     assert_eq!(ui.composer_text(), sent);
     ui.press("enter");
     ui.wait("the full address in the prompt", |_| {
-        asked.last("session_send").is_some_and(|request| request["text"] == sent)
+        asked.last("session_submit").is_some_and(|request| request["text"] == sent)
     });
     let chip = SharedString::from(format!("chip/{link}/6"));
     ui.wait("the workspace chip in the sent prompt", |ui| ui.has(chip.clone()));

@@ -25,7 +25,7 @@ fn paste(phone: &mut Phone, item: impl Into<ClipboardItem>) {
 }
 
 fn sent_with_image(hub: &TestHub, text: &str) -> bool {
-    hub.asked().last("session_send").is_some_and(|request| {
+    hub.asked().last("session_submit").is_some_and(|request| {
         request["text"] == text && request["attachments"].as_array().is_some_and(|files| files.len() == 1)
     })
 }
@@ -59,7 +59,7 @@ fn a_screenshot_stays_with_the_draft_and_comes_back_after_a_refused_send(cx: &mu
     let hub = TestHub::scripted();
     let workspace = a_workspace(&hub);
     hub.wire().refuse(
-        |request| matches!(request, ClientRequest::SessionSend(_)),
+        |request| matches!(request, ClientRequest::SessionSubmit(_)),
         ApiError::new(ErrorCode::Unavailable, "couldn't send"),
     );
     let mut phone = Phone::open_on(cx, &hub);

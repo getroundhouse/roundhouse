@@ -38,11 +38,20 @@ fn a_hub_with_several_agents_offers_a_new_chat_with_each_and_the_first_chat_keep
     phone.tap("model-picker");
     phone.choose("Meadow");
     phone.wait("Meadow and its default effort", |phone| {
-        phone.shown_record().is_some_and(|chat| chat.model.as_str() == "meadow" && chat.effort == Effort::Low)
+        phone.shown_record().is_some_and(|chat| {
+            chat.composer_selection().model.as_str() == "meadow" && chat.composer_selection().effort == Effort::Low
+        })
     });
     phone.tap("model-picker");
     phone.choose("High");
-    phone.wait("the new effort", |phone| phone.shown_record().is_some_and(|chat| chat.effort == Effort::High));
+    phone.wait("the new effort", |phone| {
+        phone.shown_record().is_some_and(|chat| chat.composer_selection().effort == Effort::High)
+    });
+    assert_eq!(phone.shown_record().unwrap().model.as_str(), "gpt-6-luna");
+    phone.send("review");
+    phone.wait("Meadow on the next turn", |phone| {
+        phone.shown_record().is_some_and(|chat| chat.model.as_str() == "meadow" && chat.effort == Effort::High)
+    });
     assert_eq!(hub.session(&first).unwrap().agent, AgentKind::Claude, "the first chat is still Claude's");
 }
 

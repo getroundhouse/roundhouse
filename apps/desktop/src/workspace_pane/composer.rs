@@ -5,7 +5,7 @@ use gpui_kit::{AnyElement, App, Context, Div, IntoElement, ParentElement, Styled
 use look::{InRegion as _, Region};
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::Settings;
-use protocol::client::sessions::{SessionConfigure, SessionSwitchAgent};
+use protocol::client::sessions::{SessionConfigure, SessionSelect};
 use protocol::model::SessionId;
 use protocol::prompt::Prompt;
 
@@ -57,7 +57,7 @@ impl WorkspacePane {
 
     /// Sends what's typed. While something's being dictated, it sends once the last of it has gone in.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hub == Hub::Away || self.switching_agent() {
+        if self.hub == Hub::Away || self.selecting_model() {
             return;
         }
         if self.once_dictated(Then::Send, cx) {
@@ -67,10 +67,11 @@ impl WorkspacePane {
         if self.submit_goal(&text, window, cx) {
             return;
         }
-        let Some(transcript) = self.transcript() else { return };
-        let files = self.attached.take();
+        let Some((transcript, session)) = self.transcript().zip(self.session()) else { return };
+        let mut prompt = Prompt::new(text).with_composer(session);
+        prompt.files = self.attached.take();
         // A prompt that fails comes back as a draft.
-        if transcript.update(cx, |t, cx| t.send_prompt_with(Prompt::carrying(text, files), cx)) {
+        if transcript.update(cx, |t, cx| t.send_prompt_with(prompt, cx)) {
             self.emptied_by_sending(window, cx);
         }
         cx.notify();
@@ -85,10 +86,10 @@ impl WorkspacePane {
         self.keep_typed(true, cx);
     }
 
-    /// The hub only agrees once a running agent has, so the picker changes when this comes back.
+    /// The picker follows the chat record shared with other devices.
     pub fn configure(&mut self, change: Settings, cx: &mut Context<Self>) {
-        let Some(id) = self.active.clone() else { return };
-        self.configure_chat(id, change, cx, |_, _, _| {});
+        let Some(chat) = self.session() else { return };
+        self.choose(SessionSelect::picking(chat, change), cx);
     }
 
     fn configure_chat(
@@ -172,29 +173,23 @@ impl WorkspacePane {
         });
     }
 
-    fn switching_agent(&self) -> bool {
-        self.active.as_ref().and_then(|id| self.chats.get(id)).is_some_and(|chat| chat.switching_agent)
+    pub(super) fn selecting_model(&self) -> bool {
+        self.active.as_ref().and_then(|id| self.chats.get(id)).is_some_and(|chat| chat.selecting_model)
     }
 
-    fn choose(&mut self, asked: SessionSwitchAgent, cx: &mut Context<Self>) {
+    fn choose(&mut self, asked: SessionSelect, cx: &mut Context<Self>) {
         let id = asked.id.clone();
-        self.held(&id).switching_agent = true;
+        self.held(&id).selecting_model = true;
         cx.notify();
-        let what = self
-            .records
-            .snapshot()
-            .agents()
-            .of(asked.to)
-            .map_or_else(|| "switch agents".to_owned(), |agent| format!("switch to {}", agent.name));
         let switching = self.linked.ask(asked);
         cx.spawn(async move |this, cx| {
             let changed = switching.recv().await;
             let _ = this.update(cx, |t, cx| {
                 if let Some(chat) = t.chats.get_mut(&id) {
-                    chat.switching_agent = false;
+                    chat.selecting_model = false;
                 }
                 if let Err(e) = changed {
-                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt(&what, &e)));
+                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt("change that", &e)));
                 }
                 cx.notify();
             });
@@ -206,40 +201,52 @@ impl WorkspacePane {
         let row = h_flex().flex_1().min_w_0().children(self.models_status(cx));
         let Some(s) = self.session() else { return row };
         let note = prompt_cache::switching_note(self.shown.all(), s, look::now_ms(cx));
-        let Some(agent) = self.agent() else {
-            return row.child(AgentPicker::unavailable("model-picker", &s.model, &s.effort, cx));
+        let selected = s.composer_selection();
+        let records = self.records.snapshot();
+        let Some(agent) = records.agents().of(selected.agent) else {
+            return row.child(AgentPicker::unavailable("model-picker", &selected.model, &selected.effort, cx));
         };
         let models = self.picker_models();
-        let (id, from, reply_seq) = (s.id.clone(), s.agent, s.reply_seq);
+        let (id, shown) = (s.id.clone(), selected.clone());
         let this = cx.weak_entity();
         let on_choice = move |choice: ChatChoice, _: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |t, cx| {
                 let Some(current) = t.session() else { return };
-                if t.switching_agent() || current.id != id || current.agent != from || t.hub == Hub::Away {
+                if t.selecting_model()
+                    || current.id != id
+                    || current.composer_selection() != shown
+                    || t.hub == Hub::Away
+                {
                     return;
                 }
                 match choice {
-                    ChatChoice::Agent(to) if to != from => {
-                        t.choose(SessionSwitchAgent { id: id.clone(), from, to, reply_seq }, cx);
+                    ChatChoice::Agent(to) if to != shown.agent => {
+                        t.choose(SessionSelect { id: id.clone(), agent: to, model: None, effort: None }, cx);
                     }
                     ChatChoice::Agent(_) => {}
                     ChatChoice::Setting(setting) => {
-                        t.configure(setting.change(t.picker_models().as_ref(), &current.effort), cx);
+                        t.configure(setting.change(t.picker_models().as_ref(), &shown.effort), cx);
                     }
                 }
             });
         };
-        let records = self.records.snapshot();
         let agents: Vec<_> = records
             .agents()
             .named()
             .filter(|a| a.kind == s.agent || a.capabilities.conversation.handoff.is_some())
             .cloned()
             .collect();
-        let picker =
-            AgentPicker::new("model-picker", &agents, agent.kind, models.as_ref(), &s.model, &s.effort, on_choice)
-                .availability(s.switch_block(), &records.agents_needing_login(look::now_ms(cx)))
-                .switching_note(note);
+        let picker = AgentPicker::new(
+            "model-picker",
+            &agents,
+            agent.kind,
+            models.as_ref(),
+            &selected.model,
+            &selected.effort,
+            on_choice,
+        )
+        .availability(None, &records.agents_needing_login(look::now_ms(cx)))
+        .switching_note(note);
         row.child(picker)
     }
 
@@ -311,7 +318,7 @@ impl WorkspacePane {
         } else {
             look::icon_button("send", look::ButtonKind::Main, look::ControlSize::Small, IconName::ArrowUp)
                 // What's typed waits for the hub, as `hub_went_away` says.
-                .off(self.hub == Hub::Away || self.switching_agent())
+                .off(self.hub == Hub::Away || self.selecting_model())
                 .tooltip_with_action("Send", &crate::keys::SEND, Some("Input"))
                 .on_click(cx.listener(|t, _, window, cx| t.submit(window, cx)))
                 .into_any_element()

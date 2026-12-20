@@ -16,7 +16,18 @@ const RETRY: &str = "Continue";
 impl Transcript {
     /// Returns false if it's empty.
     pub fn send_prompt(&mut self, text: String, cx: &mut Context<Self>) -> bool {
-        self.send_prompt_with(Prompt::new(text), cx)
+        self.send_prompt_with(self.action_prompt(text), cx)
+    }
+
+    /// A person can choose a different model before clicking Retry or asking for a pull request.
+    fn action_prompt(&self, text: String) -> Prompt<FileToSend> {
+        let prompt = Prompt::new(text);
+        if let Some(feed) = self.hub.records()
+            && let Some(chat) = feed.snapshot().session(&self.session_id)
+        {
+            return prompt.with_composer(chat);
+        }
+        prompt
     }
 
     /// If it isn't taken, it stops showing and is handed back with [`TranscriptEvent::NotSent`]. Returns false if
@@ -73,7 +84,7 @@ impl Transcript {
         match which {
             RetryContext::Current => {
                 let refused = |message, _| TranscriptEvent::Error(message);
-                self.send(Prompt::new(RETRY.to_string()), refused, cx);
+                self.send(self.action_prompt(RETRY.to_string()), refused, cx);
             }
             RetryContext::Fresh => self.retry_fresh(card, cx),
         }

@@ -230,6 +230,9 @@ pub struct Session {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_opened: Option<bool>,
     pub rev: Rev,
+    /// The next choice in the picker. Older hubs only report the settings in use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub composer: Option<Box<crate::prompt::ComposerSelection>>,
     #[serde(default)]
     pub title_source: TitleSource,
 }
@@ -262,6 +265,12 @@ pub struct OpenApproval {
 }
 
 impl Session {
+    pub fn composer_selection(&self) -> crate::prompt::ModelSelection {
+        self.composer
+            .as_ref()
+            .map_or_else(|| crate::prompt::ModelSelection::execution(self), |choice| choice.selection.clone())
+    }
+
     pub fn switch_block(&self) -> Option<SwitchBlock> {
         self.delivery_block().or_else(|| (!self.queued.is_empty()).then_some(SwitchBlock::Queue))
     }

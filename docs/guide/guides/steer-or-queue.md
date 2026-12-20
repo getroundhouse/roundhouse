@@ -10,6 +10,8 @@ You don't have to wait for an agent to finish before saying more. A prompt sent 
 
 With the agent idle, both keys just send.
 
+To steer a turn, keep its agent, model and effort selected. If you choose something else and press `Enter` while the turn is still running, your prompt comes back to the composer. Press `Cmd-Enter` to queue it with your new choice.
+
 In a Codex chat, send [`/goal`](set-a-goal.md) directly. Queued prompts can run while a goal is open. Pausing a goal leaves the queue alone. Stopping the turn pauses the goal and holds the queue.
 
 ## Steer
@@ -26,11 +28,13 @@ Use it to correct course: "use the existing helper", or "skip the migration for 
 
 Press `Cmd-Enter` to hold a prompt for when the agent finishes. Each queued prompt is its own turn, sent in order, so it can't fold into work it wasn't meant for.
 
+Each prompt keeps the choice visible when you queued it. For example, you can queue an implementation for Codex, then [choose Claude Code](switch-agents.md) and queue a review. Changing the picker again leaves both prompts alone.
+
 The queue sits above the composer, a line for each prompt. Point at one for its buttons:
 
 - **Change it,** in place. You can paste [workspace links](link-to-a-workspace.md) and [dictate](dictate-a-prompt.md) here too. `Enter` keeps the change. Escape cancels dictation first, then the edit.
 - **Take it out.**
-- **Send it now,** with the arrow, which steers the agent with it.
+- **Send it now** with the arrow. If the prompt would change the agent, model or effort during a turn, it stays in the queue.
 
 ![Three prompts queued while the agent writes](../../spec/screens/queued.png)
 

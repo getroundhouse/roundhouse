@@ -29,6 +29,15 @@ fn a_switch_names_the_agent_and_reply_the_person_saw() {
 
 #[test]
 fn every_request_about_a_session_keeps_its_form() {
+    asked(
+        ClientRequest::SessionSelect(sessions::SessionSelect {
+            id: "s".into(),
+            agent: AgentKind::Codex,
+            model: Some(ModelName::named("orchard")),
+            effort: Some(Effort::Medium),
+        }),
+        r#"{"method":"session_select","id":"s","agent":"codex","model":"orchard","effort":"medium"}"#,
+    );
     let settings =
         Settings { model: Some(ModelName::named("opus")), mode: Some(fixtures::plan_mode()), ..Settings::default() };
     let create = ClientRequest::SessionCreate(sessions::SessionCreate {

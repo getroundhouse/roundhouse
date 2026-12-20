@@ -101,7 +101,7 @@ impl ChatView {
     }
 
     fn new_chat(&mut self, cx: &mut Context<Self>) {
-        let shown = self.shown.as_ref().map(|shown| shown.session.agent);
+        let shown = self.shown.as_ref().map(|shown| shown.session.composer_selection().agent);
         self.new_chat_with(shown.unwrap_or_else(|| self.agents.for_new_chat()), cx);
     }
 

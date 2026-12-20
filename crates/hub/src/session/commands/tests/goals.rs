@@ -31,8 +31,22 @@ async fn goal_changes_reach_the_agent_and_only_the_current_run_reports_the_resul
     let (_link, asked) = worker(&hub, None, claims);
     let live = hub.live_session(&"s".into()).await.unwrap();
     live.ensure_agent().await.unwrap();
+    let before = hub.session_get(live.id.clone()).await.unwrap();
+    let choice = protocol::client::sessions::SessionSelect {
+        id: live.id.clone(),
+        agent: before.agent,
+        model: Some(protocol::model::ModelName::named("sonnet")),
+        effort: Some(protocol::capability::settings::Effort::Low),
+    };
+    let picked = hub.session_select(choice).await.unwrap();
+    assert_ne!(picked.composer_selection(), protocol::prompt::ModelSelection::execution(&before));
     let start = GoalChange::Start { objective: " Fix build ".into(), budget_tokens: Some(20) };
     hub.session_goal(live.id.clone(), start).await.unwrap();
+    let running = hub.session_get(live.id.clone()).await.unwrap();
+    assert_eq!(running.model, before.model);
+    assert_eq!(running.effort, before.effort);
+    assert_eq!(running.account, before.account);
+    assert_eq!(running.composer, picked.composer);
     let last = asked.lock().last().unwrap().clone();
     assert_eq!(last["control"], "set_goal");
     assert_eq!(last["objective"], "Fix build");

@@ -3,6 +3,29 @@ use serde::{Deserialize, Serialize};
 use crate::capability::settings::Settings;
 use crate::model::{AccountId, AgentKind, ClientRequestId, RunId, Seq, SessionId, WorkspaceId};
 
+/// Save a choice for future submissions without touching the running conversation.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionSelect {
+    pub id: SessionId,
+    pub agent: AgentKind,
+    /// With no model, start with the agent's defaults or return to the running agent's selection.
+    pub model: Option<crate::model::ModelName>,
+    pub effort: Option<crate::capability::settings::Effort>,
+}
+
+impl SessionSelect {
+    /// Complete a partial picker edit from what the person saw, even if another device has since edited it.
+    pub fn picking(chat: &crate::model::Session, change: Settings) -> Self {
+        let choice = chat.composer_selection();
+        Self {
+            id: chat.id.clone(),
+            agent: choice.agent,
+            model: Some(change.model.unwrap_or(choice.model)),
+            effort: Some(change.effort.unwrap_or(choice.effort)),
+        }
+    }
+}
+
 /// Sending the same `client_request_id` again returns the session it made. It's refused for a kind of agent the hub
 /// doesn't run, and for an effort or an approval mode the agent isn't offered, as
 /// [`AgentDescription::takes`](crate::model::AgentDescription::takes) says.

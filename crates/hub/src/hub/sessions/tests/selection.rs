@@ -15,6 +15,37 @@ fn review(chat: &Session) -> Prompt<AttachmentId> {
 }
 
 #[tokio::test]
+async fn a_picker_edit_does_not_move_the_conversation_or_redirect_a_hub_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = agents(dir.path());
+    let (_, chat) = a_chat(&hub).await;
+    let id = &chat.id;
+    a_turn(&hub, &asked, id, Prompt::new("plan"), None).await;
+    let before = hub.session_get(id.clone()).await.unwrap();
+    let picked = hub
+        .session_select(protocol::client::sessions::SessionSelect {
+            id: id.clone(),
+            agent: AgentKind::Codex,
+            model: Some(chat.model.clone()),
+            effort: Some(Effort::Low),
+        })
+        .await
+        .unwrap();
+    assert_eq!(picked.last_seq, before.last_seq);
+    assert_eq!(picked.account, before.account);
+    assert_eq!(ModelSelection::execution(&picked), ModelSelection::execution(&before));
+    assert_eq!(picked.composer_selection().agent, AgentKind::Codex);
+    let saved = hub.session_get(id.clone()).await.unwrap();
+    assert_eq!(saved.composer, picked.composer);
+    let automatic = a_turn(&hub, &asked, id, Prompt::new("notification"), None).await;
+    assert_eq!(automatic.agent, chat.agent);
+    assert_eq!(automatic.settings.effort, Some(chat.effort));
+    let next = a_turn(&hub, &asked, id, Prompt::new("review").with_composer(&saved), None).await;
+    assert_eq!(next.agent, AgentKind::Codex);
+    assert_eq!(next.settings.effort, Some(Effort::Low));
+}
+
+#[tokio::test]
 async fn a_steer_cannot_switch_agents_and_a_mixed_queue_hands_off_at_each_turn() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = agents(dir.path());
@@ -40,6 +71,7 @@ async fn a_steer_cannot_switch_agents_and_a_mixed_queue_hands_off_at_each_turn()
     waiting::task::until(TIMEOUT, "the queued review", || asked.prompts_given(id).len() == 2).await;
     let second = asked.launches(id).pop().unwrap();
     assert_eq!(second.agent, AgentKind::Codex);
+    assert_eq!(hub.session_get(id.clone()).await.unwrap().composer, chat.composer);
     assert_eq!(second.settings.effort, Some(Effort::Low));
     let user = |text: &str| HistoryItem::User { text: text.to_owned() };
     assert_eq!(second.start, Start::Handoff { conversation: None, history: vec![user("plan")] });

@@ -122,7 +122,7 @@ fn insert_event(
     let place = last_place(tx, session_id, subagent)?.next();
     let timing = change.as_ref().and_then(|change| change.timing).unwrap_or_else(|| EventTiming::hub(ts_ms));
     // Before the event's row, so it's stamped with the mode it leaves the session in.
-    change_session(tx, session_id, seq, ts_ms, change.unwrap_or_default())?;
+    change_session(tx, session_id, seq, ts_ms, change.unwrap_or_default(), body)?;
     let interaction = interaction_of(tx, session_id)?;
     tx.execute(
         "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction, body, raw,

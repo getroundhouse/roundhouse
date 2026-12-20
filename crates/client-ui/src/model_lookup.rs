@@ -74,9 +74,13 @@ impl FollowedModels {
         cx: &mut Context<T>,
     ) -> Option<AnyElement> {
         match self.catalog() {
-            Ok(Some(catalog)) => {
-                status_button(hub, &catalog, session.agent, catalog.for_session(session, provider), cx)
-            }
+            Ok(Some(catalog)) => status_button(
+                hub,
+                &catalog,
+                session.composer_selection().agent,
+                catalog.for_composer(session, provider),
+                cx,
+            ),
             Ok(None) => None,
             Err(message) => Some(retry_subscription(hub, &message, cx)),
         }

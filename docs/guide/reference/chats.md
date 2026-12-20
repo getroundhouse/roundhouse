@@ -7,7 +7,7 @@ A chat keeps your conversation in a workspace's worktree. On desktop you can [sw
 ## What a chat has
 
 - **An agent,** Claude, Codex or Antigravity through its CLI, started when the chat's first prompt is sent. Closing the chat stops it.
-- **A model and an effort,** which the chat names itself, so your own CLI settings don't decide them.
+- **A saved choice of agent, model and effort** for your next prompt. It can differ from the one running now.
 - **An approval mode:** full access, or plan mode.
 - **A history,** which the hub keeps, so it's there after the agent has gone, in every client.
 - **A queue** of prompts for when the agent finishes.

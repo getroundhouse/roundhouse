@@ -151,6 +151,12 @@ impl Catalog {
         }
     }
 
+    /// Choosing another agent will use that agent's own login at delivery.
+    pub fn for_composer(&self, session: &Session, provider: &ProviderName) -> Resolved<'_> {
+        let agent = session.composer.as_ref().map_or(session.agent, |choice| choice.selection.agent);
+        if agent == session.agent { self.for_session(session, provider) } else { self.for_new_chat(agent, provider) }
+    }
+
     /// Resolve the agent and its models for an existing chat running on `provider`, honoring its bound login if any.
     pub fn for_session(&self, session: &Session, provider: &ProviderName) -> Resolved<'_> {
         let Some(base) = self.agent(session.agent) else { return Resolved::Missing };

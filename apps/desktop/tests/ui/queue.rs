@@ -35,6 +35,38 @@ pub(crate) fn at_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AgentGate) {
 }
 
 #[gpui_kit::test]
+fn a_different_model_keeps_the_draft_on_enter_and_goes_with_the_queue_entry(cx: &mut TestAppContext) {
+    let (hub, mut ui, done) = at_work(cx);
+    let chat = ui.active_chat();
+    let model = || hub.session(&chat).unwrap().model;
+    let original = model();
+    ui.click("model-picker");
+    ui.click_label("Sonnet");
+    ui.press("escape");
+    ui.wait("the saved selection", |ui| {
+        ui.texts_shown().contains("Sonnet")
+            && hub.session(&chat).unwrap().composer_selection().model.as_str() == "sonnet"
+    });
+    ui.wait_for_commands();
+    ui.paste_text("review");
+    ui.press("enter");
+    ui.wait("the refused steer", |ui| ui.view().error.is_some() && ui.composer_text() == "review");
+    assert_eq!(model(), original);
+    ui.press("secondary-enter");
+    ui.wait("the queued review", |ui| queued(ui).len() == 1);
+    assert_eq!(queued(&ui)[0].prompt.selection.as_ref().unwrap().model.as_str(), "sonnet");
+    ui.click("model-picker");
+    ui.click_label("Opus");
+    ui.press("escape");
+    ui.wait("the next choice", |ui| {
+        ui.texts_shown().contains("Opus") && hub.session(&chat).unwrap().composer_selection().model == original
+    });
+    done.open();
+    ui.wait("the review on Sonnet", |ui| model().as_str() == "sonnet" && queued(ui).is_empty());
+    assert_eq!(hub.session(&chat).unwrap().composer_selection().model, original);
+}
+
+#[gpui_kit::test]
 fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once_the_turn_ends(
     cx: &mut TestAppContext,
 ) {

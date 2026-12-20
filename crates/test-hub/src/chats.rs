@@ -27,7 +27,7 @@ impl TestHub {
             let EventBody::UserPrompt { prompt: Prompt { text, .. }, .. } = body else { return None };
             Title::from_first_line(text)
         });
-        let session = Session {
+        let mut session = Session {
             workspace_id: workspace.clone(),
             status,
             created_at_ms,
@@ -36,6 +36,10 @@ impl TestHub {
             agent_opened: Some(!events.is_empty()),
             ..protocol::fixtures::session(id.as_str())
         };
+        session.composer = Some(Box::new(protocol::prompt::ComposerSelection {
+            selection: protocol::prompt::ModelSelection::execution(&session),
+            origin: protocol::prompt::SelectionOrigin::Unknown,
+        }));
         let ws_before = self.hub.store().get_workspace(workspace).ok().and_then(|w| w.user_active_at_ms);
         let stored = StoredSession { session, agent_session_id: None };
         let pairs: Vec<_> = events
@@ -74,6 +78,15 @@ impl TestHub {
         let before = self.hub.store().get_session(id).unwrap().session;
         let mut session = before.clone();
         edit(&mut session);
+        // Fixture edits that describe an agent also supply its initial picker choice.
+        if session.composer == before.composer
+            && before.composer_selection() == protocol::prompt::ModelSelection::execution(&before)
+        {
+            let selection = protocol::prompt::ModelSelection::execution(&session);
+            if let Some(composer) = &mut session.composer {
+                composer.selection = selection;
+            }
+        }
         let after_run = session.agent_capabilities.as_ref().map(|c| c.run);
         self.sync_session_attachments(&session);
         if let Some(run) = after_run {

@@ -69,7 +69,7 @@ fn a_workspace_link_shows_as_a_chip_and_sends_as_an_address(cx: &mut TestAppCont
     assert_eq!(phone.typed(), text);
     phone.tap("send");
     phone.wait("the message with its address", |_| {
-        asked.last("session_send").is_some_and(|request| request["text"] == text)
+        asked.last("session_submit").is_some_and(|request| request["text"] == text)
     });
 }
 

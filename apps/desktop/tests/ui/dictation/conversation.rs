@@ -85,7 +85,7 @@ fn space_held_briefly_talks_and_a_brush_of_it_does_not(cx: &mut TestAppContext) 
 }
 
 fn spoken(asked: &Asked) -> Option<String> {
-    let prompt = asked.last("session_send")?;
+    let prompt = asked.last("session_submit")?;
     prompt.get("spoken")?.as_bool()?.then(|| prompt.get("text")?.as_str().map(str::to_string))?
 }
 
@@ -136,7 +136,7 @@ fn sent_as_said_then_ended(ui: &mut Ui, typed: &str) {
 #[gpui_kit::test]
 fn a_key_typed_straight_after_speaking_ends_the_mode_once_what_was_said_has_been_answered(cx: &mut TestAppContext) {
     let (hub, mut ui, engine, asked) = in_conversation_mode(cx);
-    let said = hub.wire().hold(|asked| matches!(asked, ClientRequest::SessionSend(send) if send.prompt.spoken));
+    let said = hub.wire().hold(|asked| matches!(asked, ClientRequest::SessionSubmit(send) if send.prompt.spoken));
     speak(&mut ui, &engine);
     let_go(&mut ui);
     ended(&mut ui);

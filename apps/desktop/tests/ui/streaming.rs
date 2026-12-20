@@ -269,7 +269,7 @@ fn empty_prompts_are_not_sent(cx: &mut TestAppContext) {
     ui.frame();
     assert_eq!(ui.composer_text(), "   ", "what's typed stays");
     assert!(ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.row_count() == 0)));
-    assert_eq!(asked.count("session_send"), 0, "nothing was sent");
+    assert_eq!(asked.count("session_submit"), 0, "nothing was sent");
     assert_eq!(ui.view().error, None);
 }
 
