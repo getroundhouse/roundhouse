@@ -9,4 +9,5 @@ mod search;
 #[cfg(test)]
 mod tests;
 mod transcript;
+pub(super) use transcript::passage_text;
 mod workspaces;

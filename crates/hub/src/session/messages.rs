@@ -22,6 +22,11 @@ pub(crate) enum Unready {
 }
 
 pub(crate) enum Item {
+    Diagnostic {
+        run: RunId,
+        fact: Box<protocol::event::diagnostic::Report>,
+        timing: Option<protocol::event::EventTiming>,
+    },
     Event {
         run: RunId,
         /// Boxed, since it's far larger than anything else a session is sent.
@@ -31,6 +36,7 @@ pub(crate) enum Item {
         attachments: Vec<NewAttachment>,
         /// For a hub that asked the worker to keep running without it.
         seq: Option<u64>,
+        timing: Option<protocol::event::EventTiming>,
     },
     Delta {
         run: RunId,
@@ -54,6 +60,7 @@ pub(crate) enum Item {
         report: Report,
         /// For a hub that asked the worker to keep running without it.
         seq: Option<u64>,
+        timing: Option<protocol::event::EventTiming>,
     },
     /// The agent on `link` has gone, unless a newer one has replaced it. Everything it sent has been queued ahead of
     /// this.

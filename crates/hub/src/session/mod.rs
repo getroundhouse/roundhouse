@@ -21,6 +21,7 @@ mod controls;
 mod conversation;
 mod cover_lines;
 mod decisions;
+mod diagnostics;
 mod follows;
 mod had_servers;
 mod ingest;

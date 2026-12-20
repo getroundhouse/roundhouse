@@ -33,8 +33,7 @@ pub enum Searched {
 pub struct Stretch {
     /// Oldest first.
     pub events: Vec<SessionEvent>,
-    /// The events the hub named that it was read for. Each is in one stretch's `holding`, though it can be in
-    /// another's `events` too.
+    /// Candidates in the stored text. The view also checks any labels it draws itself.
     pub holding: Vec<Position>,
 }
 
@@ -86,6 +85,7 @@ pub(in super::super) struct Asking {
     pub(in super::super) needle: Needle,
     /// How many places either side of each event it names are read with it.
     pub(in super::super) around: usize,
+    pub(in super::super) missing: Option<Vec<Range<usize>>>,
 }
 
 pub(in super::super) struct Job {
@@ -131,7 +131,21 @@ impl Job {
 
     /// Once the search has gone it stops, saying it's still underway, since there's nobody to hear.
     pub(super) fn search(&self) -> Result<Searched> {
-        let Asking { session_id, view, needle, around } = &self.asking;
+        let Asking { session_id, view, needle, around, missing } = &self.asking;
+        if let Some(ranges) = missing {
+            let around = (*around).min((LONGEST - 1) / 2);
+            let size = LONGEST - 2 * around;
+            for rows in ranges {
+                for start in rows.clone().step_by(size) {
+                    let end = (start + size).min(rows.end);
+                    let range = Position::of_rows(start.saturating_sub(around)..end + around);
+                    if !self.read(range, None)? {
+                        return Ok(Searched::Underway);
+                    }
+                }
+            }
+            return Ok(Searched::Done);
+        }
         let found = {
             let _turn = self.searches.asking.lock();
             if self.gone() {
@@ -142,17 +156,31 @@ impl Job {
         // A search reads by place, so the places the hub names are the positions in the log.
         let positions: Vec<Position> = found.places.iter().copied().map(Position::of_place).collect();
         for (range, holding) in stretches(&positions, *around) {
-            if self.gone() {
+            if !self.read(range, Some(holding))? {
                 return Ok(Searched::Underway);
             }
-            let events = read_range(&self.connection, session_id, view, range)?;
-            // It waits here while the last one is still to be taken.
-            if self.stretches.send(Stretch { events, holding }).is_err() {
-                return Ok(Searched::Underway);
-            }
-            self.teller.tell();
         }
         Ok(Searched::Done)
+    }
+
+    fn read(&self, range: Range<Position>, holding: Option<Vec<Position>>) -> Result<bool> {
+        let asking = &self.asking;
+        let events = {
+            let _turn = self.searches.asking.lock();
+            if self.gone() {
+                return Ok(false);
+            }
+            read_range(&self.connection, &asking.session_id, &asking.view, range)?
+        };
+        let holding = holding.unwrap_or_else(|| {
+            events.iter().filter(|e| asking.needle.is_in_event(&e.body)).map(Position::of).collect()
+        });
+        // It waits here while the last one is still to be taken.
+        if self.stretches.send(Stretch { events, holding }).is_err() {
+            return Ok(false);
+        }
+        self.teller.tell();
+        Ok(true)
     }
 
     pub(super) fn gone(&self) -> bool {

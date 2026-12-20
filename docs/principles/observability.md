@@ -19,6 +19,18 @@ Components emit each event once through `tracing`. Use OpenTelemetry's APIs dire
 
 Default to `info` for Roundhouse and `warn` for dependencies. `ROUNDHOUSE_LOG` overrides both.
 
+## What belongs in a chat
+
+**If someone revisited this chat six months from now, would knowing this happened help explain its behavior?**
+
+If so, keep the fact as a diagnostic event in the [session log](events.md). The same fact can also appear in `hub.log`. Log level has no bearing on what the chat keeps.
+
+For example, keep the request to restart an agent and the outcome. Acquiring the lock to start it belongs in the process log alone.
+
+Use the [diagnostic catalog](../../crates/diagnostics/src/catalog.rs) to name each fact, its source and its fields. If the chat already records an event, project the fields from it. Keep the same chat and sequence number when showing, copying or logging that fact. Emit the debug log once the hub commits the event. Replaying the same numbered worker event adds nothing.
+
+Build a diagnostic snapshot from hub state and recorded events. Reading it never contacts a worker. Report missing evidence explicitly. A connected worker alone cannot confirm that an agent is running. Zero calls requires coverage across the run.
+
 ## What a log may hold
 
 **Never log secrets.** Omit them from `Debug` too. Paths, account names and email addresses are allowed.
@@ -44,6 +56,34 @@ Capture OpenTelemetry's `Context` before spawning a thread and attach it on that
 The iPhone app writes dictation traces and metrics as local OTLP JSON in `traces.jsonl` and `metrics.jsonl`. Each rotates after 10 MiB, keeping one previous file. The app excludes these files and its log from iCloud backups.
 
 Bridge structured events to OpenTelemetry Logs, carry trace context across processes and collect telemetry at the hub. *Not built.*
+
+Measure CPU time and resident memory for the hub, each worker and each agent process. Keep each process separate. An agent can be idle while a compiler it started uses all available CPU. *Not built.*
+
+Report these measurements continuously. The hub keeps both the latest readings and their history. Keep only collection state and bounded unsent batches on the worker. Leave routine measurements out of the transcript. *Not built.*
+
+Match each reading to the process lifetime. For worker reports, verify the worker instance and the agent run where applicable. Show when the producer observed each value and when the hub received it. A late batch can fill a gap in history without replacing a more recent reading. *Not built.*
+
+## How much telemetry to keep
+
+**Keep enough detail to investigate a stall after it passes.** Send measurements to the hub even when Performance Stats is closed. Preserve individual request timings and the worst frame with its timing breakdown in each interval. *Not built.*
+
+| Signal | History on the hub | Volume per hub | Unsent per producer |
+|---|---|---:|---:|
+| Metrics | Device readings at 100 ms for the first hour, then one second through hour 24. Keep one-minute summaries for 30 days. | 2 GiB including summaries | 5 MiB |
+| Logs | Debug for 24 hours, info and above for 7 days | 4 GiB | 10 MiB |
+| Traces | Routine traces for 24 hours. Keep the whole trace for 7 days if any attempt fails, times out or runs slowly. | 2 GiB | 5 MiB |
+
+Count retained fields before compression. Each signal has a separate allowance so a burst of logs leaves the other signals intact. Volume can shorten history. The writer checks for cleanup as batches arrive. Session events stay with the chat. *Not built.*
+
+Buffer up to five minutes of unsent batches in memory within each signal’s allowance. This lets a producer report what happened during a short outage. Apply the same rate limits to replay and report gaps when data is lost. *Not built.*
+
+## What an agent can query
+
+**Any agent can read all telemetry its hub retains.** This includes individual log entries and traces from every project, along with hub and device metrics. Keep project labels so an agent can tell which work caused a slowdown. *Not built.*
+
+Keep secrets out of telemetry. Exclude user and agent content even when a panic quotes it. Transcript reads follow the [usual rules for agent tools](agents.md#the-workers-tools). *Not built.*
+
+Give every query the same time and result limits. Tell agents to start near the incident, select the fields they need and aggregate longer periods before requesting individual records. Report a limit explicitly so a partial answer cannot look complete. *Not built.*
 
 ## What isn't a log
 

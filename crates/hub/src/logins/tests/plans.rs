@@ -39,7 +39,7 @@ fn two_workspaces_can_share_an_email_and_only_access_reaches_a_worker_even_after
     {
         let handed = reopened.to_hand(AGENT, &on, &Heard::default(), 9).unwrap().unwrap();
         assert_eq!(serde_json::to_value(handed.login).unwrap(), json!({"token":expected}));
-        assert_eq!(handed.access_ends_at_ms, Some(3_600_000));
+        assert_eq!(handed.supplied.expires_at_ms, Some(3_600_000));
     }
     assert!(reopened.to_hand(AGENT, &SessionLogin::Ambient, &Heard::default(), 9).unwrap().is_none());
     let bytes = std::fs::read(dir.path().join("hub.db")).unwrap();

@@ -31,6 +31,7 @@ pub mod testing;
 #[cfg(unix)]
 mod unix;
 mod unused_builds;
+mod usage;
 mod window;
 #[cfg(windows)]
 mod windows;
@@ -62,6 +63,7 @@ pub use stdio::keep_stdio_from_children;
 #[cfg(unix)]
 use unix as sys;
 pub use unused_builds::{ABANDONED_AFTER, Builds};
+pub use usage::{CpuTime, Usage};
 pub use window::without_window;
 #[cfg(windows)]
 use windows as sys;

@@ -77,6 +77,7 @@ impl RunningSession {
             raw: None,
             attachments: Vec::new(),
             seq: None,
+            timing: None,
         });
     }
 }

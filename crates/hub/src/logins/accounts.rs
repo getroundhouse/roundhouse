@@ -25,7 +25,7 @@ pub(crate) struct Logins {
 pub(crate) struct Handed {
     pub(crate) account: AccountId,
     pub(crate) login: AgentLogin,
-    pub(crate) access_ends_at_ms: Option<i64>,
+    pub(crate) supplied: protocol::event::diagnostic::SuppliedLogin,
     pub(crate) placed: Placed,
 }
 

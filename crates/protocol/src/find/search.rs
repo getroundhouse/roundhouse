@@ -205,6 +205,7 @@ fn any_text(body: &EventBody, found: &mut impl FnMut(&str) -> bool) -> bool {
         | EventBody::ConversationStarted { .. }
         // Nor is what a turn the agent started by itself took in, whose words are found where each task started.
         | EventBody::OwnTurn(_)
+        | EventBody::Diagnostic { .. }
         | EventBody::Unknown => false,
     }
 }

@@ -18,6 +18,7 @@ testing = [
 ]
 
 [dependencies]
+diagnostics.workspace = true
 rrpc.workspace = true
 rrpc-jobs.workspace = true
 rrpc-runtime.workspace = true

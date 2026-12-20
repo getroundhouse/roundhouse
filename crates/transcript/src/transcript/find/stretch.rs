@@ -47,6 +47,12 @@ impl Transcript {
 pub(super) struct Known {
     pub(super) records: SubagentRecords,
     pub(super) settled: Settled,
+    pub(super) diagnostics: Option<DiagnosticLabels>,
+}
+
+pub(super) struct DiagnosticLabels {
+    pub(super) clock: look::LocalClock,
+    pub(super) snapshot: client_core::records::Snapshot,
 }
 
 /// A prompt settled past the end of the stretch is drawn in a row it doesn't hold, so it counts once that row is
@@ -57,16 +63,20 @@ pub(super) fn counted_in(
     needle: &Needle,
     known: Known,
 ) -> Vec<(usize, usize)> {
-    let Known { records, settled } = known;
+    let Known { records, settled, diagnostics } = known;
     let mut log = SessionLog::new(Place::default()).knowing(settled);
     for event in events {
         log.apply_event(event);
     }
-    // A new model rather than the transcript's, since what it remembers of where calls are is for the transcript's log,
-    // and the agent it names only says how a turn's card reads, which isn't found.
+    // The transcript's model remembers where calls are in its own log.
     let mut m = Model::with(AtWork::default());
     m.subagents = records;
-    let rows: BTreeSet<usize> = holding.iter().flat_map(|position| rows_to_count(&log, *position)).collect();
+    let mut rows: BTreeSet<usize> = holding.iter().flat_map(|position| rows_to_count(&log, *position)).collect();
+    if let Some(DiagnosticLabels { clock, snapshot }) = diagnostics {
+        m.records = snapshot;
+        m.diagnostics = Some(crate::diagnostics::Timeline::new(&log, clock));
+        m.add_diagnostic_matches(&log, needle, 0..log.row_count(), &mut rows);
+    }
     rows.into_iter()
         .map(|row| (row, found_in_row(&log, &m, needle, row).iter().map(|found| found.matches).sum()))
         .collect()

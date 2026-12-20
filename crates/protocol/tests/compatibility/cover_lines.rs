@@ -17,7 +17,8 @@ fn a_line_and_its_waits_close_keep_their_forms() {
     let closed = r#"{"report":"covered","wait":2}"#;
 
     for (report, wire) in [(Report::Covering(line), said), (Report::Covered { wait: CoverWait(2) }, closed)] {
-        let frame = WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(4), report, seq: None };
+        let frame =
+            WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(4), report, seq: None, timing: None };
         assert_eq!(frame::encode(&frame).unwrap(), [report_line(wire).as_bytes(), b"\n"].concat());
         assert_eq!(frame::decode::<WorkerFrame>(report_line(wire).as_bytes()).unwrap(), frame);
     }

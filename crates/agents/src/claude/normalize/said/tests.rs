@@ -34,6 +34,7 @@ fn parsed(line: &Value) -> EventBody {
 #[test]
 fn a_failed_request_says_what_kind_of_failure_it_was_in_the_clis_words_and_when_a_limit_resets() {
     let failure = RequestFailure {
+        http_status: None,
         message: "You've reached your limit. Manage usage at https://example.com/usage, to continue.".into(),
         kind: FailureKind::Limit,
         resets_at_ms: Some(1_700_000_000_000),

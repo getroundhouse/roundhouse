@@ -10,6 +10,7 @@ mod button_states;
 mod cards;
 mod clips;
 mod components_approved;
+mod diagnostics;
 mod dialog_widths;
 mod elsewhere_strip;
 mod empty_kinds;

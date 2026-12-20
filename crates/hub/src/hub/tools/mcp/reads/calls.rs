@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::Caller;
 use super::input::{Input, Transcript};
-use super::{chats, files, projects, schemas, search, transcript, workspaces};
+use super::{chats, diagnostics, files, projects, schemas, search, transcript, workspaces};
 use crate::hub::tools::mcp::Called;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -23,10 +23,11 @@ enum Kind {
     Diff,
     Chat,
     Transcript,
+    Diagnostics,
     Search,
 }
 
-static READS: LazyLock<[Read; 7]> = LazyLock::new(|| {
+static READS: LazyLock<[Read; 8]> = LazyLock::new(|| {
     [
         Read { kind: Kind::Projects, definition: schemas::projects() },
         Read { kind: Kind::List, definition: schemas::list() },
@@ -34,6 +35,7 @@ static READS: LazyLock<[Read; 7]> = LazyLock::new(|| {
         Read { kind: Kind::Diff, definition: schemas::diff() },
         Read { kind: Kind::Chat, definition: schemas::chat() },
         Read { kind: Kind::Transcript, definition: schemas::transcript() },
+        Read { kind: Kind::Diagnostics, definition: schemas::diagnostics() },
         Read { kind: Kind::Search, definition: schemas::search() },
     ]
 });
@@ -91,8 +93,10 @@ impl Read {
                     && hub.ready_workspace(&chat.workspace).await.is_ok();
                 Ok(chats::chat(&chat, can_answer))
             }
+            Kind::Diagnostics => diagnostics::current(caller, &input).await,
             Kind::Transcript => {
                 let read = match input.transcript(&session.id)? {
+                    Transcript::Events { messages } => return diagnostics::events(caller, &input, messages).await,
                     Transcript::Prompts(request) => hub.agent_prompts(request).await,
                     Transcript::Conversation(request) => hub.agent_transcript(request).await,
                 }

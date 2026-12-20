@@ -26,6 +26,7 @@ fn a_session_whose_agent_has_gone_is_interrupted_as_it_is_with_the_hub_there() {
     let run = Some(RunId::new(1));
     store.append(&id, run, &asking, None, None, Some(waiting.into())).unwrap();
 
+    let logs = telemetry::testing::Logs::capture();
     interrupt(&store, &id, vec![prompted.event.seq]).unwrap();
 
     let session = store.get_session(&id).unwrap().session;
@@ -39,6 +40,14 @@ fn a_session_whose_agent_has_gone_is_interrupted_as_it_is_with_the_hub_there() {
     let after = store.read_events(&id, Seq::new(prompted.event.seq.get() + 2), 10, u64::MAX, false).unwrap();
     let kinds: Vec<_> = after.iter().map(|event| event.body.kind()).collect();
     assert_eq!(kinds, ["prompt_dropped", "approval_resolved", "agent_exited"]);
+    let logged: Vec<_> = logs
+        .events()
+        .into_iter()
+        .filter(|event| event["event"] == "session.diagnostic")
+        .map(|event| (event["fields"]["seq"].as_u64().unwrap(), event["fields"]["kind"].as_str().unwrap().to_owned()))
+        .collect();
+    let committed: Vec<_> = after.iter().map(|e| (e.seq.get(), e.body.kind().to_owned())).collect();
+    assert_eq!(logged, committed, "each recovery event is logged once in commit order");
 }
 
 /// A chat whose listed wait the hub doesn't have open is cut off.
@@ -104,7 +113,14 @@ async fn a_starting_hub_takes_the_claims_and_tool_servers_off_every_chat_whose_a
     let mut claims = Capabilities::default();
     claims.prompts.steer = Some(Claimed {});
     let capabilities = Some(Box::new(claims.clone()));
-    let started = EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities };
+    let started = EventBody::AgentStarted {
+        login: None,
+        pid: 1,
+        resumed: false,
+        build: None,
+        previous_build: None,
+        capabilities,
+    };
     let claimed = RunCapabilities { run: RunId::new(1), claims: Box::new(claims) };
     let change = SessionChange { claims: Some(claimed), ..SessionChange::default() };
     hub.store.append(&id, Some(RunId::new(1)), &started, None, None, Some(change)).unwrap();

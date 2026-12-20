@@ -121,7 +121,7 @@ impl LiveSession {
         self.state.lock().reloading.take_if(|reloading| reloading.run == run);
     }
 
-    pub(super) fn said_of_its_servers(
+    pub(crate) fn said_of_its_servers(
         &self,
         hub: &Hub,
         link: &WorkerLink,

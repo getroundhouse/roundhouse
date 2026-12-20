@@ -7,7 +7,7 @@ pub(crate) enum Origin {
     Hub,
     /// `current` is false for a leftover from one that's been replaced, which mustn't change the session's status.
     /// `numbered` is kept with it, so a hub that connects to the worker again drops what the worker sends it again.
-    Run { run: RunId, current: bool, numbered: Option<u64> },
+    Run { run: RunId, current: bool, numbered: Option<u64>, timing: Option<protocol::event::EventTiming> },
 }
 
 impl Origin {

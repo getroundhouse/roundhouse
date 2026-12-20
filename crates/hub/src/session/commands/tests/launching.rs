@@ -79,7 +79,15 @@ async fn a_launch_names_the_chats_settings_by_its_kinds_claims_and_holds_the_run
     assert_eq!(live.run_claims(), Some(claimed()));
     assert_eq!(on_record(&hub).await, Some(RunCapabilities { run, claims: Box::new(claimed()) }));
     let init = protocol::fixtures::conversation_opened("c".into());
-    live.send_item(Item::Event { run, body: Box::new(init), raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event {
+        run,
+        body: Box::new(init),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
     flushed(&live).await;
     assert_eq!(live.run_claims(), Some(claimed()), "its initialization, which doesn't say them, leaves them");
     assert_eq!(on_record(&hub).await, Some(RunCapabilities { run, claims: Box::new(claimed()) }));
@@ -218,7 +226,15 @@ async fn a_runs_exit_that_takes_its_claims_off_the_record_is_announced_though_th
     live.let_go_of_agent_on(link.id);
     let mut feed = hub.subscribe_feed();
 
-    live.send_item(Item::Event { run, body: Box::new(exited()), raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event {
+        run,
+        body: Box::new(exited()),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
     flushed(&live).await;
 
     assert_eq!(on_record(&hub).await, None);
@@ -245,8 +261,15 @@ async fn a_start_recorded_after_its_runs_exit_puts_no_claims_on_the_record() {
     hub.blocking(move |store| store.append(&id, Some(run), &exited(), None, None, None).map(drop)).await.unwrap();
 
     let capabilities = Some(Box::new(claimed()));
-    let started = EventBody::AgentStarted { pid: 7, resumed: false, build: None, previous_build: None, capabilities };
-    live.record(Origin::Run { run, current: true, numbered: None }, started, None).await.unwrap();
+    let started = EventBody::AgentStarted {
+        login: None,
+        pid: 7,
+        resumed: false,
+        build: None,
+        previous_build: None,
+        capabilities,
+    };
+    live.record(Origin::Run { run, current: true, numbered: None, timing: None }, started, None).await.unwrap();
 
     assert_eq!(on_record(&hub).await, None);
 }

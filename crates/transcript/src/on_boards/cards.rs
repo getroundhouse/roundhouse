@@ -47,7 +47,13 @@ pub fn entry(entry: Entry) -> Undecided {
             cx,
         )
         .into_any_element(),
-        Entry::Failure => failure(window, cx).into_any_element(),
+        Entry::Failure => failure(
+            "Claude lost the connection",
+            "The request timed out while Claude was reading the build log.",
+            window,
+            cx,
+        )
+        .into_any_element(),
     })
 }
 
@@ -79,11 +85,11 @@ pub fn badge_reminder(location: client_ui::CardLocation) -> Undecided {
     super::approvals::review_at("Question", BADGE, location)
 }
 
-fn failure(window: &Window, cx: &App) -> TranscriptCard {
+pub(super) fn failure(title: &'static str, message: &'static str, window: &Window, cx: &App) -> TranscriptCard {
     TranscriptCard {
-        title: "Claude lost the connection".into(),
+        title: title.into(),
         icon: Lucide::CircleX,
-        body: div().child("The request timed out while Claude was reading the build log."),
+        body: div().child(message),
         response: Response::Retry(
             crate::retry_controls(1).buttons(ControlSize::Regular, window, cx).into_any_element(),
         ),

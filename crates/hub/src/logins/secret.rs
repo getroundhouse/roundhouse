@@ -1,5 +1,6 @@
 use std::io;
 
+use protocol::event::diagnostic::{LoginSource, SuppliedLogin};
 use protocol::model::{AgentLogin, LoginToken};
 use tool_sign_in::chatgpt::Session;
 
@@ -18,12 +19,17 @@ pub(super) enum Secret {
 
 impl Secret {
     /// The worker may see the access token but never the refresh token or the ID token.
-    pub(super) fn for_worker(self) -> (AgentLogin, Option<i64>) {
+    pub(super) fn for_worker(self) -> (AgentLogin, SuppliedLogin) {
         match self {
-            Self::Token(token) => (AgentLogin { token }, None),
+            Self::Token(token) => {
+                (AgentLogin { token }, SuppliedLogin { source: LoginSource::HubToken, expires_at_ms: None })
+            }
             Self::ChatGpt(plan) => {
                 let PlanAccess { token, expires_at_ms } = PlanAccess::of(&plan);
-                (AgentLogin { token }, Some(expires_at_ms))
+                (
+                    AgentLogin { token },
+                    SuppliedLogin { source: LoginSource::HubChatgpt, expires_at_ms: Some(expires_at_ms) },
+                )
             }
         }
     }

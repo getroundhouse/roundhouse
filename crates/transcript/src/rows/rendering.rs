@@ -83,6 +83,7 @@ pub(crate) fn render_row(
     let Item { ix, tail } = item;
     let drawn = render_row_inner(model, log, shared, item, window, cx)?;
     let m = model.borrow();
+    let drawn = crate::diagnostics::with_row(&m, log, ix, drawn, &shared.this, window, cx);
     if m.alone.is_none() {
         if let Some(card) = shared.goal.as_ref().and_then(|goal| goal.in_row(ix, window, cx)) {
             return Some(column(v_flex().w_full().child(card).child(drawn)).into_any_element());
@@ -165,6 +166,7 @@ macro_rules! no_line {
             | EventBody::AgentOther { .. }
             | EventBody::CompactionAsked { .. }
             | EventBody::AgentCompacting { .. }
+            | EventBody::Diagnostic { .. }
             | EventBody::Unknown
     };
 }

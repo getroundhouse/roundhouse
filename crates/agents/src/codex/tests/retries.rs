@@ -96,14 +96,17 @@ async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
         "message":json!({"error":{"type":"invalid_request_error","message":"Please try later."}}).to_string()});
     let untyped = json!({"codexErrorInfo":"other",
         "message":json!({"status":400,"error":{"type":null,"message":"Please try later."}}).to_string()});
-    for (notification, end, kind) in [
+    for ((notification, end, kind), http_status) in [
         (Some(&server), failed(&server), FailureKind::ServerError),
         (None, failed(&stream), FailureKind::Overloaded),
         (Some(&limit), failed(&Value::Null), FailureKind::Limit),
         (Some(&throttled), failed(&throttled), FailureKind::Limit),
         (Some(&refusal), failed(&refusal), FailureKind::Refused),
         (Some(&untyped), failed(&Value::Null), FailureKind::Refused),
-    ] {
+    ]
+    .into_iter()
+    .zip([None, Some(503), None, Some(429), None, Some(400)])
+    {
         let mut actions = vec![turn("thread", "root-turn", "inProgress")];
         if kind == FailureKind::ServerError {
             actions.push(reconnecting("Reconnecting... 1/1"));
@@ -114,7 +117,10 @@ async fn a_failed_request_is_explained_once_even_when_codex_says_it_twice() {
         actions.push(end);
         let output = play(actions).await;
         let failure = only_failure(&output);
-        assert_eq!(*failure, RequestFailure { message: "Please try later.".into(), kind, resets_at_ms: None });
+        assert_eq!(
+            *failure,
+            RequestFailure { http_status, message: "Please try later.".into(), kind, resets_at_ms: None }
+        );
     }
 }
 

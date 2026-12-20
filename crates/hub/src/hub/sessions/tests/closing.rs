@@ -111,7 +111,11 @@ pub(super) fn written(workspace: &Workspace) -> WorkerResponse {
 pub(super) async fn the_agent_went(hub: &Arc<Hub>, chat: &SessionId, run: RunId) {
     let exited =
         EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: Some(15), stderr_tail: vec![] };
-    hub.route(chat, Item::Event { run, body: Box::new(exited), raw: None, attachments: Vec::new(), seq: None }).await;
+    hub.route(
+        chat,
+        Item::Event { run, body: Box::new(exited), raw: None, attachments: Vec::new(), seq: None, timing: None },
+    )
+    .await;
     flushed(&hub.live_session(chat).await.unwrap()).await;
 }
 

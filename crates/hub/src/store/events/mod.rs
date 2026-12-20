@@ -14,10 +14,12 @@ pub(crate) mod tests;
 mod agent_log;
 mod change;
 mod conversation;
+mod diagnostics;
 mod goals;
 mod history;
 mod news;
 mod recording;
+mod rows;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
 pub(crate) use agent_log::AgentLog;

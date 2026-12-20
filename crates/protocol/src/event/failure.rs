@@ -4,6 +4,8 @@ use crate::model::Seq;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RequestFailure {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<u16>,
     /// In the CLI's own words, which say what to do about it, such as choosing another model. It can hold Markdown.
     pub message: String,
     #[serde(default)]

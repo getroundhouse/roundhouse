@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
+use protocol::event::diagnostic::LoginError;
 use protocol::model::SessionId;
 use protocol::rpc::Retry;
 use protocol::worker::{
-    Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, ForwardMcp, ReadToolFiles, TOOL_FILE_TRANSFER, WorkerAsk,
-    WorkerFrame,
+    Answer, Ask, AskAnswer, AskId, AskOutcome, AskReply, ForwardMcp, ReadToolFiles, RenewAgentLogin, RenewedLogin,
+    TOOL_FILE_TRANSFER, WorkerAsk, WorkerFrame,
 };
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
@@ -112,6 +113,25 @@ impl Asks {
     ) -> Result<Result<A::Answer, ApiError>, Unheard> {
         let outcome = self.reply_to(session_id, ask.into_ask(), None).await?;
         Ok(outcome.into_result().and_then(read::<A>))
+    }
+
+    pub(crate) async fn renew_login(
+        &self,
+        session: SessionId,
+        ask: RenewAgentLogin,
+    ) -> Result<RenewedLogin, LoginError> {
+        match self.heard(session, ask).await {
+            Ok(Ok(login)) => Ok(login),
+            Ok(Err(error)) => {
+                if matches!(error.code, ErrorCode::Conflict | ErrorCode::NotFound | ErrorCode::Unauthorized) {
+                    Err(LoginError::Account)
+                } else {
+                    Err(LoginError::Renewal)
+                }
+            }
+            Err(Unheard::Late(_)) => Err(LoginError::Timeout),
+            Err(Unheard::Gone | Unheard::Uncertain) => Err(LoginError::Unreachable),
+        }
     }
 
     pub(crate) async fn forward(

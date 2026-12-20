@@ -231,14 +231,22 @@ async fn the_worker_can_renew_only_the_login_on_the_recorded_run_in_its_workspac
     let spec = a_turn(&hub, &asked, &chat.id, protocol::prompt::Prompt::new("go"), None).await;
     assert_eq!(spec.login.unwrap().token.as_str(), "first");
     let link = crate::hub::tests::stand_in_worker(&hub);
-    let renew =
-        |run| WorkerAsk::RenewAgentLogin(RenewAgentLogin { run, previous: LoginToken::new("first"), can_reuse: false });
+    let renew = |run| {
+        let previous = LoginToken::new("first");
+        WorkerAsk::RenewAgentLogin(RenewAgentLogin { attempt: Some(1), run, previous, can_reuse: false })
+    };
     assert!(hub.answer_ask(&"elsewhere".into(), &link, chat.id.clone(), renew(spec.run)).await.is_err());
     assert!(hub.answer_ask(&workspace.id, &link, chat.id.clone(), renew(RunId::new(999))).await.is_err());
     assert_eq!(service.refreshes.load(Ordering::Relaxed), 0);
-    let answer = hub.answer_ask(&workspace.id, &link, chat.id, renew(spec.run)).await.unwrap();
-    let AskReply::AgentLogin(login) = answer else { panic!("expected access") };
-    assert_eq!(login.token.as_str(), "second");
+    let mut supplies = Vec::new();
+    for _ in 0..2 {
+        let answer = hub.answer_ask(&workspace.id, &link, chat.id.clone(), renew(spec.run)).await.unwrap();
+        let AskReply::AgentLogin(login) = answer else { panic!("expected access") };
+        assert_eq!(login.token.as_str(), "second");
+        supplies.push(login.supply.unwrap());
+    }
+    assert_ne!(supplies[0], supplies[1]);
+    assert_eq!(service.refreshes.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]

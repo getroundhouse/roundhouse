@@ -5,7 +5,7 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, params};
 
-use super::recording::{EventColumns, event_in};
+use super::rows::{EventColumns, event_in};
 use crate::store::{ByColumn, Columns, OneValue, Store, StoreError, lock, seq_column};
 
 impl Store {

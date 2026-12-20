@@ -204,9 +204,7 @@ impl HintCollector {
                 *tool_events += 1;
             }
             EventBody::SubagentStarted { description, prompt, .. } if *tool_events < MAX_TOOL_EVENTS => {
-                for text in description.iter().chain(prompt) {
-                    self.add_prose(text);
-                }
+                description.iter().chain(prompt).for_each(|text| self.add_prose(text));
                 *tool_events += 1;
             }
             EventBody::Notice { message, .. } if *text_messages < MAX_TEXT_MESSAGES => {
@@ -247,6 +245,7 @@ impl HintCollector {
             | EventBody::CacheExpired { .. }
             | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
+            | EventBody::Diagnostic { .. }
             | EventBody::Unknown => {}
         }
     }

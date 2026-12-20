@@ -33,7 +33,15 @@ impl Transcript {
             goal: self.goal.clone(),
         };
         let tail = self.list.row_count().saturating_sub(1);
-        move |ix, window, cx| crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, window, cx)
+        // The first diagnostic can start at the very top, with no earlier row to scroll under Find.
+        let clear_find = self.find_bar_open() && model.borrow().diagnostics.is_some();
+        move |ix, window, cx| {
+            let row = crate::rows::render_row(&model, &log, &shared, crate::rows::Item { ix, tail }, window, cx)?;
+            if ix == 0 && clear_find {
+                return Some(gpui_kit::div().w_full().pt(look::FindBar::bottom()).child(row).into_any_element());
+            }
+            Some(row)
+        }
     }
 }
 
@@ -74,6 +82,7 @@ impl Render for Transcript {
             }
             model.borrow().questions.after_draw(&list, recorded, cx);
         });
+        let chat = self.with_diagnostics(chat, window, cx);
         with_step_keys(self.selection.with_keys(chat), cx)
     }
 }

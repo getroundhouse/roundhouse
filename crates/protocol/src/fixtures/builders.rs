@@ -148,6 +148,7 @@ pub fn github_sign_in(id: &str) -> GithubSignIn {
 
 pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
     SessionEvent {
+        timing: None,
         answered_by: None,
         session_id: "s".into(),
         seq,
@@ -205,11 +206,12 @@ pub fn turn_ended(outcome: TurnOutcome) -> EventBody {
 
 pub fn started_claiming(claims: Capabilities) -> EventBody {
     let capabilities = Some(Box::new(claims));
-    EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities }
+    EventBody::AgentStarted { login: None, pid: 1, resumed: false, build: None, previous_build: None, capabilities }
 }
 
 pub fn request_failed(message: &str, subagent: Option<&str>) -> EventBody {
-    let failure = RequestFailure { message: message.into(), kind: FailureKind::Limit, resets_at_ms: None };
+    let failure =
+        RequestFailure { http_status: None, message: message.into(), kind: FailureKind::Limit, resets_at_ms: None };
     EventBody::RequestFailed { subagent: subagent.map(Into::into), failure, again: None }
 }
 

@@ -56,7 +56,7 @@ pub(super) async fn read_stdout(
             Parsed::Delta(delta) => AgentOutput::Delta(delta),
             Parsed::Retrying(retrying) => AgentOutput::Retrying(retrying),
             Parsed::EventWithImages { body, images, raw } => {
-                AgentOutput::Event { body, raw: Some(raw), attachments: images }
+                AgentOutput::event_with_attachments(body, Some(raw), images)
             }
             Parsed::Prompt { uuid, progress } => answering.took(prompt_progress(&shared, &uuid, progress), line),
             Parsed::Request(request) => AgentOutput::Report(Report::Cache { request: answering.name(request) }),

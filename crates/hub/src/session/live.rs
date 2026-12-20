@@ -159,6 +159,7 @@ pub(crate) struct LiveSession {
     /// over waits for the one being handed, and finds the rest still waiting.
     pub(super) handing: tokio::sync::Mutex<()>,
     pub(super) ingest: mpsc::Sender<Item>,
+    pub(super) gaps: Mutex<std::collections::BTreeSet<RunId>>,
     pub(super) state: Mutex<LiveState>,
     /// Held while the session's record changes and is announced, so the feed hears each copy in the order they were
     /// made. A check of the live state that has to agree with what a client can read is made under it too, since the
@@ -245,6 +246,7 @@ impl LiveSession {
             stops: tokio::sync::watch::channel(()).0,
             handing: tokio::sync::Mutex::new(()),
             ingest: ingest_tx,
+            gaps: Mutex::default(),
             state: Mutex::new(LiveState {
                 kind: stored.session.agent,
                 last_seq: stored.session.last_seq,

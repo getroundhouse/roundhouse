@@ -47,7 +47,12 @@ pub(crate) fn keep_stdio_from_children() {}
 #[cfg(target_os = "linux")]
 pub(crate) fn start_time(pid: u32) -> Option<String> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    Some(format!("{}@{}", ticks_from_boot(&stat)?, boot()))
+    start_from_stat(&stat)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn start_from_stat(stat: &str) -> Option<String> {
+    Some(format!("{}@{}", ticks_from_boot(stat)?, boot()))
 }
 
 /// `SECONDS.MICROSECONDS` of the wall clock when it started, as the kernel noted it then. `ps` prints it in local time
@@ -61,7 +66,12 @@ pub(crate) fn start_time(pid: u32) -> Option<String> {
     // SAFETY: `info` outlives the call, and it writes no more than `size` bytes to it, which is its size. An `arg` of
     // 1 includes a process that has exited and not been waited for, which `ps` still lists.
     let written = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 1, (&raw mut info).cast(), size) };
-    (written == size).then(|| format!("{}.{:06}", info.pbi_start_tvsec, info.pbi_start_tvusec))
+    (written == size).then(|| start_from_bsd(&info))
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn start_from_bsd(info: &libc::proc_bsdinfo) -> String {
+    format!("{}.{:06}", info.pbi_start_tvsec, info.pbi_start_tvusec)
 }
 
 /// A record an older build wrote has the start as `ps` printed it, with spaces, and a hub can still be carrying on

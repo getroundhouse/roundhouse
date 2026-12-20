@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 async fn either_mcp_version_gives_both_representations_of_the_same_complete_object() {
     let server = Server::new();
-    for name in ["list_workspaces", "get_transcript", "get_project", "get_diff_comments"] {
+    for name in ["list_workspaces", "get_transcript", "get_diagnostics", "get_project", "get_diff_comments"] {
         let params = json!({"name":name,"arguments":{"toolSummary":"Reading"}});
         for (head, call) in
             [(headers("tools/call", Some(name)), request("tools/call", &params)), (said(), body("tools/call", &params))]
@@ -32,6 +32,7 @@ async fn wrong_links_and_invalid_windows_are_refused() {
     let server = Server::new();
     for (name, args, code) in [
         ("get_chat", json!({"turns":1}), "unexpected_input"),
+        ("get_diagnostics", json!({"sample":"worker"}), "unexpected_input"),
         ("get_workspace", json!({"workspace":"roundhouse://proposal/p"}), "wrong_link_kind"),
         ("get_chat", json!({"chat":"roundhouse://chat/s/question/a"}), "invalid_link"),
         ("search_transcript", json!({}), "invalid_input"),
@@ -127,7 +128,7 @@ async fn roundhouse_cannot_call_the_browsers_tools() {
     }
 }
 
-async fn read(server: &Server, name: &str, args: &Value) -> Value {
+pub(super) async fn read(server: &Server, name: &str, args: &Value) -> Value {
     let params = json!({"name":name,"arguments":args});
     let reply = server.forward(&crate::hub::new_id(), said(), &body("tools/call", &params)).await;
     assert_eq!(reply["result"]["isError"], false, "{reply}");

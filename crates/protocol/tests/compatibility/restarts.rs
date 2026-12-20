@@ -65,7 +65,8 @@ fn what_a_worker_holds_of_its_agents_line_keeps_its_form_and_reads_as_unsaid_fro
 #[test]
 fn what_a_worker_sends_keeps_its_form_numbered_and_not() {
     let report = Report::Limits { limits: vec![], every_models_week: false };
-    let numbered = WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(4), report, seq: Some(9) };
+    let numbered =
+        WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(4), report, seq: Some(9), timing: None };
     let line = br#"{"frame":"agent_report","session_id":"s","run":4,"report":{"report":"limits","limits":[]},"seq":9}"#;
     assert_eq!(frame::encode(&numbered).unwrap(), [&line[..], b"\n"].concat());
 

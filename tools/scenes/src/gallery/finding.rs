@@ -94,6 +94,7 @@ fn what_went_wrong() -> Vec<EventBody> {
         subagent: None,
     };
     let limit = RequestFailure {
+        http_status: None,
         message: super::failure_chats::LIMIT_REACHED.into(),
         kind: FailureKind::Limit,
         resets_at_ms: None,

@@ -175,3 +175,68 @@ fn a_patch_cut_before_a_long_line_leaves_the_next_selected_path_for_the_next_pag
     assert!(second["files"][0]["patch"].as_str().unwrap().contains("+next"));
     assert!(second.get("after").is_none());
 }
+
+#[test]
+fn an_agent_can_follow_its_own_prompt_from_the_message_to_the_reply_in_one_read() {
+    let daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
+    client.session_prompt(&chat.id, "say:First answer", None).unwrap();
+    wait_for_turn_end(&client, &chat.id, 1);
+    let script = [
+        call("get_diagnostics", &json!({"sections":["login","run","worker","resources"]})),
+        call("get_transcript", &json!({"view":"timeline"})),
+    ]
+    .join(";");
+    let records = answers(calls::run(&client, &chat.id, &script, 2));
+    let [current, timeline] = records.as_slice() else { panic!("{records:?}") };
+    assert_eq!(current["worker"]["connection"], "connected", "{current}");
+    assert_eq!(current["run"]["process"], json!({"state":"unknown","reason":"not_reported"}));
+    assert_eq!(current["resources"]["state"], "unknown");
+    assert_eq!(current["login"]["coverage"]["helper"], "not_applicable");
+    assert!(current["login"]["helper"].get("calls").is_none());
+    let run = current["run"]["id"].as_str().unwrap();
+    assert_eq!(timeline["coverage"][run], current["login"]["coverage"]);
+    let events = timeline["events"].as_array().unwrap();
+    assert!(events.windows(2).all(|w| w[0]["seq"].as_u64() < w[1]["seq"].as_u64()));
+    let prompt = events.iter().find(|r| r["text"] == "say:First answer").unwrap();
+    assert_eq!(prompt["kind"], "user_prompt");
+    assert_eq!(prompt["clock"], "hub");
+    let answer = events.iter().find(|r| r["text"] == "First answer").unwrap();
+    assert_eq!(answer["clock"], "worker");
+    assert_eq!(answer["run"], run);
+    for row in [prompt, answer] {
+        assert!(row["occurred_at"].is_string() && row["at"].is_string(), "{row}");
+        assert!(row.get("replayed").is_none());
+    }
+    for kind in ["prompt_dispatched", "prompt_taken"] {
+        assert!(events.iter().any(|r| r["kind"] == kind && r["data"]["prompt_seq"] == prompt["seq"]), "{timeline}");
+    }
+    assert_eq!(events.iter().filter(|r| r["text"] == "First answer").count(), 1);
+}
+
+#[test]
+fn the_next_hub_can_match_the_reconnected_run_to_its_recorded_start_and_reply() {
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
+    crate::carrying_on::finish_during_restart(&mut daemon, client, &chat.id);
+
+    let script = [
+        call("get_diagnostics", &json!({"sections":["worker","run"]})),
+        call("get_transcript", &json!({"view":"diagnostics","kinds":["agent_started","turn_ended"]})),
+    ]
+    .join(";");
+    let records = answers(calls::run(&daemon.client(), &chat.id, &script, 2));
+    let [current, page] = records.as_slice() else { panic!("{records:?}") };
+    assert_eq!(current["worker"]["connection"], "connected");
+    let run = &current["run"];
+    let id = run["id"].as_str().unwrap();
+    let [start, reply] = page["events"].as_array().unwrap().as_slice() else { panic!("{page}") };
+    assert_eq!(start["kind"], "agent_started");
+    assert_eq!(start["seq"], run["start_seq"]);
+    assert_eq!(start["run"], id);
+    assert_eq!(reply["kind"], "turn_ended");
+    assert_eq!(reply["run"], id);
+    assert_eq!(run["process"]["state"], "unknown");
+}

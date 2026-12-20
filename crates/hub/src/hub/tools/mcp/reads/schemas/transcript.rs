@@ -5,17 +5,18 @@ use super::fields::{chat_input, definition, described, news, sender};
 use crate::hub::tools::mcp::schema::{choices, link, nonempty, object, positive, text, timestamp};
 
 pub(in crate::hub::tools::mcp::reads) fn transcript() -> Value {
-    let input = object(
+    let mut input = object(
         &[],
         json!({
             "chat":chat_input(),
             "turns":{"type":"integer","minimum":1,"maximum":MOST_TURNS,"default":1,
                      "description":format!("Read up to this many matching turns, from 1 to {MOST_TURNS}. Defaults to 1.")},
             "before":described(positive(), "Use the page's before to continue in the same view. To open a prompt's exchange, use its turn's get_transcript_before with view conversation and turns 2."),
-            "view":{"type":"string","enum":["prompts","conversation","expanded"],"default":"conversation",
-                    "description":"Use prompts for the person's prompts and responses to proposals, conversation for prompts, replies and progress in unfinished turns, or expanded to include progress in completed turns too."}
+            "view":{"type":"string","enum":["prompts","conversation","expanded","diagnostics","timeline"],"default":"conversation",
+                    "description":"Use prompts for the person's prompts and responses to proposals, conversation for prompts, replies and progress in unfinished turns, or expanded to include progress in completed turns. For individual events in sequence order, use diagnostics for markers alone or timeline to include conversation text. Use limit instead of turns for both event views."}
         }),
     );
+    super::diagnostics::add_filters(&mut input);
     let turn = object(
         &["end", "parts"],
         json!({
@@ -36,9 +37,9 @@ pub(in crate::hub::tools::mcp::reads) fn transcript() -> Value {
         "get_transcript",
         "Get transcript",
         "Reads a chat's newest matching turns or older ones with before. Use view prompts to review what the person \
-         asked for. Excludes tool calls and their output.",
+         asked for. Use timeline with around and a sequence number to see the messages and events surrounding a failure. Excludes tool arguments and output.",
         input,
-        output,
+        json!({"type":"object","oneOf":[output,super::diagnostics::history(),super::diagnostics::blocks()]}),
     )
 }
 

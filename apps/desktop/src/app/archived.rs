@@ -222,11 +222,15 @@ impl AppView {
             move |window: &mut Window, cx: &mut gpui_kit::App| view.update(cx, |t, cx| t.find_next(forward, window, cx))
         };
         let (next, prev, copy) = (read(view.clone(), true), read(view.clone(), false), view.clone());
-        root.on_action(move |_: &Find, window, cx| view.update(cx, |t, cx| t.open_find(window, cx)))
-            .on_action(move |_: &FindNext, window, cx| next(window, cx))
-            .on_action(move |_: &FindPrevious, window, cx| prev(window, cx))
-            .on_action(move |_: &Copy, _, cx| copy.update(cx, |t, cx| t.copy_selection(cx)))
-            .on_action(cx.listener(|t, _: &NextChat, window, cx| t.step_history(1, window, cx)))
-            .on_action(cx.listener(|t, _: &PreviousChat, window, cx| t.step_history(-1, window, cx)))
+        let diagnostics = view.clone();
+        root.on_action(move |_: &crate::ToggleChatDiagnostics, _, cx| {
+            diagnostics.update(cx, Transcript::toggle_diagnostics);
+        })
+        .on_action(move |_: &Find, window, cx| view.update(cx, |t, cx| t.open_find(window, cx)))
+        .on_action(move |_: &FindNext, window, cx| next(window, cx))
+        .on_action(move |_: &FindPrevious, window, cx| prev(window, cx))
+        .on_action(move |_: &Copy, _, cx| copy.update(cx, |t, cx| t.copy_selection(cx)))
+        .on_action(cx.listener(|t, _: &NextChat, window, cx| t.step_history(1, window, cx)))
+        .on_action(cx.listener(|t, _: &PreviousChat, window, cx| t.step_history(-1, window, cx)))
     }
 }

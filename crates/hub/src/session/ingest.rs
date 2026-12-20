@@ -14,15 +14,21 @@ use crate::worker_link::WorkerLinkId;
 
 pub(crate) async fn run_ingest(session: Arc<LiveSession>, mut items: mpsc::Receiver<Item>) {
     while let Some(item) = items.recv().await {
+        // Collapse lost observations for a saturated queue to one gap per affected run.
+        let gaps = std::mem::take(&mut *session.gaps.lock());
+        for run in gaps {
+            session.record_diagnostic(run, Box::new(protocol::event::diagnostic::Report::RecordingGap {}), None).await;
+        }
         match item {
             Item::Event { run, seq, .. } | Item::Report { run, seq, .. } if session.recorded_already(run, seq) => {}
-            Item::Event { run, body, raw, attachments, seq } => {
-                ingest_event(&session, run, *body, raw, attachments, seq).await;
+            Item::Event { run, body, raw, attachments, seq, timing } => {
+                ingest_event(&session, run, *body, raw, attachments, seq, timing).await;
             }
+            Item::Diagnostic { run, fact, timing } => session.record_diagnostic(run, fact, timing).await,
             Item::Delta { run, delta } => session.apply_delta(run, delta),
             Item::Tail { run, tail } => session.take_tail(run, tail),
             Item::Retrying { run, retrying } => session.retrying(run, retrying),
-            Item::Report { run, report, seq } => session.take_report(run, report, seq).await,
+            Item::Report { run, report, seq, timing } => session.take_report(run, report, seq, timing).await,
             Item::AgentLost { link, reason } => {
                 session.agent_lost(link, reason).await;
             }
@@ -42,6 +48,7 @@ async fn ingest_event(
     raw: Option<String>,
     attachments: Vec<NewAttachment>,
     numbered: Option<u64>,
+    timing: Option<protocol::event::EventTiming>,
 ) {
     // Said in the log only by a worker of a build from before its adapters said the account's limits in a report.
     // Goes at worker protocol 8: a worker of protocol 6 may send it while the hub speaks 6.
@@ -59,9 +66,13 @@ async fn ingest_event(
     }
     let current = session.state.lock().agent.is_some_and(|agent| agent.run == run);
     let body = from_worker(body);
+    if matches!(body, EventBody::Diagnostic { .. }) {
+        session.record_or_log(Origin::Run { run, current: false, numbered, timing }, body).await;
+        return;
+    }
     follow(session, run, current, &body).await;
     let body = session.with_waits(body).await;
-    let origin = Origin::Run { run, current, numbered };
+    let origin = Origin::Run { run, current, numbered, timing };
     if current && let Some(approval_id) = allowed_by_the_hub(session, &body) {
         allow(session, origin, (body, raw), approval_id).await;
         return;
@@ -97,6 +108,11 @@ pub(super) fn from_worker(body: EventBody) -> EventBody {
             message: "Roundhouse ignored a worker request to change agents.".into(),
             subagent: None,
         };
+    }
+    if let EventBody::Diagnostic { fact, .. } = &body
+        && fact.adapter_claim().is_none()
+    {
+        return EventBody::Unknown;
     }
     if matches!(
         body,
@@ -234,6 +250,7 @@ async fn follow(session: &Arc<LiveSession>, run: RunId, current: bool, body: &Ev
         | EventBody::CacheExpired { .. }
         | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
+        | EventBody::Diagnostic { .. }
         | EventBody::Unknown => {}
     }
 }
@@ -313,7 +330,7 @@ impl LiveSession {
                 self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
             }
             let body = EventBody::AgentExited { reason, code: None, signal: None, stderr_tail: vec![] };
-            self.record_or_log(Origin::Run { run: lost.run, current: true, numbered: None }, body).await;
+            self.record_or_log(Origin::Run { run: lost.run, current: true, numbered: None, timing: None }, body).await;
         }
         lost.is_some()
     }

@@ -193,7 +193,14 @@ fn a_runs_claims_leave_the_record_with_its_exit() {
     claims.prompts.steer = Some(Claimed {});
     let claimed = RunCapabilities { run: RunId::new(2), claims: Box::new(claims.clone()) };
     let capabilities = Some(Box::new(claims.clone()));
-    let started = EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities };
+    let started = EventBody::AgentStarted {
+        login: None,
+        pid: 1,
+        resumed: false,
+        build: None,
+        previous_build: None,
+        capabilities,
+    };
     let claim = || {
         let change = SessionChange { claims: Some(claimed.clone()), ..SessionChange::default() };
         store.append(&id, Some(RunId::new(2)), &started, None, None, Some(change)).unwrap();

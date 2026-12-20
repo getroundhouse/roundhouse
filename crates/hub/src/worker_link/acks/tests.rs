@@ -42,7 +42,8 @@ fn s() -> SessionId {
 
 async fn said(hub: &Arc<Hub>, link: &WorkerLink, seq: u64) {
     let body = Box::new(EventBody::Notice { level: NoticeLevel::Info, message: "said".into(), subagent: None });
-    hub.route(&s(), Item::Event { run: RUN, body, raw: None, attachments: Vec::new(), seq: Some(seq) }).await;
+    hub.route(&s(), Item::Event { run: RUN, body, raw: None, attachments: Vec::new(), seq: Some(seq), timing: None })
+        .await;
     link.acks.routed(&s(), seq);
 }
 

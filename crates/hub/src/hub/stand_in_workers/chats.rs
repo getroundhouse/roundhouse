@@ -62,8 +62,11 @@ pub(in super::super) async fn the_agent_says(
 ) {
     let run = last_started(asked, session).expect("only an agent that was started says anything");
     for body in said {
-        hub.route(session, Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None })
-            .await;
+        hub.route(
+            session,
+            Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None, timing: None },
+        )
+        .await;
     }
     flushed(&hub.live_session(session).await.expect("a chat that's there")).await;
 }
@@ -194,6 +197,6 @@ async fn the_agent_asks_its_model(hub: &Arc<Hub>, asked: &Asked, session: &Sessi
 
 pub(in super::super) async fn the_agent_reports(hub: &Arc<Hub>, asked: &Asked, session: &SessionId, report: Report) {
     let run = last_started(asked, session).expect("only an agent that was started reports anything");
-    hub.route(session, Item::Report { run, report, seq: None }).await;
+    hub.route(session, Item::Report { run, report, seq: None, timing: None }).await;
     flushed(&hub.live_session(session).await.expect("a chat that's there")).await;
 }

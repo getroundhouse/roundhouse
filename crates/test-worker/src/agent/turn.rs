@@ -97,6 +97,7 @@ impl AgentTurn {
             raw: None,
             attachments,
             seq: None,
+            timing: None,
         });
     }
 
@@ -146,6 +147,7 @@ impl AgentTurn {
             run: self.run,
             report,
             seq: None,
+            timing: None,
         });
     }
 

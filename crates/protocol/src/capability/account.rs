@@ -17,6 +17,20 @@ area! { "the account";
     HeldLogin => 4 held_login: LoginDescription,
     /// The agent runs models from several providers, each signed in to apart, and each model says whose it is.
     ModelProviders => 5 model_providers: Claimed,
+    /// Every credential helper request on this run, including cache hits. Report a gap if any observation is lost.
+    CredentialRequests => 6 credential_requests: CredentialRequests,
+    /// Each request has a matching delivery outcome, including failures and unconfirmed writes.
+    /// Requires credential requests. Supplying a credential alone doesn't confirm delivery.
+    CredentialDelivery => 7 credential_delivery: Claimed,
+}
+
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CredentialRequests {
+    /// The interval configured for this run, when the agent periodically asks for fresh access.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(1)]
+    pub refresh_interval_ms: Option<u64>,
 }
 
 /// Its window isn't one of a fixed set, since each agent counts over its own windows, such as Codex's in minutes.

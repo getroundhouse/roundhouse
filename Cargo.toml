@@ -16,6 +16,7 @@ members = [
     "crates/rrpc-transfer-store",
     "crates/protocol",
     "crates/protocol-macros",
+    "crates/diagnostics",
     "crates/patching",
     "crates/agents",
     "crates/agents-managed",
@@ -216,6 +217,7 @@ rrpc-transfers = { path = "crates/rrpc-transfers" }
 rrpc-transfer-store = { path = "crates/rrpc-transfer-store" }
 protocol = { path = "crates/protocol" }
 protocol-macros = { path = "crates/protocol-macros" }
+diagnostics = { path = "crates/diagnostics" }
 patching = { path = "crates/patching" }
 agents = { path = "crates/agents" }
 agents-managed = { path = "crates/agents-managed" }

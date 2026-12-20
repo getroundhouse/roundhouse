@@ -212,6 +212,13 @@ async fn a_prompt_on_its_way_as_the_connection_drops_is_left_for_the_worker_to_s
 
         let (sent, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("on its way"), None).await.unwrap();
         let dropped_at_once = dropped_once_given(&cut, given + 1, sent).await;
+        let end = cut.hub.session_get(cut.chat.clone()).await.unwrap().last_seq;
+        let history = cut.hub.store.diagnostics(&cut.chat, end, None).unwrap();
+        assert!(matches!(
+            history.delivery().unwrap().fact,
+            diagnostics::Fact::Report(protocol::event::diagnostic::Report::PromptDispatched { prompt_seq }) if prompt_seq == sent
+        ));
+        assert!(history.failure().is_none(), "a lost reply leaves delivery undecided");
         let live = cut.hub.live_session(&cut.chat).await.unwrap();
         live.take_up_line(Some(if worker_holds_it { vec![sent] } else { Vec::new() }), None).await;
         cut.reached_again();

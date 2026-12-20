@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use bar::Bar;
 use client_core::session_log::{Position, Row, SessionLog};
-use client_core::{Search, Searched};
+use client_core::{OpenSession, Search, Searched};
 use count::{At, Counts};
 use gpui_kit::{Context, Task, Window};
 use protocol::find::Needle;
@@ -46,10 +46,14 @@ pub(crate) struct Query {
     pub(super) counting: Option<Task<()>>,
 }
 
+fn search(session: &OpenSession, log: &SessionLog, model: &Model, needle: Needle) -> Search {
+    if model.diagnostics.is_some() { session.search_rendered(needle, NEAR, log) } else { session.search(needle, NEAR) }
+}
+
 impl Query {
-    pub(super) fn new(needle: Needle, session: &client_core::OpenSession) -> Self {
+    fn new(needle: Needle, search: Search) -> Self {
         Self {
-            search: session.search(needle.clone(), NEAR),
+            search,
             needle,
             counts: Counts::default(),
             candidates: BTreeSet::new(),
@@ -92,6 +96,7 @@ impl Transcript {
         if !self.find_bar_open() {
             self.clear_match();
             self.finding = Some(Finding::Chat { bar: Bar::new(window, cx), query: None });
+            self.list.out_of_date(0..1);
         }
         if let Some(Finding::Chat { bar, .. }) = &self.finding {
             bar.focus(window, cx);
@@ -119,6 +124,7 @@ impl Transcript {
             return;
         }
         self.clear_match();
+        self.list.out_of_date(0..1);
         cx.emit(TranscriptEvent::FindClosed);
         cx.notify();
     }
@@ -134,10 +140,14 @@ impl Transcript {
         let needle = Needle::new(&bar.query(cx)).ok();
         let reveal = self.selection.reveal();
         reveal.done_with(Wanted::Match);
-        *query = needle.clone().map(|needle| Box::new(Query::new(needle, &self.session)));
+        *query = needle.clone().map(|needle| {
+            let search = search(&self.session, &self.log, &self.model.borrow(), needle.clone());
+            Box::new(Query::new(needle, search))
+        });
         self.model.borrow_mut().find = Rc::new(FindLook::new(needle.clone(), None, reveal.clone(), look::colors(cx)));
         if let Some(needle) = needle {
-            let (found, rows) = held_to_count(&self.log, &needle);
+            let (found, mut rows) = held_to_count(&self.log, &needle);
+            self.model.borrow().add_diagnostic_matches(&self.log, &needle, 0..self.log.row_count(), &mut rows);
             if let Some(query) = self.query_mut() {
                 query.candidates.extend(found);
             }
@@ -150,7 +160,7 @@ impl Transcript {
         let session = &self.session;
         let Some(Finding::Chat { query: Some(query), .. }) = &mut self.finding else { return };
         if query.search.searched() == Searched::Failed {
-            query.search = session.search(query.needle.clone(), NEAR);
+            query.search = search(session, &self.log, &self.model.borrow(), query.needle.clone());
         }
     }
 
@@ -173,7 +183,9 @@ impl Transcript {
     /// there that draws an event after them, such as a call whose result has just come.
     pub(crate) fn find_in_changes(&mut self, changed: Range<usize>, cx: &mut Context<Self>) {
         let Some(query) = self.query() else { return };
-        let (found, rows) = changed_to_count(&self.log, (&query.needle, &query.candidates, &query.counts), changed);
+        let (found, mut rows) =
+            changed_to_count(&self.log, (&query.needle, &query.candidates, &query.counts), changed.clone());
+        self.model.borrow().add_diagnostic_matches(&self.log, &query.needle, changed, &mut rows);
         if let Some(query) = self.query_mut() {
             query.candidates.extend(found);
         }
@@ -189,9 +201,12 @@ impl Transcript {
         if query.counting.is_none()
             && let Some(stretch) = query.search.take()
         {
-            // The subagents' records, which draw what their calls show.
-            let records = model.borrow().subagents.clone();
-            let known = stretch::Known { records, settled };
+            let model = model.borrow();
+            let diagnostics = model
+                .diagnostics
+                .as_ref()
+                .map(|_| stretch::DiagnosticLabels { clock: look::local_clock(cx), snapshot: model.records.clone() });
+            let known = stretch::Known { records: model.subagents.clone(), settled, diagnostics };
             query.counting = Some(Self::count_stretch(stretch, query.needle.clone(), known, cx));
         }
         if let Some(e) = query.search.take_error() {
@@ -247,8 +262,8 @@ pub(super) fn changed_to_count(
 ) -> (Vec<Position>, BTreeSet<usize>) {
     let mut rows: BTreeSet<usize> = counts.rows_in(changed.clone()).collect();
     let mut found = Vec::new();
-    for ix in changed.start..changed.end.min(log.row_count()) {
-        let Row::Event(event) = log.row(ix) else { continue };
+    let end = Position::of_row(changed.end);
+    for event in log.loaded_from(changed.start).take_while(|event| Position::of(event) < end) {
         let position = Position::of(event);
         if candidates.contains(&position) || needle.is_in_event(&event.body) {
             found.push(position);

@@ -215,7 +215,15 @@ impl WorkerHandle {
     /// Emits a live agent event into the hub's real ingest pipeline.
     pub fn emit_agent_event(&self, session_id: SessionId, run: RunId, body: EventBody) -> bool {
         self.sender().is_some_and(|s| {
-            s.send(WorkerFrame::AgentEvent { session_id, run, body, raw: None, attachments: Vec::new(), seq: None })
+            s.send(WorkerFrame::AgentEvent {
+                session_id,
+                run,
+                body,
+                raw: None,
+                attachments: Vec::new(),
+                seq: None,
+                timing: None,
+            })
         })
     }
 
@@ -226,7 +234,8 @@ impl WorkerHandle {
 
     /// Emits a live capability report into the hub's real ingest pipeline.
     pub fn emit_agent_report(&self, session_id: SessionId, run: RunId, report: Report) -> bool {
-        self.sender().is_some_and(|s| s.send(WorkerFrame::AgentReport { session_id, run, report, seq: None }))
+        self.sender()
+            .is_some_and(|s| s.send(WorkerFrame::AgentReport { session_id, run, report, seq: None, timing: None }))
     }
 
     /// Sends a worker-originated MCP ask into the hub's real ask pipeline.

@@ -111,6 +111,11 @@ impl AppView {
 /// chat out of sight.
 fn with_chat_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
     root.on_action(cx.listener(|t, _: &StopAgent, _, cx| t.update_selected_pane(cx, WorkspacePane::stop_agent)))
+        .on_action(cx.listener(|t, _: &crate::ToggleChatDiagnostics, _, cx| {
+            if let Some(view) = t.selected_pane().and_then(|pane| pane.read(cx).transcript()) {
+                view.update(cx, transcript::Transcript::toggle_diagnostics);
+            }
+        }))
         .on_action(cx.listener(|t, _: &ConversationMode, window, cx| {
             t.update_selected_pane(cx, |pane, cx| pane.start_conversation(window, cx));
         }))

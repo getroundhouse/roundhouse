@@ -236,12 +236,14 @@ async fn route(hub: &Arc<Hub>, link: &WorkerLink, frame: WorkerFrame) {
         | WorkerFrame::Changes { .. }
         | WorkerFrame::Terminal { .. }
         | WorkerFrame::TerminalPicture { .. } => return,
-        WorkerFrame::AgentEvent { session_id, run, body, raw, attachments, seq } => {
-            (session_id, Item::Event { run, body: Box::new(body), raw, attachments, seq }, seq)
-        }
+        WorkerFrame::AgentEvent { session_id, run, body, raw, attachments, seq, timing } => (
+            session_id,
+            Item::Event { run, body: Box::new(body), raw, attachments, seq, timing: timing.map(worker_time) },
+            seq,
+        ),
         WorkerFrame::AgentDelta { session_id, run, delta } => (session_id, Item::Delta { run, delta }, None),
-        WorkerFrame::AgentReport { session_id, run, report, seq } => {
-            (session_id, Item::Report { run, report, seq }, seq)
+        WorkerFrame::AgentReport { session_id, run, report, seq, timing } => {
+            (session_id, Item::Report { run, report, seq, timing: timing.map(worker_time) }, seq)
         }
         WorkerFrame::AgentTail { session_id, run, tail } => (session_id, Item::Tail { run, tail }, None),
         WorkerFrame::AgentRetrying { session_id, run, retrying } => {
@@ -282,4 +284,8 @@ fn agent_of(frame: &WorkerFrame) -> Option<(SessionId, RunId)> {
         | WorkerFrame::AgentTail { session_id, run, .. }
         | WorkerFrame::AgentRetrying { session_id, run, .. } => Some((session_id.clone(), *run)),
     }
+}
+
+fn worker_time(timing: protocol::event::EventTiming) -> protocol::event::EventTiming {
+    protocol::event::EventTiming { clock: protocol::event::EventClock::Worker, ..timing }
 }

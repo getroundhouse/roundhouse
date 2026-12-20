@@ -71,7 +71,7 @@ pub(crate) fn set(cx: &mut App) {
     let in_settings = Some(settings::KEY_CONTEXT);
     let in_a_prompt = format!("{} > Input", composing::KEY_CONTEXT);
     let in_a_file_s_lines = format!("{} > Input", crate::file_view::KEY_CONTEXT);
-    let bindings = [
+    cx.bind_keys([
         key("secondary-q", Quit, outside_a_terminal, cx),
         key("secondary-,", OpenSettings, outside_a_terminal, cx),
         key("escape", CloseSettings, in_settings, cx),
@@ -127,10 +127,10 @@ pub(crate) fn set(cx: &mut App) {
         // everywhere.
         key("secondary-s", SaveFile, outside_a_terminal, cx),
         key("secondary-f", Find, outside_a_terminal, cx),
+        key("secondary-shift-d", crate::ToggleChatDiagnostics, outside_a_terminal, cx),
         key("secondary-g", FindNext, outside_a_terminal, cx),
         key("secondary-shift-g", FindPrevious, None, cx),
-    ];
-    cx.bind_keys(bindings);
+    ]);
     image_view::bind_keys(cx);
     for bind in
         [bind_selecting, bind_scrolling, look::bind_hover_card_keys, dictation_ui::bind_keys, terminal_view::bind_keys]

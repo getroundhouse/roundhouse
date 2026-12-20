@@ -33,7 +33,12 @@ fn streams(call: Option<&str>) -> StreamDelta {
 }
 
 fn failed(call: Option<&str>) -> EventBody {
-    let failure = RequestFailure { message: "Overloaded".into(), kind: FailureKind::Unknown, resets_at_ms: None };
+    let failure = RequestFailure {
+        http_status: None,
+        message: "Overloaded".into(),
+        kind: FailureKind::Unknown,
+        resets_at_ms: None,
+    };
     EventBody::RequestFailed { subagent: call.map(Into::into), failure, again: None }
 }
 

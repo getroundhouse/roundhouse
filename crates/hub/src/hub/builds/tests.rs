@@ -58,7 +58,7 @@ async fn a_prompt_recorded_as_the_worker_is_replaced_isnt_interrupted_by_its_age
         signal: None,
         stderr_tail: vec![],
     });
-    live.send_item(Item::Event { run: RUN, body, raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event { run: RUN, body, raw: None, attachments: Vec::new(), seq: None, timing: None }).await;
     flushed(&live).await;
 
     assert_eq!(live.status(), SessionStatus::Running);

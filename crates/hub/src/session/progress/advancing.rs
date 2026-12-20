@@ -89,7 +89,7 @@ impl Progress {
         let outlived = speaks && self.outlives_this_hub && matches!(body, EventBody::AgentExited { .. });
         if !speaks || outlived {
             let held = (outlived && self.queue.is_held()).then_some(false);
-            let change = SessionChange { queue_held: held, ..SessionChange::default() };
+            let change = SessionChange { timing: None, queue_held: held, ..SessionChange::default() };
             let background_tasks = self.background_tasks.clone();
             let next = Next {
                 status: self.status,
@@ -116,6 +116,7 @@ impl Progress {
         let changed = status != self.status || changed_tasks.is_some();
         let held = self.queue.held_after(&body, self.status, status, never_started(known, open));
         let change = SessionChange {
+            timing: None,
             stopped_by: self.stopped_by.clone(),
             request_error: if matches!(body, EventBody::TurnEnded { request_failed: true, .. }) {
                 self.failing.as_ref().map(|f| f.failure.message.clone())
@@ -227,6 +228,7 @@ impl Progress {
     pub(crate) fn record_in(&mut self, store: &Store, id: &SessionId, body: EventBody) -> Result<Judged, StoreError> {
         let Step { body, change, next, .. } = self.step(Origin::Hub, body, false);
         let appended = store.append(id, None, &body, None, None, Some(change))?;
+        super::super::diagnostics::log_diagnostic(&appended.event, None);
         self.take(next, appended.event.seq, appended.event.ts_ms, appended.untaken);
         Ok(appended.told)
     }

@@ -206,7 +206,7 @@ impl Logins {
             .map_err(|e| internal(format!("couldn't read {called}'s login: {e}")))?
             .secret()
             .ok_or_else(unavailable)?;
-        let (login, access_ends_at_ms) = secret.for_worker();
-        Ok(Handed { account: account.clone(), login, access_ends_at_ms, placed: Placed::ByDefault })
+        let (login, supplied) = secret.for_worker();
+        Ok(Handed { account: account.clone(), login, supplied, placed: Placed::ByDefault })
     }
 }

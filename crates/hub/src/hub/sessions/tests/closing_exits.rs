@@ -137,7 +137,11 @@ fn errors(hub: &Hub, chat: &SessionId) -> Vec<String> {
 /// The agent `run` of the chat says each of `said`, as what a worker sends late of an agent it stopped.
 async fn the_run_says(hub: &Arc<Hub>, chat: &SessionId, run: RunId, said: impl IntoIterator<Item = EventBody>) {
     for body in said {
-        hub.route(chat, Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+        hub.route(
+            chat,
+            Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None, timing: None },
+        )
+        .await;
     }
     flushed(&hub.live_session(chat).await.unwrap()).await;
 }

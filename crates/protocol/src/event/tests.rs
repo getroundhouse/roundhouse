@@ -11,8 +11,14 @@ use crate::model::{EndedWait, FollowEnd, FollowEnded, FollowUntil, Watching};
 fn what_runs_in_the_background_is_the_newest_list_until_the_agent_starts_or_exits() {
     let task = AgentTask::new("t", TaskKind::Command);
     let listed = EventBody::AgentTasks { tasks: vec![task.clone()], stopped: Vec::new() };
-    let started =
-        EventBody::AgentStarted { pid: 1, resumed: true, build: None, previous_build: None, capabilities: None };
+    let started = EventBody::AgentStarted {
+        login: None,
+        pid: 1,
+        resumed: true,
+        build: None,
+        previous_build: None,
+        capabilities: None,
+    };
     let exited =
         EventBody::AgentExited { reason: ExitReason::Unexpected, code: None, signal: None, stderr_tail: vec![] };
     let idle = EventBody::AgentState { state: AgentRunState::Idle };

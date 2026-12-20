@@ -55,6 +55,7 @@ mod moves_cut_short;
 mod new_workspace;
 #[cfg(unix)]
 mod other_builds;
+mod process_usage;
 #[cfg(unix)]
 mod processes_going_away;
 mod projects;

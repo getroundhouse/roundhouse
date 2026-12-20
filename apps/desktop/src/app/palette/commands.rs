@@ -57,6 +57,7 @@ pub(super) fn commands(app: &AppView, window: &Window, cx: &App) -> Vec<Command>
         Lucide::PanelRightClose,
         Box::new(crate::ToggleDiff),
     );
+    add(Group::Workspace, "Show or hide chat diagnostics", Lucide::Activity, Box::new(crate::ToggleChatDiagnostics));
     add(Group::App, "Settings…", Lucide::Settings, Box::new(crate::OpenSettings));
     add(Group::App, "Keyboard shortcuts…", Lucide::Keyboard, Box::new(crate::KeyboardShortcuts));
 

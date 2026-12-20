@@ -30,6 +30,8 @@ pub enum WorkerFrame {
         /// [`keep_running_without_hub`](super::Hello::keep_running_without_hub). `None` otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<crate::event::EventTiming>,
     },
     AgentDelta {
         session_id: SessionId,
@@ -56,6 +58,8 @@ pub enum WorkerFrame {
         report: Report,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seq: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<crate::event::EventTiming>,
     },
     /// Answered with an [`AskAnswer`](super::AskAnswer) naming `id`, which counts apart from the hub's calls.
     Ask {

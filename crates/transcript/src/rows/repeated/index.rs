@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use client_core::calls::{in_the_background, typed};
-use client_core::session_log::{Changes, Position, SessionLog};
+use client_core::session_log::{Position, SessionLog};
 use protocol::capability::calls::{Call, CallKind};
 use protocol::capability::setup::ServerName;
 use protocol::event::{ContentBlock, EventBody};
@@ -205,25 +205,6 @@ impl Groups {
 }
 
 impl Model {
-    /// A page can leave memory without a row changing. Rebuild when the loaded history changes under us.
-    pub(crate) fn update_groups(
-        &mut self,
-        before: &SessionLog,
-        log: &SessionLog,
-        changes: &Changes,
-        list: &TranscriptList,
-    ) {
-        let first = before.row_count();
-        let added = log.row_count().saturating_sub(first);
-        if changes.rows.as_ref().is_some_and(|rows| rows.start < first)
-            || log.loaded_events() != before.loaded_events() + added
-        {
-            self.regroup(log, 0, list);
-        } else if added > 0 {
-            self.regroup(log, first, list);
-        }
-    }
-
     pub(crate) fn regroup(&mut self, log: &SessionLog, first: usize, list: &TranscriptList) {
         self.groups.update(log, first, |id| self.proposals.contains_key(id), |rows| list.out_of_date(rows));
     }

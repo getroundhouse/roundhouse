@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AccountId, AgentLogin, LoginToken};
-use protocol::worker::RenewAgentLogin;
+use protocol::model::{AccountId, LoginToken};
+use protocol::worker::{RenewAgentLogin, RenewedLogin};
 use tool_sign_in::chatgpt::{Error, ModelError, Session};
 use tracing::{info, warn};
 
@@ -31,15 +31,56 @@ impl Hub {
         self: &Arc<Self>,
         session: protocol::model::Session,
         asked: RenewAgentLogin,
-    ) -> Result<AgentLogin, ApiError> {
+    ) -> Result<RenewedLogin, ApiError> {
+        let started = tokio::time::Instant::now();
+        // Reserve 1 for launch. Keep the opaque ID exact in JSON, independent of the token and attempt.
+        let supply = fastrand::u64(2..1 << 53);
+        let answer = self.replacement(&session, &asked, supply).await;
+        if let Some(live) = self.sessions.lock().live.get(&session.id) {
+            use protocol::event::diagnostic::{LoginError, Report, Stage};
+            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let fact = match (asked.attempt, &answer) {
+                // Without the attempt the hub cannot correlate this decision with delivery.
+                (None, _) => Report::RecordingGap {},
+                (Some(attempt), Ok((access, resolution))) => Report::CredentialSupplied {
+                    attempt,
+                    supply,
+                    expires_at_ms: Some(access.expires_at_ms),
+                    changed: access.token != asked.previous,
+                    resolution: *resolution,
+                    elapsed_ms,
+                },
+                (Some(attempt), Err(error)) => Report::CredentialFailed {
+                    attempt,
+                    stage: Stage::Renew,
+                    elapsed_ms,
+                    code: if matches!(error.code, ErrorCode::Conflict | ErrorCode::Unauthorized | ErrorCode::NotFound) {
+                        LoginError::Account
+                    } else {
+                        LoginError::Renewal
+                    },
+                },
+            };
+            live.observe(asked.run, fact);
+        }
+        answer.map(|(access, _)| RenewedLogin { token: access.token, supply: Some(supply) })
+    }
+
+    async fn replacement(
+        self: &Arc<Self>,
+        session: &protocol::model::Session,
+        asked: &RenewAgentLogin,
+        supply: u64,
+    ) -> Result<(PlanAccess, protocol::event::diagnostic::Renewal), ApiError> {
+        let run = asked.run;
         let refused = || ApiError::new(ErrorCode::Conflict, "that run has no renewable login");
         let id = session.id.clone();
-        let account = self.blocking(move |store| store.run_login(&id, asked.run)).await?.ok_or_else(refused)?;
+        let account = self.blocking(move |store| store.run_login(&id, run)).await?.ok_or_else(refused)?;
         if session.hub_account() != Some(&account) {
             return Err(refused());
         }
         let rejected = (!asked.can_reuse).then(|| asked.previous.clone());
-        let access = self.plan_access(account.clone(), rejected).await.inspect_err(|error| {
+        let (access, resolution) = self.resolve_access(account.clone(), rejected).await.inspect_err(|error| {
             warn!(
                 name: "login.plan_replacement_failed",
                 session_id = %session.id,
@@ -56,11 +97,13 @@ impl Hub {
             run = asked.run.get(),
             account_id = %account,
             can_reuse = asked.can_reuse,
+            attempt = asked.attempt,
+            supply,
             changed = access.token != asked.previous,
             expires_at_ms = access.expires_at_ms,
             "Returning access to the agent's credential command"
         );
-        Ok(AgentLogin { token: access.token })
+        Ok((access, resolution))
     }
 
     pub(super) async fn revoke_plan(&self, session: &Session) -> Result<(), ApiError> {
@@ -73,10 +116,10 @@ impl Hub {
     }
 
     pub(super) async fn fresh(self: &Arc<Self>, mut handed: Handed) -> Result<Handed, ApiError> {
-        if handed.access_ends_at_ms.is_some_and(|ends| ends <= later_ms(self.now_ms(), HEADROOM)) {
+        if handed.supplied.expires_at_ms.is_some_and(|ends| ends <= later_ms(self.now_ms(), HEADROOM)) {
             let access = self.plan_access(handed.account.clone(), None).await?;
             handed.login.token = access.token;
-            handed.access_ends_at_ms = Some(access.expires_at_ms);
+            handed.supplied.expires_at_ms = Some(access.expires_at_ms);
         }
         Ok(handed)
     }
@@ -101,14 +144,24 @@ impl Hub {
         account: AccountId,
         refused: Option<LoginToken>,
     ) -> Result<PlanAccess, ApiError> {
+        self.resolve_access(account, refused).await.map(|(access, _)| access)
+    }
+
+    async fn resolve_access(
+        self: &Arc<Self>,
+        account: AccountId,
+        refused: Option<LoginToken>,
+    ) -> Result<(PlanAccess, protocol::event::diagnostic::Renewal), ApiError> {
+        use protocol::event::diagnostic::Renewal;
         let gate = self.plans.serial(&account).await;
         let id = account.clone();
         let kept = self.on_logins(move |logins| logins.plan(&id)).await?;
         let now = self.now_ms();
         if kept.session.expires_at_ms > later_ms(now, HEADROOM)
-            && refused.is_none_or(|token| token.as_str() != kept.session.access.as_str())
+            && refused.as_ref().is_none_or(|token| token.as_str() != kept.session.access.as_str())
         {
-            return Ok(PlanAccess::of(&kept.session));
+            let resolution = if refused.is_some() { Renewal::Shared } else { Renewal::Reused };
+            return Ok((PlanAccess::of(&kept.session), resolution));
         }
         // A caller can go away during renewal. Saving a rotated token or clearing an expired plan must finish
         // even when forgetting that plan's catalogs cancels the very lookup that asked for renewal.
@@ -153,6 +206,6 @@ impl Hub {
                 }
             }
         });
-        renewing.await.map_err(|e| internal(e.to_string()))?
+        renewing.await.map_err(|e| internal(e.to_string()))?.map(|access| (access, Renewal::Renewed))
     }
 }

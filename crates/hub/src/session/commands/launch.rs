@@ -4,6 +4,7 @@ use protocol::capability::Capabilities;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
+use protocol::event::diagnostic::{LoginSource, SuppliedLogin};
 use protocol::event::{EventBody, ExitReason};
 use protocol::model::{AccountId, AgentKind, GithubRepositoryName, InteractionMode, RunCapabilities, RunId};
 use protocol::worker::{AgentSpec, AgentStarted, AgentStop};
@@ -132,15 +133,6 @@ impl LiveSession {
         self.record_or_log(Origin::Hub, failed).await;
     }
 
-    async fn starting_with(&self, hub: &Hub) -> Result<(Start, ChatSettings, InteractionMode), ApiError> {
-        let (opened, conversation, settings, interaction) = {
-            let state = self.state.lock();
-            (state.agent_opened, state.agent_session_id.clone(), state.settings.clone(), state.interaction.mode())
-        };
-        let start = self.conversation_start(hub, opened, conversation).await?;
-        Ok((start, settings, interaction))
-    }
-
     /// Starts the agent, making its run the session's before the launch, so the new agent's first deltas aren't taken
     /// for a replaced agent's and dropped.
     async fn start_agent(&self, hub: &Hub, link: &WorkerLink, launch: Launch) -> Result<(), ApiError> {
@@ -153,7 +145,9 @@ impl LiveSession {
         // Before the launch, so the new agent's first events aren't recorded ahead of its start.
         let build = link.said_build().map(str::to_string);
         let previous_build = self.previous_build(hub, build.as_deref()).await;
-        let plan = login.as_ref().and_then(|h| h.access_ends_at_ms.map(|ends| (h.account.clone(), ends)));
+        let plan = login.as_ref().and_then(|h| h.supplied.expires_at_ms.map(|ends| (h.account.clone(), ends)));
+        let supplied =
+            login.as_ref().map_or(SuppliedLogin { source: LoginSource::Machine, expires_at_ms: None }, |h| h.supplied);
         let spec = AgentSpec {
             cli_source,
             session_id: self.id.clone(),
@@ -195,8 +189,9 @@ impl LiveSession {
             // Whatever is still open was asked by a process that no longer exists.
             self.cancel_approvals(None).await;
             let capabilities = Some(claims.claims);
-            let started = EventBody::AgentStarted { pid, resumed, build, previous_build, capabilities };
-            self.record_or_log(Origin::Run { run, current, numbered: None }, started).await;
+            let login = Some(supplied);
+            let started = EventBody::AgentStarted { login, pid, resumed, build, previous_build, capabilities };
+            self.record_or_log(Origin::Run { run, current, numbered: None, timing: None }, started).await;
         }
         // The mode may have changed while it launched, and a tool server been signed in to or edited.
         if current {

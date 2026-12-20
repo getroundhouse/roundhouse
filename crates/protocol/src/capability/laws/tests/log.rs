@@ -63,7 +63,14 @@ pub(super) fn subagent_ended(call: &str) -> EventBody {
 }
 
 pub(super) fn started() -> EventBody {
-    EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities: None }
+    EventBody::AgentStarted {
+        login: None,
+        pid: 1,
+        resumed: false,
+        build: None,
+        previous_build: None,
+        capabilities: None,
+    }
 }
 
 pub(super) fn exited() -> EventBody {

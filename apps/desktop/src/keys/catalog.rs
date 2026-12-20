@@ -115,6 +115,7 @@ fn transcript(cx: &App) -> Section {
     section.action("Select to the end of the prompt", &transcript::SelectStepOn, cx);
     section.action("Return to the composer", &crate::BackToComposer, cx);
     section.action("Find in this chat", &crate::Find, cx);
+    section.action("Show or hide chat diagnostics", &crate::ToggleChatDiagnostics, cx);
     matches(&mut section, cx);
     reading(&mut section, cx);
     section.note = Some("You can move between prompts while typing in the composer.");

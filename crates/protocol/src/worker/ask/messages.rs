@@ -114,7 +114,7 @@ pub trait Worker {
     fn forward_mcp(request: crate::worker::ForwardMcp) -> crate::mcp::Response;
 
     #[call(stream = control, retry = safe)]
-    fn renew_agent_login(request: super::RenewAgentLogin) -> crate::model::AgentLogin;
+    fn renew_agent_login(request: super::RenewAgentLogin) -> super::RenewedLogin;
     #[call(stream = control, retry = safe)]
     fn recover_history(request: RecoverHistory) -> RecentHistory;
     #[call(stream = control, retry = keyed(key))]
@@ -195,7 +195,7 @@ crate::rpc::shared_responses! {
     TranscriptRead(TranscriptRead),
     WorkspaceDiffRead(WorkspaceDiffRead),
     ProjectRead(ProjectRead),
-    AgentLogin(crate::model::AgentLogin),
+    AgentLogin(super::RenewedLogin),
     RecentHistory(RecentHistory),
     ToolServer(ProxiedServer),
     ToolAccess(ToolAccess),

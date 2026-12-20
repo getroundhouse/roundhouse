@@ -73,6 +73,7 @@ impl Lately {
             | EventBody::CacheExpired { .. }
             | EventBody::AgentChanged { .. }
             | EventBody::ConversationStarted { .. }
+            | EventBody::Diagnostic { .. }
             | EventBody::Unknown => {}
         }
     }

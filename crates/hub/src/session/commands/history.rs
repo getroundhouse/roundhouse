@@ -1,14 +1,24 @@
 use protocol::capability::conversation::Start;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentSessionId, RunId};
+use protocol::model::{AgentSessionId, InteractionMode, RunId};
 use protocol::worker::RecentHistory;
 
 use super::super::LiveSession;
+use super::super::chat_settings::ChatSettings;
 use crate::hub::Hub;
 use crate::worker_link::WorkerLinkId;
 
 impl LiveSession {
-    pub(super) async fn conversation_start(
+    pub(super) async fn starting_with(&self, hub: &Hub) -> Result<(Start, ChatSettings, InteractionMode), ApiError> {
+        let (opened, conversation, settings, interaction) = {
+            let state = self.state.lock();
+            (state.agent_opened, state.agent_session_id.clone(), state.settings.clone(), state.interaction.mode())
+        };
+        let start = self.conversation_start(hub, opened, conversation).await?;
+        Ok((start, settings, interaction))
+    }
+
+    async fn conversation_start(
         &self,
         hub: &Hub,
         resume: bool,

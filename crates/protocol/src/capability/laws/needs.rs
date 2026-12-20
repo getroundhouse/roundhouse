@@ -4,6 +4,7 @@ use crate::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody, Task
 /// Most events need none, since every agent says them.
 pub fn needs(body: &EventBody) -> Vec<Capability> {
     match body {
+        EventBody::Diagnostic { fact, .. } => fact.adapter_claim().into_iter().collect(),
         EventBody::AgentTasks { tasks, .. } => tasks.iter().map(|task| task_needs(task.kind)).collect(),
         EventBody::AgentLimits { .. } => vec![crate::capability::account::Capability::Limits.into()],
         EventBody::ModelRerouted(_) => vec![output::Capability::Rerouting.into()],

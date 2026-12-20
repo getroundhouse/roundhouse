@@ -27,11 +27,38 @@ pub struct ModelReroute {
     pub after_ms: Option<u64>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum EventClock {
+    Hub,
+    Worker,
+    #[serde(other)]
+    Unknown,
+}
+
+/// The first observation, on the reporting machine's clock. Only the hub sequence orders events.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EventTiming {
+    pub occurred_at_ms: i64,
+    pub clock: EventClock,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replayed: bool,
+}
+
+impl EventTiming {
+    pub fn hub(occurred_at_ms: i64) -> Self {
+        Self { occurred_at_ms, clock: EventClock::Hub, replayed: false }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionEvent {
     pub session_id: SessionId,
     pub seq: Seq,
+    /// When the hub recorded the event.
     pub ts_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<EventTiming>,
     /// `None` for what the hub records itself, and in events recorded before runs were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RunId>,
@@ -54,6 +81,9 @@ pub struct SessionEvent {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventBody {
+    Diagnostic {
+        fact: Box<super::diagnostic::Report>,
+    },
     /// Until this is recorded a client shows the prompt as pending, and matches it here by `client_msg_id`.
     UserPrompt {
         #[serde(default)]
@@ -80,6 +110,8 @@ pub enum EventBody {
         history: crate::capability::conversation::HistoryFormat,
     },
     AgentStarted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<super::diagnostic::SuppliedLogin>,
         pid: u32,
         resumed: bool,
         /// Its worker's build, as the worker's hello said. `None` in an older start.
