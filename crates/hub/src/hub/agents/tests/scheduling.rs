@@ -237,3 +237,131 @@ async fn timed_out_lookup_settles_failed_and_allows_retry() {
             .unwrap();
     assert_eq!(recovered.lookup, ModelLookup::Answered);
 }
+
+struct BlockingCreateProvider {
+    events: Arc<Mutex<Vec<&'static str>>>,
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait::async_trait]
+impl providers::Provider for BlockingCreateProvider {
+    fn name(&self) -> &'static str {
+        "blocking"
+    }
+
+    fn capabilities(&self) -> providers::Capabilities {
+        providers::Capabilities::default()
+    }
+
+    async fn environment(&self) -> Result<WorkerEnvironment, providers::ProviderError> {
+        Ok(per_workspace_env())
+    }
+
+    fn starts_or_stops_within(&self) -> Duration {
+        Duration::from_secs(5)
+    }
+
+    fn workers_reach(&self) -> providers::WorkerReach {
+        providers::WorkerReach::Loopback
+    }
+
+    async fn create(
+        &self,
+        _instance_id: &protocol::model::InstanceId,
+        _from: Option<&protocol::model::InstanceId>,
+        _size: Option<providers::Size>,
+    ) -> Result<(), providers::ProviderError> {
+        self.entered.notify_one();
+        self.release.notified().await;
+        self.events.lock().push("create");
+        Ok(())
+    }
+
+    async fn start(
+        &self,
+        _instance_id: &protocol::model::InstanceId,
+        _workers: &providers::WorkerBuilds,
+        _ticket: Option<&protocol::dialing::WorkerTicket>,
+    ) -> Result<(), providers::ProviderError> {
+        self.events.lock().push("start");
+        Ok(())
+    }
+
+    async fn end_worker(&self, _instance_id: &protocol::model::InstanceId) -> Result<(), providers::ProviderError> {
+        Ok(())
+    }
+
+    async fn kill_worker(&self, _instance_id: &protocol::model::InstanceId) -> Result<(), providers::ProviderError> {
+        Ok(())
+    }
+
+    async fn destroy(&self, _instance_id: &protocol::model::InstanceId) -> Result<(), providers::ProviderError> {
+        self.events.lock().push("destroy");
+        Ok(())
+    }
+
+    async fn list(&self) -> Result<Vec<providers::Instance>, providers::ProviderError> {
+        Ok(Vec::new())
+    }
+
+    async fn make_base_image(
+        &self,
+        _instance_id: &protocol::model::InstanceId,
+    ) -> Result<Option<u64>, providers::ProviderError> {
+        Ok(None)
+    }
+}
+
+#[tokio::test]
+async fn shutdown_waits_for_in_flight_create_before_destroy_and_blocks_later_preflights() {
+    let dir = tempfile::tempdir().unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let provider: Arc<dyn providers::Provider> = Arc::new(BlockingCreateProvider {
+        events: Arc::clone(&events),
+        entered: Arc::clone(&entered),
+        release: Arc::clone(&release),
+    });
+    let hub = hub_with_offers(dir.path(), false, vec![discoverable_codex_with(Some("0.178.0"), None)], vec![provider]);
+    hub.publish_providers().await;
+
+    let request = protocol::worker::preflight::ModelDiscoveryRequest {
+        agent: AgentKind::Codex,
+        cli_source: protocol::model::CliSource::Managed,
+        login: None,
+        timeout_ms: 5_000,
+    };
+    let slot = super::super::ephemeral::EphemeralSlot::default();
+    let hub_task = Arc::clone(&hub);
+    let slot_task = Arc::clone(&slot);
+    let req_task = request.clone();
+    let lookup = tokio::spawn(async move {
+        hub_task.preflight_models_v7(&ProviderName::from("blocking"), req_task, None, &slot_task).await
+    });
+
+    entered.notified().await;
+    lookup.abort();
+    let _ = lookup.await;
+
+    let stopping = tokio::spawn({
+        let hub = Arc::clone(&hub);
+        async move { hub.stop_preflight_workers().await }
+    });
+    tokio::task::yield_now().await;
+    tokio::task::yield_now().await;
+    assert!(events.lock().is_empty(), "destroy must wait for the in-flight create call to return");
+
+    release.notify_one();
+    tokio::time::timeout(Duration::from_secs(5), stopping).await.expect("shutdown finished").unwrap();
+    assert_eq!(*events.lock(), vec!["create", "destroy"]);
+
+    let late_slot = super::super::ephemeral::EphemeralSlot::default();
+    let err = hub
+        .preflight_models_v7(&ProviderName::from("blocking"), request, None, &late_slot)
+        .await
+        .expect_err("preflight after stop_preflight_workers must be rejected");
+    assert_eq!(err.code, protocol::client::ErrorCode::Unavailable);
+    assert_eq!(*events.lock(), vec!["create", "destroy"]);
+}

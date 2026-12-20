@@ -15,7 +15,7 @@ use protocol::worker::preflight::{
 use providers::Provider;
 use rrpc::Admission;
 use rrpc_jobs::{Job, Phase, StatusWatch};
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, oneshot, watch};
 use tracing::warn;
 
 use super::super::{Hub, WorkerLinkV7, new_id};
@@ -30,6 +30,9 @@ const STOP_ALL_WITHIN: Duration = Duration::from_secs(10);
 pub(super) struct ActiveEphemeral {
     provider: Arc<dyn Provider>,
     instance: InstanceId,
+    /// Completes when an in-flight `create` or `start` RPC returns so cleanup never sends
+    /// `destroy` concurrently with a provider call whose lookup task was aborted mid-flight.
+    provider_call: Option<watch::Receiver<bool>>,
     link: Option<Arc<WorkerLinkV7>>,
     job: Option<Job<ModelDiscovery>>,
 }
@@ -51,15 +54,35 @@ impl Hub {
                 format!("provider {provider_name} cannot run preflight workers"),
             ));
         };
+        if self.model_lists.ephemeral.lock().is_none() {
+            return Err(ApiError::new(ErrorCode::Unavailable, "the hub is stopping"));
+        }
         let id = InstanceId::from(new_id());
         let (instance, name) = (id.clone(), provider_name.clone());
         self.blocking(move |store| store.instance_creating(&instance, &name)).await?;
-        *slot.lock().await =
-            Some(ActiveEphemeral { provider: Arc::clone(&provider), instance: id.clone(), link: None, job: None });
-        {
+        let registered = {
             let mut active = self.model_lists.ephemeral.lock();
-            active.retain(|existing| !existing.try_lock().is_ok_and(|guard| guard.is_none()));
-            active.push(Arc::clone(slot));
+            if let Some(slots) = active.as_mut()
+                && let Ok(mut guard) = slot.try_lock()
+            {
+                slots.retain(|existing| !existing.try_lock().is_ok_and(|g| g.is_none()));
+                *guard = Some(ActiveEphemeral {
+                    provider: Arc::clone(&provider),
+                    instance: id.clone(),
+                    provider_call: None,
+                    link: None,
+                    job: None,
+                });
+                slots.push(Arc::clone(slot));
+                true
+            } else {
+                false
+            }
+        };
+        if !registered {
+            let owned = id.clone();
+            let _ = self.blocking(move |store| store.instance_destroyed(&owned)).await;
+            return Err(ApiError::new(ErrorCode::Unavailable, "the hub is stopping"));
         }
 
         self.run_ephemeral_models(&provider, &id, endpoint, request, expected_cli_version, slot).await
@@ -75,11 +98,17 @@ impl Hub {
         slot: &EphemeralSlot,
     ) -> Result<ModelCatalog, ApiError> {
         step("creating a preflight worker instance");
-        provider.create(id, None, None).await.map_err(|e| provider_failed(&e))?;
+        {
+            let (provider, id) = (Arc::clone(provider), id.clone());
+            run_provider_call(slot, async move { provider.create(&id, None, None).await }).await?;
+        }
         step("starting a preflight worker");
         let ticket = self.incoming.worker_ticket_v7(id, endpoint).await?;
         let workers = self.worker_builds();
-        provider.start(id, &workers, Some(&ticket)).await.map_err(|e| provider_failed(&e))?;
+        {
+            let (provider, id) = (Arc::clone(provider), id.clone());
+            run_provider_call(slot, async move { provider.start(&id, &workers, Some(&ticket)).await }).await?;
+        }
 
         step("waiting for the preflight worker to connect");
         let within = provider.starts_or_stops_within();
@@ -133,7 +162,7 @@ impl Hub {
     /// their lookup tasks. Bounded so a hung provider cannot stall hub shutdown; any instance still unremoved stays in
     /// the store for startup recovery.
     pub(crate) async fn stop_preflight_workers(self: &Arc<Self>) {
-        let slots = std::mem::take(&mut *self.model_lists.ephemeral.lock());
+        let slots = self.model_lists.ephemeral.lock().take().unwrap_or_default();
         let mut cleaning = tokio::task::JoinSet::new();
         for slot in slots {
             let hub = Arc::clone(self);
@@ -151,6 +180,10 @@ impl Hub {
     pub(super) async fn cleanup_ephemeral(&self, slot: &EphemeralSlot) {
         let mut guard = slot.lock().await;
         let Some(active) = guard.as_mut() else { return };
+        if let Some(call) = active.provider_call.as_mut() {
+            let _ = tokio::time::timeout(SHUTDOWN_WITHIN, call.wait_for(|done| *done)).await;
+            active.provider_call = None;
+        }
         if let Some(link) = active.link.take() {
             if let Some(job) = active.job.take() {
                 let _ = tokio::time::timeout(CANCEL_WITHIN, link.cancel_models_job(job)).await;
@@ -172,6 +205,32 @@ impl Hub {
         }
         *guard = None;
     }
+}
+
+async fn run_provider_call<F>(slot: &EphemeralSlot, call: F) -> Result<(), ApiError>
+where
+    F: Future<Output = Result<(), providers::ProviderError>> + Send + 'static,
+{
+    let (done_tx, done_rx) = watch::channel(false);
+    let (result_tx, result_rx) = oneshot::channel();
+    {
+        let mut guard = slot.lock().await;
+        let Some(active) = guard.as_mut() else {
+            return Err(ApiError::new(ErrorCode::Unavailable, "the preflight worker was stopped"));
+        };
+        active.provider_call = Some(done_rx);
+        tokio::spawn(async move {
+            let result = call.await;
+            let _ = result_tx.send(result);
+            let _ = done_tx.send(true);
+        });
+    }
+    let result =
+        result_rx.await.map_err(|_| ApiError::new(ErrorCode::Worker, "the provider call ended without answering"))?;
+    if let Some(active) = slot.lock().await.as_mut() {
+        active.provider_call = None;
+    }
+    result.map_err(|e| provider_failed(&e))
 }
 
 async fn follow_models_watch(
