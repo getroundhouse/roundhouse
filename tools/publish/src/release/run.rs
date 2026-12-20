@@ -2,16 +2,16 @@
 
 use std::path::PathBuf;
 
+use distributions::Target;
 use update_feed::UpdateFeedKey;
 
 use super::feed::{assets_of, newest_of};
-use crate::channel::Channel;
 use crate::signed::Signed;
 use crate::store::Store;
 
 pub(crate) struct Run {
     pub(crate) dir: PathBuf,
-    pub(crate) channel: Channel,
+    pub(crate) target: Target,
     /// The app's public key, which every feed it takes is signed with.
     pub(crate) key: UpdateFeedKey,
 }

@@ -8,12 +8,12 @@ use std::process::{Child, Command, Stdio};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use distributions::Target;
 use fetching::serving::Server;
 use process::Detached;
 use process::testing::write_program;
 
 use super::script::{published, script};
-use crate::channel::Channel;
 use crate::release::Run;
 use crate::release::tests::bench::{Bench, SPEAKS, floors};
 
@@ -42,7 +42,7 @@ pub(super) fn archive(files: &[(&str, &str)]) -> Vec<u8> {
 /// The archive of a hub whose `roundhouse` says `says`, what it was run with, and that it had no terminal to open,
 /// where it had none. Where a test names a file in `WAITS`, it makes that and waits to be stopped, as an install still
 /// at work.
-pub(super) fn hub(channel: &Channel, says: &str) -> Vec<u8> {
+pub(super) fn hub(target: Target, version: &str, says: &str) -> Vec<u8> {
     let roundhouse = [
         "#!/bin/sh".to_owned(),
         format!("echo \"{says} {RAN}$*\""),
@@ -50,18 +50,22 @@ pub(super) fn hub(channel: &Channel, says: &str) -> Vec<u8> {
         "[ -z \"${WAITS:-}\" ] || { : > \"$WAITS\"; exec sleep 30; }\n".to_owned(),
     ]
     .join("\n");
-    let (daemon, worker) = if channel.name == "macos-arm64" {
-        ("Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub", "Roundhouse Hub.app/Contents/Helpers/Roundhouse Worker")
-    } else {
-        ("roundhoused", "roundhouse-worker")
-    };
-    archive(&[("roundhouse", &roundhouse), (daemon, "#!/bin/sh\n"), (worker, "#!/bin/sh\n")])
+    let contents = target.plan(version).hub.unwrap().archive.contents;
+    let files: Vec<_> = contents
+        .programs
+        .iter()
+        .map(|program| {
+            let content = if program.binary == "roundhouse" { roundhouse.as_str() } else { "#!/bin/sh\n" };
+            (program.path.as_str(), content)
+        })
+        .collect();
+    archive(&files)
 }
 
 /// One run of the release job, whose packaging makes an archive of the hub that unpacks.
 pub(super) fn release(bench: &Bench, version: &str) {
     let unpacks = |run: &Run| {
-        let made = hub(&bench.channel, &format!("the hub of {version}"));
+        let made = hub(bench.target, version, &format!("the hub of {version}"));
         fs::write(run.releases().join(bench.hub_name(version)), made).unwrap();
     };
     bench.release_packed(&bench.bucket(), version, 10, &floors(SPEAKS, None), unpacks).unwrap();
@@ -89,7 +93,7 @@ impl Installer {
     /// A Linux machine on amd64, with someone on it who isn't root and whose `sudo` runs what it's given, and the
     /// bucket `channel`'s releases publish to.
     pub(super) fn new(channel: &str) -> Self {
-        let installer = Self { bench: Bench::new(&Channel::named(channel).unwrap()) };
+        let installer = Self { bench: Bench::new(Target::named(channel).unwrap()) };
         for dir in [installer.bin(), installer.tmp()] {
             fs::create_dir(dir).unwrap();
         }

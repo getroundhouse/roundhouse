@@ -74,7 +74,7 @@ fn a_release_whose_hub_can_t_talk_to_the_newest_one_s_workers_is_refused() {
 #[test]
 fn what_a_build_says_of_its_floors_is_used_only_as_a_range_and_a_release() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("worker-versions.json");
+    let path = dir.path().join("floors.json");
     let read = |said: &str| {
         fs::write(&path, said).unwrap();
         Floors::read(&path)
@@ -101,7 +101,7 @@ fn what_a_build_says_of_its_floors_is_used_only_as_a_range_and_a_release() {
         assert!(read(wrong).is_err(), "{wrong}");
     }
     let missing = dir.path().join("missing.json");
-    refused(Floors::read(&missing), &format!("worker versions the build speaks from {}", missing.display()));
+    refused(Floors::read(&missing), &format!("the build's floors from {}", missing.display()));
 }
 
 #[test]

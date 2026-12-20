@@ -32,18 +32,10 @@ class Signature(unittest.TestCase):
     def test_the_fixture_s_public_key_is_its_private_key_s_as_the_app_holds_one(self) -> None:
         self.assertEqual(feed_signature("public", str(THROWAWAY_KEY)), THROWAWAY_PUBLIC)
 
-    def test_openssl_signs_the_fixture_s_feed_and_record_as_the_app_and_a_hub_expect(self) -> None:
-        """Ed25519 signs the same bytes the same way every time, so signing again gives the committed signature, which
-        `crates/update-feed` and `tools/publish` check each file against."""
-        for name in (FEED, RECORD):
-            with self.subTest(name), tempfile.TemporaryDirectory() as work:
+    def test_openssl_verifies_the_signatures_used_by_the_rust_publisher(self) -> None:
+        for name in (FEED, RECORD, "providers.macos-arm64.json"):
+            with self.subTest(name):
                 feed_signature("verify", str(FIXTURE / name), THROWAWAY_PUBLIC)
-                signed = Path(work) / name
-                shutil.copyfile(FIXTURE / name, signed)
-
-                feed_signature("sign", str(signed), str(THROWAWAY_KEY), THROWAWAY_PUBLIC)
-
-                self.assertEqual(Path(f"{signed}.sig").read_bytes(), (FIXTURE / f"{name}.sig").read_bytes())
 
     def test_a_changed_feed_or_another_key_fails_to_verify(self) -> None:
         with tempfile.TemporaryDirectory() as work:

@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::feed::{Order, UPDATES_FROM, WORKER_VERSIONS, is_full, newest_full, order_of, parse_version, version_of};
 
-/// A build's floors, as `roundhoused worker-versions` said them.
+/// A build's floors, as `roundhoused floors` said them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Floors {
     /// The oldest version of the worker protocol the build's hub speaks.
@@ -22,10 +22,10 @@ pub(crate) struct Floors {
 }
 
 impl Floors {
-    /// The build's floors from what `tools/build.sh --package` wrote at `path`, once the worker versions are a range,
+    /// The build's floors from what `cargo rh build` wrote at `path`, once the worker versions are a range,
     /// and the oldest release it updates from is a release's version.
     pub(crate) fn read(path: &Path) -> anyhow::Result<Self> {
-        let unread = || format!("couldn't read which worker versions the build speaks from {}", path.display());
+        let unread = || format!("couldn't read the build's floors from {}", path.display());
         let text = fs::read(path).with_context(unread)?;
         let said: Value = serde_json::from_slice(&text).with_context(unread)?;
         let (at, shown) = (path.display(), String::from_utf8_lossy(&text));

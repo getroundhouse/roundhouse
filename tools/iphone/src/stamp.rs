@@ -1,18 +1,13 @@
 use std::fmt;
 use std::path::Path;
-use std::process::Command;
 
-use crate::program;
-
-/// The desktop's version for the same commit, which `tools/build.sh` works out for every build, so it's asked rather
-/// than worked out again here.
+/// The desktop version for the same commit.
 pub(crate) struct Version(String);
 
 impl Version {
     /// It counts the commits, so it needs the whole history, and refuses a shallow clone.
     pub(crate) fn of(root: &Path) -> anyhow::Result<Self> {
-        let printed = program::output(Command::new(root.join("tools/package/package.sh")).arg("--print-version"))?;
-        Ok(Self(printed.trim().to_string()))
+        distributions::version(root).map(Self)
     }
 
     /// The version for a build on your phone, or 0.1.0 where it can't be worked out, so a shallow checkout can build

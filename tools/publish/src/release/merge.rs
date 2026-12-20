@@ -11,8 +11,15 @@ use super::feed::{
 };
 use super::floors::{Floors, kept, steps_from};
 use super::run::Run;
-use crate::channel::PACK_ID;
 use crate::signed::{read_pair, write};
+
+/// The builder checks these files without a private key. A publishing job signs the same set.
+pub(crate) fn metadata(run: &Run, version: &str, keep: usize, floors: &Floors) -> anyhow::Result<Vec<PathBuf>> {
+    let mut paths = vec![merge(run, version, keep, floors)?];
+    paths.extend(super::bridge(run, version)?);
+    paths.extend(super::record(run, version)?);
+    Ok(paths)
+}
 
 /// Writes the feed to sign and returns its path: the feed in the run's `base` and the packages vpk made for `version`
 /// in `releases`, checked against their files, with `version`'s full package saying its two floors. It also
@@ -23,7 +30,8 @@ use crate::signed::{read_pair, write};
 pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> anyhow::Result<PathBuf> {
     parse_version(version)?;
     anyhow::ensure!(keep >= 1, "the feed has to keep at least the release it publishes");
-    let feed = run.channel.feed();
+    let plan = run.target.plan(version);
+    let feed = plan.desktop.feed;
     let mut assets = match read_pair(&run.base(), &feed)? {
         Some(base) => assets_of(&base.file)?,
         None => Vec::new(),
@@ -38,18 +46,18 @@ pub(crate) fn merge(run: &Run, version: &str, keep: usize, floors: &Floors) -> a
     anyhow::ensure!(fulls == 1, "vpk didn't make one full package for {version}");
     for asset in &mut made {
         let name = file_name(asset)?.to_owned();
-        let ours = asset.get("PackageId").and_then(Value::as_str) == Some(PACK_ID);
+        let ours = asset.get("PackageId").and_then(Value::as_str) == Some(plan.desktop.package_id);
         anyhow::ensure!(
             ours && file_matches(&run.releases().join(&name), asset)?,
             "{name} doesn't match what vpk's feed says of it"
         );
         if is_full(asset)? {
             floors.say_on(asset);
-            if run.channel.hub {
-                asset[HUB] = packaged(run, &run.channel.hub_archive(version))?;
-                if let Some(name) = run.channel.worker_archive(version) {
-                    asset[WORKER] = packaged(run, &name)?;
-                }
+            if let Some(hub) = &plan.hub {
+                asset[HUB] = packaged(run, &hub.archive.file)?;
+            }
+            if let Some(worker) = &plan.worker {
+                asset[WORKER] = packaged(run, &worker.file)?;
             }
         }
     }

@@ -16,9 +16,9 @@ fn the_check_reads_what_apps_read() {
             for kind in kinds {
                 let size = if *kind == "Full" { 19 } else { 20 };
                 expected.push(format!("{version} {kind} {} {size}", bench.package_name(version, kind)));
-                if *kind == "Full" && bench.channel.hub {
+                if *kind == "Full" && bench.target.has_hub() {
                     expected.push(format!("{version} Hub {} 18", bench.hub_name(version)));
-                    if let Some(name) = bench.channel.worker_archive(version) {
+                    if let Some(name) = bench.target.worker_archive(version) {
                         expected.push(format!("{version} Worker {name} 6"));
                     }
                 }
@@ -56,7 +56,7 @@ fn the_check_refuses_a_feed_or_package_apps_wouldn_t_get() {
 
         put(&run, "releases", &package);
         bench.check(&run, "0.1.2", 1).unwrap();
-        let with_another_key = Run { dir: run.dir.clone(), channel: run.channel.clone(), key: another_key() };
+        let with_another_key = Run { dir: run.dir.clone(), target: run.target, key: another_key() };
         refused(bench.check(&with_another_key, "0.1.2", 1), "doesn't match the app's key");
         refused(bench.check(&run, "0.1.3", 1), "the published feed doesn't list 0.1.3");
         refused(bench.check(&bench.work(), "0.1.2", 1), "so this run published nothing to check");
@@ -66,14 +66,14 @@ fn the_check_refuses_a_feed_or_package_apps_wouldn_t_get() {
 #[test]
 fn the_check_refuses_a_hub_archive_or_its_record_a_hub_wouldn_t_get() {
     each(|bench| {
-        if !bench.channel.hub {
+        if !bench.target.has_hub() {
             return;
         }
         bench.release("0.1.1");
         let run = bench.release("0.1.2");
         let (archive, record) = (bench.hub_name("0.1.2"), bench.record_name("0.1.2"));
 
-        for name in std::iter::once(archive).chain(bench.channel.worker_archive("0.1.2")) {
+        for name in std::iter::once(archive).chain(bench.target.worker_archive("0.1.2")) {
             fs::remove_file(bench.in_bucket(&name)).unwrap();
             refused(bench.check(&run, "0.1.2", 1), &format!("{name} is missing"));
             fs::copy(run.releases().join(&name), bench.in_bucket(&name)).unwrap();

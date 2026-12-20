@@ -35,7 +35,7 @@ pub(crate) fn recorded(feed: &[u8], version: &str) -> anyhow::Result<Option<Valu
 /// For a channel that publishes the hub as an archive, writes the record of `version`'s archives to sign, from the
 /// feed `merge` wrote, and returns its path. `None` for any other channel.
 pub(crate) fn record(run: &Run, version: &str) -> anyhow::Result<Option<PathBuf>> {
-    let feed = run.feed().join(run.channel.feed());
+    let feed = run.feed().join(run.target.feed());
     let feed = fs::read(&feed).with_context(|| format!("reading the feed to publish, {}", feed.display()))?;
     let Some(said) = recorded(&feed, version)? else { return Ok(None) };
     let path = run.feed().join(record_name(file_name(&said)?));

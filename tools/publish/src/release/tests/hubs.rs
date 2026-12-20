@@ -13,7 +13,7 @@ fn a_release_s_full_package_lists_its_hub_s_archive_which_people_also_download()
         let first = bench.release("0.1.1");
         bench.release("0.1.2");
 
-        if !bench.channel.hub {
+        if !bench.target.has_hub() {
             assert_eq!(bench.hub_of("0.1.2"), None);
             assert!(!bench.held().iter().any(|(name, _)| name.ends_with("-hub.tar.gz")));
             return;
@@ -24,7 +24,7 @@ fn a_release_s_full_package_lists_its_hub_s_archive_which_people_also_download()
         assert_eq!(file_name(&hub).unwrap(), archive);
         let packaged = described(&first.releases().join(bench.hub_name("0.1.1"))).unwrap();
         assert_eq!(bench.hub_of("0.1.1"), Some(packaged));
-        let download = format!("Roundhouse-{}-hub.tar.gz", bench.channel.name);
+        let download = format!("Roundhouse-{}-hub.tar.gz", bench.target.name());
         assert_eq!(fs::read(bench.in_bucket(&download)).unwrap(), fs::read(bench.in_bucket(&archive)).unwrap());
     });
 }
@@ -35,7 +35,7 @@ fn a_hub_s_archive_is_published_with_a_signed_record_that_names_its_release() {
         bench.release("0.1.1");
         bench.release("0.1.2");
 
-        if !bench.channel.hub {
+        if !bench.target.has_hub() {
             assert!(!bench.held().iter().any(|(name, _)| name.contains("-hub.json")));
             return;
         }
@@ -57,7 +57,7 @@ fn a_hub_s_archive_is_published_with_a_signed_record_that_names_its_release() {
 #[test]
 fn a_hub_s_archive_and_its_record_stay_once_its_release_has_left_the_feed() {
     each(|bench| {
-        if !bench.channel.hub {
+        if !bench.target.has_hub() {
             return;
         }
         let first = bench.release_keeping("0.1.1", 2);
@@ -72,8 +72,8 @@ fn a_hub_s_archive_and_its_record_stay_once_its_release_has_left_the_feed() {
         let read = |name: &str| fs::read(bench.in_bucket(name)).unwrap();
         let (record, signature) = (read(&name), read(&format!("{name}.sig")));
         assert!(bench.key().verify(&record, &signature).is_ok());
-        if let Some(worker) = bench.channel.worker_archive("0.1.1") {
-            let of = update_feed::HubRecord { version: "0.1.1", channel: bench.channel.name };
+        if let Some(worker) = bench.target.worker_archive("0.1.1") {
+            let of = update_feed::HubRecord { version: "0.1.1", channel: bench.target.name() };
             let published = of.read(&record, &signature, &bench.key()).unwrap().worker.unwrap();
             assert_eq!(published.file_name, worker);
             assert_eq!(published.sha256, described(&bench.in_bucket(&worker)).unwrap()["SHA256"]);
@@ -86,7 +86,7 @@ fn a_hub_s_archive_and_its_record_stay_once_its_release_has_left_the_feed() {
 #[test]
 fn a_record_that_isn_t_signed_or_says_another_release_is_refused_before_anything_goes_up() {
     each(|bench| {
-        if !bench.channel.hub {
+        if !bench.target.has_hub() {
             return;
         }
         bench.release("0.1.1");
@@ -117,14 +117,14 @@ fn a_record_that_isn_t_signed_or_says_another_release_is_refused_before_anything
 #[test]
 fn a_release_after_ones_from_before_hubs_were_published_lists_its_hub_s_archive() {
     each(|bench| {
-        bench.before_hubs().release("0.1.1");
+        bench.before_hubs("0.1.1");
         bench.release("0.1.2");
         let run = bench.release_keeping("0.1.3", 1);
 
         assert_eq!(bench.published(), these(&[("0.1.3", "Delta"), ("0.1.3", "Full")]));
-        assert_eq!(bench.hub_of("0.1.3").is_some(), bench.channel.hub);
+        assert_eq!(bench.hub_of("0.1.3").is_some(), bench.target.has_hub());
         assert!(!bench.in_bucket(&bench.package_name("0.1.2", "Full")).exists());
-        assert_eq!(bench.in_bucket(&bench.hub_name("0.1.2")).exists(), bench.channel.hub);
+        assert_eq!(bench.in_bucket(&bench.hub_name("0.1.2")).exists(), bench.target.has_hub());
         bench.assert_packages_match();
         assert_eq!(prepare(&bench.bucket(), &bench.work(), "0.1.3").unwrap(), Found::Published);
         bench.check(&run, "0.1.3", 1).unwrap();
@@ -134,10 +134,10 @@ fn a_release_after_ones_from_before_hubs_were_published_lists_its_hub_s_archive(
 #[test]
 fn an_archive_packaging_didn_t_make_or_that_changed_is_refused() {
     each(|bench| {
-        if !bench.channel.hub {
+        if !bench.target.has_hub() {
             return;
         }
-        for name in std::iter::once(bench.hub_name("0.1.1")).chain(bench.channel.worker_archive("0.1.1")) {
+        for name in std::iter::once(bench.hub_name("0.1.1")).chain(bench.target.worker_archive("0.1.1")) {
             let run = bench.packed("0.1.1");
             let archive = run.releases().join(&name);
             fs::remove_file(&archive).unwrap();
@@ -158,7 +158,7 @@ fn an_archive_packaging_didn_t_make_or_that_changed_is_refused() {
 #[test]
 fn a_version_published_without_its_hub_archive_in_the_bucket_is_refused() {
     each(|bench| {
-        if !bench.channel.hub {
+        if !bench.target.has_hub() {
             return;
         }
         bench.release("0.1.1");

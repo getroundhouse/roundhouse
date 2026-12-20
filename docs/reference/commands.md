@@ -10,6 +10,8 @@ The galleries need Git LFS, which holds the gallery's screens, as `docs/decision
 
 Packaging needs the .NET SDK and a compatible runtime for `vpk`. The .NET 10 SDK includes both. SDK 11 works with the .NET 10 runtime installed alongside it.
 
+Run `cargo rh` from the repository root. [The release CLI](../../tools/publish/README.md) covers dirty builds, target names, signing and a local release with a test key.
+
 A workspace in a microsandbox sandbox starts from a stock Ubuntu with none of this. Running `tools/sandbox/install.sh` there, as the sandbox's user, installs the packages CI's Linux jobs do, a C compiler, Rust, Zig, mold, `gh` and Git LFS, and fetches the screens.
 
 ```sh
@@ -33,10 +35,16 @@ cargo run -p guide -- OUT         # Builds docs/guide in a new directory. Fails 
 cargo run -p boards -- render components/chip-kinds OUT.png   # Draw a board on a Mac. Over an existing picture, report which elements changed
 cargo run -p boards -- check components/chip-kinds   # Check a board and its scene names on any platform. See docs/reference/boards.md for reading a board
 git rev-list --reverse main | sed -n 50p   # The commit a published version was built from, here 0.1.50's, which is the 50th on main
-tools/package/package.sh          # Packages this commit as Roundhouse.app, unsigned, in target/package. Needs the .NET SDK
-tools/package/package-windows.sh --prebuilt DIR   # Packages Windows binaries, built on Windows by tools/build.sh, as the installer and its updates, unsigned, with ONNX Runtime's library and notices beside `roundhouse-desktop.exe`. On a Mac or Linux, with the .NET SDK. `--arch arm64` for ARM64 ones
-tools/package/package-linux.sh --prebuilt DIR     # Packages Linux binaries, built in Ubuntu 22.04 by tools/build.sh, as the AppImage and its updates, with ONNX Runtime's library and notices beside `roundhouse-desktop`, in the AppImage's `usr/bin`. On Linux, with the .NET SDK and squashfs-tools. `--arch arm64` for ARM64 ones
-python3 -m unittest discover -s tools/package   # The script that signs the update feed, the one that makes the Windows icon, and how packaging puts ONNX Runtime beside the app
+cargo rh version                  # Prints the commit's version. Needs the full Git history
+cargo rh plan --version 0.1.42 --target linux-arm64   # Prints JSON. Omit --target for all five targets
+cargo rh build DIR                # Builds the programs for this machine and writes floors.json beside them
+cargo rh build --providers DIR    # Builds the providers and writes providers.json
+cargo rh package --sign -         # On Apple silicon, builds and signs Roundhouse.app ad hoc in target/package
+cargo rh package --target win-arm64 --prebuilt DIR   # On Mac or Linux, packages binaries built on Windows
+cargo rh package --target linux-amd64 --prebuilt DIR # On Linux with squashfs-tools, packages Ubuntu 22.04 binaries
+cargo rh package --providers DIR  # Packages a provider build separately
+cargo rh smoke DIR --build VERSION --work WORK  # Checks the CLI, worker and hub in an isolated home
+python3 -m unittest discover -s tools/package   # Checks the OpenSSL helper, Windows icon and ONNX Runtime fetcher
 cargo run -p iphone -- install    # Builds the iPhone app, signs it for development, and installs and opens it on a phone. `-- upload` uploads it to TestFlight and waits for Apple to process it, as `apps/mobile-ios/README.md` says
 cargo run --locked -p agents-managed-sync -- codex 0.177.4   # Refreshes the packages for one agent (claude, codex or antigravity) on every supported platform. Omit the version to use its current pin.
 cargo run -p third-party-sync             # Brings each copy in third_party/<copy>/vendor, such as gpui-kit's, and its patches in third_party/<copy>/patches to the release it pins. `-- <copy>` brings only that one, `-- <copy> patch <name>` records a change, and `-- <copy> drop <name>` takes one out, as `third_party/README.md` says

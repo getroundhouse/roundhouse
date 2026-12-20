@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use distributions::Target;
 use fetching::serving::{Reply, Server, serve};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
@@ -14,13 +15,12 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use update_feed::UpdateFeedKey;
 
-use crate::channel::Channel;
 use crate::checking::Host;
 use crate::release::feed::{
     HUB, assets_of, described, feed_of, file_matches, file_name, files_of, full_of, is_full, text, version_of,
 };
 use crate::release::prepare::Found;
-use crate::release::{Floors, Run, bridge, check, merge, prepare, record, upload};
+use crate::release::{Floors, Run, check, merge, metadata, prepare, record, upload};
 use crate::signed::{read_pair, write};
 use crate::store::{Folder, Store};
 
@@ -59,8 +59,8 @@ fn public(pair: &Ed25519KeyPair) -> UpdateFeedKey {
 /// Runs a test on each channel, since each has its own feed and downloads, and only some publish a hub or took over
 /// from an older channel.
 pub(super) fn each(test: impl Fn(&Bench)) {
-    for channel in Channel::all() {
-        eprintln!("on {}", channel.name);
+    for channel in Target::ALL {
+        eprintln!("on {}", channel.name());
         test(&Bench::new(channel));
     }
 }
@@ -74,26 +74,30 @@ struct Shared {
 
 pub(super) struct Bench {
     shared: Rc<Shared>,
-    pub(super) channel: Channel,
+    pub(super) target: Target,
 }
 
 impl Bench {
-    pub(super) fn new(channel: &Channel) -> Self {
+    pub(super) fn new(target: Target) -> Self {
         let shared = Shared { dir: tempfile::tempdir().unwrap(), signer: key_pair(), runs: Cell::new(0) };
         fs::create_dir(shared.dir.path().join("bucket")).unwrap();
-        Self { shared: Rc::new(shared), channel: channel.clone() }
+        Self { shared: Rc::new(shared), target }
     }
 
     /// Another channel's runs, which publish to the same bucket.
-    pub(super) fn on(&self, channel: &Channel) -> Self {
-        Self { shared: Rc::clone(&self.shared), channel: channel.clone() }
+    pub(super) fn on(&self, target: Target) -> Self {
+        Self { shared: Rc::clone(&self.shared), target }
     }
 
-    /// The channel's runs from before releases published the hub as an archive.
-    pub(super) fn before_hubs(&self) -> Self {
-        let mut channel = self.channel.clone();
-        channel.hub = false;
-        self.on(&channel)
+    /// Seed a full package in the format releases used before publishing hub archives.
+    pub(super) fn before_hubs(&self, version: &str) {
+        let name = self.package_name(version, "Full");
+        let mut full = self.asset(&name, version, "Full", "early release");
+        floors(SPEAKS, None).say_on(&mut full);
+        fs::write(self.in_bucket(&name), "early release").unwrap();
+        let feed = self.in_bucket(&self.feed());
+        fs::write(&feed, feed_of(vec![full]).unwrap()).unwrap();
+        self.sign_file(&feed);
     }
 
     pub(super) fn key(&self) -> UpdateFeedKey {
@@ -128,7 +132,7 @@ impl Bench {
 
     /// The channel's feed, by the name it's published under.
     pub(super) fn feed(&self) -> String {
-        self.channel.feed()
+        self.target.feed()
     }
 
     pub(super) fn signature(&self) -> String {
@@ -137,12 +141,12 @@ impl Bench {
 
     /// As vpk names a package, which says its channel.
     pub(super) fn package_name(&self, version: &str, kind: &str) -> String {
-        format!("Roundhouse-{version}-{}-{}.nupkg", self.channel.name, kind.to_lowercase())
+        format!("Roundhouse-{version}-{}-{}.nupkg", self.target.name(), kind.to_lowercase())
     }
 
     /// As packaging names the archive of a release's hub.
     pub(super) fn hub_name(&self, version: &str) -> String {
-        self.channel.hub_archive(version)
+        format!("Roundhouse-{version}-{}-hub.tar.gz", self.target.name())
     }
 
     /// Where the record of a release's hub archive is published.
@@ -154,7 +158,7 @@ impl Bench {
     pub(super) fn work(&self) -> Run {
         self.shared.runs.set(self.shared.runs.get() + 1);
         let dir = self.dir().join(format!("run-{}", self.shared.runs.get()));
-        Run { dir, channel: self.channel.clone(), key: self.key() }
+        Run { dir, target: self.target, key: self.key() }
     }
 
     /// A package as vpk's feed describes it, of a file called `name` that holds `content`.
@@ -187,13 +191,14 @@ impl Bench {
             write(&releases.join(&name), content.as_bytes()).unwrap();
             assets.push(self.asset(&name, version, kind, &content));
         }
-        for (download, _) in self.channel.downloads() {
+        for item in self.target.downloads() {
+            let download = item.file;
             write(&releases.join(&download), format!("{download} {version}").as_bytes()).unwrap();
         }
-        if self.channel.hub {
+        if self.target.has_hub() {
             let hub = format!("hub {version} of run {made_by}");
             write(&releases.join(self.hub_name(version)), hub.as_bytes()).unwrap();
-            if let Some(name) = self.channel.worker_archive(version) {
+            if let Some(name) = self.target.worker_archive(version) {
                 write(&releases.join(name), b"worker").unwrap();
             }
         }
@@ -257,10 +262,8 @@ impl Bench {
         if prepare(store, &run, version)? == Found::New {
             self.pack(&run, version);
             more(&run);
-            assert_eq!(merge(&run, version, keep, floors)?, run.feed().join(self.feed()));
-            self.sign(&run, version);
-            if let Some(older) = bridge(&run, version)? {
-                self.sign_file(&older);
+            for path in metadata(&run, version, keep, floors)? {
+                self.sign_file(&path);
             }
             upload(store, &run, version)?;
         }
@@ -300,7 +303,7 @@ impl Bench {
 
     /// What the older channel's feed offers, where an app packaged before this channel was named still looks.
     pub(super) fn offered_on_the_older_channel(&self) -> Vec<Value> {
-        self.listed_in(&self.channel.older_feed().unwrap())
+        self.listed_in(&self.target.older_feed().unwrap())
     }
 
     /// The full packages the published feed lists for `version`.

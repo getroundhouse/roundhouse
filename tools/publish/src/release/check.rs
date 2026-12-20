@@ -15,7 +15,7 @@ use crate::signed::read_pair;
 /// Checks the published feed, full package, archives and signed record where clients read them. Also checks
 /// the older channel's feed and files if this run published one. Returns a line for each file in the feed.
 pub(crate) fn check(host: &Host<'_>, run: &Run, version: &str) -> anyhow::Result<Vec<String>> {
-    let feed = run.channel.feed();
+    let feed = run.target.feed();
     let pair = read_pair(&run.feed(), &feed)?
         .with_context(|| format!("{} has no feed, so this run published nothing to check", run.feed().display()))?;
     host.serves(&feed, &pair.file, &pair.signature, "feed")?;

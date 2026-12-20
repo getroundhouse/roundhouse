@@ -1,38 +1,37 @@
-//! A run's folder for a channel, which the publishing job's steps share: the published list as `read` found it, the
-//! list to sign, and the archives packaging made.
+//! A run's folder for a provider target, which the publishing job's steps share: the published list as `read` found it,
+//! the list to sign, and the archives packaging made.
 
 use std::path::PathBuf;
 
 use anyhow::Context as _;
-use update_feed::{Providers, UpdateFeedKey, names_a_file};
+use distributions::Target;
+use update_feed::{Providers, UpdateFeedKey};
 
 use crate::signed::{Signed, read_pair, write_pair};
 
 pub(crate) struct Work {
     dir: PathBuf,
-    channel: String,
+    target: Target,
     pub(crate) key: UpdateFeedKey,
 }
 
 impl Work {
-    /// `channel` is part of each file's name, so it's lowercase words joined by hyphens.
-    pub(crate) fn new(dir: PathBuf, channel: String, key: UpdateFeedKey) -> anyhow::Result<Self> {
-        anyhow::ensure!(names_a_file(&channel), "{channel:?} isn't a channel, such as linux-arm64");
-        Ok(Self { dir, channel, key })
+    pub(crate) fn new(dir: PathBuf, target: Target, key: UpdateFeedKey) -> Self {
+        Self { dir, target, key }
     }
 
-    pub(crate) fn channel(&self) -> &str {
-        &self.channel
+    pub(crate) fn target(&self) -> &str {
+        self.target.name()
     }
 
-    /// Where the channel's list is published.
+    /// Where the target's list is published.
     pub(crate) fn list_name(&self) -> String {
-        Providers::name(&self.channel)
+        Providers::name(self.target.name())
     }
 
     /// As packaging names the archive of `version`'s provider called `name`.
     pub(crate) fn archive_name(&self, name: &str, version: &str) -> String {
-        format!("Roundhouse-{version}-{}-provider-{name}.tar.gz", self.channel)
+        distributions::provider_archive(self.target.name(), version, name)
     }
 
     /// Where packaging put an archive.

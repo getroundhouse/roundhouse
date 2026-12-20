@@ -6,7 +6,7 @@ pub(crate) const PRODUCT: &str = "Roundhouse";
 /// The version resource's number, which is the one Windows reads.
 const VERSION: u16 = 1;
 
-/// One of the programs Windows releases ship, which `BINARIES` in `tools/build.sh` lists.
+/// One of the programs Windows releases ship, which `tools/distributions` lists.
 #[derive(Clone, Copy, Debug)]
 pub struct Program {
     /// As Cargo names the binary, which is its file's name without `.exe`.

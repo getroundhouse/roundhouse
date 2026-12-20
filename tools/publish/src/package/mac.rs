@@ -1,0 +1,158 @@
+//! Seal the helper before its hub. Extract the standalone hub from the portable app after Velopack signs it.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use anyhow::{Context as _, ensure};
+use distributions::LIBRARY;
+
+use super::packaging::{Job, check_stamp};
+use super::{archive, signing};
+use crate::program::{copy, run, text, version};
+
+const HUB: &str = "Roundhouse Hub.app";
+const ICON: &str = "AppIcon.icns";
+
+pub(super) fn stage(job: &Job<'_>, source: &Path) -> anyhow::Result<()> {
+    let bins = job.bins();
+    let hub = bins.join(HUB);
+    let icon = job.staging.join(ICON);
+    copy(&source.join(LIBRARY), &bins.join(LIBRARY))?;
+    run(Command::new("iconutil").args(["-c", "icns", "apps/desktop/icons/working.iconset", "-o"]).arg(&icon))?;
+    fs::create_dir_all(hub.join("Contents/Resources"))?;
+    copy(&icon, &hub.join("Contents/Resources").join(ICON))?;
+    for (template, plist) in
+        [("Info.plist", job.staging.join("Info.plist")), ("Hub.Info.plist", hub.join("Contents/Info.plist"))]
+    {
+        copy(&Path::new("tools/package").join(template), &plist)?;
+        for (key, value) in [
+            ("CFBundleShortVersionString", job.plan.version),
+            ("CFBundleVersion", job.plan.version),
+            ("CFBundleIconFile", ICON),
+        ] {
+            run(Command::new("plutil").args(["-replace", key, "-string", value]).arg(&plist))?;
+        }
+    }
+    // Even an unsigned desktop needs a sealed nested bundle. Velopack signs recursively when given an identity.
+    let worker = job.plan.desktop.contents.program("worker-app")?;
+    for path in [bins.join(&worker.path), hub] {
+        run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(path))?;
+    }
+    Ok(())
+}
+
+fn bundle(path: &Path, expected: &str) -> anyhow::Result<()> {
+    let plist = path.join("Contents/Info.plist");
+    for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
+        let value = text(Command::new("plutil").args(["-extract", key, "raw"]).arg(&plist))?;
+        ensure!(value == expected, "{} has {key} {value} instead of {expected}", path.display());
+    }
+    let icon = text(Command::new("plutil").args(["-extract", "CFBundleIconFile", "raw"]).arg(&plist))?;
+    ensure!(path.join("Contents/Resources").join(icon).is_file(), "{} has no icon", path.display());
+    Ok(())
+}
+
+pub(super) fn arm64(path: &Path) -> anyhow::Result<()> {
+    ensure!(text(Command::new("lipo").arg("-archs").arg(path))? == "arm64", "{} isn't arm64", path.display());
+    Ok(())
+}
+
+fn verify(path: &Path) -> anyhow::Result<()> {
+    run(Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(path))
+}
+
+fn hub(job: &Job<'_>, bins: &Path) -> anyhow::Result<()> {
+    let path = bins.join(HUB);
+    bundle(&path, job.plan.version)?;
+    verify(&path)?;
+    signing::identity(&path, "dev.getroundhouse.hub")?;
+    let programs = &job.plan.desktop.contents;
+    let worker = bins.join(&programs.program("worker-app")?.path);
+    signing::identity(&worker, "dev.getroundhouse.worker")?;
+    for package in ["worker-app", "daemon"] {
+        let program = programs.program(package)?;
+        let file = bins.join(&program.path);
+        arm64(&file)?;
+        version(&file, program.binary, job.build)?;
+    }
+    if job.signing.sign.is_some() {
+        signing::check(&worker)?;
+        signing::check(&path)?;
+    }
+    Ok(())
+}
+
+fn app(job: &Job<'_>, path: &Path, bins: &Path) -> anyhow::Result<()> {
+    bundle(path, job.plan.version)?;
+    let contents = &job.plan.desktop.contents;
+    for name in &contents.resources {
+        ensure!(bins.join(name).is_file(), "missing {name}");
+    }
+    for notice in distributions::NOTICES {
+        ensure!(fs::read(bins.join(notice))? == fs::read(job.bins().join(notice))?, "wrong {notice}");
+    }
+    for package in ["worker-app", "daemon"] {
+        let name = contents.program(package)?.binary;
+        ensure!(!bins.join(name).exists(), "unexpected second copy of {name}");
+    }
+    let desktop = bins.join(&contents.program("desktop")?.path);
+    let cli = bins.join(&contents.program("cli")?.path);
+    for file in [&desktop, &cli, &bins.join(LIBRARY)] {
+        arm64(file)?;
+    }
+    check_stamp(&desktop, job.build)?;
+    version(&cli, "roundhouse", job.build)?;
+    hub(job, bins)?;
+    if job.signing.sign.is_some() {
+        verify(path)?;
+        for file in [desktop, cli, bins.join("UpdateMac")] {
+            signing::check(&file)?;
+        }
+        signing::hardened(&bins.join(LIBRARY))?;
+    }
+    if job.signing.notary_profile.is_some() {
+        // Don't print the certificate holder from Gatekeeper's origin line.
+        let result = Command::new("spctl").args(["--assess", "--type", "execute", "-vv"]).arg(path).output()?;
+        ensure!(
+            result.status.success()
+                && String::from_utf8_lossy(&result.stderr).lines().any(|l| l == "source=Notarized Developer ID"),
+            "Gatekeeper didn't recognize a notarized Developer ID"
+        );
+        run(Command::new("xcrun").args(["stapler", "validate"]).arg(path))?;
+    }
+    Ok(())
+}
+
+pub(super) fn check(job: &Job<'_>) -> anyhow::Result<()> {
+    let desktop = &job.plan.desktop;
+    let portable = job.releases().join(&desktop.downloads.first().context("missing portable zip")?.file);
+    let extracted = job.staging.join("portable");
+    run(Command::new("ditto").args(["-x", "-k"]).arg(portable).arg(&extracted))?;
+    let path = extracted.join("Roundhouse.app");
+    let bins = path.join(desktop.program_directory);
+    app(job, &path, &bins)?;
+    let archive = &job.plan.hub.as_ref().context("missing Mac hub")?.archive;
+    let packed = archive::pack(archive, &bins, &job.releases())?;
+    let unpacked = job.staging.join("hub");
+    fs::create_dir(&unpacked)?;
+    run(Command::new("tar").arg("-xzf").arg(packed).arg("-C").arg(&unpacked))?;
+    let cli = &archive.contents.program("cli")?.path;
+    for name in [HUB, cli.as_str()] {
+        run(Command::new("diff").arg("-r").arg(unpacked.join(name)).arg(bins.join(name)))?;
+    }
+    hub(job, &unpacked)?;
+    if job.signing.sign.is_some() {
+        run(Command::new("codesign").args(["--verify", "--strict"]).arg(unpacked.join(cli)))?;
+    }
+    if job.signing.notary_profile.is_some() {
+        for name in [HUB, &archive.contents.program("worker-app")?.path, cli] {
+            signing::notarized(&unpacked.join(name))?;
+        }
+    }
+    let dest = job.out.join("Roundhouse.app");
+    if dest.exists() {
+        fs::remove_dir_all(&dest)?;
+    }
+    run(Command::new("ditto").arg(path).arg(dest))
+}

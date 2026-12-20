@@ -31,7 +31,7 @@ fn program(name: &str) -> String {
     format!("roundhouse-{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
-/// As `tools/package/vpk.sh` makes a provider's archive, which holds its program alone.
+/// As `cargo rh package` makes a provider's archive, which holds its program alone.
 fn archive(path: &str, holds: &[u8]) -> Vec<u8> {
     // Keep the gzip framing without spending the test compressing a whole executable.
     let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), flate2::Compression::none()));

@@ -63,7 +63,7 @@ Use disposable identifiers and compare access before and after granting it. Iden
 
 | What to check in a packaged build | Why |
 |---|---|
-| Compare the hub in the app with its desktop copy and the extracted archive. Run `codesign --verify --deep --strict <bundle>` on each. | The worker runs from the copy or the extracted bundle. Extra `._` files can break the seal. See the [Mac packaging checks](../../tools/package/package.sh). |
+| Compare the hub in the app with its desktop copy and the extracted archive. Run `codesign --verify --deep --strict <bundle>` on each. | The worker runs from the copy or the extracted bundle. Extra `._` files can break the seal. See the [Mac packaging checks](../../tools/publish/src/package/mac.rs). |
 | Check each executable's mode, identifier, hardened runtime and build version. Launch the packaged hub, worker and helper. | A valid signature alone doesn't establish which build of the worker shipped or whether it launches. |
 | Check `minos` with `xcrun vtool -show-build` on each executable. | A notarized app with `LSMinimumSystemVersion` set to 13 failed to open on 27.2.1 when the compiler targeted 27.3. Compiling for 13 fixed it. |
 

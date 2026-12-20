@@ -244,7 +244,7 @@ mod tests {
         assert_eq!(mode(&bundle.whole().join("Contents").join("Info.plist")), 0o600);
     }
 
-    /// A Mac's release packs its archive with the system's `tar`, as `mac_hub_archive` in `tools/package/package.sh`
+    /// A Mac's release packs its archive with the system's `tar`, as `tools/publish/src/package/archive.rs`
     /// runs it here. The bundle's program is a binary, which keeps its part of the seal inside it. The seal is checked
     /// without running it, since a Mac tells whoever is at its screen that a bundle it won't run is damaged.
     #[cfg(target_os = "macos")]

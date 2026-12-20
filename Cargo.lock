@@ -3815,6 +3815,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "distributions"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "update-feed",
+]
+
+[[package]]
 name = "dlib"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7391,6 +7400,7 @@ dependencies = [
  "anyhow",
  "base64 0.23.1",
  "clap",
+ "distributions",
  "jiff 1.1.1",
  "ring",
  "serde_json",
@@ -12417,7 +12427,10 @@ dependencies = [
  "anyhow",
  "base64 0.23.1",
  "clap",
+ "distributions",
  "fetching",
+ "jiff 1.1.1",
+ "memchr",
  "object_store",
  "process",
  "protocol",
@@ -17068,6 +17081,7 @@ name = "update-steps"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "distributions",
  "fetching",
  "serde_json",
  "update-feed",

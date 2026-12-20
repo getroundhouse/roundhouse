@@ -42,7 +42,7 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
         "{} has files from an earlier run, so start from an empty directory",
         run.dir.display()
     );
-    let feed = run.channel.feed();
+    let feed = run.target.feed();
     let (base, seeded) = base_of(store, run)?;
     let assets = match &base {
         Some(base) => assets_of(&base.file)?,
@@ -85,10 +85,10 @@ pub(crate) fn prepare(store: &dyn Store, run: &Run, version: &str) -> anyhow::Re
 /// from another starts from that one's feed, so the releases it keeps for apps to step to carry over. Only once
 /// nothing is published, so a feed that doesn't match its signature is still refused.
 fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, bool)> {
-    if let Some(base) = published(store, run, &run.channel.feed())? {
+    if let Some(base) = published(store, run, &run.target.feed())? {
         return Ok((Some(base), false));
     }
-    let Some(older) = run.channel.older_feed() else { return Ok((None, false)) };
+    let Some(older) = run.target.older_feed() else { return Ok((None, false)) };
     let base = published(store, run, &older)?;
     let seeded = base.is_some();
     Ok((base, seeded))
@@ -96,7 +96,7 @@ fn base_of(store: &dyn Store, run: &Run) -> anyhow::Result<(Option<Signed>, bool
 
 /// Makes sure apps get the feed that lists this run's release, and that the bucket has each file it lists for it.
 fn already_published(store: &dyn Store, run: &Run, base: &Signed, this_release_s: &[&Value]) -> anyhow::Result<Found> {
-    let feed = run.channel.feed();
+    let feed = run.target.feed();
     write_pair(&run.feed(), &feed, base)?;
     this_release_s.par_iter().copied().flat_map(files_of).try_for_each(|file| -> anyhow::Result<()> {
         let name = file_name(file)?;
