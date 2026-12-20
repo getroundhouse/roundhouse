@@ -7,7 +7,9 @@ use look::{ButtonKind, ControlSize, KeyKind, Lined as _, RowSize, Space, SwitchK
 
 use super::catalog::CatalogStudy;
 use super::choices::{View, action, grow, small};
+use super::names::LevelStudy;
 use super::window::ModelLayout as Layout;
+use crate::model_selection::Picker;
 
 #[derive(IntoElement)]
 pub(super) struct Query {
@@ -30,11 +32,15 @@ impl RenderOnce for Query {
 
 impl Layout {
     pub(super) fn narrow_picker(self) -> bool {
-        self == Self::Compact || matches!(self, Self::Catalog(study) if study.narrow())
+        matches!(self, Self::Compact | Self::Levels(LevelStudy::Compact))
+            || matches!(self, Self::Catalog(study) if study.narrow())
     }
 
     fn scale_open(self) -> bool {
-        matches!(self, Self::Picker | Self::BrowseSix | Self::Compact | Self::OpenOpus | Self::Alternative)
+        matches!(
+            self,
+            Self::Picker | Self::Levels(_) | Self::BrowseSix | Self::Compact | Self::OpenOpus | Self::Alternative
+        )
     }
 
     pub(super) fn picker_open(self) -> bool {
@@ -52,11 +58,13 @@ pub(super) fn segments(values: &[&'static str], selected: &str) -> look::Switch 
 
 impl View<'_> {
     pub(super) fn picker_width(&self) -> f32 {
-        if self.narrow_picker { 448.0 } else { 584.0 }
+        if self.narrow_picker { 448.0 } else { Picker::WIDTH }
     }
 
     pub(super) fn picker(&self, layout: Layout, chat: bool) -> Div {
-        let (text, body) = if let Layout::Catalog(study) = layout {
+        let (text, body) = if let Layout::Levels(study) = layout {
+            ("", self.names(study))
+        } else if let Layout::Catalog(study) = layout {
             (study.query(), self.catalog(study))
         } else {
             ("", self.split_scale(layout))
@@ -73,7 +81,7 @@ impl View<'_> {
                 .relative()
                 .gap(Space::Small)
                 .child(header)
-                .child(body)
+                .child(body.h(Picker::body_height(if layout.five_levels() { 5 } else { 7 }, self.window)))
                 .child(self.apply(layout, chat))
                 .when(layout == Layout::Catalog(CatalogStudy::Agents), |v| v.child(self.agent_filter())),
         )

@@ -53,6 +53,17 @@ pub struct Picker {
 }
 
 impl Picker {
+    pub(crate) const WIDTH: f32 = 648.0;
+
+    // Keep the search field still when switching tabs. Allow four two-line choices or the entire scale.
+    pub(crate) fn body_height(levels: usize, window: &Window) -> Pixels {
+        let gap = Space::XSmall.size();
+        let heading = RowSize::Small.height(window);
+        let choice = Type::Body.default_lines(window) + Type::Detail.default_lines(window) + Space::Small.size() * 2.0;
+        let defaults = (0..levels).fold(heading, |h, _| h + RowSize::Regular.height(window) + gap);
+        defaults.max(heading + (choice.round() + gap) * 4.0)
+    }
+
     pub fn new(
         choices: Choices,
         target: Target,
@@ -304,14 +315,14 @@ impl Picker {
 
 impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let height = RowSize::Small.height(window) * 8.0 + Space::XSmall.size() * 7.0;
+        let height = Self::body_height(self.choices.levels().len(), window);
         let header = self.header(cx);
         let body = if self.levels() { self.scale(window, cx) } else { self.models(window, cx) };
         look::over(cx)
             .region(look::Region::AgentPicker)
             .occlude()
             .key_context("ModelPicker")
-            .w(self.width.min(px(584.0)))
+            .w(self.width.min(px(Self::WIDTH)))
             .p(Space::Medium)
             .typeset(Type::Body, window)
             .on_action(cx.listener(|t, _: &LeavePicker, w, cx| t.escape(w, cx)))

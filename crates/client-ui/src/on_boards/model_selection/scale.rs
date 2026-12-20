@@ -4,7 +4,7 @@ use look::{RowSize, Space};
 
 use super::choices::{Choice, EXTENDED, HIGHEST, OTHER, SIX, USUAL, View};
 use super::window::ModelLayout as Layout;
-use crate::model_selection::{LevelEntry, LevelList};
+use crate::model_selection::{Availability, LevelEntry, LevelList};
 
 const fn option(level: usize, agent: &'static str, model: &'static str, effort: &'static str) -> Choice {
     Choice { level: Some(level), agent, model, effort }
@@ -37,7 +37,7 @@ const OTHERS: [Choice; 23] = [
     option(7, "Codex", "Atlas", "Max"),
 ];
 
-pub(super) fn others(default: Choice) -> impl Iterator<Item = Choice> {
+pub(super) fn others(default: Choice) -> impl Iterator<Item = Choice> + Clone {
     OTHERS.into_iter().filter(move |choice| choice.level == default.level)
 }
 
@@ -67,6 +67,7 @@ impl View<'_> {
             LevelList { narrow: self.narrow_picker, browsing: focused.level.unwrap_or(1), current: current.level };
         let entry = |choice: Choice| LevelEntry {
             model: choice.model.to_owned(),
+            follows_agent: false,
             effort: Some(choice.effort.to_owned()),
             agent: choice.agent.to_owned(),
         };
@@ -74,11 +75,14 @@ impl View<'_> {
             list.default_row(i + 1, &entry(default), others(default).count(), self.window, self.cx)
         });
         let target = if current.level == focused.level { current } else { focused };
-        let count = others(focused).count() + 1;
         let items = std::iter::once(focused).chain(others(focused));
-        let alternatives = items
-            .enumerate()
-            .map(|(i, item)| entry(item).row(i, count, item == target, item == current, self.window, self.cx));
-        list.draw(defaults, alternatives, &ScrollHandle::new(), self.window, self.cx)
+        let scroll = ScrollHandle::new();
+        if let Some(index) = items.clone().position(|item| item == target) {
+            scroll.scroll_to_item(index);
+        }
+        let alternatives = items.enumerate().map(|(i, item)| {
+            entry(item).row(i, Availability::Available, item == target, item == current, self.window, self.cx)
+        });
+        list.draw(defaults, alternatives, &scroll, self.window, self.cx)
     }
 }

@@ -40,6 +40,10 @@ fn with_models(edit: impl FnOnce(&mut ModelCatalog, &mut ModelCatalog)) -> Choic
         choices: vec![
             ModelChoice { agent: codex, model: sol.clone(), effort: Effort::High },
             ModelChoice { agent: claude, model: opus, effort: Effort::High },
+            ModelChoice { agent: claude, model: ModelName::named("sonnet"), effort: Effort::High },
+            ModelChoice { agent: claude, model: ModelName::named("sonnet"), effort: Effort::Medium },
+            ModelChoice { agent: claude, model: ModelName::named("fable"), effort: Effort::Medium },
+            ModelChoice { agent: claude, model: ModelName::named("haiku"), effort: Effort::Low },
         ],
     };
     let prefs = ModelPreferences {
@@ -115,6 +119,13 @@ fn a_large_catalog_keeps_the_last_result_and_does_not_duplicate_an_explicit_pin(
     let exact = choices.search("5.5 opus", None)[0].preview(&choices);
     assert_eq!(exact.model, pin);
     assert_eq!(choices.label(&exact).model, "Opus 5.5");
+    let follows = choices.search("opus default version", None)[0].preview(&choices);
+    assert_eq!(follows.model.as_str(), "opus");
+    assert_eq!(choices.label(&follows).model, "Opus 5.5");
+    assert_eq!(
+        super::SelectionLabel::new(&follows, choices.models(follows.agent), None).model,
+        "Opus 5.5 · Default version"
+    );
     let choices = with_models(|_, claude| {
         alias(claude);
         let models = &mut claude.offered;
@@ -172,6 +183,21 @@ fn return_applies_the_highlighted_alternative_and_search_can_be_cleared_before_d
     cx.update(|w, cx| w.press("escape", cx));
     cx.run_until_parked();
     assert!(matches!(changes.borrow().as_slice(), [Decision::Cancel]));
+}
+
+#[gpui_kit::test]
+fn stepping_through_a_long_level_keeps_the_highlight_visible_without_changing_the_composer(cx: &mut TestAppContext) {
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let (_, cx) = open(cx, changes.clone());
+    for (key, index) in [("down", 5usize), ("up", 0usize)] {
+        cx.update(|w, _| assert!(!w.try_find(("level-choice", index)).is_some_and(|row| row.visible())));
+        for _ in 0..5 {
+            cx.update(|w, cx| w.press(key, cx));
+            cx.run_until_parked();
+        }
+        cx.update(|w, _| assert!(w.find(("level-choice", index)).visible()));
+    }
+    assert!(changes.borrow().is_empty());
 }
 
 #[gpui_kit::test]

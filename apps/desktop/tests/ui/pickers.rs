@@ -262,6 +262,8 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
 
     let mut models = protocol::fixtures::claude_models();
     models.offered.iter_mut().find(|o| o.model.as_str() == "haiku").unwrap().speeds = vec![Speed::Fast];
+    let fable = models.offered.iter_mut().find(|o| o.model.as_str() == "fable").unwrap();
+    fable.resolved_model = Some(ModelName::named("claude-fable-5-2"));
     let agent = test_hub::AgentOffer::static_models(protocol::fixtures::claude(), models);
     let hub = TestHub::builder().agent_offers(vec![agent]).build();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
@@ -276,6 +278,11 @@ fn level_shortcuts_and_manual_choices_leave_the_prompt_ready_to_finish(cx: &mut 
     let origin = || hub.session(&chat).unwrap().composer.unwrap().origin;
     assert_eq!(origin(), SelectionOrigin::Level(LevelId(4)));
     ui.press("secondary-j");
+    assert!(ui.label(("level-choice", 0usize)).unwrap().contains("Unavailable"));
+    assert_eq!(
+        ui.label(("level-choice", 1usize)).as_deref(),
+        Some("Fable Medium · Claude Code · Default version · First available")
+    );
     ui.click(("level-choice", 3usize));
     ui.wait("the alternative at 4", |ui| {
         ui.label("model-picker").as_deref() == Some("Opus Extra high") && ui.on("send")

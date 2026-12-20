@@ -41,6 +41,7 @@ impl View<'_> {
     pub(super) fn selected(layout: Layout) -> Choice {
         match layout {
             Layout::Catalog(study) => study.composer(),
+            Layout::Levels(study) => study.current(),
             Layout::Starter => START,
             Layout::SteeringOnce | Layout::Queued(_) => ACTIVE,
             Layout::QueuePreview => AFTER_ONCE,
