@@ -11,6 +11,8 @@ pub enum Region {
     TabBar,
     OpenFile,
     FileBar,
+    /// A path the file bar has cut short, whole.
+    FilePath,
     Terminal,
     Proposal,
     Composer,
@@ -57,6 +59,7 @@ impl Region {
             Region::TabBar => "tab-bar",
             Region::OpenFile => "open-file",
             Region::FileBar => "file-bar",
+            Region::FilePath => "file-path-card",
             Region::Terminal => "terminal",
             Region::Proposal => "proposal",
             Region::Composer => "composer",

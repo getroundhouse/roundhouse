@@ -301,7 +301,8 @@ impl Render for FileDiff {
                     .child(file_header::header(
                         file_header::Named { path: file.path(), ignored: false, note: renamed },
                         layout,
-                        tools,
+                        None,
+                        Some(tools),
                         window,
                         cx,
                     ))

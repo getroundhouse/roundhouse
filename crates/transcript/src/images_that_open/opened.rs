@@ -69,12 +69,7 @@ impl Opened {
 impl Render for Opened {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (colors, room) = (look::colors(cx), room(window));
-        let said =
-            self.view.read(cx).zoom_said().map(|said| div().flex_none().text_color(colors.text_muted).child(said));
-        let zoom = gpui_kit::component::h_flex()
-            .gap(look::Space::Large)
-            .children(said)
-            .child(ImageView::zoom_switch(&self.view, cx));
+        let zoom = ImageView::zoom_control(&self.view, cx);
         let bar = look::bar(look::BarKind::Words, look::BarSize::Regular).end(zoom);
         // A click closes it, as Escape does, unless the pointer dragged the image on the way.
         let picture = div().id("opened-image").flex_1().min_h_0().w_full().hand().child(self.view.clone()).on_click(

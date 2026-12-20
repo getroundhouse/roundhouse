@@ -16,4 +16,4 @@ pub use picture::{
     Drawing, Ground, Picture, PixelSize, Placed, TileOrigin, Tiled, decoded, edged, fit, fits_one_picture, fitted,
     fitted_over, from_rgba, one_picture, system_fonts, thumbnail,
 };
-pub use view::{IMAGE_ID, ImageView, VIEW_ID};
+pub use view::{IMAGE_ID, ImageView, VIEW_ID, ZOOM_SAID_ID};

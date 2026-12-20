@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::component::h_flex;
 use gpui_kit::{
     App, AvailableSpace, Bounds, ContentMask, Context, Entity, Hitbox, HitboxBehavior, InteractiveElement, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, PinchEvent, Pixels, Point, Render,
@@ -17,6 +18,8 @@ use crate::zoom::{Laid, Ratio, Step, Zoom};
 pub const VIEW_ID: &str = "image-view";
 /// The image with its edge, wherever in the room it's drawn.
 pub const IMAGE_ID: &str = "image-view-image";
+/// What a bar says the zoom is.
+pub const ZOOM_SAID_ID: &str = "image-zoom-said";
 
 /// Where the view last drew its image, in the window, and the screen's pixels to a point there.
 type Room = Rc<Cell<Option<(Bounds<Pixels>, f32)>>>;
@@ -60,9 +63,17 @@ impl ImageView {
         Some(laid.ratio(self.zoom).said())
     }
 
-    /// Fitted and at its own pixels, each a click away, for a bar. Both are on for an image that fits the room at its
-    /// own pixels.
-    pub fn zoom_switch(view: &Entity<Self>, cx: &App) -> look::Switch {
+    /// The zoom for a bar: what it is now, close beside the switch that changes it, so the two read as one thing and
+    /// the number isn't taken for more of what the bar says of the file.
+    pub fn zoom_control(view: &Entity<Self>, cx: &App) -> impl IntoElement + use<> {
+        let muted = look::colors(cx).text_muted;
+        let said = view.read(cx).zoom_said();
+        let said = said.map(|said| div().id(ZOOM_SAID_ID).text_color(muted).child(said).test_support());
+        h_flex().flex_none().gap(look::Space::Small).children(said).child(Self::zoom_switch(view, cx))
+    }
+
+    /// Fitted and at its own pixels, each a click away. Both are on for an image that fits the room at its own pixels.
+    fn zoom_switch(view: &Entity<Self>, cx: &App) -> look::Switch {
         let this = view.read(cx);
         let actual = this.laid().is_some_and(|(laid, _)| laid.ratio(this.zoom).is(Ratio::ACTUAL));
         let (fits, shows) = (view.downgrade(), view.downgrade());
