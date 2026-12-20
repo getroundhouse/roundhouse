@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::capability::Report;
-use protocol::capability::account::Limit;
 use protocol::client::ApiError;
-use protocol::model::{AccountId, AgentAccount, LimitWindow, SessionId, UsageLimit, WorkspaceId};
+use protocol::fixtures::limits::share;
+use protocol::model::limits::{A_WEEK, Limit};
+use protocol::model::{AccountId, AgentAccount, SessionId, WorkspaceId};
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
@@ -20,25 +21,18 @@ pub(super) fn on_a_machine(hub: &Hub, workspace: &WorkspaceId, asked: &Arc<Asked
     machine
 }
 
-pub(super) fn the_week() -> UsageLimit {
-    UsageLimit {
-        window: LimitWindow::SevenDays,
-        model: None,
-        used_percent: 4,
-        resets_at_ms: Some(4_102_444_800_000),
-        heard_at_ms: None,
-    }
+pub(super) fn the_week() -> Limit {
+    share(A_WEEK, 4, 4_102_444_800_000)
 }
 
-pub(super) fn without_when(limits: &[UsageLimit]) -> Vec<UsageLimit> {
-    limits.iter().map(|limit| UsageLimit { heard_at_ms: None, ..limit.clone() }).collect()
+pub(super) fn without_when(limits: &[Limit]) -> Vec<Limit> {
+    limits.iter().map(|limit| Limit { heard_at_ms: None, ..limit.clone() }).collect()
 }
 
-pub(super) async fn a_turn_hearing(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId, limits: Vec<UsageLimit>) {
+pub(super) async fn a_turn_hearing(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId, limits: Vec<Limit>) {
     a_turn(hub, asked, chat, Prompt::new("go"), None).await;
     if !limits.is_empty() {
-        let limits = limits.iter().map(Limit::of).collect();
-        the_agent_reports(hub, asked, chat, Report::Limits { limits, every_models_week: false }).await;
+        the_agent_reports(hub, asked, chat, Report::AccountLimits { limits, complete: false }).await;
     }
 }
 
@@ -46,13 +40,12 @@ pub(super) async fn a_turn_hearing(hub: &Arc<Hub>, asked: &Asked, chat: &Session
 pub(super) struct Observed {
     pub(super) id: AccountId,
     pub(super) identity: protocol::model::AccountIdentity,
-    pub(super) limits: Vec<UsageLimit>,
+    pub(super) limits: Vec<Limit>,
 }
 
 pub(super) fn observed(hub: &Hub, id: &AccountId) -> Observed {
     let identity = hub.observations.value_of::<AccountIdentity>(id).unwrap_or_default();
-    let kept = hub.observations.value_of::<AccountLimits>(id).unwrap_or_default();
-    let limits = kept.iter().filter_map(super::limits_heard::in_fixed_windows).collect();
+    let limits = hub.observations.value_of::<AccountLimits>(id).unwrap_or_default();
     Observed { id: id.clone(), identity, limits }
 }
 

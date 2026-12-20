@@ -1,5 +1,5 @@
 use protocol::event::EventBody;
-use protocol::model::{LimitWindow, UsageLimit};
+use protocol::model::limits::{A_WEEK, FIVE_HOURS, Limit};
 use serde_json::Value;
 
 use super::{Parsed, str_of};
@@ -15,33 +15,28 @@ pub(super) fn rate_limit_event(value: &Value) -> Parsed {
 
 /// Shortest first. A model's own week, such as `seven_day_overage_included`, is left out, since the line names no
 /// model and `get_usage` says whose it is.
-fn limits(info: &Value) -> Vec<UsageLimit> {
-    let mut limits: Vec<UsageLimit> = match info.get("unifiedWindows").and_then(Value::as_object) {
+fn limits(info: &Value) -> Vec<Limit> {
+    let mut limits: Vec<Limit> = match info.get("unifiedWindows").and_then(Value::as_object) {
         Some(windows) => windows.iter().filter_map(|(name, window)| limit(name, window)).collect(),
         None => str_of(info, "rateLimitType").and_then(|name| limit(name, info)).into_iter().collect(),
     };
-    limits.sort_by_key(|limit| limit.window);
+    limits.sort_by_key(|limit| limit.window_minutes);
     limits
 }
 
-fn limit(name: &str, window: &Value) -> Option<UsageLimit> {
-    let window_kind = window_named(name)?;
+fn limit(name: &str, window: &Value) -> Option<Limit> {
+    let minutes = window_named(name)?;
     let share = window.get("utilization")?.as_f64()?;
     let resets_at_ms = window.get("resetsAt").and_then(Value::as_i64).map(|s| s.saturating_mul(1000));
     // A share from 0 to 1, unlike the whole percent `get_usage` answers with.
-    Some(UsageLimit {
-        window: window_kind,
-        model: None,
-        used_percent: whole_percent(share * 100.0),
-        resets_at_ms,
-        heard_at_ms: None,
-    })
+    crate::limits::of_the_account(minutes, whole_percent(share * 100.0), resets_at_ms)
 }
 
-pub(in crate::claude) fn window_named(name: &str) -> Option<LimitWindow> {
+/// In minutes.
+pub(in crate::claude) fn window_named(name: &str) -> Option<u32> {
     match name {
-        "five_hour" => Some(LimitWindow::FiveHours),
-        "seven_day" => Some(LimitWindow::SevenDays),
+        "five_hour" => Some(FIVE_HOURS),
+        "seven_day" => Some(A_WEEK),
         _ => None,
     }
 }
@@ -64,8 +59,12 @@ mod tests {
 
     use super::*;
 
-    fn limit(window: LimitWindow, used_percent: u8, resets_at_ms: Option<i64>) -> UsageLimit {
-        UsageLimit { window, model: None, used_percent, resets_at_ms, heard_at_ms: None }
+    /// Which it is, how much of it is used, and when it starts again.
+    fn said(limits: &[Limit]) -> Vec<(&str, Option<u8>, Option<i64>)> {
+        let each = limits
+            .iter()
+            .map(|limit| (limit.id.as_str(), limit.left_percent().map(|left| 100 - left), limit.resets_at_ms));
+        each.collect()
     }
 
     #[test]
@@ -80,11 +79,8 @@ mod tests {
         });
 
         assert_eq!(
-            limits(&info),
-            [
-                limit(LimitWindow::FiveHours, 62, Some(1_794_300_000_000)),
-                limit(LimitWindow::SevenDays, 4, Some(1_794_891_600_000))
-            ]
+            said(&limits(&info)),
+            [("five_hours", Some(62), Some(1_794_300_000_000)), ("seven_days", Some(4), Some(1_794_891_600_000))]
         );
     }
 
@@ -92,7 +88,7 @@ mod tests {
     fn a_line_with_one_window_and_no_list_gives_that_one() {
         let info = json!({"status": "allowed", "rateLimitType": "five_hour", "utilization": 1.3, "resetsAt": 10});
 
-        assert_eq!(limits(&info), [limit(LimitWindow::FiveHours, 100, Some(10_000))]);
+        assert_eq!(said(&limits(&info)), [("five_hours", Some(100), Some(10_000))]);
     }
 
     #[test]
@@ -113,7 +109,7 @@ mod tests {
             "unifiedWindows": {"seven_day": {"utilization": 0.04, "resetsAt": 1_794_891_600}},
         }});
 
-        let limits = vec![limit(LimitWindow::SevenDays, 4, Some(1_794_891_600_000))];
-        assert_eq!(rate_limit_event(&line), Parsed::Limits(limits));
+        let Parsed::Limits(limits) = rate_limit_event(&line) else { panic!("not limits") };
+        assert_eq!(said(&limits), [("seven_days", Some(4), Some(1_794_891_600_000))]);
     }
 }

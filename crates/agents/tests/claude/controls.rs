@@ -4,7 +4,8 @@
 #![cfg(test)]
 
 use agents::claude::{ModelWindows, Normalizer, Parsed};
-use protocol::model::{LimitWindow, MaxSetBy, UsageLimit};
+use protocol::model::MaxSetBy;
+use protocol::model::limits::{A_WEEK, Limit};
 use serde_json::Value;
 
 /// Its process was launched with the adapter's flags, which include `--effort high`.
@@ -108,8 +109,8 @@ fn the_cli_says_how_much_is_used_of_each_of_its_accounts_limits_and_when_it_star
     let answer = answer_to("get_usage").unwrap();
     let limits = agents::claude::usage_limits(&answer);
 
-    assert!(limits.iter().any(|limit| limit.window == LimitWindow::SevenDays), "{limits:?}");
-    assert!(agents::claude::lists_every_models_week(&answer), "the CLI passes the usage endpoint's rows on");
+    assert!(limits.iter().any(|limit| limit.is_the_accounts(A_WEEK)), "{limits:?}");
+    assert!(agents::claude::lists_every_limit(&answer), "the CLI passes the usage endpoint's rows on");
     // A model's on one surface isn't its own week, and two rows with one label are one.
     let rows = answer["rate_limits"]["limits"].as_array().unwrap();
     let scoped = rows.iter().filter(|row| row["kind"] == "weekly_scoped" && row["scope"]["surface"].is_null());
@@ -117,13 +118,12 @@ fn the_cli_says_how_much_is_used_of_each_of_its_accounts_limits_and_when_it_star
     let mut labels: Vec<&str> = labels.filter(|label| !label.is_empty()).collect();
     labels.sort_unstable();
     labels.dedup();
-    let models = limits.iter().filter(|limit| limit.window == LimitWindow::ModelSevenDays);
-    let named: Vec<&str> = models.map(|limit| limit.model.as_ref().unwrap().as_str()).collect();
+    let named: Vec<&str> = limits.iter().filter_map(|limit| limit.label.as_deref()).collect();
     assert_eq!(named, labels, "{limits:?}");
     // What it says of its use beyond the plan's limits has no window here. A row with no time it starts again is
     // captured with none.
-    let made_up = |limit: &UsageLimit| {
-        limit.used_percent == 25 && limit.resets_at_ms.is_none_or(|at_ms| at_ms == 4_102_444_800_000)
+    let made_up = |limit: &Limit| {
+        limit.left_percent() == Some(75) && limit.resets_at_ms.is_none_or(|at_ms| at_ms == 4_102_444_800_000)
     };
     assert!(limits.iter().all(made_up), "{limits:?}");
 }

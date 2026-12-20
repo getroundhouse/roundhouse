@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::account::{Credits, Limit};
+use super::account::Credits;
 use super::approvals::{Denied, Rule, Verdict};
 use super::calls::output::FileOutcome;
 use super::conversation::Outside;
@@ -13,6 +13,7 @@ use super::turns::{Finding, Goal};
 use super::{
     Capability, account, approvals, background, calls, context, conversation, output, prompts, settings, setup, turns,
 };
+use crate::model::limits::Limit;
 use crate::model::{ApprovalId, CacheRequest, ContextUsage, Seq, TaskId, ToolUseId};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -128,12 +129,13 @@ pub enum Report {
         servers: Vec<ToolServerState>,
     },
     Hook(HookRun),
-    Limits {
+    /// What the agent heard of its account's limits, each with an ID that's the same each time the agent says it.
+    AccountLimits {
         limits: Vec<Limit>,
-        /// Whether `limits` holds every model's own week the account has, so one the hub heard of earlier that isn't
-        /// among them has gone.
+        /// Whether `limits` holds every limit the account has, so one the hub heard of earlier that isn't among them
+        /// has gone.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        every_models_week: bool,
+        complete: bool,
     },
     Credits(Credits),
     /// How much of the context is used, as of the agent's newest request to its model.
@@ -218,7 +220,7 @@ impl Report {
             Report::InstructionFiles { .. } => setup::Capability::InstructionFiles.into(),
             Report::ToolServers { .. } | Report::ToolServerDetails { .. } => setup::Capability::ToolServers.into(),
             Report::Hook(_) => setup::Capability::Hooks.into(),
-            Report::Limits { .. } => account::Capability::Limits.into(),
+            Report::AccountLimits { .. } => account::Capability::Limits.into(),
             Report::Credits(_) => account::Capability::Credits.into(),
             Report::Context { .. } => context::Capability::Usage.into(),
             Report::Cache { .. } => context::Capability::Cache.into(),
@@ -265,7 +267,7 @@ impl Report {
             | Report::ToolServerDetails { .. }
             | Report::Context { .. }
             | Report::Cache { .. } => Keeper::Session,
-            Report::Limits { .. } | Report::Credits(_) => Keeper::Account,
+            Report::AccountLimits { .. } | Report::Credits(_) => Keeper::Account,
             Report::ThinkingProgress { .. }
             | Report::CallProgress { .. }
             | Report::Covering(_)

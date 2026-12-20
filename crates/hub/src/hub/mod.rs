@@ -9,9 +9,6 @@ pub use updates::UpdateFeed;
 pub(crate) use updates::{ActivityReports, InUse};
 
 mod accounts;
-pub(crate) use accounts::from_fixed_windows;
-#[cfg(test)]
-pub(crate) use accounts::heard as heard_in_fixed_windows;
 mod activity;
 mod agents;
 mod attachments;

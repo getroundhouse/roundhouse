@@ -22,14 +22,14 @@ type Waiting = Option<Heard>;
 
 pub(super) struct Heard {
     limits: Vec<Limit>,
-    /// Whether `limits` holds every model's week, so any other the hub knows of has gone.
-    every_models_week: bool,
+    /// Whether `limits` holds every limit the account has.
+    complete: bool,
     at_ms: i64,
 }
 
 impl Heard {
     async fn keep(self, hub: &Hub, account: AccountId) {
-        hub.hear_limits(account, self.limits, self.every_models_week, self.at_ms).await;
+        hub.hear_limits(account, self.limits, self.complete, self.at_ms).await;
     }
 }
 
@@ -56,14 +56,8 @@ impl LiveSession {
 
     /// Only the agent going speaks for the session. While the account is being learnt they wait, and if the worker
     /// couldn't say, it's asked again now, off this task, since the answer takes a call to the agent's CLI.
-    pub(super) fn heard_limits(
-        self: &Arc<Self>,
-        run: RunId,
-        limits: Vec<Limit>,
-        every_models_week: bool,
-        heard_at_ms: i64,
-    ) {
-        let heard = Heard { limits, every_models_week, at_ms: heard_at_ms };
+    pub(super) fn heard_limits(self: &Arc<Self>, run: RunId, limits: Vec<Limit>, complete: bool, heard_at_ms: i64) {
+        let heard = Heard { limits, complete, at_ms: heard_at_ms };
         let account = {
             let mut state = self.state.lock();
             if state.agent.is_none_or(|agent| agent.run != run) {
