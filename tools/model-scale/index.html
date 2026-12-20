@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Intelligence scale · Roundhouse</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><img alt="" src="/icon.png" width="30" height="30">Roundhouse <span>Scale editor</span></div>
+  <div class="actions">
+    <span id="status" role="status">Loading…</span>
+    <button id="undo" aria-label="Undo" title="Undo" disabled></button>
+    <button id="redo" aria-label="Redo" title="Redo" disabled></button>
+    <button id="copy" title="Copy scale as text" aria-label="Copy scale"></button>
+    <button id="download" aria-label="Download JSON" title="Download JSON"></button>
+    <button id="save" class="primary" disabled>Save review</button>
+  </div>
+</div></header>
+<main class="wrap" hidden>
+  <div class="intro">
+    <div><h1>Intelligence scale</h1>
+      <p>Open a level to compare. Click a model to edit it. Star the default.</p></div>
+    <div class="tools">
+      <button class="outline" id="previous">Compare picks</button>
+      <button class="outline" id="preview">Preview agents</button>
+      <label class="start">New workspaces<select id="start" aria-label="Starting level"></select></label>
+    </div>
+  </div>
+  <section aria-label="Scale" id="scale"></section>
+  <div class="below">
+    <div id="count"><button id="minus" aria-label="Remove last level">−</button>
+      <span id="total"></span><button id="plus" aria-label="Add level">+</button>
+    </div>
+    <button id="reset">Reset to proposal</button>
+    <span id="guide"></span>
+  </div>
+  <details id="notes"><summary>Review notes</summary>
+    <textarea id="overall" rows="4" aria-label="Review notes" placeholder="What would you change, and why?"></textarea>
+  </details>
+  <footer>
+    <span>Reviews stay in this workspace. Roundhouse settings stay unchanged.</span>
+    <span id="source"></span>
+  </footer>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title">
+  <div class="bar"><h2 id="dialog-title"></h2>
+    <button id="close" aria-label="Close"></button>
+  </div>
+  <div id="body"></div>
+</dialog>
+</body>
+</html>
