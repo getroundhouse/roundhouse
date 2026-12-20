@@ -78,7 +78,12 @@ fn script_json(model: &ModelName) -> String {
     json!([
         {"on":"model/list","params":{"cursor":null,"includeHidden":false},"actions":[{"result":{"data":[native],"nextCursor":"page-two"}}]},
         {"on":"model/list","params":{"cursor":"page-two","includeHidden":false},"actions":[{"result":{"data":[other],"nextCursor":null}}]},
-        {"on":"turn/start","actions":[{"result":{"turn":{"id":"turn"}}}]}
+        {"on":"turn/start","actions":[
+            {"result":{"turn":{"id":"turn"}}},
+            {"method":"turn/started","params":{"threadId":"thread","turn":{"id":"turn","status":"inProgress"}}},
+            {"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"type":"userMessage"}}},
+            {"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"turn","status":"completed"}}}
+        ]}
     ])
     .to_string()
 }
@@ -197,6 +202,11 @@ fn verify_workspace_and_chat_validation(
         "proactive catalog served creation and first chat without re-running preflight"
     );
 
+    // The CLI writes turn/start before the hub receives its acknowledgement. Configuration must
+    // not change the model of a prompt still on its way to the worker.
+    wait_until("the first prompt to be taken", || {
+        test_hub::listed_session(client, &made.session.id).untaken.is_some_and(|pending| pending.is_empty())
+    });
     let bad = Settings { model: obsolete.model, ..Settings::default() };
     assert!(client.session_configure(&made.session.id, bad).is_err());
     let change = |e| Settings { model: Some(no_effort.clone()), effort: Some(e), ..Settings::default() };

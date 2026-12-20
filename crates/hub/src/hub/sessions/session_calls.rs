@@ -216,8 +216,8 @@ impl Hub {
     ) -> Result<Session, ApiError> {
         crate::session::ChatSettings::keeps(&change)?;
         let session = self.live_session(&id).await?;
-        // Not through the session's queue, because a prompt waiting on setup holds that. The choice
-        // has to apply when that prompt finally starts the agent.
+        // A prompt waiting on setup holds the command queue. Approval mode can change meanwhile,
+        // but the model and effort of the outstanding prompt have already been chosen.
         session.configure(change, None).await
     }
 

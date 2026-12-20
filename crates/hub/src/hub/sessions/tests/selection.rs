@@ -121,3 +121,21 @@ async fn an_unavailable_queued_model_holds_the_whole_queue_without_a_handoff() {
     assert_eq!(held.queued[0].prompt.selection.as_deref(), Some(&missing));
     assert!(asked.launches(id).is_empty());
 }
+
+#[tokio::test]
+async fn a_direct_change_cannot_redirect_a_prompt_still_on_its_way_to_the_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = agents(dir.path());
+    let (_, chat) = a_chat(&hub).await;
+    let id = &chat.id;
+    hub.session_prompt(id.clone(), None, Prompt::new("plan"), None).await.unwrap();
+    hub.live_session(id).await.unwrap().delivered().await;
+    let change = protocol::capability::settings::Settings {
+        effort: Some(Effort::Low),
+        ..protocol::capability::settings::Settings::default()
+    };
+    let refused = hub.session_configure(id.clone(), change).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert_eq!(asked.launches(id)[0].settings.effort, Some(chat.effort.clone()));
+    assert_eq!(hub.session_get(id.clone()).await.unwrap().effort, chat.effort);
+}
