@@ -221,24 +221,16 @@ fn of_an_app() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
 }
 
 fn of_an_account() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
-    vec![
-        (
-            Observation::AccountIdentity {
-                account: "a".into(),
-                identity: Observed::AsOf { value: AccountIdentity::default(), as_of_ms: 1_000 },
-                rev: Rev::new(10),
-            },
-            ObservationKey::AccountIdentity { account: "a".into() },
-            Rev::new(10),
-            Some(Level::Hub),
-        ),
-        (
-            Observation::AccountLimits { account: "a".into(), limits: Observed::NotKnown, rev: Rev::new(11) },
-            ObservationKey::AccountLimits { account: "a".into() },
-            Rev::new(11),
-            Some(Level::Hub),
-        ),
-    ]
+    vec![(
+        Observation::AccountIdentity {
+            account: "a".into(),
+            identity: Observed::AsOf { value: AccountIdentity::default(), as_of_ms: 1_000 },
+            rev: Rev::new(10),
+        },
+        ObservationKey::AccountIdentity { account: "a".into() },
+        Rev::new(10),
+        Some(Level::Hub),
+    )]
 }
 
 fn of_a_session() -> Vec<(Observation, ObservationKey, Rev, Sent)> {

@@ -3,8 +3,10 @@
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::Report;
 use protocol::event::EventBody;
+use protocol::fixtures::limits::share;
 use protocol::fixtures::{account, observed};
-use protocol::model::{AccountIdentity, ContextUsage, LimitWindow, MaxSetBy, Seq, SessionStatus, UsageLimit};
+use protocol::model::limits::{A_WEEK, Limit};
+use protocol::model::{AccountIdentity, ContextUsage, MaxSetBy, Seq, SessionStatus};
 use test_hub::TestHub;
 use test_hub::events::{first_turn, replied, text, user_prompt};
 
@@ -53,13 +55,7 @@ fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_ap
     assert!(!ui.has("context"), "a chat whose agent has said nothing has no ring");
     ui.send_to_back();
 
-    let week = UsageLimit {
-        window: LimitWindow::SevenDays,
-        model: None,
-        used_percent: 4,
-        resets_at_ms: None,
-        heard_at_ms: None,
-    };
+    let week = Limit { resets_at_ms: None, ..share(A_WEEK, 4, 0) };
     let usage = |used_tokens| ContextUsage {
         used_tokens,
         max_tokens: 200_000,
@@ -67,7 +63,7 @@ fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_ap
         max_set_by: None,
         parts: Vec::new(),
     };
-    hub.observe(observed::limits(account_id, vec![week]));
+    hub.hear_limits(account_id, vec![week]);
     hub.observe(observed::context(chat.clone(), usage(16_000)));
 
     ui.wait("the limits' bars", |ui| ui.has("usage"));
@@ -146,19 +142,13 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_eac
 fn after_a_turn_on_a_hub(cx: &mut TestAppContext) -> (test_hub::TestHub, Ui<'_>) {
     let events = first_turn(user_prompt("say:hello"), [text("msg-1", "hello"), replied("hello", 2, 0.01)]);
     let (hub, chat) = one_chat(SessionStatus::Idle, events);
-    let week = UsageLimit {
-        window: LimitWindow::SevenDays,
-        model: None,
-        used_percent: 4,
-        // Shown by any clock, which here is the machine's.
-        resets_at_ms: None,
-        heard_at_ms: None,
-    };
+    // Shown by any clock, which here is the machine's.
+    let week = Limit { resets_at_ms: None, ..share(A_WEEK, 4, 0) };
     let account = account("claude-0000000000000001");
     let ada = AccountIdentity { email: Some("ada@example.com".to_string()), ..AccountIdentity::default() };
     hub.accounts().add(&account);
     hub.observe(observed::identity(account.id.clone(), ada));
-    hub.observe(observed::limits(account.id.clone(), vec![week]));
+    hub.hear_limits(account.id.clone(), vec![week]);
     let context = ContextUsage {
         used_tokens: 16_000,
         max_tokens: 200_000,

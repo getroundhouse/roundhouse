@@ -11,7 +11,7 @@ use crate::capability::turns::Goal;
 use crate::model::{
     AccountId, Branches, ChangeSummary, ContextUsage, FollowId, GithubAccountId, GithubAppId, GithubRepositoryId,
     GithubUser, GithubUsername, Level, LineCounts, ModelListKey, ProviderDeclaration, ProviderName, Reach,
-    ReferenceAsk, RepositoryId, RepositoryUnseen, Rev, SessionId, Unlinked, UsageLimit, WorkspaceId,
+    ReferenceAsk, RepositoryId, RepositoryUnseen, Rev, SessionId, Unlinked, WorkspaceId,
 };
 
 /// A client keeps whichever copy has the newer revision, by [`Observation::key`], and doesn't keep `Unknown`.
@@ -58,8 +58,6 @@ pub enum Observation {
     ModelCatalog { list: ModelListKey, catalog: Observed<ModelCatalog>, rev: Rev },
     /// Never current, since nothing tells the hub when it changes.
     AccountIdentity { account: AccountId, identity: Observed<AccountIdentity>, rev: Rev },
-    /// Shortest window first, models' weeks by model. Never current, since only a running agent says them.
-    AccountLimits { account: AccountId, limits: Observed<Vec<UsageLimit>>, rev: Rev },
     /// Of the current run. Never current, since only the agent says it, as it works.
     SessionContext { session_id: SessionId, context: Observed<ContextUsage>, rev: Rev },
     /// The thread's last reported goal, including a known absence after clearing it.
@@ -137,9 +135,6 @@ pub enum ObservationKey {
     AccountIdentity {
         account: AccountId,
     },
-    AccountLimits {
-        account: AccountId,
-    },
     SessionContext {
         session_id: SessionId,
     },
@@ -202,7 +197,6 @@ impl Observation {
             Observation::AccountIdentity { account, .. } => {
                 ObservationKey::AccountIdentity { account: account.clone() }
             }
-            Observation::AccountLimits { account, .. } => ObservationKey::AccountLimits { account: account.clone() },
             Observation::SessionContext { session_id, .. } => {
                 ObservationKey::SessionContext { session_id: session_id.clone() }
             }
@@ -246,7 +240,6 @@ impl Observation {
             | Observation::InstalledOn { rev, .. }
             | Observation::ModelCatalog { rev, .. }
             | Observation::AccountIdentity { rev, .. }
-            | Observation::AccountLimits { rev, .. }
             | Observation::SessionContext { rev, .. }
             | Observation::SessionGoal { rev, .. }
             | Observation::SessionTodos { rev, .. }
@@ -277,7 +270,6 @@ impl ObservationKey {
             | ObservationKey::InstalledOn { .. }
             | ObservationKey::ModelCatalog { .. }
             | ObservationKey::AccountIdentity { .. }
-            | ObservationKey::AccountLimits { .. }
             | ObservationKey::SessionCache { .. }
             | ObservationKey::ProviderDeclared { .. } => Some(Level::Hub),
             ObservationKey::WorkspaceChanges { workspace_id }

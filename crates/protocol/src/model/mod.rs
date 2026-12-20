@@ -17,7 +17,6 @@ mod follow;
 mod follow_news;
 mod git;
 mod github_account;
-mod heard_limits;
 mod hub_settings;
 mod interaction;
 mod level;
@@ -81,7 +80,6 @@ pub use github_account::{
     GithubUser, GithubUserId, GithubUserNumber, HeldGithubLogin, InstalledApp, MachineLogins, Reach, SentCredential,
     SshLogin, UnusableLogin, public_github_picture,
 };
-pub use heard_limits::HeardLimits;
 pub use hub_settings::{AccountDefault, CloneSettings, GithubSettings, HubSettings, HubSettingsChange};
 pub use interaction::{Interaction, InteractionMode};
 pub use level::Level;

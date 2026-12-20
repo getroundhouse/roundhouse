@@ -129,7 +129,7 @@ pub const FIVE_HOURS: u32 = 5 * 60;
 pub const A_WEEK: u32 = 7 * 24 * 60;
 
 /// What any agent under an account last heard of its limits, shortest window first. The hub places chats by these
-/// rules, as a client on 6 says them by [`HeardLimits`](super::HeardLimits)'s.
+/// rules, and a client says them by the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits<'a>(pub &'a [Limit]);
 

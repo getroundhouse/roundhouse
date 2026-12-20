@@ -1,8 +1,9 @@
 use protocol::event::{EventBody, ExitReason};
+use protocol::fixtures::limits::share;
 use protocol::fixtures::{account, claude_default, observed};
+use protocol::model::limits::{A_WEEK, FIVE_HOURS, Limit};
 use protocol::model::{
-    Account, AccountDefault, AccountIdentity, AccountSource, AgentKind, HeldLogin, LimitWindow, Observation, Reserve,
-    Seq, SessionStatus, UsageLimit,
+    Account, AccountDefault, AccountIdentity, AccountSource, AgentKind, HeldLogin, Reserve, Seq, SessionStatus,
 };
 use test_hub::events::user_prompt;
 use test_hub::{HOUR_MS, NOW_MS, TestHub};
@@ -21,7 +22,7 @@ const YEAR_MS: i64 = 365 * DAY_MS;
 pub(in crate::gallery) struct Heard {
     pub(in crate::gallery) account: Account,
     pub(in crate::gallery) identity: Option<AccountIdentity>,
-    pub(in crate::gallery) limits: Option<Vec<UsageLimit>>,
+    pub(in crate::gallery) limits: Option<Vec<Limit>>,
 }
 
 impl Heard {
@@ -30,19 +31,12 @@ impl Heard {
         Self { account, identity: None, limits: None }
     }
 
-    fn limited(self, limits: Vec<UsageLimit>) -> Self {
+    fn limited(self, limits: Vec<Limit>) -> Self {
         Self { limits: Some(limits), ..self }
     }
 
     fn with(self, change: impl FnOnce(Account) -> Account) -> Self {
         Self { account: change(self.account), ..self }
-    }
-
-    fn observations(&self) -> Vec<Observation> {
-        let id = &self.account.id;
-        let identity = self.identity.clone().map(|identity| observed::identity(id.clone(), identity));
-        let limits = self.limits.clone().map(|limits| observed::limits(id.clone(), limits));
-        identity.into_iter().chain(limits).collect()
     }
 }
 
@@ -50,8 +44,12 @@ impl Heard {
 pub(in crate::gallery) fn hold(hub: &TestHub, accounts: Vec<Heard>) {
     for heard in accounts {
         hub.accounts().add(&heard.account);
-        for observation in heard.observations() {
-            hub.observe(observation);
+        let id = heard.account.id;
+        if let Some(identity) = heard.identity {
+            hub.observe(observed::identity(id.clone(), identity));
+        }
+        if let Some(limits) = heard.limits {
+            hub.hear_limits(id, limits);
         }
     }
 }
@@ -119,7 +117,7 @@ pub(in crate::gallery) fn found() -> Heard {
         email: Some("ada@example.com".to_string()),
     };
     let account = Account { used_at_ms: Some(NOW_MS - 20 * HOUR_MS), ..account("claude-0000000000000000") };
-    let limits = vec![limit(LimitWindow::FiveHours, 29, 3 * HOUR_MS), limit(LimitWindow::SevenDays, 4, 150 * HOUR_MS)];
+    let limits = vec![limit(FIVE_HOURS, 29, 3 * HOUR_MS), limit(A_WEEK, 4, 150 * HOUR_MS)];
     Heard { identity: Some(identity), ..Heard::of(account) }.limited(limits)
 }
 
@@ -163,7 +161,7 @@ fn work() -> Heard {
         used_at_ms: Some(NOW_MS - 9 * 60_000),
         ..added("claude-login-0001", "Work")
     };
-    let limits = vec![limit(LimitWindow::FiveHours, 62, 2 * HOUR_MS), limit(LimitWindow::SevenDays, 18, 96 * HOUR_MS)];
+    let limits = vec![limit(FIVE_HOURS, 62, 2 * HOUR_MS), limit(A_WEEK, 18, 96 * HOUR_MS)];
     Heard::of(account).limited(limits)
 }
 
@@ -180,13 +178,13 @@ fn side_project() -> Heard {
         used_at_ms: Some(NOW_MS - 5 * DAY_MS),
         ..added("claude-login-0003", "Side project")
     };
-    let limits = vec![limit(LimitWindow::FiveHours, 0, 2 * HOUR_MS), limit(LimitWindow::SevenDays, 36, 100 * HOUR_MS)];
+    let limits = vec![limit(FIVE_HOURS, 0, 2 * HOUR_MS), limit(A_WEEK, 36, 100 * HOUR_MS)];
     Heard::of(account).limited(limits)
 }
 
 fn contractor() -> Heard {
     let account = Account { used_at_ms: Some(NOW_MS - 12 * DAY_MS), ..added("claude-login-0004", "Contractor") };
-    Heard::of(account).limited(vec![limit(LimitWindow::SevenDays, 71, -2 * DAY_MS)])
+    Heard::of(account).limited(vec![limit(A_WEEK, 71, -2 * DAY_MS)])
 }
 
 fn held(connected_at_ms: i64) -> HeldLogin {
@@ -197,8 +195,8 @@ fn added(id: &str, name: &str) -> Account {
     Account { name: Some(name.to_string()), login_agent: Some(AgentKind::Claude), ..account(id) }
 }
 
-fn limit(window: LimitWindow, used_percent: u8, resets_in_ms: i64) -> UsageLimit {
-    UsageLimit { window, model: None, used_percent, resets_at_ms: Some(NOW_MS + resets_in_ms), heard_at_ms: None }
+fn limit(window_minutes: u32, used_percent: u8, resets_in_ms: i64) -> Limit {
+    share(window_minutes, used_percent, NOW_MS + resets_in_ms)
 }
 
 pub fn reserves() -> TestHub {
@@ -254,25 +252,19 @@ fn personal_reserving() -> Heard {
         reserve: Reserve::new(50),
         ..added("claude-login-0002", "Personal")
     };
-    let limits = vec![limit(LimitWindow::FiveHours, 10, 3 * HOUR_MS), limit(LimitWindow::SevenDays, 59, 60 * HOUR_MS)];
+    let limits = vec![limit(FIVE_HOURS, 10, 3 * HOUR_MS), limit(A_WEEK, 59, 60 * HOUR_MS)];
     Heard::of(account).limited(limits)
 }
 
 pub(in crate::gallery) fn needs_an_account() -> TestHub {
-    let work = work_reserving()
-        .limited(vec![limit(LimitWindow::FiveHours, 20, 2 * HOUR_MS), limit(LimitWindow::SevenDays, 78, 30 * HOUR_MS)]);
+    let work = work_reserving().limited(vec![limit(FIVE_HOURS, 20, 2 * HOUR_MS), limit(A_WEEK, 78, 30 * HOUR_MS)]);
     needs_an_account_with(vec![work, personal_reserving(), side_project_out()])
 }
 
 pub(in crate::gallery) fn every_account_out() -> TestHub {
-    let work = work_reserving().limited(vec![
-        limit(LimitWindow::FiveHours, 40, 2 * HOUR_MS),
-        limit(LimitWindow::SevenDays, 100, 30 * HOUR_MS),
-    ]);
-    let personal = personal_reserving().limited(vec![
-        limit(LimitWindow::FiveHours, 100, 3 * HOUR_MS),
-        limit(LimitWindow::SevenDays, 70, 60 * HOUR_MS),
-    ]);
+    let work = work_reserving().limited(vec![limit(FIVE_HOURS, 40, 2 * HOUR_MS), limit(A_WEEK, 100, 30 * HOUR_MS)]);
+    let personal =
+        personal_reserving().limited(vec![limit(FIVE_HOURS, 100, 3 * HOUR_MS), limit(A_WEEK, 70, 60 * HOUR_MS)]);
     needs_an_account_with(vec![work, personal, side_project_out()])
 }
 
@@ -300,7 +292,6 @@ fn side_project_out() -> Heard {
         used_at_ms: Some(NOW_MS - HOUR_MS),
         ..added("claude-login-0003", "Side project")
     };
-    let limits =
-        vec![limit(LimitWindow::FiveHours, 100, 2 * HOUR_MS), limit(LimitWindow::SevenDays, 36, 100 * HOUR_MS)];
+    let limits = vec![limit(FIVE_HOURS, 100, 2 * HOUR_MS), limit(A_WEEK, 36, 100 * HOUR_MS)];
     Heard::of(account).limited(limits)
 }

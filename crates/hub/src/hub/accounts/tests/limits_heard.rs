@@ -1,6 +1,27 @@
+use protocol::model::limits::{A_WEEK, Covers, FIVE_HOURS, Limit};
 use protocol::model::{LimitWindow, ModelLabel, UsageLimit};
 
-use super::super::limits_heard::{for_the_records_feed, from_fixed_windows, merged};
+use super::super::limits_heard::{from_fixed_windows, merged};
+
+/// A kept limit as a worker of protocol 6 would say it over the fixed windows, for a test to compare with what it
+/// had the hub hear.
+pub(super) fn in_fixed_windows(limit: &Limit) -> Option<UsageLimit> {
+    let (window, model) = match (&limit.covers, limit.window_minutes, &limit.label) {
+        (Covers::Account, Some(FIVE_HOURS), _) => (LimitWindow::FiveHours, None),
+        (Covers::Account, Some(A_WEEK), _) => (LimitWindow::SevenDays, None),
+        (Covers::Models { .. } | Covers::Other, Some(A_WEEK), Some(label)) => {
+            (LimitWindow::ModelSevenDays, Some(ModelLabel::new(label.as_str())))
+        }
+        _ => return None,
+    };
+    Some(UsageLimit {
+        window,
+        model,
+        used_percent: 100 - limit.left_percent()?,
+        resets_at_ms: limit.resets_at_ms,
+        heard_at_ms: limit.heard_at_ms,
+    })
+}
 
 fn limit(window: LimitWindow, model: Option<&str>, used_percent: u8, heard_at_ms: Option<i64>) -> UsageLimit {
     UsageLimit { window, model: model.map(ModelLabel::new), used_percent, resets_at_ms: Some(9_000), heard_at_ms }
@@ -19,7 +40,7 @@ fn kept(limits: &[UsageLimit]) -> Vec<Kept<'_>> {
     each.collect()
 }
 
-/// Each said over the fixed windows, as a worker of protocol 6 says them, and read back as a client on 6 reads them.
+/// Each said over the fixed windows, as a worker of protocol 6 says them, and read back the same way.
 fn merged_in_fixed_windows(
     held: Option<&[UsageLimit]>,
     heard: &[UsageLimit],
@@ -29,7 +50,7 @@ fn merged_in_fixed_windows(
     let said = |limits: &[UsageLimit]| limits.iter().filter_map(from_fixed_windows).collect::<Vec<_>>();
     let held = held.map(said);
     let merged = merged(held.as_deref(), &said(heard), every_models_week, heard_at_ms);
-    merged.iter().filter_map(for_the_records_feed).collect()
+    merged.iter().filter_map(in_fixed_windows).collect()
 }
 
 #[test]
@@ -108,7 +129,6 @@ fn a_first_hearing_is_kept_as_heard() {
 #[test]
 fn two_limits_over_the_same_window_are_kept_apart_by_their_ids() {
     use protocol::fixtures::limits::share;
-    use protocol::model::limits::{A_WEEK, Covers, Limit};
 
     let of = |group: &str, used_percent| Limit {
         id: format!("{group}/week").into(),

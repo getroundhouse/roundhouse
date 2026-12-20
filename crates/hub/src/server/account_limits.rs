@@ -32,7 +32,7 @@ impl List for Heard {
 #[cfg(test)]
 mod tests {
     use protocol::client::account_limits::AccountLimitsClient;
-    use protocol::model::{LimitWindow, ObservationKey, UsageLimit};
+    use protocol::model::{LimitWindow, UsageLimit};
     use rrpc::Update;
     use tokio::time::timeout;
 
@@ -74,8 +74,7 @@ mod tests {
         );
         assert!(next.through > first.through);
 
-        let key = ObservationKey::AccountLimits { account: "claude-1".into() };
-        hub.seed_observation_removed(key).await.unwrap();
+        hub.seed_limits("claude-1".into(), None).await.unwrap();
         let Update::Value(gone) = timeout(WAIT, watch.next()).await.unwrap().unwrap() else { panic!() };
         assert!(gone.accounts.is_empty());
     }

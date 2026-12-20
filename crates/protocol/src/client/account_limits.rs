@@ -1,4 +1,4 @@
-//! Each account's limits on Client 7. Clients on 6 read them from the records feed, as `account_limits`.
+//! Each account's limits, which only this list says.
 
 use crate::model::limits::{Limit, Limits};
 use crate::model::{AccountId, Rev};

@@ -1,7 +1,7 @@
 use protocol::client::{ApiError, ErrorCode};
+use protocol::model::limits::Limit;
 use protocol::model::{
     AccountId, FollowId, Observation, ObservationKey, Observed, ProviderDeclaration, ProviderName, SessionId,
-    UsageLimit,
 };
 
 use super::changes::kept_only_with;
@@ -18,7 +18,6 @@ use super::kinds::{
 };
 use super::workspace_kinds::{WorkspaceBranches, WorkspaceWorkerBuild};
 use crate::hub::Hub;
-use crate::hub::accounts::from_fixed_windows;
 use crate::store::{Record, Store, StoreError};
 
 impl Hub {
@@ -56,7 +55,6 @@ impl Hub {
             O::InstalledOn { account, on, .. } => self.seed_one::<InstalledOn>(account, on).await,
             O::ModelCatalog { list, catalog, .. } => self.seed_one::<ModelCatalog>(list, catalog).await,
             O::AccountIdentity { account, identity, .. } => self.seed_one::<AccountIdentity>(account, identity).await,
-            O::AccountLimits { account, limits, .. } => self.seed_limits(account, limits).await,
             O::SessionContext { session_id, context, .. } => {
                 self.seed_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?, context).await
             }
@@ -107,7 +105,6 @@ impl Hub {
             K::InstalledOn { account } => self.drop_one::<InstalledOn>(account).await,
             K::ModelCatalog { list } => self.drop_one::<ModelCatalog>(list).await,
             K::AccountIdentity { account } => self.drop_one::<AccountIdentity>(account).await,
-            K::AccountLimits { account } => self.drop_one::<AccountLimits>(account).await,
             K::SessionContext { session_id } => {
                 self.drop_one::<SessionContext>(self.session_key_for::<SessionContext>(&session_id)?).await
             }
@@ -159,17 +156,10 @@ impl Hub {
         Ok(WaitKey { workspace_id, session_id, wait })
     }
 
-    /// Keeps what it's given as it's given, current or not, through what keeps and tells of every change.
-    /// A seed says limits over the fixed windows, as the records feed does.
-    async fn seed_limits(&self, account: AccountId, limits: Observed<Vec<UsageLimit>>) -> Result<(), ApiError> {
-        let kept = |limits: Vec<UsageLimit>| limits.iter().filter_map(from_fixed_windows).collect();
-        let limits = match limits {
-            Observed::Current { value } => Observed::Current { value: kept(value) },
-            Observed::AsOf { value, as_of_ms } => Observed::AsOf { value: kept(value), as_of_ms },
-            Observed::NotKnown => Observed::NotKnown,
-            Observed::Unknown => Observed::Unknown,
-        };
-        self.seed_one::<AccountLimits>(account, limits).await
+    /// Keeps `limits` as what an agent under `account` last heard, or forgets what one did.
+    pub async fn seed_limits(&self, account: AccountId, limits: Option<Vec<Limit>>) -> Result<(), ApiError> {
+        let heard = limits.map_or(Observed::NotKnown, |value| Observed::AsOf { value, as_of_ms: self.now_ms() });
+        self.seed_one::<AccountLimits>(account, heard).await
     }
 
     async fn seed_one<K: Kind>(&self, of: K::Of, observed: Observed<K::Value>) -> Result<(), ApiError> {

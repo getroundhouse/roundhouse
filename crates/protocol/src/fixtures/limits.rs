@@ -2,7 +2,7 @@
 
 use crate::client::account_limits::{Heard, OfAccount};
 use crate::model::AccountId;
-use crate::model::limits::{Amount, AtZero, Covers, Limit};
+use crate::model::limits::{A_WEEK, Amount, AtZero, Covers, Limit};
 
 /// A share of all the account does, counted over `window_minutes`.
 pub fn share(window_minutes: u32, used_percent: u8, resets_at_ms: i64) -> Limit {
@@ -16,6 +16,16 @@ pub fn share(window_minutes: u32, used_percent: u8, resets_at_ms: i64) -> Limit 
         covers: Covers::Account,
         at_zero: AtZero::Stops,
         heard_at_ms: None,
+    }
+}
+
+/// The week of one model, which its agent names only by `label`.
+pub fn models_week(label: &str, used_percent: u8, resets_at_ms: i64) -> Limit {
+    Limit {
+        id: format!("seven_days/{label}").into(),
+        label: Some(label.to_string()),
+        covers: Covers::Other,
+        ..share(A_WEEK, used_percent, resets_at_ms)
     }
 }
 
