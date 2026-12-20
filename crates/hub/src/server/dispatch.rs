@@ -280,10 +280,6 @@ async fn perform<T: protocol::client::Respond>(
             hub.session_speaking(id, Some(&device), on, through).await?;
             reply(())
         }
-        R::SessionMarkRead(sessions::SessionMarkRead { id, through_seq }, reply) => {
-            reply(hub.session_mark_read(id, through_seq).await?)
-        }
-        R::SessionMarkUnread(sessions::SessionMarkUnread { id }, reply) => reply(hub.session_mark_unread(id).await?),
         R::SessionCallOffWait(waits::SessionCallOffWait { id, wait }, reply) => {
             reply(hub.session_call_off_wait(id, wait).await?)
         }

@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use gpui_kit::{SharedString, SystemNotification, SystemNotificationResponse, TestAppContext};
+use protocol::client::sessions::SessionMarkRead;
 use protocol::model::{Seq, SessionId, SessionStatus, Title, WorkspaceId};
 use test_hub::{Asked, TestHub};
 
@@ -63,10 +64,9 @@ fn clicking_a_notification_shows_its_chat_and_reads_no_other_on_the_way(cx: &mut
     ui.wait("its workspace to show", |ui| ui.view().selected() == Some(&elsewhere));
     ui.wait("its chat to show", |ui| ui.active_chat() == clicked);
     ui.wait("the hub to be told it's read", |_| {
-        asked.last("session_mark_read").and_then(|v| v.get("id")?.as_str().map(str::to_string))
-            == Some(clicked.to_string())
+        asked.last_input::<(SessionMarkRead,)>("ReadMarks.mark_read").is_some_and(|(mark,)| mark.id == clicked)
     });
-    assert_eq!(asked.count("session_mark_read"), 1, "the chat showing there wasn't read");
+    assert_eq!(asked.count("ReadMarks.mark_read"), 1, "the chat showing there wasn't read");
 }
 
 /// The system keeps a notification after the app that posted it has gone, such as when an update restarts it, so its
@@ -97,8 +97,7 @@ fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
 
     ui.wait("its workspace to show", |ui| ui.view().selected() == Some(&elsewhere));
     ui.wait("the hub to be told it's read", |_| {
-        asked.last("session_mark_read").and_then(|v| v.get("id")?.as_str().map(str::to_string))
-            == Some(chat.to_string())
+        asked.last_input::<(SessionMarkRead,)>("ReadMarks.mark_read").is_some_and(|(mark,)| mark.id == chat)
     });
     ui.wait("the notification to go", |ui| taken_back(ui, &finished));
     ui.wait("its workspace to go off the Dock's badge", |ui| dock_badge(ui) == 0);

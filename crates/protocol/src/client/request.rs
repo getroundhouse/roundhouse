@@ -226,10 +226,6 @@ pub trait Client {
     fn session_close(request: sessions::SessionClose) -> Session;
     #[call(stream = independent, retry = durable)]
     fn session_reopen(request: sessions::SessionReopen) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_mark_read(request: sessions::SessionMarkRead) -> Session;
-    #[call(stream = independent, retry = durable)]
-    fn session_mark_unread(request: sessions::SessionMarkUnread) -> Session;
 
     #[call(stream = independent, retry = never)]
     fn session_conversation_start(request: conversation::SessionConversationStart) -> Session;

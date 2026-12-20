@@ -22,6 +22,7 @@ pub trait ClientToHub:
     + crate::client::github_accounts::GithubLogins
     + crate::client::hub::Hub
     + crate::client::updates::HubUpdates
+    + crate::client::sessions::ReadMarks
     + crate::client::switches::HubSwitches
     + crate::client::connection::Connection
     + crate::terminal::reads::Terminals

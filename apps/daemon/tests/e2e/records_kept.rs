@@ -26,7 +26,8 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     wait_for_adas_week(&client, &session.id);
     let replied = test_hub::listed_session(&client, &session.id);
     client.session_mark_read(&session.id, replied.reply_seq).unwrap();
-    let before = client.session_mark_unread(&session.id).unwrap();
+    client.session_mark_unread(&session.id).unwrap();
+    let before = test_hub::listed_session(&client, &session.id);
     let account = named_account(&client, &session.id).expect("the chat names its account");
     let limits = limits_of(&client, &account.id);
     // Something cached, as the hub says.

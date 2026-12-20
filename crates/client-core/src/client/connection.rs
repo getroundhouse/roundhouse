@@ -129,6 +129,7 @@ pub(crate) struct Lasting {
     pub(crate) recorder: Arc<crate::diagnostics::Recorder>,
     pub(super) running: Arc<commands::Running>,
     pub(super) lines: Arc<lines::Lines>,
+    pub(super) marks: Arc<lines::Lines>,
     pub(super) queueing: Arc<queueing::Queueing>,
 }
 
