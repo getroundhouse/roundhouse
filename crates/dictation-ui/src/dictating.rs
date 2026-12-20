@@ -34,13 +34,11 @@ pub(crate) struct Dictating {
     pub(crate) live: String,
     pub(crate) stopping: bool,
     logged: Logged,
-    quiet: Vec<Quieting>,
-    keep: Option<Box<Keeping>>,
 }
 
 pub(crate) enum Heard {
-    /// The microphone opened, with what to keep of the recording if it waited for that.
-    Opened(Option<Box<Keeping>>),
+    /// The microphone opened.
+    Opened,
     Final(String),
     Nothing,
     Failed(DictationError),
@@ -77,29 +75,20 @@ impl Dictating {
             let (id, said) = logged.keep();
             Box::new(Keeping { id, place, about, taken, said })
         });
-        let quiet = Quieting::ALL.into_iter().filter(|how| source::quiets(*how, cx)).collect();
-        let mut this = Self { recording, live: String::new(), stopping: false, logged, quiet, keep };
-        // A missing choice must neither interrupt playback nor leave an empty saved recording.
-        if !this.recording.has_chosen_microphone()
-            && let Some(kept) = this.opened()
-        {
+        for how in Quieting::ALL.into_iter().filter(|how| source::quiets(*how, cx)) {
+            recording.quiet(how);
+        }
+        if let Some(kept) = keep {
             source::keep(*kept, cx);
         }
-        (this, updates)
-    }
-
-    fn opened(&mut self) -> Option<Box<Keeping>> {
-        for how in self.quiet.drain(..) {
-            self.recording.quiet(how);
-        }
-        self.keep.take()
+        (Self { recording, live: String::new(), stopping: false, logged }, updates)
     }
 
     pub(crate) fn heard(&mut self, first: Update, more: &flume::Receiver<Update>) -> Option<Heard> {
         match latest(first, more, &self.logged) {
             Update::Opened(device) => {
                 self.logged.opened(&device);
-                Some(Heard::Opened(self.opened()))
+                Some(Heard::Opened)
             }
             Update::Transcript { final_text, live } => {
                 self.live = live;
@@ -143,7 +132,7 @@ pub(crate) fn failure(error: &DictationError, reach: Reach) -> String {
             "Dictate again, and allow Roundhouse to use the microphone when asked.".to_string()
         }
         DictationError::Microphone(MicrophoneError::Disconnected(name)) => {
-            format!("{name} is disconnected. Reconnect it or choose another microphone in Settings › Voice.")
+            format!("Dictation stopped: {name} was disconnected. Dictating again uses the system's microphone.")
         }
         DictationError::Microphone(MicrophoneError::Missing) => "There's no microphone to dictate with.".to_string(),
         DictationError::Microphone(MicrophoneError::Failed(_) | MicrophoneError::Interrupted)

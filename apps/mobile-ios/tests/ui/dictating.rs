@@ -215,36 +215,22 @@ fn settings_and_a_long_press_share_the_choice_and_only_list_inputs_on_demand(cx:
 }
 
 #[gpui_kit::test]
-fn a_missing_microphone_asks_for_a_replacement_and_cancel_keeps_the_choice_and_draft(cx: &mut TestAppContext) {
+fn a_chosen_microphone_thats_gone_dictates_with_the_systems_default_and_stays_chosen(cx: &mut TestAppContext) {
     let (hub, engine) = (TestHub::new(), FakeEngine::new(SCRIPT));
     let (mut phone, _dir) = ready_in_a_chat(cx, &hub, &engine);
-    phone.type_into("composer", "A draft");
     microphones(&phone, Some("original"));
     phone.press_long(mobile::MICROPHONE);
     phone.wait("the input menu", |phone| phone.has_control("AirPods Pro"));
     phone.choose("AirPods Pro");
     microphones(&phone, Some("different"));
-    phone.tap(mobile::MICROPHONE);
-    phone.wait("a replacement", |phone| phone.has("replace-default"));
-    assert!(!phone.has(dictation_ui::STOP));
-    phone.tap("action-sheet-cancel");
-    assert!(!phone.has("action-sheet"));
-    assert_eq!(phone.typed(), "A draft");
 
-    microphones(&phone, None);
     phone.tap(mobile::MICROPHONE);
-    phone.wait("the choice was kept", |phone| phone.has(("replace-input", 0_usize)));
-    phone.tap(("replace-input", 0_usize));
+
+    phone.wait("it to dictate", |phone| phone.has(dictation_ui::STOP));
     assert!(!phone.has("action-sheet"));
-    assert!(!phone.has(dictation_ui::STOP));
-    assert_eq!(phone.typed(), "A draft");
-    phone.tap(mobile::MICROPHONE);
-    phone.wait("recording with the replacement", |phone| phone.has(dictation_ui::STOP));
-    let options = phone.cx.update(|cx| dictation_ui::inputs::last_recording(cx)).unwrap();
-    assert_eq!(options.choice.unwrap().id, "built-in");
-    assert!(!options.pause_media);
     say(&phone, &engine, "fix the flaky test");
-    phone.wait("speech from the replacement", |phone| phone.has(dictation_ui::LIVE_LINE) || phone.typed() != "A draft");
-    phone.tap(dictation_ui::CANCEL);
-    assert_eq!(phone.typed(), "A draft");
+    phone.tap(dictation_ui::STOP);
+    phone.wait("what was said", |phone| phone.typed() == "Fix the flaky test.");
+    let options = phone.cx.update(|cx| dictation_ui::inputs::last_recording(cx)).unwrap();
+    assert_eq!(options.choice.unwrap().name, "AirPods Pro", "still chosen, for when it's back");
 }

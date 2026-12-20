@@ -77,20 +77,4 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::RightClick("dictate"),
         ],
     },
-    Screen {
-        name: "microphone-reconnect",
-        hub: Some(conversation),
-        frame: COMPOSER_MENU,
-        steps: &[
-            Step::Select(FOCUS),
-            Step::ConversationReady,
-            CONNECTED,
-            DRAFT,
-            Step::RightClick("dictate"),
-            USB,
-            UNPLUGGED,
-            Step::Click("dictate"),
-            Step::WaitFor("dictate"),
-        ],
-    },
 ];

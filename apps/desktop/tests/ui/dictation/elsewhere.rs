@@ -143,25 +143,20 @@ fn strip(ui: &mut Ui) -> AnyWindowHandle {
 }
 
 #[gpui_kit::test]
-fn a_missing_mic_shows_the_strip_only_on_a_hold_without_muting_or_inserting(cx: &mut TestAppContext) {
+fn a_microphone_unplugged_during_a_hold_says_so_in_the_strip_and_inserts_nothing(cx: &mut TestAppContext) {
     let (_hub, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
-    super::microphone::disconnect_chosen(&mut ui);
+    super::microphone::choose_desk(&mut ui);
     turn_on(&mut ui);
-
-    hold(&mut ui, true);
-    hold(&mut ui, false);
-    ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
-    ui.cx.run_until_parked();
-    assert_eq!(windows(&mut ui), 1);
-
     hold(&mut ui, true);
     ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
     ui.cx.run_until_parked();
-    ui.wait("the missing microphone", |ui| {
-        windows(ui) == 2 && ui.cx.read(dictation_ui::microphone_disconnected_elsewhere)
-    });
-    assert!(!muted(&mut ui));
+    ui.wait("the strip", |ui| windows(ui) == 2);
+
+    let unplugged = sound::MicrophoneError::Disconnected("Desk".into());
+    ui.cx.update(|cx| dictation_ui::lose_the_microphone(unplugged, cx));
+
+    ui.wait("the strip to say so", |ui| ui.cx.read(dictation_ui::microphone_disconnected_elsewhere));
     hold(&mut ui, false);
     ui.cx.executor().advance_clock(Duration::from_secs(3));
     ui.cx.run_until_parked();

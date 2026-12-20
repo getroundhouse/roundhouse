@@ -20,11 +20,8 @@ pub fn iphone_microphone() -> Board {
             ]),
         ]),
         section("If the mic disconnects").id("missing").of([
-            says("Keep the saved choice. On the next tap, ask for a replacement before recording. Cancel keeps the choice and the draft."),
-            across().gap(Space::XXLarge).align(Align::Start).of([
-                part("Tap the mic to dictate").of([scene("phone/mic-replace").cut(0, 558, 402, 316).id("replace")]),
-                part("Check the saved choice").of([scene("phone/mic-missing-settings").cut(0, 109, 402, 316).id("disconnected")]),
-            ]),
+            says("Keep the saved choice. The next tap records from the microphone iOS chooses, as System default does."),
+            part("Check the saved choice").of([scene("phone/mic-missing-settings").cut(0, 109, 402, 316).id("disconnected")]),
         ]),
     ])
 }

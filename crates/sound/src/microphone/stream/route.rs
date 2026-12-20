@@ -10,6 +10,8 @@ enum Wake {
     ObserverGone,
 }
 
+/// Returns once the system has moved to `mic`, or at `until` if it hasn't, when the recording goes on with the input
+/// the system chose. It fails only for a recording that ended meanwhile.
 pub(super) fn wait(
     mic: &MicrophoneChoice,
     mut current: impl FnMut() -> Option<MicrophoneChoice>,
@@ -17,11 +19,7 @@ pub(super) fn wait(
     closed: &flume::Receiver<()>,
     until: Instant,
 ) -> Result<(), MicrophoneError> {
-    let mut selected = || current().is_some_and(|port| port.id == mic.id);
-    while Instant::now() < until {
-        if selected() {
-            return Ok(());
-        }
+    while Instant::now() < until && current().is_none_or(|port| port.id != mic.id) {
         let wake = flume::Selector::new()
             .recv(closed, |_| Wake::Ended)
             .recv(changes, |event| if event.is_ok() { Wake::Changed } else { Wake::ObserverGone })
@@ -32,8 +30,7 @@ pub(super) fn wait(
             Ok(Wake::ObserverGone) | Err(_) => break,
         }
     }
-    // A final read covers a switch whose notification hasn't arrived yet.
-    if selected() { Ok(()) } else { Err(MicrophoneError::Disconnected(mic.name.clone())) }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -68,14 +65,20 @@ mod tests {
     }
 
     #[test]
-    fn never_accept_a_different_port_with_the_same_name_even_if_the_system_accepted_the_request() {
+    fn a_system_that_never_moves_to_the_microphone_is_waited_for_until_the_time_given_and_no_longer() {
         let saved = MicrophoneChoice { id: "original".into(), name: "Headset".into() };
         let other = MicrophoneChoice { id: "another".into(), name: saved.name.clone() };
         let (_stop, closed) = flume::bounded(1);
-        let (_notify, changes) = flume::bounded(1);
+        let (notify, changes) = flume::bounded(1);
         for current in [Some(other), None] {
-            let result = wait(&saved, || current.clone(), &changes, &closed, Instant::now());
-            assert_eq!(result, Err(MicrophoneError::Disconnected(saved.name.clone())));
+            notify.send(()).unwrap();
+            let until = Instant::now() + Duration::from_millis(20);
+
+            let result = wait(&saved, || current.clone(), &changes, &closed, until);
+
+            assert_eq!(result, Ok(()));
+            assert!(changes.is_empty(), "a change to another input is read, and the wait goes on");
+            assert!(Instant::now() >= until);
         }
     }
 }

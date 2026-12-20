@@ -114,7 +114,7 @@ impl MobileApp {
     fn start_pan(&self, e: &ScrollEvent, window: &Window, cx: &App) -> Option<Pan> {
         let delta = e.delta.pixel_delta(window.line_height());
         let drawer = self.drawer_open();
-        if self.open.searching || self.open.chat.as_ref().is_some_and(|o| o.chat.read(cx).has_dictation_sheet(cx)) {
+        if self.open.searching || self.open.chat.as_ref().is_some_and(|o| o.chat.read(cx).has_dictation_sheet()) {
             return None;
         }
         if delta.x == px(0.0) && delta.y == px(0.0) {
@@ -234,7 +234,7 @@ impl MobileApp {
             let room = offset.max(Place::Drawer.offset(width)).min(width);
             div().absolute().top_0().left_0().w(room).h_full().child(self.workspaces_screen(followed, window, cx))
         });
-        let swipe = drawer.place == Place::Chat && !open.chat.read(cx).has_dictation_sheet(cx);
+        let swipe = drawer.place == Place::Chat && !open.chat.read(cx).has_dictation_sheet();
         // Keep the card raised all the way off screen during the second swipe.
         let progress = (offset / Place::Drawer.offset(width)).clamp(0.0, 1.0);
         let depth = progress * progress * (3.0 - 2.0 * progress);

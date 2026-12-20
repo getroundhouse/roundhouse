@@ -169,11 +169,10 @@ fn fed(options: MicrophoneOptions, cx: &App) -> AudioIn {
         test.last.replace(Some(options.clone()));
     }
     let Some(saved) = options.choice else { return AudioIn::Fed };
-    let opened = cx.global::<TestInputs>().inputs.name_of(&saved).map(|name| sound::InputDevice {
-        name: Some(name),
-        sample_rate: dictation::SAMPLE_RATE,
-        channels: 1,
-    });
+    // One that isn't connected records from the system's default, as a real one does.
+    let inputs = &cx.global::<TestInputs>().inputs;
+    let name = inputs.name_of(&saved).ok().or_else(|| inputs.default_name.clone());
+    let opened = Ok(sound::InputDevice { name, sample_rate: dictation::SAMPLE_RATE, channels: 1 });
     let (open, opening) = flume::bounded(1);
     let test = cx.global::<TestInputs>();
     if test.holding.get() {

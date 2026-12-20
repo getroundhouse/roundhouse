@@ -54,5 +54,5 @@ pub use place::Place;
 pub use sound::InputDevice;
 pub use source::{Listening, Source, finish, install, unavailable};
 #[cfg(any(test, feature = "testing"))]
-pub use source::{hear, quiets_while_dictating};
+pub use source::{hear, lose_the_microphone, quiets_while_dictating};
 pub use view::LIVE_LINE;

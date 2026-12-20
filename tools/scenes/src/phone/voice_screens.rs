@@ -42,7 +42,6 @@ pub(super) const VOICE: &[Screen] = &[
     voice("mic-missing-settings", &[SETTINGS_PICKER, CHOOSE_AIRPODS, UNPLUG, Step::Tap(mobile::INPUT), MENU]),
     voice("mic-quick", &[COMPOSER_PICKER, Step::Choose("iPhone Microphone"), HOLD]),
     voice("mic-press-pods", &[COMPOSER_PICKER, CHOOSE_AIRPODS, HOLD]),
-    voice("mic-replace", &[COMPOSER_PICKER, CHOOSE_AIRPODS, UNPLUG, MICROPHONE, Step::WaitFor("replace-default")]),
     voice("settings-off", &[Step::Model(Model::Here), Step::Tap("settings"), DICTATION, Step::Choose("Off")]),
     voice("settings-cant", &[Step::Model(Model::CantRun), TURN_ON]),
     voice("settings-asks", &[Step::Model(Model::NoneOfIt), Step::Tap("settings")]),

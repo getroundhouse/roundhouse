@@ -71,17 +71,6 @@ impl Recording {
         Self { input, audio, stopped: Cell::new(false), cancelled, quieted: RefCell::new(Vec::new()) }
     }
 
-    /// A named input has to be found before dictation can assume it will hear anything.
-    pub fn has_chosen_microphone(&self) -> bool {
-        match self.audio {
-            AudioIn::Microphone(ref options) => options.choice.is_some(),
-            #[cfg(any(test, feature = "testing"))]
-            AudioIn::Fed => false,
-            #[cfg(any(test, feature = "testing"))]
-            AudioIn::FedFrom(_) => true,
-        }
-    }
-
     /// Whether it's heard only once a microphone opens, which [`Update::Opened`] announces. A recording a test feeds
     /// without one is heard from the start.
     pub fn opens_a_microphone(&self) -> bool {
@@ -142,6 +131,12 @@ impl Recording {
     #[cfg(any(test, feature = "testing"))]
     pub fn feed(&self, audio: Vec<f32>) {
         self.input.audio(audio);
+    }
+
+    /// Ends it as a microphone that stops by itself does.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn lose_the_microphone(&self, error: MicrophoneError) {
+        self.input.end(Input::Lost(error));
     }
 }
 
