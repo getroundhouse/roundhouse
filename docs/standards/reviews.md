@@ -6,15 +6,13 @@ Agents write this codebase, and each one copies what it finds. A workaround that
 
 What a review weighs most is the structure: who owns each piece of state, the interfaces and abstractions between parts, and how a failure in one part reaches the others. These cost the most to change later, and a sound structure rules out whole classes of bugs. A bug in one place, in a structure that's right, costs about as much to fix later as now, so a review holds a change for one only when the change doesn't do what it's for, or the bug does harm that can't be undone.
 
-A review is split into lanes. Each lane is one kind of question. A reviewer is a fresh agent that takes one lane or several, since each reviewer has to learn the change before it can judge it, and lanes that share a reviewer share that cost.
-
 ## When
 
 An agent reviews a change, or has one reviewed, only when the owner asks, in the lanes the owner names. When the owner names none, one fresh reviewer takes docs and design for a change only in words, and architecture, correctness and tests for any other.
 
 ## How
 
-- **The reviewers run in parallel.**
+- **Fresh agents review in parallel.** Each takes one or more lanes.
 - **A reviewer gets the task, the diff, the checkout, and the PR's description if one is drafted,** which holds the design, and the reason for any choice a reviewer might question. When none is, the brief says what the change is for and why it's built as it is, rather than a description being drafted for the review. The diff is from the commit the change is built on, or from the PR below it in a stack, and the brief names that commit and any new file the diff doesn't show. A reviewer doesn't get the builder's chat, so it judges the change by what the change and its brief say. Its brief names its lanes and points it to this doc, rather than retyping it.
 - **A stack's reviewer gets the diff from the commit the stack is built on to its top,** naming any PR of it that has merged, the issue that holds the stack's plan, each PR's description, and the design review's verdict. It's a fresh agent rather than the design's reviewer, which approved the plan.
 - **A reviewer reads the description to learn the change,** rather than checking it claim by claim. Where the description and the code disagree about what the change does, it says which is wrong: code that doesn't do what the description promises is a finding against the code, and a description that's wrong is a minor one.
@@ -24,8 +22,14 @@ An agent reviews a change, or has one reviewed, only when the owner asks, in the
 
 ## Findings
 
+**A failure scenario alone is not a finding.** Establish the concrete consequence of leaving it unhandled and why that consequence warrants additional complexity. Consider whether the user can simply try again, whether existing behavior already handles the outcome, and whether the same condition could arise immediately after a successful operation.
+
+Explain how the problem arises in the actual product. Trace the path through existing safeguards. Distinguish what was observed from what was inferred. A hypothetical sequence of events that the implementation prevents isn't a finding.
+
+Existing code and tests establish current behavior. They do not, by themselves, establish that the behavior is worth preserving.
+
 - *Must fix:*
-  - **The structure is wrong,** by what the Architecture lane looks for in a change's structure. A bug is a sign of it when a better structure would have made it impossible to write, when its fix changes something other code relies on, such as a signature, a type, an owner, the protocol or a stored form, or when the same mistake would be easy to make elsewhere. Its fix is the structure, not a patch at the bug. A doubt about the structure is a must fix even when the reviewer isn't sure, so that it gets an answer.
+  - **The structure is wrong,** by what the Architecture lane looks for in a change's structure. A bug is a sign of it when a better structure would have made it impossible to write, when its fix changes something other code relies on, such as a signature, a type, an owner, the protocol or a stored form, or when the same mistake would be easy to make elsewhere. Its fix is the structure, not a patch at the bug. A structural concern about a possible failure must meet the same bar for a finding as any other failure.
   - **The change doesn't do what it's for:** the case it was built for doesn't work, or a test of that case can't fail.
   - **Harm that can't be undone,** of the kinds the Correctness lane lists.
   - **A rule other work is built to says what isn't true,** since agents copy a rule as they copy code.
@@ -38,9 +42,9 @@ Each must fix says:
 - **What makes it necessary:** the requirement or assumption behind it, and whether dropping that, and accepting what it costs, would be simpler than the fix.
 - **The fix,** concrete enough to act on.
 
-A review that finds nothing worth raising says so. That's a result, and a reviewer doesn't make findings up to look thorough. The bar for *must fix* stays where it is for the same reason: a fresh reviewer can always find one more thing that could be better.
+A review that finds nothing worth raising says so. That's a result, and a reviewer doesn't make findings up to look thorough.
 
-After its findings, each reviewer's report has a part headed **For the owner:**, which holds what the owner would want to know that isn't a finding against this change: a problem in the code nearby that the change didn't cause, or a way to make this part of the product or its code better. A doubt about this change's structure is a finding, not one of these. A reviewer with nothing to put there says so.
+After its findings, each reviewer's report has a part headed **For the owner:**, which holds what the owner would want to know that isn't a finding against this change: a problem in the code nearby that the change didn't cause, or a way to make this part of the product or its code better. A reviewer with nothing to put there says so.
 
 ## Until it's done
 
@@ -70,8 +74,7 @@ Before any code is written, the reviewer reads the change's design: parts 2 and 
 - Is the problem the cause, or a symptom of something deeper?
 - Who owns the state, by the test in `docs/principles/state.md`?
 - How does a failure spread? For each thing the design waits on that can be slow, fail or never answer, what limits the wait, and what else waits behind it?
-- Which requirement makes the design hard, and would dropping it, and accepting what that costs, be simpler?
-- Was the approach that's most structurally right considered? If a smaller one was chosen, is the reason good? A smaller diff isn't a reason on its own.
+- What guarantees does the implementation provide beyond what the user needs? What code, state, coordination and tests could disappear if we dropped those guarantees? What would the user actually experience?
 - Does something in the repo already do this, or could it be extended to?
 - Does it fit `docs/principles/`, for the iPhone app as well as the desktop, and including the parts that aren't built, such as workers on other machines?
 - Does it change what an owner doc says, without saying so?
@@ -91,7 +94,7 @@ Whether the change does what it's for, and whether it can do harm that can't be 
 - A person's work lost, such as a prompt or an agent's output, an action taken on someone's behalf that can't be taken back, such as a push, a merge or a delete, and a credential exposed.
 - A newer client or worker with an older hub, and the reverse, as `docs/principles/versions.md` says, since a build can't be changed once it's published.
 
-It doesn't hunt for edge cases beyond these. One it comes across is a minor finding, unless it's a sign that the structure is wrong, as "Findings" says.
+It doesn't hunt for edge cases beyond these. If an edge case meets the bar in "Findings", it's minor unless it points to a structural problem.
 
 ### Tests
 
@@ -128,8 +131,6 @@ In how the change is written, it looks for:
 - Names that don't say what a thing is, or that use a word in a sense `docs/reference/terms.md` doesn't give it.
 - A doc that only repeats an item's name and type, which "Docs" in `docs/standards/rust.md` rules out, and a comment `docs/standards/comments.md` rules out in the code the change touches, whether the change wrote it or left it, such as one that repeats the code or tells the story of the change.
 - Code that breaks a rule in `docs/standards/rust.md` or `docs/standards/gpui.md` that the lints don't enforce. It skips what `rustfmt` and Clippy catch.
-
-When it would have built the change differently, it says how, and what that would take.
 
 ### Docs
 
