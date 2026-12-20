@@ -76,8 +76,7 @@ fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_wi
     assert_eq!(record(&store, &message(Some("other"), vec![reading("x")])).1, Vec::<String>::new(), "no record");
     let text = vec![ContentBlock::Thinking { text: "x".into() }];
     assert_eq!(record(&store, &message(Some("agent"), text)).1, Vec::<String>::new(), "nothing it shows");
-    let blocks =
-        vec![reading("read-1"), ContentBlock::Text { text: "x".into(), images: Vec::new() }, reading("read-2")];
+    let blocks = vec![reading("read-1"), ContentBlock::text("x"), reading("read-2")];
     assert_eq!(record(&store, &message(Some("agent"), blocks)).1, ["agent"]);
     let working = subagent(&store, "agent");
     assert_eq!(working.calls, 2);
@@ -273,7 +272,7 @@ fn a_record_keeps_what_a_newer_build_stored_in_it_when_another_field_of_it_chang
 }
 
 fn said(text: &str) -> ContentBlock {
-    ContentBlock::Text { text: text.into(), images: Vec::new() }
+    ContentBlock::text(text)
 }
 
 pub(super) fn answer(to: Option<&str>, id: &str, text: &str) -> EventBody {

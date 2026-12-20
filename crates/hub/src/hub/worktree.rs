@@ -45,7 +45,7 @@ impl Hub {
     pub(crate) async fn workspace_file_read(
         self: &Arc<Self>,
         id: WorkspaceId,
-        file: String,
+        file: protocol::model::FilePath,
     ) -> Result<WorktreeFile, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();

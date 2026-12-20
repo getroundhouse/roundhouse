@@ -256,7 +256,7 @@ fn ended_on_a_failure() -> EventBody {
 }
 
 fn says(text: &str, subagent: Option<&str>) -> EventBody {
-    let blocks = vec![ContentBlock::Text { text: text.into(), images: Vec::new() }];
+    let blocks = vec![ContentBlock::text(text)];
     let subagent = subagent.map(Into::into);
     EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None }
 }

@@ -7,7 +7,7 @@ use super::{advisor, result_text, str_of, string_of};
 
 pub(super) fn read(content: Option<&Value>) -> Vec<ContentBlock> {
     match content {
-        Some(Value::String(text)) => vec![ContentBlock::Text { text: text.clone(), images: Vec::new() }],
+        Some(Value::String(text)) => vec![ContentBlock::text(text.clone())],
         Some(Value::Array(items)) => items.iter().map(block).collect(),
         _ => Vec::new(),
     }
@@ -15,7 +15,7 @@ pub(super) fn read(content: Option<&Value>) -> Vec<ContentBlock> {
 
 fn block(value: &Value) -> ContentBlock {
     match str_of(value, "type") {
-        Some("text") => ContentBlock::Text { text: string_of(value, "text").unwrap_or_default(), images: Vec::new() },
+        Some("text") => ContentBlock::text(string_of(value, "text").unwrap_or_default()),
         Some("thinking") => ContentBlock::Thinking { text: string_of(value, "thinking").unwrap_or_default() },
         // A tool the API runs itself, such as the advisor, is called the same way.
         Some("tool_use" | "server_tool_use") => ContentBlock::Call {

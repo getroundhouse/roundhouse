@@ -116,7 +116,11 @@ fn elsewhere(opening: &Opening, cx: &mut Context<FileView>) -> AnyElement {
 
 impl FileView {
     pub(crate) fn open_in_system_player(&mut self, cx: &mut Context<Self>) {
-        let (Some(path), Contents::Video(video)) = (self.path.clone(), &mut self.contents) else { return };
+        let (Some(protocol::model::FilePath::Worktree(path)), Contents::Video(video)) =
+            (self.file.clone(), &mut self.contents)
+        else {
+            return;
+        };
         let Plays::Elsewhere(opening) = &mut video.plays else { return };
         if *opening == Opening::Copying {
             return;
@@ -124,19 +128,19 @@ impl FileView {
         let media_type = video.media_type;
         let here = self.worktree_here.as_ref().filter(|_| self.hub.on_this_machine());
         if let Some(worktree) = here.filter(|_| named_for(&path, media_type)) {
-            open_with_system(&worktree.join(path.as_ref()), cx);
+            open_with_system(&worktree.join(&path), cx);
             return;
         }
         *opening = Opening::Copying;
         cx.notify();
         let (hub, workspace) = (self.hub.clone(), self.workspace_id.clone());
-        let source = VideoSource::Worktree { hub, workspace, path: path.to_string() };
+        let source = VideoSource::Worktree { hub, workspace, path: path.clone() };
         cx.spawn(async move |this, cx| {
             let copied = cx.background_spawn(async move { copy(&source, media_type) }).await;
             let _ = this.update(cx, |view, cx| {
                 // Another file took its place while it was copied. The same file read again, as at a turn's end, is
                 // still the one it was copied for.
-                if view.path.as_ref() != Some(&path) {
+                if view.path() != Some(path.as_str()) {
                     return;
                 }
                 let Contents::Video(FileVideo { plays: Plays::Elsewhere(opening), .. }) = &mut view.contents else {

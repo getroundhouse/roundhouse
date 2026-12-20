@@ -181,7 +181,7 @@ async fn only_a_text_file_a_read_would_send_whole_is_patched() {
 /// Nothing is patched through a link that leads out of it.
 #[cfg(unix)]
 #[tokio::test]
-async fn nothing_outside_the_worktree_is_patched() {
+async fn a_worktree_link_never_grants_access_to_an_outside_file() {
     let dir = tempfile::tempdir().unwrap();
     let worktree = dir.path().join("worktree");
     std::fs::create_dir_all(&worktree).unwrap();
@@ -191,5 +191,37 @@ async fn nothing_outside_the_worktree_is_patched() {
     let refused = patched(&worktree, "inside.txt", "one\ntwo\nthree\n").await;
 
     assert_eq!(refused, Err(ErrorCode::InvalidRequest));
+    let absolute = worktree.join("inside.txt").to_str().unwrap().to_owned();
+    let link = protocol::model::FilePath::Outside { absolute };
+    assert_eq!(crate::files::read(&worktree, link.clone()).await.unwrap_err().code, ErrorCode::InvalidRequest);
+    let refused = patch(&worktree, link, &second("\n"), &TextHash::of("one\ntwo\nthree\n")).await;
+    assert_eq!(refused.unwrap_err().code, ErrorCode::InvalidRequest);
     assert_eq!(std::fs::read_to_string(dir.path().join("outside.txt")).unwrap(), "one\ntwo\nthree\n");
+}
+
+#[tokio::test]
+async fn an_outside_file_can_be_read_and_saved_only_by_its_explicit_absolute_path() {
+    use protocol::model::{FileContents, FilePath};
+
+    use crate::files::read;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    std::fs::create_dir(&root).unwrap();
+    let file = dir.path().join("notes.md");
+    let before = "one\ntwo\nthree\n";
+    std::fs::write(&file, before).unwrap();
+    let name = file.to_str().unwrap();
+    let outside = FilePath::Outside { absolute: name.to_string() };
+    assert_eq!(read(&root, outside.clone()).await.unwrap(), FileContents::Text { text: before.into(), version: None });
+    let patched = patch(&root, outside, &second("\n"), &TextHash::of(before)).await.unwrap();
+    assert_eq!(patched, FilePatched::Applied { version: None });
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\n2\nthree\n");
+    assert_eq!(read(&root, name).await.unwrap_err().code, ErrorCode::InvalidRequest);
+    for path in ["../notes.md", root.to_str().unwrap(), dir.path().to_str().unwrap()] {
+        assert_eq!(
+            read(&root, FilePath::Outside { absolute: path.into() }).await.unwrap_err().code,
+            ErrorCode::InvalidRequest
+        );
+    }
 }

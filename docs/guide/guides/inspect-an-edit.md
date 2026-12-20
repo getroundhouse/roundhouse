@@ -20,6 +20,8 @@ A write or deletion also opens the workspace diff. A move opens it under the new
 
 A filename on a read, a search result or a link in a reply opens the current file. A link to a line takes you to that line.
 
+If the filename points outside the worktree, it opens the [current file on the workspace's machine](../reference/the-diff.md#editing-a-file). It opens read-only, even on an edit. Choose **Edit file** to make changes. They won't appear in the workspace diff.
+
 ## Switch between the file and its diff
 
 Use **File** and **Diff** in the same tab to move between the code and its changes without losing your place. The switch appears only when both views are available. An unchanged file opens directly in the editor. A deleted file opens directly in its diff.

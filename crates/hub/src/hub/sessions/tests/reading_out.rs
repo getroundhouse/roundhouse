@@ -57,7 +57,7 @@ fn heard(hub: &Hub, chat: &SessionId, message: &str) -> Option<ReplyHeard> {
 
 fn reply(message: &str, says: bool) -> EventBody {
     let block = if says {
-        ContentBlock::Text { text: format!("{message} says"), images: Vec::new() }
+        ContentBlock::text(format!("{message} says"))
     } else {
         ContentBlock::Thinking { text: "thinking".into() }
     };

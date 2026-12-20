@@ -7,6 +7,7 @@ use std::{fs, io};
 
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
+use protocol::model::FilePath;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 use uuid::Uuid;
@@ -252,6 +253,20 @@ impl State {
                 "Couldn't link the workspace's temporary folder into .context");
         }
         Ok(VARIABLES.iter().fold(given.clone(), |given, name| given.with(*name, &saved.directory)))
+    }
+
+    pub(super) async fn editor_location(
+        &self,
+        worktree: String,
+        file: FilePath,
+    ) -> Result<(PathBuf, FilePath), ApiError> {
+        match file {
+            FilePath::Worktree(name) => {
+                let (root, path) = self.file_location(worktree, &name).await?;
+                Ok((root, FilePath::Worktree(path)))
+            }
+            FilePath::Outside { .. } => Ok((worktree.into(), file)),
+        }
     }
 
     /// All files can open the managed link. Use the recorded directory as the root of the usual containment

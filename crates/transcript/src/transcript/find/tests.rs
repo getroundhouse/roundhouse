@@ -24,7 +24,7 @@ fn needle(query: &str) -> Needle {
 }
 
 fn agent_says(text: &str) -> EventBody {
-    let blocks = vec![ContentBlock::Text { text: text.into(), images: Vec::new() }];
+    let blocks = vec![ContentBlock::text(text)];
     EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None }
 }
 

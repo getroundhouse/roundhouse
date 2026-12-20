@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{CommitId, TextHash, WorkspaceId};
+use crate::model::{CommitId, FilePath, TextHash, WorkspaceId};
 
 /// Tracked, new and ignored, apart from what's in a folder git ignores whole, or that's a nested repository, which is
 /// listed as a folder for `WorkspaceFolderRead`.
@@ -17,14 +17,15 @@ pub struct WorkspaceFolderRead {
     pub path: String,
 }
 
-/// `path` is as `WorkspaceFiles` gives it, and refused unless it's a file within the bounds of [`WorkspaceFolderRead`].
+/// Worktree paths stay within the bounds of [`WorkspaceFolderRead`]. A file opened explicitly outside the
+/// worktree names a regular file by its absolute path on the worker.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileRead {
     pub id: WorkspaceId,
-    pub path: String,
+    pub path: FilePath,
 }
 
-/// Saves an edit of a file in the worktree as a patch against the text last read of it, which the worker applies with
+/// Saves an edit of a file on the worker as a patch against the text last read of it, which the worker applies with
 /// its context matched exactly. `patch` is the hunks of a unified diff of that one file, each line with its line
 /// ending, and may start with git's `diff --git`, `index`, `---` and `+++` lines, which aren't read. `made_from` is the
 /// [`TextHash`] of the text it was made from.
@@ -54,7 +55,7 @@ pub struct WorkspaceFileRead {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFilePatch {
     pub id: WorkspaceId,
-    pub path: String,
+    pub path: FilePath,
     pub patch: String,
     pub made_from: TextHash,
 }
@@ -69,9 +70,9 @@ pub struct WorkspaceFileReadAt {
     pub path: String,
 }
 
-/// Reads part of a workspace's file, for playing a video. Refused as `WorkspaceFileRead` is, and with `InvalidRequest`
-/// when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`]. A hub whose worker is older than this refuses it
-/// as unsupported.
+/// Reads part of a workspace's file, for playing a video. Refused as `WorkspaceFolderRead` is, and with
+/// `InvalidRequest` when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`]. A hub whose worker is older than
+/// this refuses it as unsupported.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileReadRange {
     pub id: WorkspaceId,

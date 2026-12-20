@@ -2,7 +2,7 @@
 //! as while it was written carries over to its record.
 
 use gpui_kit::{AnyElement, ElementId};
-use protocol::event::LinkedImage;
+use protocol::event::{LinkedImage, SkippedImage};
 
 use super::tools::Toggle;
 use super::{InRow, Shared};
@@ -16,16 +16,22 @@ pub(super) fn written(toggle: &Toggle, part: Part, text: &str, area: Option<Elem
 }
 
 /// Dimmed from its byte `unheard_from` on, if it was read out loud and not heard from there.
-pub(super) fn reply(toggle: &Toggle, text: &str, images: &[LinkedImage], unheard_from: Option<usize>) -> AnyElement {
+pub(super) fn reply(
+    toggle: &Toggle,
+    text: &str,
+    images: &[LinkedImage],
+    skipped: &[SkippedImage],
+    unheard_from: Option<usize>,
+) -> AnyElement {
     let (id, find, shared) = ((toggle.key.clone(), Part::Text), toggle.find, toggle.shared);
     let written = Written { dimmed_from: unheard_from, ..Written::found(place(toggle, Part::Text), &id, find, text) };
-    let draws = shared.agent_text(Of::Event(toggle.seq), images);
+    let draws = Draws::agent(&shared.linked, &shared.references, Of::Event(toggle.seq), images, skipped);
     from_blocks(&written, draws, shared)
 }
 
 impl Shared {
-    pub(super) fn agent_text(&self, of: Of, kept: &[LinkedImage]) -> Draws {
-        Draws::agent(&self.linked, &self.references, of, kept)
+    pub(super) fn agent_text(&self, of: Of) -> Draws {
+        Draws::agent(&self.linked, &self.references, of, &[], &[])
     }
 }
 

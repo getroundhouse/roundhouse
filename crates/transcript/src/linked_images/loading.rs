@@ -12,7 +12,7 @@ use image_view::{Drawing, Ground, PixelSize};
 use parking_lot::Mutex;
 use protocol::attachment::{ImageKind, MediaType};
 use protocol::client::files::WorkspaceFileRead;
-use protocol::event::LinkedImage;
+use protocol::event::{LinkedImage, SkippedImage};
 use protocol::model::FileContents;
 
 use super::drawn;
@@ -135,9 +135,10 @@ impl<W: Waiter> LinkedImages<W> {
         &self,
         waiter: W,
         kept: &[LinkedImage],
+        skipped: &[SkippedImage],
         extensions: MarkdownExtensions,
     ) -> MarkdownExtensions {
-        drawn::to_draw(self, waiter, kept, extensions)
+        drawn::to_draw(self, waiter, kept, skipped, extensions)
     }
 
     /// `None` while it loads, if it can't be shown, or if it isn't one that's drawn.
@@ -199,7 +200,11 @@ impl<W: Waiter> LinkedImages<W> {
                 Source::Kept { session, id } => hub.read_attachment(&session, &id).ok(),
                 Source::Video { session, id } => return video(VideoSource::Kept { hub, session, id }),
                 Source::Worktree { workspace, path } => {
-                    match hub.call(WorkspaceFileRead { id: workspace.clone(), path: path.clone() }).ok()?.contents {
+                    match hub
+                        .call(WorkspaceFileRead { id: workspace.clone(), path: path.as_str().into() })
+                        .ok()?
+                        .contents
+                    {
                         FileContents::Image { data, .. } => Some(data.into_vec()),
                         // Such as an SVG, which is sent as its text.
                         FileContents::Text { text, .. } => Some(text.into_bytes()),

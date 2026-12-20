@@ -37,7 +37,7 @@ pub mod events;
 pub mod observed;
 
 mod files;
-pub use files::{WEBM_START, webm};
+pub use files::{PNG, WEBM_START, webm};
 
 mod decisions;
 pub use decisions::passed_decisions;

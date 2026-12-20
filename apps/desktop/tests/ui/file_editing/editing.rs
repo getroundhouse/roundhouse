@@ -202,7 +202,7 @@ pub(super) fn where_it_is(ui: &Ui<'_>) -> [Option<String>; 4] {
     let named = ui.cx.read_entity(&pane, |p, _| p.file_tab().map(String::from));
     let (all_files, changes) =
         ui.cx.read_entity(&pane, |p, _| p.diff.as_ref().map(|d| (d.all_files.clone(), d.changes.clone()))).unwrap();
-    let viewed = ui.cx.read_entity(&viewer(ui), |v, _| v.path.as_ref().map(ToString::to_string));
+    let viewed = ui.cx.read_entity(&viewer(ui), |v, _| v.path().map(ToString::to_string));
     let in_all_files = ui.cx.read_entity(&all_files, |a, _| a.marked().map(String::from));
     let in_changes = ui.cx.read_entity(&changes, |c, _| c.marked().map(String::from));
     [named, viewed, in_all_files, in_changes]

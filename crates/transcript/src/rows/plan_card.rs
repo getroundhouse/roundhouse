@@ -30,7 +30,7 @@ pub(super) fn plan_card(seq: Seq, body: &EventBody, open: bool, shared: &Shared)
             .on_click(answer(approve))
     };
     // Nothing's found in what asks the person something.
-    let draws = shared.agent_text(Of::Event(seq), &[]);
+    let draws = shared.agent_text(Of::Event(seq));
     let content = shared.texts.draw(
         &shared.selection,
         &Written::unfound(TextAt::only(seq, 0), ItemKey::Event(seq, 0).element("plan"), plan),

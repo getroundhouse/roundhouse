@@ -35,6 +35,7 @@ mod image_files;
 mod long_chats;
 mod microphone_screens;
 mod oauth_screens;
+mod outside_files;
 mod own_turn_chats;
 mod palette_screens;
 mod patch;

@@ -11,10 +11,10 @@ mod contents;
 mod ignored;
 mod range;
 
+use contents::SNIFF_BYTES;
 #[cfg(test)]
 use contents::{MAX_IMAGE_BYTES, bounded};
-use contents::{SNIFF_BYTES, read};
-pub(crate) use contents::{list, read_at, read_folder};
+pub(crate) use contents::{list, read, read_at, read_folder};
 #[cfg(test)]
 use ignored::ignored;
 pub(crate) use ignored::worktree_file;

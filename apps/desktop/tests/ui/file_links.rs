@@ -95,7 +95,7 @@ fn a_file_chip_can_be_selected_as_its_words_and_opens_only_on_a_click(cx: &mut T
 }
 
 #[gpui_kit::test]
-fn a_link_outside_the_workers_worktree_reports_the_path_in_the_app(cx: &mut TestAppContext) {
+fn a_relative_link_above_the_worktree_reports_the_path_in_the_app(cx: &mut TestAppContext) {
     let events = vec![user_prompt("Read the notes."), text("msg-1", "[notes](../other/notes.md)")];
     let (hub, chat) = one_chat(SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -294,4 +294,94 @@ pub(crate) fn click_words(ui: &mut Ui<'_>, words: &str) {
         at.is_some()
     });
     ui.click_at(at.unwrap());
+}
+
+#[gpui_kit::test]
+fn an_outside_skill_opens_from_read_and_only_edit_file_enables_typing(cx: &mut TestAppContext) {
+    use protocol::capability::calls::CallOutput;
+    use test_hub::events::{read, typed_result};
+    const PATH: &str = "/home/ada/.agents/skills/review/SKILL.md";
+    let events = vec![
+        user_prompt("What does this skill do?"),
+        read("msg", "tool", PATH),
+        typed_result("tool", CallOutput::Words { text: "Earlier notes".into() }, false),
+    ];
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let files = test_hub::WorktreeTexts::default();
+    files.write(PATH, "# Current notes\n");
+    hub.set_worktree_texts(files.clone());
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the filename in Read", |ui| !ui.shown("call-file/").is_empty());
+    let skill = ui.shown("call-file/").remove(0);
+    ui.click(skill);
+    ui.wait("the current skill", |ui| {
+        ui.has("outside-edit") && rendered(ui).is_some_and(|s| s.contains("Current notes"))
+    });
+    assert_eq!(asked.count("workspace_folder_read"), 0);
+    assert_eq!(marked(&ui), None);
+    ui.click("file-source");
+    ui.wait("the source", |ui| ui.has("file-lines"));
+    assert!(!ui.cx.read_entity(&lines(&ui), |view, _| view.is_editable()));
+    ui.click("file-preview");
+    ui.click("outside-edit");
+    ui.wait("editable source", |ui| ui.has("file-lines") && !ui.has("outside-edit"));
+    crate::file_lines::wait_for_the_keyboard_in_the_lines(&mut ui);
+    ui.press("end");
+    ui.input(" updated");
+    ui.show_chat(&chat);
+    ui.wait("autosave to the same file", |_| files.text(PATH).as_deref() == Some("# Current notes updated\n"));
+    ui.click("show-file-tab");
+    ui.wait("still editable", |ui| ui.has("file-lines") && ui.cx.read_entity(&lines(ui), |view, _| view.is_editable()));
+    ui.press("secondary-w");
+    ui.wait("the tool call", |ui| !ui.shown("call-file/").is_empty());
+    files.write(PATH, "[Nearby](other.md)\n\n[Website](https://example.org/)");
+    let skill = ui.shown("call-file/").remove(0);
+    ui.click(skill);
+    ui.wait("the same file reopened read-only", |ui| ui.has("outside-edit"));
+    let reads = asked.count("workspace_file_read");
+    click_words(&mut ui, "Nearby");
+    ui.wait_for_commands();
+    assert_eq!(asked.count("workspace_file_read"), reads);
+    assert_eq!(asked.count("workspace_folder_read"), 0);
+    assert_eq!(ui.cx.opened_url(), None);
+    click_words(&mut ui, "Website");
+    assert_eq!(ui.cx.opened_url().as_deref(), Some("https://example.org/"));
+    assert_eq!(asked.count("workspace_file_patch"), 1);
+    assert_eq!(asked.last("workspace_file_patch").unwrap()["path"]["absolute"], PATH);
+}
+
+#[gpui_kit::test]
+fn an_absolute_link_opens_the_worker_file_at_its_line_without_browsing_or_enabling_edits(cx: &mut TestAppContext) {
+    let path = "/opt/docs/notes.md";
+    let events = vec![user_prompt("Where?"), text("m", "[notes](file:///opt/docs/notes.md:2)")];
+    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    hub.set_worktree_file(path, FileContents::Text { text: "# title\nnotes\n".into(), version: None });
+    let asked = hub.asked();
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the chip", |ui| ui.has(chip(path)));
+    ui.click(chip(path));
+    ui.wait("read-only source", |ui| ui.has("outside-edit") && ui.has("file-lines"));
+    assert_eq!(shown_text(&ui).as_deref(), Some("# title\nnotes\n"));
+    assert!(!ui.cx.read_entity(&lines(&ui), |view, _| view.is_editable()));
+    assert_eq!(asked.count("workspace_folder_read"), 0);
+    crate::file_lines::wait_for_the_keyboard_in_the_lines(&mut ui);
+    ui.press("secondary-a");
+    ui.press("secondary-c");
+    assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("# title\nnotes\n"));
+    ui.press("backspace");
+    assert_eq!(shown_text(&ui).as_deref(), Some("# title\nnotes\n"));
+    ui.press("secondary-f");
+    ui.input("notes");
+    assert!(ui.has("find-bar"));
+    assert_eq!(ui.cx.read_entity(&lines(&ui), code_view::CodeView::find_says).as_deref(), Some("1 of 1"));
+    assert_eq!(asked.last("workspace_file_read").unwrap()["path"]["absolute"], path);
+    assert_eq!(ui.cx.opened_url(), None);
+    ui.press("escape");
+    ui.show_chat(&chat);
+    hub.set_worktree_file(path, FileContents::Text { text: "# new\nnotes\n".into(), version: None });
+    ui.wait("the link again", |ui| ui.has(chip(path)));
+    ui.click(chip(path));
+    ui.wait("the current file", |ui| shown_text(ui).as_deref() == Some("# new\nnotes\n"));
+    assert_eq!(asked.count("workspace_file_patch"), 0);
 }

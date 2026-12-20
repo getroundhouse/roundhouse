@@ -68,7 +68,7 @@ fn started(output: CallOutput) -> CallOutput {
 
 fn wrote(said: &Said, key: ItemKey) -> Lately {
     let text = if said.cut { format!("{}…", said.text.trim_end()) } else { said.text.clone() };
-    Lately { block: ContentBlock::Text { text, images: Vec::new() }, key, result: None }
+    Lately { block: ContentBlock::text(text), key, result: None }
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ fn at(seq: u64) -> TextAt {
 }
 
 fn words() -> EventBody {
-    let blocks = vec![ContentBlock::Text { text: "words".into(), images: Vec::new() }];
+    let blocks = vec![ContentBlock::text("words")];
     EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None }
 }
 

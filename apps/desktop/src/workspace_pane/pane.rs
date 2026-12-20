@@ -95,6 +95,7 @@ pub struct WorkspacePane {
     pub(super) model_lookup: client_ui::FollowedModels,
     /// Followed over every connection.
     pub(super) linked: Hub,
+    pub(crate) hub_machine: String,
     /// When the pane last carried on on a connection, so it knows when the next has caught up.
     pub(super) round: Round,
     /// The connection on which the hub couldn't locate sent files. The next hub may have been updated.
@@ -154,7 +155,7 @@ impl WorkspacePane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let OfHub { linked, records, conversations, tool_sign_in } = of_hub;
+        let OfHub { linked, records, conversations, tool_sign_in, machine } = of_hub;
         let (round, keeper) = (linked.round(), linked.drafts());
         let composer = composer::new_input(window, cx);
         let on_settings = Self::follow_settings(cx);
@@ -165,6 +166,7 @@ impl WorkspacePane {
         model_lookup.watch(&linked, cx);
         let mut this = Self {
             linked,
+            hub_machine: machine,
             round,
             attachment_links_unsupported: None,
             records,

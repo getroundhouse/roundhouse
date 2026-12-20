@@ -190,11 +190,7 @@ impl Reader<'_> {
     async fn message(&self, id: String, text: String, kind: Kind, completed: bool, raw: String) {
         if completed {
             self.shared.state.lock().work(self.scope.parent.as_ref()).writing.retain(|(open, _)| open.as_str() != id);
-            let block = if kind == Kind::Thinking {
-                ContentBlock::Thinking { text }
-            } else {
-                ContentBlock::Text { text, images: Vec::new() }
-            };
+            let block = if kind == Kind::Thinking { ContentBlock::Thinking { text } } else { ContentBlock::text(text) };
             self.shared
                 .run
                 .event(

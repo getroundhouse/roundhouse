@@ -109,7 +109,7 @@ fn markdown_is_found_past_what_marks_it() {
         message_id: None,
         subagent: None,
         model: None,
-        blocks: vec![ContentBlock::Text { text: text.into(), images: Vec::new() }],
+        blocks: vec![ContentBlock::text(text)],
         first_index: None,
     };
 
@@ -211,7 +211,7 @@ proptest! {
         let part: String = chars[from..from + len.index(chars.len() - from + 1)].iter().collect();
         let query = if typed { part.replace(['\n', '\t'], " ") } else { query };
         let Ok(needle) = Needle::new(&query) else { return Ok(()) };
-        let said = ContentBlock::Text { text: texts[0].clone(), images: Vec::new() };
+        let said = ContentBlock::text(texts[0].clone());
         let input = json!({ "command": texts[1], "timeout": 600, "list": [texts[2]] });
         let used = fixtures::typed_call("t", Call::Other { tool: "shell".into(), input });
         let blocks = vec![said, used];

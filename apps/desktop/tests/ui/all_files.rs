@@ -129,7 +129,7 @@ pub(crate) fn shown_text(ui: &Ui<'_>) -> Option<String> {
 fn views(ui: &Ui<'_>) -> (Option<String>, Option<String>) {
     let diff = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.file.clone())).unwrap();
     let diffed = ui.cx.read_entity(&diff, |f, _| f.path.as_ref().map(ToString::to_string));
-    (diffed, ui.cx.read_entity(&viewer(ui), |v, _| v.path.as_ref().map(ToString::to_string)))
+    (diffed, ui.cx.read_entity(&viewer(ui), |v, _| v.path().map(ToString::to_string)))
 }
 
 fn tab(ui: &Ui<'_>) -> (Showing, Option<String>, Option<Opened>) {

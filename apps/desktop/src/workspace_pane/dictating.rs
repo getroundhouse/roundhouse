@@ -78,7 +78,7 @@ impl WorkspacePane {
     /// The words to favour: what's typed, its files, then the workspace's and the chat's.
     pub(super) fn composer_about(&self, typed: &str, cx: &App) -> dictation_ui::About {
         let attached = self.attached.names();
-        let open_file = self.diff.as_ref().and_then(|diff| diff.tab.as_ref()).map(|tab| tab.path.as_ref());
+        let open_file = self.diff.as_ref().and_then(|diff| diff.tab.as_ref()).map(|tab| tab.path.as_str());
         let chat = self.transcript().map(|transcript| transcript.read(cx).log());
         let around = Around { workspace: Some(self.workspace_around(cx)), chat };
         let picked = Field::Composer { typed, attached: &attached, open_file, around }.picked();

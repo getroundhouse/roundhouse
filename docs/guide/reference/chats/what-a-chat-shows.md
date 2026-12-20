@@ -197,9 +197,15 @@ Code in a block that names its language is coloured for it, in the same colours 
 
 ## Images in a reply
 
-An image the agent's reply points to shows in the reply, if it's in the workspace, and so does an SVG drawing. The hub keeps it as it was when the reply came, so it's still there after the agent changes the file, and after the workspace is archived.
+When an agent embeds an image or SVG in a reply, the hub keeps a copy as it was when the reply came. You can still see it after the original changes or disappears, even after you archive the workspace.
 
-An image anywhere else on the machine, or on the web, shows nothing.
+An agent can embed an image outside the worktree by giving its full path on the workspace's machine. That can put a private image in chat history before you open the chat. Roundhouse doesn't fetch images from the web.
+
+Each image can be up to 32 MiB on disk and 256 MiB once decoded. The worker checks every linked image in a reply, including those in the worktree. It skips images over 32,768 pixels on either side or 67,108,864 pixels overall.
+
+The worker has 10 seconds to save up to 128 MiB of linked images and videos in one event. It counts a repeated address once. If time runs out, the text arrives without any of that event's linked images or videos. The reply shows the filename and reason for each one the worker couldn't keep.
+
+![A saved setting and the reason the full screenshot couldn't be saved](../../../spec/screens/reply-image-skipped.png)
 
 A diagram the agent writes in Mermaid, in a code block whose language is `mermaid`, shows in the reply as a picture, once the reply has it all. One the app can't draw shows as its code, with a red line under it that says why, such as where the mistake in it is.
 
@@ -210,7 +216,7 @@ A diagram the agent writes in Mermaid, in a code block whose language is `mermai
 ![A reply that points to a screenshot in the workspace](../../../spec/screens/reply-image.png)
 
 - **A click opens it,** as big as it is, up to what fits in the window, whether it's alone on a line or among the reply's words. Escape or a click closes it.
-- **An image of any size shows.** A very big one, such as a design's board, is drawn smaller in the reply, and opens at all of its pixels.
+- **A large image**, such as a design's board, is drawn smaller in the reply, and opens at all of its pixels.
 - **An image in a link goes where the link does** instead, as a badge does.
 - **Some images open nothing:** one in a heading, a table or a footnote, one written with its address given elsewhere in the reply, as `![The board][board]` is, several together in bold or italics with no words, one beside nothing but HTML, and one in what a subagent did, shown under its call.
 
@@ -240,15 +246,17 @@ A video the agent's reply points to plays in the reply, if it's a WebM in the wo
 
 ## Links to files
 
-On desktop, a link to a worktree file in a reply shows as a file chip. Rest the pointer on it to see its path, or click to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files).
+On desktop, a link to a file in a reply shows as a file chip. Rest the pointer on it to see its path, or click to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files).
 
 Roundhouse asks agents to link to files by their paths from the top of the worktree. A filename written as plain text stays text.
+
+A full path can open a file outside the worktree, including from a tool call. The file opens [read-only until you choose Edit file](../the-diff.md#editing-a-file). Click the filename to see the current file, or the Read row to see what the agent received.
 
 A link ending in a line number, such as `src/main.rs:42`, opens the source with that line highlighted near the top of the tab. The caret is at the start of the line. You can scroll and come back to the highlight.
 
 Press Escape to clear the highlight without losing your place. If Find is open, Escape closes it first. Clicking in the code, moving the caret or selecting text also clears the highlight.
 
-A link to a folder opens it in All files, at the top of the list, and leaves the file tab as it was. Roundhouse asks agents to end a folder's link with a slash, such as `.context/screenshots/`, so its chip shows a folder's icon. A file opened from a link shows in All files too, with the folders it's in opened.
+A link to a folder in the worktree opens it in All files, at the top of the list, and leaves the file tab as it was. Roundhouse asks agents to end a folder's link with a slash, such as `.context/screenshots/`, so its chip shows a folder's icon. A worktree file opened from a link shows in All files too, with the folders it's in opened.
 
 ![A reply with a file chip labelled file guide](../../../spec/screens/reply-file-chip.png)
 

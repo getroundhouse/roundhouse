@@ -25,7 +25,7 @@ impl FileDiff {
             };
         };
         if self.rendered.as_ref().is_none_or(|rendered| !Arc::ptr_eq(rendered, &versions)) {
-            let path = self.path.clone().unwrap_or_default();
+            let path = self.path.as_deref().unwrap_or_default();
             let (was, is) = (versions.was.clone(), versions.is.clone());
             self.document.update(cx, |document, cx| document.show_changes(path, was, is, cx));
             self.rendered = Some(versions);

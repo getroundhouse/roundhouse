@@ -8,7 +8,7 @@ use protocol::tail::{BlockKind, Covering, Tail, TailBlock, TailMessage};
 use crate::conversation::{Do, FromVoice, Reading, ToHub, ToVoice, VoiceText};
 
 fn text(text: &str) -> ContentBlock {
-    ContentBlock::Text { text: text.into(), images: Vec::new() }
+    ContentBlock::text(text)
 }
 
 fn call() -> ContentBlock {

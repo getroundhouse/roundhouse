@@ -19,10 +19,33 @@ pub struct WorktreeFiles {
     pub truncated: bool,
 }
 
+/// Only opening a file explicitly can name one outside the worktree. Keep the string form for a worktree path so
+/// earlier clients and automatic reads (such as pictures in Markdown) stay confined, even on a Windows worker.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum FilePath {
+    Worktree(String),
+    Outside { absolute: String },
+}
+
+impl FilePath {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Worktree(path) | Self::Outside { absolute: path } => path,
+        }
+    }
+}
+
+impl From<&str> for FilePath {
+    fn from(path: &str) -> Self {
+        Self::Worktree(path.to_string())
+    }
+}
+
 /// A read of a worktree's file gives a text or an image the version a summary of the worktree's changes gives the
 /// bytes it read, so a client tells whether what it shows is what the summary lists. It's `None` from a worker from
-/// before the field, for a file reached through a link, whose version a summary gives as the link's, and from a read
-/// of a commit's file. A video has none, since its bytes aren't read.
+/// before the field, for a file reached through a link, whose version a summary gives as the link's, and for files
+/// outside the worktree or read from a commit. A video has none, since its bytes aren't read.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FileContents {

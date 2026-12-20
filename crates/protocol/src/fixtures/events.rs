@@ -68,7 +68,7 @@ pub fn text(message: &str, text: &str) -> EventBody {
 }
 
 pub fn text_pointing(message: &str, text: &str, images: Vec<LinkedImage>) -> EventBody {
-    from_the_agent(message, ContentBlock::Text { text: text.to_string(), images })
+    from_the_agent(message, ContentBlock::Text { text: text.to_string(), images, skipped_images: Vec::new() })
 }
 
 pub fn typed_call(message: &str, id: &str, call: Call) -> EventBody {

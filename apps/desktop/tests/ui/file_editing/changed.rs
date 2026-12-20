@@ -189,14 +189,13 @@ fn a_summary_that_comes_while_the_file_is_read_reads_it_only_if_the_read_found_a
     let mut e = editing(cx, &numbered(3));
     let viewer = viewer(&e.ui);
     let summary = |text: &str| Observed::Current { value: listing(text) };
-    let path = Some(SharedString::from(PATH));
     let reads = e.reads();
 
     // Shown again from the start, with the summary that comes as it loads giving what it finds.
     e.texts.write(PATH, &numbered(4));
     e.ui.cx.update_entity(&viewer, |v, cx| {
         v.show(None, None, cx);
-        v.show(path.clone(), None, cx);
+        v.show(Some(PATH.into()), None, cx);
         v.take_summary(Some(&summary(&numbered(4))), cx);
     });
     e.ui.wait("the file", |ui| shown_text(ui).as_deref() == Some(numbered(4).as_str()));

@@ -11,7 +11,7 @@ use gpui_kit::{
     TestSupportExt as _, Window, div,
 };
 use image_view::{ImageView, Placed, fitted};
-use protocol::model::{ChangeSummary, FileVersion, Observed, WorkspaceId};
+use protocol::model::{ChangeSummary, FilePath, FileVersion, Observed, WorkspaceId};
 use tempfile::TempPath;
 use transcript::Document;
 
@@ -26,9 +26,11 @@ pub struct FileView {
     pub(super) hub: Hub,
     pub(super) round: Round,
     pub(super) workspace_id: WorkspaceId,
-    pub path: Option<SharedString>,
+    pub(super) file: Option<FilePath>,
     /// Git ignores the file, as the last read of it that was answered said.
     pub(super) ignored: bool,
+    pub(super) machine: SharedString,
+    pub(super) source_here: bool,
     pub(super) contents: Contents,
     /// Where an image zooms and moves. It keeps the zoom as a file is read again, as where its lines are scrolled to
     /// is kept.
@@ -87,8 +89,10 @@ impl FileView {
             round: hub.round(),
             hub,
             workspace_id,
-            path: None,
+            file: None,
             ignored: false,
+            machine: SharedString::default(),
+            source_here: false,
             contents: Contents::Loading,
             _zooming: cx.observe(&zoomed, |_, _, cx| cx.notify()),
             zoomed,
@@ -190,17 +194,21 @@ impl FileView {
         }
     }
 
+    pub fn path(&self) -> Option<&str> {
+        self.file.as_ref().map(FilePath::as_str)
+    }
+
+    pub(crate) fn outside(&self) -> bool {
+        matches!(self.file, Some(FilePath::Outside { .. }))
+    }
+
     /// Shows the file at `path`, dropping what's typed in the one that shows, which [`FileView::leave`] says when it
     /// can be. `changes` is the summary of the workspace's changes, which [`FileView::take_summary`] then follows.
-    pub fn show(
-        &mut self,
-        path: Option<SharedString>,
-        changes: Option<&Observed<ChangeSummary>>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.path != path {
-            self.path = path;
+    pub fn show(&mut self, path: Option<FilePath>, changes: Option<&Observed<ChangeSummary>>, cx: &mut Context<Self>) {
+        if self.file != path {
+            self.file = path;
             self.ignored = false;
+            self.source_here = false;
             self.linked_line = None;
             self.following.showing(self.held_in(changes));
             // Another file's pictures are read as it's drawn.
@@ -314,7 +322,7 @@ impl FileView {
     }
 
     fn shows_rendered(&self, cx: &App) -> bool {
-        self.path.as_deref().is_some_and(is_markdown) && self.previewed(cx)
+        self.path().is_some_and(is_markdown) && self.previewed(cx)
     }
 }
 
@@ -339,12 +347,13 @@ impl Render for FileView {
             .track_focus(&self.focus)
             .key_context(KEY_CONTEXT)
             // Greyed out in the File menu where nothing can be typed.
-            .when(self.lines_shown(cx).is_some(), |view| {
+            .when(self.lines_shown(cx).is_some_and(|lines| lines.read(cx).is_editable()), |view| {
                 view.on_action(cx.listener(|t, _: &SaveFile, _, cx| t.save(cx)))
             })
             .when(self.contents.zoomed().is_some(), |root| ImageView::hearing_keys(&self.zoomed, root))
             .size_full()
             .children(self.header(window, cx))
+            .children(self.outside_warning(cx))
             .child(body)
     }
 }

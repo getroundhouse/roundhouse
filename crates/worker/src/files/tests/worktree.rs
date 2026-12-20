@@ -183,7 +183,7 @@ async fn read_by(
     read: impl Fn(&std::fs::File, &str) -> Result<Held, ApiError> + Send + Sync + 'static,
 ) -> ((FileContents, bool), Duration) {
     let (dir, started) = (dir.to_path_buf(), tokio::time::Instant::now());
-    let read = until_still(move || read_now(&dir, "a.txt", &read)).await.unwrap();
+    let read = until_still(move || read_now(&dir, &"a.txt".into(), &read)).await.unwrap();
     (read, started.elapsed())
 }
 

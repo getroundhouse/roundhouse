@@ -159,7 +159,7 @@ impl WorkspacePane {
             ChangesEvent::Open(entry) => this.open_diff(entry.clone(), cx),
         });
         let all_files_events = cx.subscribe(&all_files, |this, _, event: &AllFilesEvent, cx| match event {
-            AllFilesEvent::Open(path) => this.open_file(path.clone(), cx),
+            AllFilesEvent::Open(path) => this.open_file(path.to_string(), cx),
             AllFilesEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
         });
         let viewer_events = cx.subscribe(&viewer, |this, _, event: &FileViewEvent, cx| match event {

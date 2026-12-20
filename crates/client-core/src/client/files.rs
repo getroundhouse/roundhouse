@@ -103,7 +103,7 @@ impl Connection {
     }
 
     pub fn workspace_file_read(&self, id: &WorkspaceId, path: &str) -> Result<WorktreeFile> {
-        self.call(files::WorkspaceFileRead { id: id.clone(), path: path.to_string() })
+        self.call(files::WorkspaceFileRead { id: id.clone(), path: path.into() })
     }
 
     /// Saves an edit of the file at `path` as the patch `hunks`, made from the text that `made_from` is the hash of. A
@@ -111,11 +111,11 @@ impl Connection {
     pub fn workspace_file_patch(
         &self,
         id: &WorkspaceId,
-        path: &str,
+        path: impl Into<protocol::model::FilePath>,
         hunks: String,
         made_from: TextHash,
     ) -> Result<FilePatched> {
-        self.call(files::WorkspaceFilePatch { id: id.clone(), path: path.to_string(), patch: hunks, made_from })
+        self.call(files::WorkspaceFilePatch { id: id.clone(), path: path.into(), patch: hunks, made_from })
     }
 
     pub fn workspace_file_read_at(&self, id: &WorkspaceId, commit: &CommitId, path: &str) -> Result<FileContents> {

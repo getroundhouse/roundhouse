@@ -71,7 +71,7 @@ async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows
         prompt: None,
         in_background: true,
     };
-    let said = vec![ContentBlock::Text { text: "Found it.".into(), images: Vec::new() }];
+    let said = vec![ContentBlock::text("Found it.")];
     let its_message = EventBody::Assistant {
         message_id: None,
         subagent: Some("task_1".into()),

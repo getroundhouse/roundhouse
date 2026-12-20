@@ -255,7 +255,7 @@ fn page(
 
 /// Last of what the call draws.
 fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
-    let draws = toggle.shared.agent_text(crate::texts::Of::Event(toggle.seq), &[]);
+    let draws = toggle.shared.agent_text(crate::texts::Of::Event(toggle.seq));
     written(toggle, Text::Report, report, None, draws)
 }
 

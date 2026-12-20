@@ -19,7 +19,7 @@ impl FileView {
         self.linked_line = Some(line);
         if self.mark_linked_line(cx) {
             match self.typed() {
-                Some(State::Saved) => self.read_with(None, cx),
+                Some(State::Saved) if !self.outside() => self.read_with(None, cx),
                 // What's typed and not saved takes in what's read, as it does any other time.
                 _ => self.read(cx),
             }
@@ -30,7 +30,7 @@ impl FileView {
     /// The line an edit changed, in place of one an earlier link left. A file that opens as its preview shows none,
     /// since a linked line would turn it to its source, and is read all the same where it shows already.
     pub(crate) fn show_edited_line(&mut self, line: Option<NonZeroU32>, cx: &mut Context<Self>) {
-        let previews = self.path.as_deref().is_some_and(|path| is_markdown(path) || is_drawing(path));
+        let previews = self.path().is_some_and(|path| is_markdown(path) || is_drawing(path));
         let previewed = previews && chosen::<FilePreview>(cx) == FilePreview::Preview;
         if let Some(line) = line.filter(|_| !previewed) {
             return self.show_linked_line(line, cx);

@@ -71,10 +71,11 @@ pub(crate) struct Named<'a> {
     pub(crate) path: &'a str,
     /// Git ignores it, which a mark after its name says.
     pub(crate) ignored: bool,
-    pub(crate) note: Option<String>,
+    pub(crate) renamed: Option<String>,
+    pub(crate) machine: Option<SharedString>,
 }
 
-/// A file's path keeps to its half of the bar, and a diff's to what its `layout` leaves it at one side of the middle,
+/// A worktree file's path keeps to half the bar, and a diff's to what its `layout` leaves it at one side of the middle,
 /// short of [`CLEAR`]. What's `said` of the file takes the room the path and the controls leave, and where that's too
 /// little, it leaves. Short of room for the controls, the folders give way, then the name. Reserve the copy button's
 /// space even while the pointer is elsewhere.
@@ -87,7 +88,7 @@ pub(crate) fn header(
     cx: &App,
 ) -> impl IntoElement {
     let colors = look::colors(cx);
-    let Named { path, ignored, note } = named;
+    let Named { path, ignored, renamed, machine } = named;
     let location = Location { path: path.to_string().into() };
     let copy = look::copy_button("copy-file-path", path.to_string(), "Copy path", window, cx);
     let copy = copy.invisible().group_hover("file-bar", Styled::visible);
@@ -97,7 +98,7 @@ pub(crate) fn header(
         .child(location)
         .children(ignored.then(|| ignored_mark(window, cx)))
         .child(copy.flex_none())
-        .children(note.map(|note| div().min_w_0().truncate().text_color(colors.text_muted).child(note)));
+        .children(renamed.map(|note| div().min_w_0().truncate().text_color(colors.text_muted).child(note)));
     let bar = look::bar(BarKind::Words, BarSize::Regular).group("file-bar").region(Region::FileBar);
     if let Some(layout) = layout {
         // Inside the path's side, which stays as wide as the other, so the layout stays in the middle.
@@ -106,7 +107,14 @@ pub(crate) fn header(
     } else {
         // As far from the controls as from the path, so what's said isn't taken for part of the control beside it.
         let end = h_flex().flex_1().gap(Space::XLarge).child(said_of_it(said, window, cx)).children(controls);
-        bar.child(start.max_w(relative(0.5))).child(end)
+        // Outside the worktree the absolute path and machine share the room up to the controls.
+        let start = match machine {
+            Some(name) => {
+                start.child(div().flex_none().max_w(relative(0.5)).truncate().text_color(colors.text_muted).child(name))
+            }
+            None => start.max_w(relative(0.5)),
+        };
+        bar.child(start).child(end)
     }
 }
 

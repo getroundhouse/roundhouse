@@ -54,9 +54,17 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 
 ## Editing a file
 
+A file outside the worktree opens from chat with its path, machine and a warning. You can search and copy text without enabling edits. In a Markdown or SVG preview, click the code icon to inspect the source. Choose **Edit file** to start typing. From a preview, **Edit file** takes you straight to the source. Switching to chat and back keeps editing enabled until you close the file or open another.
+
+Outside the worktree, a Markdown preview shows Mermaid diagrams and images embedded as data. Web links open in your browser. The preview doesn't open local file links or load images or videos from disk.
+
+![A skill on Studio outside the worktree, with Edit file above the preview](../../spec/screens/outside-skill.png)
+
+The usual save rules apply. If your edits conflict with another change, **Use the version on disk** drops your edits. You're changing the file on that machine, so your edits won't appear in this workspace's diff. **All files** still lists only the worktree.
+
 A file opened from All files can be typed in, as in an editor, with a caret. A diff's lines can't, and nor can a Markdown file while it shows rendered, a picture or a file over 4 MB.
 
-- **What you type is saved to the worktree when you press `Cmd-S`, or choose Save in the File menu,** and when you leave the lines: a click elsewhere, another file, tab or workspace, or another app in front. Until then the file's bar says `Not saved`, and `Saving…` while it's on its way.
+- **What you type is saved when you press `Cmd-S`, or choose Save in the File menu,** and when you leave the lines: a click elsewhere, another file, tab or workspace, or another app in front. Until then the file's bar says `Not saved`, and `Saving…` while it's on its way.
 - **Only the lines you typed in are saved,** so what the agent changed in other lines meanwhile stays.
 - **What you type isn't on the hub until it's saved,** so another device doesn't show it. Quitting saves it first, and waits for the save, but what can't be saved, such as what clashes with the agent's change, is lost unless you choose first. Quitting from the Dock, or as the Mac logs out, saves it too, but waits only a moment, so a slow save can be lost.
 - **When the agent changes the file you're typing in, its change comes in under what you typed,** with your caret where it was, where it changed other lines, even the very next one.
@@ -120,8 +128,8 @@ Any other file that isn't text says so, and takes no comments.
 
 - **Its lines are numbered and highlighted for its language.** A file over 1 MB stays plain.
 - **A Markdown file shows rendered,** as the chat shows Markdown, and its text is selected as the chat's is, with `Shift` and an arrow too. The code icon shows its source instead, and the choice holds for every Markdown file until the app quits.
-- **Click a file link in rendered Markdown to open it in the same tab.** A relative path starts in the Markdown file's folder, and a leading `/` starts at the top of the worktree. A web link opens in the browser.
-- **A rendered Markdown file shows the images and videos it points to in the worktree,** as they are now, and draws its Mermaid diagrams as a reply does. An address is from the file's folder, or from the top of the worktree when it starts with `/`. One on the web, or outside the worktree, doesn't show. A picture is read again as each turn ends, so one the agent changed shows as it is.
+- **Click a file link in a worktree Markdown file to open it in the same tab.** A relative path starts in the Markdown file's folder, and a leading `/` starts at the top of the worktree. A web link opens in the browser.
+- **A Markdown file in the worktree shows the images and videos it points to there,** as they are now, and draws its Mermaid diagrams as a reply does. An address is from the file's folder, or from the top of the worktree when it starts with `/`. One on the web, or outside the worktree, doesn't show. A picture is read again as each turn ends, so one the agent changed shows as it is.
 - **An SVG shows as its picture,** with the same switch to its source. Markdown files and changed SVGs in the diff share the choice.
 - **An image opens whole, fitted to the tab,** and no bigger than a point to each of its pixels. Pinch to zoom it, or turn the wheel with `Cmd` held, and drag it or turn the wheel to move it. The bar says the zoom, and its switch goes back to Fit, or to 100%, where each of the image's pixels is on one of the screen's. [Keys](keys.md#an-image) has its keys.
 - **Text is shown up to 4 MB, and an image up to 64 MB.**

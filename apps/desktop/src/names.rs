@@ -14,9 +14,9 @@ pub(crate) fn provider<'a>(list: Option<&'a Configurations>, name: &'a ProviderN
     list.and_then(|l| l.get(name)).map_or_else(|| name.as_str(), |p| p.label())
 }
 
-pub(crate) fn runs_on(list: Option<&Configurations>, workspace: &Workspace, here: bool) -> SharedString {
+pub(crate) fn runs_on(list: Option<&Configurations>, workspace: &Workspace, local: &str) -> SharedString {
     if workspace.provider.is_local() {
-        return if here { THIS_MACHINE } else { "This hub" }.into();
+        return local.to_owned().into();
     }
     provider(list, &workspace.provider).to_owned().into()
 }

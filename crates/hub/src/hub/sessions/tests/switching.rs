@@ -58,7 +58,7 @@ async fn switching_back_starts_fresh_with_both_agents_work_and_keeps_the_mode() 
     assert_eq!(codex.cli_source, CliSource::System);
     let user = |text: &str| HistoryItem::User { text: text.to_owned() };
     assert_eq!(codex.start, Start::Handoff { conversation: None, history: vec![user("plan")] });
-    let answer = ContentBlock::Text { text: "keep the timeout".into(), images: Vec::new() };
+    let answer = ContentBlock::text("keep the timeout");
     let private = ContentBlock::Thinking { text: "private".into() };
     let said = EventBody::Assistant {
         subagent: None,

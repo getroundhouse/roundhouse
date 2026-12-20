@@ -29,7 +29,7 @@ fn a_recorded_block_is_known_by_its_place_in_its_message() {
         message_id: Some("m".into()),
         subagent: None,
         model: None,
-        blocks: vec![ContentBlock::Text { text: "a".into(), images: Vec::new() }],
+        blocks: vec![ContentBlock::text("a")],
         first_index,
     };
 

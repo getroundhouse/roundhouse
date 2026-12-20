@@ -8,10 +8,13 @@ use crate::model::ToolUseId;
 pub enum ContentBlock {
     Text {
         text: String,
-        /// The images and videos in the worktree the text points to, each kept as an attachment. The raw line doesn't
-        /// say which the worker read, so anything that builds the event again from it carries these over.
+        /// The raw line doesn't say which images the worker kept or why it skipped one. Carry both over when
+        /// building an event again from its raw line.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         images: Vec<LinkedImage>,
+        /// Older readers expect an attachment for every entry in `images`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        skipped_images: Vec<SkippedImage>,
     },
     Thinking {
         text: String,
@@ -42,6 +45,19 @@ pub enum ContentBlock {
     },
     #[serde(other)]
     Unknown,
+}
+
+impl ContentBlock {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self::Text { text: text.into(), images: Vec::new(), skipped_images: Vec::new() }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct SkippedImage {
+    pub address: String,
+    /// The filename and reason as the worker saw them when the reply came.
+    pub message: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -75,8 +91,14 @@ impl LinkedImage {
         if address.starts_with("data:") {
             return None;
         }
-        let path = address.trim_prefix("file://");
-        if path.is_empty() || path.contains("://") {
+        let path = match address.strip_prefix("file:") {
+            Some(rest) => {
+                let path = crate::markdown_path::worker_file(rest)?;
+                path.strip_prefix('/').filter(|path| crate::markdown_path::drive_path(path)).unwrap_or(path)
+            }
+            None => address,
+        };
+        if path.is_empty() || path.contains("://") || path.starts_with("//") {
             return None;
         }
         Some(crate::markdown_path::decoded(path))

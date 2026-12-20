@@ -161,7 +161,7 @@ impl Sent {
                 message_id: None,
                 subagent,
                 model: None,
-                blocks: vec![ContentBlock::Text { text: "x".into(), images: Vec::new() }],
+                blocks: vec![ContentBlock::text("x")],
                 first_index: None,
             },
             Sent::Result(_) => EventBody::AgentUser { subagent, blocks: Vec::new() },

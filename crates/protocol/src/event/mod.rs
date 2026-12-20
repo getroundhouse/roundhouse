@@ -3,7 +3,7 @@
 
 pub use approving::ApprovalChange;
 pub use compaction::{CompactedBy, CompactionOutcome};
-pub use content::{ContentBlock, Denied, LinkedImage};
+pub use content::{ContentBlock, Denied, LinkedImage, SkippedImage};
 pub use ending::{ExitReason, TaskOutcome, TurnOutcome};
 pub use failure::{Again, FailureKind, RequestFailure};
 pub use file_change::{FileChange, Hunk, HunkLine, LineMark};

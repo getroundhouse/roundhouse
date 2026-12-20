@@ -4,7 +4,7 @@ use client_ui::references::{References, Waiter};
 use gpui_kit::base::text::editor_host::RenderContext;
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{ImageSource, SharedUri};
-use protocol::event::LinkedImage;
+use protocol::event::{LinkedImage, SkippedImage};
 
 use super::{Taken, fences};
 use crate::linked_images::LinkedImages;
@@ -29,17 +29,19 @@ impl Draws {
     }
 
     pub(crate) fn document(linked: &LinkedImages<()>) -> Self {
-        Self::Document(Extensions::new(linked, (), &[]))
+        Self::Document(Extensions::new(linked, (), &[], &[]))
     }
 
-    /// A reply has the same Markdown while it's being written. Only the copies of workspace files come with its record.
+    /// The same Markdown draws while the reply streams. Copies of images and reasons for skipping them arrive
+    /// with the recorded reply.
     pub(crate) fn agent<W: Waiter>(
         linked: &LinkedImages<W>,
         references: &References<W>,
         waiter: W,
         kept: &[LinkedImage],
+        skipped: &[SkippedImage],
     ) -> Self {
-        let mut extensions = Extensions::new(linked, waiter, kept);
+        let mut extensions = Extensions::new(linked, waiter, kept, skipped);
         extensions.plugins = crate::references::drawing(extensions.plugins, references, waiter)
             .plugin(crate::file_links::DrawsFileChips);
         Self::Agent(extensions)
@@ -66,12 +68,12 @@ impl Draws {
 }
 
 impl Extensions {
-    fn new<W: Waiter>(linked: &LinkedImages<W>, waiter: W, kept: &[LinkedImage]) -> Self {
+    fn new<W: Waiter>(linked: &LinkedImages<W>, waiter: W, kept: &[LinkedImage], skipped: &[SkippedImage]) -> Self {
         let images = linked.clone();
         let plugins = fences::drawing(move |fence, window, cx| match fence.renderer {
             fences::Renderer::Mermaid => images.diagram(fence, waiter, window, cx),
         });
-        let plugins = linked.drawing(waiter, kept, plugins);
+        let plugins = linked.drawing(waiter, kept, skipped, plugins);
         Self { plugins, resolver: Box::new(linked.resolver(waiter, kept)) }
     }
 }
