@@ -211,8 +211,9 @@ impl Lease {
         let session = shared();
         let before = Settings::of(&session);
         configure(&session, options(pause_media))?;
-        if let Some(mic) = choice {
-            let port = find(&session, mic)?;
+        if let Some(mic) = choice
+            && let Ok(port) = find(&session, mic)
+        {
             // Hands-free takes precedence over stereo when both are allowed, even with the phone's mic.
             // SAFETY: the constant and port type are immutable strings.
             let built_in = unsafe { AVAudioSessionPortBuiltInMic.is_some_and(|kind| *port.portType() == *kind) };
@@ -236,22 +237,25 @@ fn find(session: &AVAudioSession, mic: &MicrophoneChoice) -> Result<Retained<Por
     mic.find(available(session).into_iter().map(|port| (describe(&port).id, port)), |_| true)
 }
 
+/// Asks iOS for `mic`, and gives it a moment to move to it. One that isn't connected, or that iOS doesn't move to,
+/// leaves the recording on the input iOS chose, as System default does.
 fn select(
     session: &AVAudioSession,
     mic: &MicrophoneChoice,
     route: &NSString,
     closed: &flume::Receiver<()>,
 ) -> Result<(), MicrophoneError> {
-    let port = find(session, mic)?;
+    let Ok(port) = find(session, mic) else { return Ok(()) };
     let (notify, changes) = flume::bounded(1);
     let _observer = Observer::new(route, move |_| {
         let _ = notify.try_send(());
     });
     check_opening(closed)?;
     // SAFETY: the port comes from this session's current list, after activation.
-    unsafe { session.setPreferredInput_error(Some(&port)) }
-        .map_err(|_| MicrophoneError::Disconnected(mic.name.clone()))?;
-    // iOS can accept a preference without routing to it. Never start on a different input.
+    if unsafe { session.setPreferredInput_error(Some(&port)) }.is_err() {
+        return Ok(());
+    }
+    // iOS can accept a preference without routing to it at once, as while AirPods come over from another device.
     let until = Instant::now() + Duration::from_secs(2);
     super::route::wait(mic, current, &changes, closed, until)
 }

@@ -3,9 +3,8 @@ use desktop::workspace_pane::MICROPHONE;
 use gpui_kit::TestAppContext;
 use sound::{MicrophoneChoice, Microphones};
 
-use super::holding_space::{hold_on_to_dictate, hold_space_to_listen};
 use super::keeping::kept;
-use super::support::{dictating, ended, let_go, open_on_a_chat, open_voice_settings, ready, say};
+use super::support::{dictating, ended, open_on_a_chat, open_voice_settings, ready, say};
 use crate::support::Ui;
 
 const PICKER: &str = "settings-microphone";
@@ -34,22 +33,46 @@ pub(super) fn disconnect_chosen(ui: &mut Ui) {
 }
 
 #[gpui_kit::test]
-fn holding_space_with_a_missing_mic_explains_how_to_change_it_and_leaves_the_draft(cx: &mut TestAppContext) {
+fn a_chosen_microphone_thats_gone_dictates_with_the_systems_default_and_stays_chosen(cx: &mut TestAppContext) {
     let (_hub, mut ui) = open_on_a_chat(cx);
-    ready(&mut ui);
+    let engine = ready(&mut ui);
+    let source = ui.source().clone();
+    ui.cx.update(|cx| desktop::dictating::keep_recordings(true, cx));
     disconnect_chosen(&mut ui);
-    ui.input("A draft");
 
-    hold_space_to_listen(&mut ui);
+    ui.click(MICROPHONE);
+    assert!(dictating(&mut ui));
+    say(&mut ui, &engine, "fix the test");
+    ui.click(dictation_ui::STOP);
+    ended(&mut ui);
+
     assert_eq!(ui.view().error, None);
-    hold_on_to_dictate(&mut ui);
-    let_go(&mut ui);
+    assert_eq!(ui.composer_text(), "Fix the test.");
+    ui.wait("the recording to be saved", |_| kept(&source).iter().any(|(item, _)| item.device.is_some()));
+    assert_eq!(kept(&source)[0].0.device.as_ref().unwrap().name.as_deref(), Some("Headset"), "the system's default");
+    open_voice_settings(&mut ui);
+    ui.wait("the saved microphone to be checked", |ui| ui.has("microphone-missing"));
+    assert!(ui.shows_label(PICKER, "Microphone: Desk"), "still chosen, for when it's back");
+}
 
-    ui.wait("the missing input to be reported", |ui| ui.view().error.is_some() && !dictating(ui));
-    assert_eq!(ui.composer_text(), "A draft");
+#[gpui_kit::test]
+fn a_microphone_unplugged_while_dictating_leaves_what_was_said_and_says_what_the_next_one_uses(
+    cx: &mut TestAppContext,
+) {
+    let (_hub, mut ui) = open_on_a_chat(cx);
+    let engine = ready(&mut ui);
+    choose_desk(&mut ui);
+    ui.click(MICROPHONE);
+    say(&mut ui, &engine, "fix the test");
+
+    let unplugged = sound::MicrophoneError::Disconnected("Desk".into());
+    ui.cx.update(|cx| dictation_ui::lose_the_microphone(unplugged, cx));
+
+    ui.wait("it to say so", |ui| ui.view().error.is_some() && !dictating(ui));
+    assert_eq!(ui.composer_text(), "Fix the test.");
     assert_eq!(
         ui.view().error.as_deref(),
-        Some("Desk is disconnected. Reconnect it or choose another microphone in Settings › Voice.")
+        Some("Dictation stopped: Desk was disconnected. Dictating again uses the system's microphone.")
     );
 }
 
@@ -91,11 +114,7 @@ fn changing_the_microphone_between_recordings_keeps_the_first_transcript(cx: &mu
 
     let source = ui.source().clone();
     ui.cx.update(|cx| desktop::dictating::keep_recordings(true, cx));
-    disconnect_chosen(&mut ui);
-    ui.click(MICROPHONE);
-    ui.wait("the replacement picker", |ui| ui.shows_label(MICROPHONE, "Choose another microphone"));
-    assert!(!dictating(&mut ui));
-    ui.click_menu_item("Headset");
+    choose_desk(&mut ui);
     assert_eq!(ui.composer_text(), "Fix the test.");
     ui.click(MICROPHONE);
     say(&mut ui, &engine, "in hub");
@@ -104,44 +123,6 @@ fn changing_the_microphone_between_recordings_keeps_the_first_transcript(cx: &mu
     assert_eq!(ui.composer_text(), "Fix the test. In hub.");
     ui.wait("the second recording to be saved", |_| kept(&source).iter().any(|(item, _)| item.device.is_some()));
     let saved = kept(&source);
-    assert_eq!(saved.len(), 1, "the missing microphone leaves no empty recording");
-    assert_eq!(saved[0].0.device.as_ref().unwrap().name.as_deref(), Some("Headset"));
-}
-
-#[gpui_kit::test]
-fn a_missing_choice_offers_inputs_in_place_and_never_starts_recording_when_choosing(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = open_on_a_chat(cx);
-    ready(&mut ui);
-    inputs(&mut ui, true);
-    open_voice_settings(&mut ui);
-    ui.pick_item(PICKER, "Desk");
-    ui.press("escape");
-    inputs(&mut ui, false);
-    open_voice_settings(&mut ui);
-    ui.wait("the saved microphone to be checked", |ui| ui.has("microphone-missing"));
-    assert!(ui.shows_label(PICKER, "Microphone: Desk"));
-    ui.press("escape");
-
-    ui.click(MICROPHONE);
-    ui.wait("the replacement picker", |ui| ui.shows_label(MICROPHONE, "Choose another microphone"));
-    assert!(!dictating(&mut ui));
-    ui.click_menu_item("Headset");
-    assert!(!dictating(&mut ui));
-    ui.click(MICROPHONE);
-    assert!(dictating(&mut ui));
-}
-
-#[gpui_kit::test]
-fn reconnecting_the_chosen_microphone_restores_the_dictate_button(cx: &mut TestAppContext) {
-    let (_hub, mut ui) = open_on_a_chat(cx);
-    ready(&mut ui);
-    disconnect_chosen(&mut ui);
-    ui.click(MICROPHONE);
-    ui.wait("the replacement picker", |ui| ui.shows_label(MICROPHONE, "Choose another microphone"));
-    ui.press("escape");
-    inputs(&mut ui, true);
-
-    assert!(!dictating(&mut ui));
-    ui.click(MICROPHONE);
-    assert!(dictating(&mut ui));
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].0.device.as_ref().unwrap().name.as_deref(), Some("Desk"));
 }

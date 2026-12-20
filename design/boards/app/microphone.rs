@@ -16,9 +16,8 @@ pub fn microphone() -> Board {
             part("Follow the system").of([scene("microphone-composer").id("quick")]),
         ]),
         section("If the microphone disconnects").id("missing").of([
-            says("Keep the selection and ask the person to reconnect the microphone or choose another one before recording."),
-            part("Click the microphone in the composer").of([scene("microphone-reconnect").id("reconnect")]),
-            part("Reconnect or choose another").of([scene("microphone-disconnected").cut(516, 194, 804, 174).id("disconnected")]),
+            says("Keep the selection, and record from the system's default microphone until the chosen one is back."),
+            part("Check the saved choice").of([scene("microphone-disconnected").cut(516, 194, 804, 174).id("disconnected")]),
         ]),
     ])
 }

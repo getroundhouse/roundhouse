@@ -132,6 +132,13 @@ pub fn hear(audio: &[f32], cx: &App) {
 }
 
 #[cfg(any(test, feature = "testing"))]
+pub fn lose_the_microphone(error: sound::MicrophoneError, cx: &App) {
+    if let Some(recording) = recording(cx) {
+        recording.lose_the_microphone(error);
+    }
+}
+
+#[cfg(any(test, feature = "testing"))]
 pub fn quiets_while_dictating(how: Quieting, cx: &App) -> bool {
     recording(cx).is_some_and(|recording| recording.quiets(how))
 }

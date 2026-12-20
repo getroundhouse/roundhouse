@@ -75,7 +75,7 @@ pub(super) fn microphone_row(setting: &Setting, window: &mut Window, cx: &mut Ap
         icon: Lucide::TriangleAlert,
         tone: Tone::Problem,
         lead: Some(format!("{chosen} is disconnected.").into()),
-        detail: "Reconnect it or choose another microphone to dictate.".into(),
+        detail: "Dictation uses the system’s default microphone until it’s back.".into(),
         progress: None,
         action: None,
     });

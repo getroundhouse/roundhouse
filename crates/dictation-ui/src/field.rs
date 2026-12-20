@@ -19,7 +19,6 @@ pub struct Field {
     pub(crate) window: AnyWindowHandle,
     pub(crate) enabled: bool,
     pub(crate) underway: Option<Underway>,
-    pub(crate) missing: Option<String>,
     pub(crate) space_down: Option<SpaceDown>,
     about: Option<AboutFn>,
     _keys: Subscription,
@@ -83,7 +82,6 @@ impl Field {
             window: window.window_handle(),
             enabled: true,
             underway: None,
-            missing: None,
             space_down: None,
             about: None,
             _keys: keys,
@@ -113,17 +111,6 @@ impl Field {
         crate::source::sent(Sent { place: self.place, within, text }, cx);
     }
 
-    /// The button that tried to start dictation offers a replacement until its menu closes.
-    pub fn missing_microphone(&self) -> Option<&str> {
-        self.missing.as_deref()
-    }
-
-    pub fn close_microphones(&mut self, cx: &mut Context<Self>) {
-        if self.missing.take().is_some() {
-            cx.notify();
-        }
-    }
-
     pub fn is_dictating(&self) -> bool {
         self.underway.is_some()
     }
@@ -136,7 +123,6 @@ impl Field {
     /// A hidden or repurposed input drops tentative words, keeping what already went in. It never performs a pending
     /// submission, and its cancelled task cannot deliver late text to a different question or chat.
     pub fn end(&mut self, cx: &mut Context<Self>) {
-        self.close_microphones(cx);
         self.space_down = None;
         if self.underway.take().is_some() {
             self.line.update(cx, FineLine::hide);
