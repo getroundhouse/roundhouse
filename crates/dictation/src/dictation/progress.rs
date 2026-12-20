@@ -62,10 +62,11 @@ impl Step {
 
 impl Progress {
     pub(super) fn start(language: Language) -> Arc<Self> {
-        let empty = Context::new();
-        let mut span = global::tracer("dictation").start_with_context("dictation.recording", &empty);
+        // Each recording starts a trace, keeping the caller's other context (including its hub).
+        let root = Context::current();
+        let mut span = global::tracer("dictation").start_with_context("dictation.recording", &root);
         span.set_attribute(KeyValue::new("dictation.language", language.code()));
-        Arc::new(Self { context: empty.with_span(span), started: Instant::now(), counts: Counts::default() })
+        Arc::new(Self { context: root.with_span(span), started: Instant::now(), counts: Counts::default() })
     }
 
     fn now(&self) -> u64 {
@@ -227,7 +228,7 @@ fn audio_ms(samples: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use telemetry::testing::Logs;
+    use telemetry_sdk::testing::Logs;
 
     use super::*;
     use crate::dictation::buffer::Buffer;

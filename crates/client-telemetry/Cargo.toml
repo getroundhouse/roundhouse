@@ -1,0 +1,32 @@
+[package]
+name = "client-telemetry"
+description = "Route client telemetry to paired hubs and replay queued batches across reconnects."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+testing = []
+
+[dependencies]
+client-core.workspace = true
+flume.workspace = true
+parking_lot.workspace = true
+protocol.workspace = true
+rrpc.workspace = true
+rusqlite.workspace = true
+telemetry-sdk = { workspace = true, features = ["hub-export"] }
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+client-core = { workspace = true, features = ["testing"] }
+opentelemetry.workspace = true
+opentelemetry-proto = { workspace = true, features = ["logs"] }
+prost.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -12,7 +12,7 @@ testing = []
 [dependencies]
 base64.workspace = true
 fetching.workspace = true
-telemetry.workspace = true
+telemetry-sdk.workspace = true
 parking_lot.workspace = true
 process.workspace = true
 serde.workspace = true

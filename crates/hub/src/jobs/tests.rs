@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 use tokio::sync::mpsc;
 use tracing::info;
 

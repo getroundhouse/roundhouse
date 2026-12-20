@@ -153,3 +153,53 @@ fn a_hub_that_caught_up_while_another_showed_opens_where_it_was_left_once_its_sh
 
     assert_eq!(phone.chat_title().as_deref(), Some(workspace.label()));
 }
+
+#[test]
+fn an_offline_recording_reaches_its_paired_hub_once_even_if_the_phone_loses_the_receipts() {
+    use client_core::Hub;
+    use client_telemetry::Delivery;
+    use protocol::client::telemetry::Signal;
+    use telemetry_sdk::client::testing;
+
+    let mut daemon = TestDaemon::new();
+    let vault = paired_vault(&daemon);
+    let key = vault.key().unwrap();
+    let paired = vault.load().shown().unwrap().clone();
+    let hub = paired.hub_key.clone();
+    let saved = tempfile::tempdir().unwrap();
+    let offline = Delivery::new(vec![hub.clone()]);
+    offline.start(saved.path().into());
+    offline.enqueue(&[&hub], Signal::Logs, testing::logs());
+    offline.enqueue(&[&hub], Signal::Metrics, testing::metrics());
+    offline.enqueue(&[&hub], Signal::Traces, testing::traces());
+    offline.flush();
+    drop(offline);
+    assert_eq!(pending(saved.path()), 3);
+
+    // Relaunch twice from the same durable queue, as if the first launch
+    // ended after the commits and before the phone could save the receipts.
+    for _ in 0..2 {
+        let phone = tempfile::tempdir().unwrap();
+        let queue = "delivery-v1.sqlite";
+        std::fs::copy(saved.path().join(queue), phone.path().join(queue)).unwrap();
+        let connection = client_dial::connect(&paired, &key, client_endpoint::Route::Any, "roundhouse-ios").unwrap();
+        let sender = Delivery::new(vec![hub.clone()]);
+        sender.start(phone.path().into());
+        sender.attach(hub.clone(), Hub::caught_up_on(&connection));
+        waiting::thread::until(TIMEOUT, "all three receipts", || pending(phone.path()) == 0);
+        sender.flush();
+    }
+
+    daemon.stop_hub();
+    let db = duckdb::Connection::open(daemon.telemetry_path()).unwrap();
+    for (table, count) in [("client_logs", 1), ("client_spans", 1), ("client_metrics", 2), ("client_batches", 3)] {
+        let query = format!("SELECT count(*) AS n FROM {table} WHERE device=?");
+        assert_eq!(db.query_row(&query, [key.public()], |row| row.get::<_, i64>("n")).unwrap(), count, "{table}");
+    }
+}
+
+#[expect(clippy::disallowed_methods, reason = "The test reads a named column in the phone's private queue")]
+fn pending(dir: &Path) -> i64 {
+    let db = rusqlite::Connection::open(dir.join("delivery-v1.sqlite")).unwrap();
+    db.query_row("SELECT count(*) AS n FROM pending", [], |row| row.get("n")).unwrap()
+}

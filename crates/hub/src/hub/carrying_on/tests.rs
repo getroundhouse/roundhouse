@@ -26,7 +26,7 @@ fn a_session_whose_agent_has_gone_is_interrupted_as_it_is_with_the_hub_there() {
     let run = Some(RunId::new(1));
     store.append(&id, run, &asking, None, None, Some(waiting.into())).unwrap();
 
-    let logs = telemetry::testing::Logs::capture();
+    let logs = telemetry_sdk::testing::Logs::capture();
     interrupt(&store, &id, vec![prompted.event.seq]).unwrap();
 
     let session = store.get_session(&id).unwrap().session;

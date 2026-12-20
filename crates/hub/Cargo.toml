@@ -19,8 +19,7 @@ testing = [
 
 [dependencies]
 diagnostics.workspace = true
-duckdb.workspace = true
-otlp2records.workspace = true
+hub-telemetry.workspace = true
 rrpc.workspace = true
 rrpc-jobs.workspace = true
 rrpc-runtime.workspace = true
@@ -35,7 +34,7 @@ fetching.workspace = true
 # Reads the archive of the release an update goes to.
 flate2.workspace = true
 github.workspace = true
-telemetry = { workspace = true, features = ["hub-export"] }
+telemetry-sdk.workspace = true
 jiff.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true
@@ -60,8 +59,6 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-opentelemetry-proto.workspace = true
-prost.workspace = true
 browser = { workspace = true, features = ["testing"] }
 chrome-standin = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
@@ -70,11 +67,12 @@ client-endpoint = { workspace = true, features = ["testing"] }
 environment-printer = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
+hub-telemetry = { workspace = true, features = ["testing"] }
 hub-endpoint = { workspace = true, features = ["testing"] }
 # For the relay a test runs on its own machine, which a device pairs and dials through.
 iroh-relay = { workspace = true, features = ["server"] }
 local-hub.workspace = true
-telemetry = { workspace = true, features = ["testing"] }
+telemetry-sdk = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 recording-provider = { workspace = true, features = ["testing"] }

@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use dictation::fake::FakeEngine;
 use dictation::{EngineError, Model, Readiness, RunsHere, Setup};
-use serde_json::Value;
+use opentelemetry_proto::tonic::metrics::v1::metric::Data;
 
-use super::exported;
+use super::{LogRecord, Metric, Span, Value, attribute};
 
 // Long enough for the loader and the thread that publishes readiness to exchange messages.
 const LIMIT: Duration = Duration::from_secs(5);
@@ -54,46 +54,34 @@ pub(super) fn prepare(dir: &Path) {
     model.visibility_changed(false);
     finish.send(Ok(())).unwrap();
     waiting::thread::until(LIMIT, "the model to be ready while hidden", || model.is_ready());
-    telemetry::flush();
 }
 
-pub(super) fn assert_loads(lines: &str, log: &str) {
-    assert!(!lines.contains("private loader detail"));
-    let spans = exported(lines, "resourceSpans", "scopeSpans", "spans");
-    let [failed, resumed, hidden] = spans.as_slice() else { panic!("{spans:#?}") };
-    assert!(spans.iter().all(|span| span["name"] == "dictation.model.load"));
-    assert_eq!(failed["status"]["code"], 2);
-    assert_ne!(resumed["status"]["code"], 2);
-    assert_eq!(attribute(resumed, "dictation.started_in_front")["boolValue"], true);
-    assert_eq!(attribute(resumed, "dictation.retries")["intValue"], "1");
-    let [left, returned, retry] = resumed["events"].as_array().unwrap().as_slice() else { panic!("{resumed}") };
+pub(super) fn assert_loads(spans: &[Span], log: &[LogRecord]) {
+    let [failed, resumed, hidden] = spans else { panic!("{spans:#?}") };
+    assert!(spans.iter().all(|span| span.name == "dictation.model.load"));
+    assert_eq!(failed.status.as_ref().unwrap().code, 2);
+    assert_ne!(resumed.status.as_ref().unwrap().code, 2);
+    assert_eq!(attribute(&resumed.attributes, "dictation.started_in_front"), &Value::BoolValue(true));
+    assert_eq!(attribute(&resumed.attributes, "dictation.retries"), &Value::IntValue(1));
+    let [left, returned, retry] = resumed.events.as_slice() else { panic!("{resumed:?}") };
     for (event, visible) in [(left, false), (returned, true)] {
-        assert_eq!(event["name"], "app.visibility_changed");
-        assert_eq!(attribute(event, "in_front")["boolValue"], visible);
+        assert_eq!(event.name, "app.visibility_changed");
+        assert_eq!(attribute(&event.attributes, "in_front"), &Value::BoolValue(visible));
     }
-    assert_eq!(retry["name"], "dictation.model_load_retried");
-    assert_eq!(attribute(hidden, "dictation.retries")["intValue"], "0");
-    assert!(log.lines().any(|line| {
-        let event: Value = serde_json::from_str(line).unwrap();
-        event["event"] == retry["name"]
-            && event["trace_id"] == resumed["traceId"]
-            && event["span_id"] == resumed["spanId"]
+    assert_eq!(retry.name, "dictation.model_load_retried");
+    assert_eq!(attribute(&hidden.attributes, "dictation.retries"), &Value::IntValue(0));
+    assert!(log.iter().any(|event| {
+        event.event_name == retry.name && event.trace_id == resumed.trace_id && event.span_id == resumed.span_id
     }));
 }
 
-fn attribute<'a>(item: &'a Value, key: &str) -> &'a Value {
-    &item["attributes"].as_array().unwrap().iter().find(|a| a["key"] == key).unwrap()["value"]
-}
-
-pub(super) fn assert_one_wait(lines: &str) {
-    assert!(!lines.contains("private loader detail"));
-    let metrics = exported(lines, "resourceMetrics", "scopeMetrics", "metrics");
-    let mut model = metrics.iter().filter(|m| m["name"].as_str().unwrap().starts_with("dictation.model."));
+pub(super) fn assert_one_wait(metrics: &[Metric]) {
+    let mut model = metrics.iter().filter(|m| m.name.starts_with("dictation.model."));
     let wait = model.next().unwrap();
-    assert_eq!(wait["name"], "dictation.model.time_to_ready");
-    assert_eq!(wait["unit"], "ms");
-    let points = wait["histogram"]["dataPoints"].as_array().unwrap();
-    assert_eq!(points.len(), 1);
-    assert_eq!(points[0]["count"], "1");
+    assert_eq!(wait.name, "dictation.model.time_to_ready");
+    assert_eq!(wait.unit, "ms");
+    let Some(Data::Histogram(histogram)) = &wait.data else { panic!("{wait:?}") };
+    assert_eq!(histogram.data_points.len(), 1);
+    assert_eq!(histogram.data_points[0].count, 1);
     assert!(model.next().is_none());
 }

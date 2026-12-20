@@ -1,0 +1,31 @@
+[package]
+name = "hub-telemetry"
+description = "Admit worker and client telemetry and retain observations and summaries in DuckDB."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+testing = ["telemetry-sdk/testing"]
+
+[dependencies]
+duckdb.workspace = true
+opentelemetry-proto = { workspace = true, features = ["logs"] }
+otlp2records.workspace = true
+parking_lot.workspace = true
+private-files.workspace = true
+prost.workspace = true
+protocol.workspace = true
+telemetry-sdk = { workspace = true, features = ["hub-export"] }
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+telemetry-sdk = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

@@ -45,7 +45,7 @@ pub(crate) fn base_image_worker(instance_id: &InstanceId) -> Span {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use telemetry::testing::Logs;
+    use telemetry_sdk::testing::Logs;
     use tracing::warn;
 
     #[test]

@@ -1,7 +1,7 @@
 use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
 use serde_json::Value;
-use telemetry::testing::Logs;
+use telemetry_sdk::testing::Logs;
 
 use super::support::{ended, hearing, open_on_a_chat, ready, ready_with, say};
 

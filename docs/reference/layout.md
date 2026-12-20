@@ -76,6 +76,7 @@ crates/
   protocol-macros/ The attributes that generate typed dispatch from a protocol trait and encode numbered messages
   patching/        Making, reading and applying a patch of one file, with its lines matched exactly, what a save does to the file, and keeping an edit over another's change, for the app and the worker alike
   hub/             The hub
+  hub-telemetry/   Ingestion, storage and retention of worker and client telemetry in DuckDB
   github/          The hub's calls to GitHub
   tool-sign-in/    The hub's signing in to MCP servers, as an OAuth client, and asking one for its tools
   tool-server-http/ Sending an MCP server a request, and reading its events, refusals and redirects, by the hub and the worker alike
@@ -89,10 +90,11 @@ crates/
   client-endpoint/ A device's key and the endpoints it uses to pair with a hub and connect to it
   process/         Starting, signalling and recording processes
   private-files/   Files and directories only their user can open
-  client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device
+  client-core/     A client's connection, its copy of each hub's state and shared device state
+  client-telemetry/ Routing to paired hubs and replay from a persistent SQLite queue
   client-dial/     A client's blocking connection to a hub over iroh, pairing with a hub on another machine, and what a device keeps of one
   local-hub/       Reaching a hub on this machine over iroh, and starting one, for the desktop app and the CLI, unless a service runs it
-  telemetry/       Process setup for structured logs, OpenTelemetry traces and metrics
+  telemetry-sdk/   Process setup, structured logging, OpenTelemetry instruments and exporters
   hint-words/      The words a dictation is biased toward, and what they were picked from
   kept-recordings/ The files a dictation someone chose to keep is written as
   client-transcript/ A chat's history and live snapshot, in GPUI

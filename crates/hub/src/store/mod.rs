@@ -1,4 +1,4 @@
-//! SQLite chat storage and the independent `DuckDB` telemetry writer.
+//! SQLite chat storage.
 
 #[cfg(test)]
 use std::path::Path;
@@ -35,7 +35,6 @@ pub(crate) use local_storage::{CloneLocation, LocalPlacement};
 mod logins;
 mod made;
 mod memory;
-pub(crate) mod metrics;
 #[cfg(any(test, feature = "testing"))]
 mod migrated;
 mod model_preferences;

@@ -22,6 +22,7 @@ pub trait ClientToHub:
     + crate::client::attachments::Attachments
     + crate::client::github_accounts::GithubLogins
     + crate::client::hub::Hub
+    + crate::client::telemetry::Telemetry
     + crate::client::updates::HubUpdates
     + crate::client::sessions::ReadMarks
     + crate::client::switches::HubSwitches
@@ -75,6 +76,14 @@ mod tests {
         assert_eq!(rename.timeout, Some(Duration::from_secs(3)));
         assert_eq!(spec.open_timeout, Duration::from_secs(3));
         assert_eq!(spec.read_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn telemetry_is_an_independent_bounded_command() {
+        let method = ClientToHub::spec().method("Telemetry.submit").unwrap();
+        assert_eq!(method.kind, rrpc::Kind::Command);
+        assert_eq!(method.timeout, Some(Duration::from_secs(3)));
+        assert!(!method.ordered);
     }
 
     #[test]

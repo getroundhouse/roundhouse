@@ -37,6 +37,10 @@ impl TestDaemon {
         daemon
     }
 
+    pub(crate) fn telemetry_path(&self) -> std::path::PathBuf {
+        self.paths.data_dir.join("telemetry/telemetry.duckdb")
+    }
+
     pub(crate) fn add_repo(&self) -> Project {
         test_hub::add_checkout(&self.client(), &self.dir.path().join("repo"))
     }

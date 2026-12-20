@@ -4,14 +4,14 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use hub_telemetry::{Collection, Readings};
 use protocol::model::{InstanceId, ProjectId, WorkspaceId};
+use protocol::telemetry::BatchRate;
 use protocol::worker::metrics::{Batch, MAX_FRAME, Receipt};
-use telemetry::MetricRate;
 use tokio::time::{Instant, timeout};
 
 use super::{Carrier, Serves, WorkerLink, WorkerLinkId};
 use crate::hub::Hub;
-use crate::store::metrics::{Collection, Readings};
 
 struct Source {
     worker: String,
@@ -52,7 +52,7 @@ impl WorkerLink {
 impl Source {
     #[expect(clippy::disallowed_methods, reason = "pace the dedicated telemetry reader independently of chat traffic")]
     async fn receive(self, hub: Weak<Hub>, connection: connection_iroh::Connection) {
-        let mut rate = MetricRate::default();
+        let mut rate = BatchRate::default();
         while let Ok((mut send, mut recv)) = connection.accept_bi().await {
             let Ok(Ok(bytes)) = timeout(Duration::from_secs(5), recv.read_to_end(MAX_FRAME)).await else {
                 continue;
@@ -91,16 +91,17 @@ impl Source {
             age_ms: batch.age_ms.cast_signed(),
             points,
         };
-        if hub.metrics.record(input).await { Receipt::Committed } else { Receipt::Retry }
+        if hub.telemetry.record(input).await { Receipt::Committed } else { Receipt::Retry }
     }
 }
 
 #[tokio::test]
 async fn a_worker_can_replay_every_run_before_the_hub_has_restored_its_chats() {
+    use hub_telemetry::Target;
+    use hub_telemetry::testing::memory_batch;
     use protocol::model::RunId;
 
     use crate::hub::tests::{hub_in, stand_in_worker};
-    use crate::store::metrics::{Target, memory_batch};
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -124,6 +125,6 @@ async fn a_worker_can_replay_every_run_before_the_hub_has_restored_its_chats() {
             workspace: source.workspace.clone(),
             run: RunId::new(run),
         };
-        assert_eq!(hub.metrics.latest(target).await.unwrap().resident_bytes, expected);
+        assert_eq!(hub.telemetry.latest(target).await.unwrap().resident_bytes, expected);
     }
 }

@@ -29,6 +29,7 @@ const AWAY_BEFORE_RECONNECT: Duration = Duration::from_secs(20);
 /// it's open.
 pub fn open_window(
     vault: Arc<dyn Vault>,
+    hubs: PairedHubs,
     preferences: Preferences,
     settings: Settings,
     links: flume::Receiver<String>,
@@ -37,12 +38,12 @@ pub fn open_window(
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(settings, cx);
     let connect = hub_link::over_the_network(vault.clone());
-    open(vault, preferences, links, connect, options, cx)
+    open(vault, hubs, preferences, links, connect, options, cx)
 }
 
 #[cfg(feature = "testing")]
 pub fn open_window_connecting(
-    vault: Arc<dyn Vault>,
+    vault: Arc<crate::MemoryVault>,
     preferences: Preferences,
     links: flume::Receiver<String>,
     connect: impl Fn(&PairedHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
@@ -50,12 +51,14 @@ pub fn open_window_connecting(
     cx: &mut App,
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(Settings::in_memory(), cx);
+    let hubs = vault.load();
     let connect: ConnectTo = Arc::new(move |hub, _| connect(hub));
-    open(vault, preferences, links, connect, options, cx)
+    open(vault, hubs, preferences, links, connect, options, cx)
 }
 
 fn open(
     vault: Arc<dyn Vault>,
+    hubs: PairedHubs,
     preferences: Preferences,
     links: flume::Receiver<String>,
     connect: ConnectTo,
@@ -65,7 +68,7 @@ fn open(
     look::apply(look::Combination::PHONE, cx);
     gpui_kit::open_window(options, cx, move |window, cx| {
         look::Combination::give_the_apps_to(window, cx);
-        cx.new(|cx| MobileApp::new(vault, preferences, links, connect, window, cx))
+        cx.new(|cx| MobileApp::new(vault, hubs, preferences, links, connect, window, cx))
     })
 }
 
@@ -116,6 +119,7 @@ pub struct MobileApp {
 impl MobileApp {
     fn new(
         vault: Arc<dyn Vault>,
+        hubs: PairedHubs,
         preferences: Preferences,
         links: flume::Receiver<String>,
         connect: ConnectTo,
@@ -141,7 +145,6 @@ impl MobileApp {
             client_ui::recordings::observe(cx, |app: &Self| matches!(app.open.panel, Some(Panel::Settings)));
         let deleting = cx.observe_global::<crate::recordings::Deletion>(|_, cx| cx.notify());
         let redraw = [settings::redraw(cx), model, progress, waiting, recordings, deleting];
-        let hubs = vault.load();
         let mut app = MobileApp {
             vault,
             pairings: client_endpoint::Pairings::default(),

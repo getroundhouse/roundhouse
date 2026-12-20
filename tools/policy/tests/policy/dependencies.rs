@@ -48,6 +48,7 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
         "process",
         "protocol",
         "hub",
+        "hub-telemetry",
         "github",
         "tool-sign-in",
         "tool-server-http",
@@ -55,6 +56,7 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
         "agents",
         "providers",
         "client-core",
+        "client-telemetry",
         "local-hub",
         "daemon",
         "worker-app",
@@ -67,9 +69,11 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
             violations.push(format!("{package} depends on {gpui:?}"));
         }
     }
-    for package in ["client-core", "local-hub", "cli", "mobile-ios"] {
+    for package in ["client-core", "client-telemetry", "local-hub", "cli", "mobile-ios"] {
         let closure = graph.runtime_closure(package);
-        for banned in ["hub", "github", "tool-sign-in", "tool-server-http", "worker", "agents", "providers"] {
+        for banned in
+            ["hub", "hub-telemetry", "github", "tool-sign-in", "tool-server-http", "worker", "agents", "providers"]
+        {
             if closure.contains(banned) {
                 violations.push(format!("{package} depends on {banned}"));
             }
@@ -84,9 +88,9 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
             }
         }
     }
-    // `client-core` needs none of the crates a voice is made of, so the CLI never builds one.
+    // Clients using only the core need neither voice support nor the telemetry queue.
     let client_core = graph.runtime_closure("client-core");
-    for banned in ["speaking", "phonon", "sound", "dictation", "model-asr-nemotron"] {
+    for banned in ["speaking", "phonon", "sound", "dictation", "model-asr-nemotron", "client-telemetry", "rusqlite"] {
         if client_core.contains(banned) {
             violations.push(format!("client-core depends on {banned}"));
         }
@@ -103,8 +107,8 @@ fn check_hub_and_worker(graph: &Graph<'_>, violations: &mut Vec<String>) {
     }
     for (package, banned) in [
         ("daemon", &["worker", "worker-app"][..]),
-        ("worker-app", &["hub", "daemon", "cli", "duckdb", "libduckdb-sys"]),
-        ("worker", &["hub"]),
+        ("worker-app", &["hub", "hub-telemetry", "daemon", "cli", "duckdb", "libduckdb-sys"]),
+        ("worker", &["hub", "hub-telemetry"]),
     ] {
         let closure = graph.runtime_closure(package);
         for name in banned {
@@ -142,7 +146,7 @@ fn check_standalone_crates(graph: &Graph<'_>, violations: &mut Vec<String>) {
             ],
         ),
         ("phonon", &["models", "fetching"]),
-        ("telemetry", &[]),
+        ("telemetry-sdk", &[]),
         ("models", &["fetching"]),
         ("fetching", &[]),
         ("now-playing", &[]),

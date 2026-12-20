@@ -41,7 +41,7 @@ pub use paired_hubs::PairedHubs;
 #[cfg(feature = "testing")]
 pub use safe_area::the_safe_area_is;
 pub use settings::Settings;
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", test))]
 pub use vault::DeviceVault;
 #[cfg(any(test, feature = "testing"))]
 pub use vault::MemoryVault;

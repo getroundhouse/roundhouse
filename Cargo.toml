@@ -33,11 +33,13 @@ members = [
     "crates/tool-sign-in",
     "crates/tool-server-http",
     "crates/hub",
+    "crates/hub-telemetry",
     "crates/client-core",
+    "crates/client-telemetry",
     "crates/test-worker",
     "crates/test-hub",
     "crates/local-hub",
-    "crates/telemetry",
+    "crates/telemetry-sdk",
     "apps/daemon",
     "apps/worker",
     "apps/cli",
@@ -135,11 +137,13 @@ default-members = [
     "crates/tool-sign-in",
     "crates/tool-server-http",
     "crates/hub",
+    "crates/hub-telemetry",
     "crates/client-core",
+    "crates/client-telemetry",
     "crates/test-worker",
     "crates/test-hub",
     "crates/local-hub",
-    "crates/telemetry",
+    "crates/telemetry-sdk",
     "apps/daemon",
     "apps/worker",
     "apps/cli",
@@ -236,14 +240,16 @@ github = { path = "crates/github" }
 tool-sign-in = { path = "crates/tool-sign-in" }
 tool-server-http = { path = "crates/tool-server-http" }
 hub = { path = "crates/hub" }
+hub-telemetry = { path = "crates/hub-telemetry" }
 daemon = { path = "apps/daemon" }
 worker-app = { path = "apps/worker" }
 worker-binary = { package = "worker-app", path = "apps/worker", artifact = "bin" }
 client-core = { path = "crates/client-core" }
+client-telemetry = { path = "crates/client-telemetry" }
 test-worker = { path = "crates/test-worker" }
 test-hub = { path = "crates/test-hub" }
 local-hub = { path = "crates/local-hub" }
-telemetry = { path = "crates/telemetry" }
+telemetry-sdk = { path = "crates/telemetry-sdk" }
 hint-words = { path = "crates/hint-words" }
 kept-recordings = { path = "crates/kept-recordings" }
 client-transcript = { path = "crates/client-transcript" }
@@ -420,8 +426,8 @@ object_store = { version = "0.14.3", default-features = false, features = ["aws"
 octocrab = { version = "0.54.9", default-features = false, features = ["default-client", "rustls", "rustls-aws-lc-rs"] }
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
-# Only the OTLP messages and their JSON encoding. No transport or async runtime.
-opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "trace", "metrics", "with-serde"] }
+# Only the OTLP protobuf messages. No transport or async runtime.
+opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "trace", "metrics"] }
 # Loads ONNX Runtime's library at run time, from where it's given, so nothing downloads while building. `api-24` is
 # the oldest ONNX Runtime it takes, which is what tools/onnxruntime-fetch.sh pins.
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-24"] }

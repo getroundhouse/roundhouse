@@ -193,7 +193,7 @@ fn emptied(dir: &Path) -> io::Result<()> {
 }
 
 fn stderr(log: &Path) -> Result<Option<File>, StartError> {
-    telemetry::move_aside_if_long(log);
+    telemetry_sdk::move_aside_if_long(log);
     let opened = File::options().create(true).append(true).open(log);
     Ok(Some(opened.map_err(|source| folder(log.to_path_buf(), source))?))
 }

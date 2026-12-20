@@ -21,46 +21,64 @@ On an iPhone Duo the status bar can run down one side. With the phone closed and
 
 ### When dictation misses words
 
-On a connected development device, copy the files from the app's container. Use the device and bundle identifiers from [Running it on a phone](#running-it-on-a-phone). Access depends on the app's signing and the Mac's pairing with the device.
+Use the hub the phone showed when the recording started. Open its [telemetry database](../../docs/guide/reference/where-data-is-kept.md) with DuckDB after stopping the hub. Find the recording by time in `client_logs`.
 
-```sh
-mkdir -p .context/research/dictation
-for file in app.log traces.jsonl metrics.jsonl; do
-    xcrun devicectl device copy from --device "$DEVICE" --domain-type appDataContainer \
-        --domain-identifier "$BUNDLE_ID" --source "Library/Application Support/$file" \
-        --destination .context/research/dictation/
-done
+```sql
+SELECT device, producer, to_timestamp(observed_ns / 1e9) AS started,
+       hex(trace_id) AS trace, attributes
+FROM client_logs
+WHERE event_name = 'dictation.started'
+ORDER BY observed_ns DESC LIMIT 10;
 ```
 
-Find `dictation.started` by time in `app.log`. Follow its `trace_id` through the log and the matching `traceId` in `traces.jsonl`. Each line there is an OTLP JSON request. Compare the span times with `dictation.progress` every two seconds and at the end. Even when a span never ends, the progress events can show where work stopped.
+Follow the same device, producer and trace ID in `client_logs` and `client_spans`. Compare the span times with `dictation.progress` every two seconds and at the end. Even when a span never ends, the progress events can show where work stopped. Order by observation time. The phone may have delivered the recording later.
+
+Look for `dictation.stalled` to see which stage stopped advancing. The hub can keep the warning and progress logs for a week even when the trace expires after a day.
 
 | What changes between snapshots | What to check |
 |---|---|
 | `audio_ms` stops increasing | Check microphone events, `audio_age_ms`, route changes and whether the app went into the background |
 | Audio keeps coming but `peak_percent` stays near zero | The microphone is delivering quiet buffers. The peak is the highest meter level since the last snapshot |
-| `backlog_ms` grows | Compare `processed_ms` and `decoded_through_ms` with the audio received. Check inference times in `metrics.jsonl` for that interval |
+| `backlog_ms` grows | Compare `processed_ms` and `decoded_through_ms` with the audio received. Check `dictation.inference.duration` in `client_metrics` for that interval |
 | Decoding advances but `previews` stays flat | Check for final sentences and empty results. Silence can also leave the preview unchanged |
 | `updates` rises faster than `received` | The field is behind. It can skip older previews, so `applied` can trail `received` even after it catches up. `inserted` counts final insertions |
 
-The metrics describe the process by time. The log and traces identify individual recordings. Each file can also have a previous copy ending in `.1`. Keep the files private and remove local copies after investigating.
+Metrics describe a process by time. After an hour, look in `client_metric_summaries`.
+
+#### When diagnostics are missing
+
+Open the recording's hub on the phone to let the queue drain. The app keeps unsent batches for up to a day across launches. If the queue was unavailable when you forgot a hub, pairing with it again before cleanup can deliver older batches.
+
+In `client_batches`, `missed` counts the sequence numbers skipped when the hub received `first_batch` for that device, producer and signal. A late batch can fill a gap. A new launch starts a new sequence, so the hub can miss a discard at the end of a launch. Check the phone’s private log for `telemetry.expired`, `telemetry.evicted`, `telemetry.overflow` or `telemetry.rejected`.
+
+For connection and delivery failures, copy the private log from a connected development device. Use the identifiers from [Running it on a phone](#running-it-on-a-phone). Access depends on signing and the Mac's pairing with the device.
+
+```sh
+mkdir -p .context/research/dictation
+xcrun devicectl device copy from --device "$DEVICE" --domain-type appDataContainer \
+    --domain-identifier "$BUNDLE_ID" --source "Library/Application Support/app.log" \
+    --destination .context/research/dictation/
+```
+
+Look for `app.connection_failed` if the phone never connected. If the app couldn’t read its paired hubs or prepare private storage, it logs `app.telemetry_unavailable` and leaves the queue closed until the next launch. For delivery, look for `telemetry.queue_failed`, `telemetry.stalled` and `telemetry.resumed`. If no recording started, check for `dictation.microphone_denied`. The previous log can be in `app.log.1`. Remove private copies after investigating.
 
 #### Replay what the model heard
 
 The log can show that audio arrived even when dictation returned no words. To check the sound itself, turn on **Settings › Voice › Keep recordings** before trying again. It starts off. Stop, Cancel and a recognition failure all leave the audio the microphone supplied to dictation.
 
-On the phone, `Library/Application Support/recordings/<recording_id>/` matches `dictation.started` in `app.log`. The folder holds `audio.wav` (16 kHz mono floats) and `recording.json`. The JSON gives the build, model revision, language, hints, live and final words and how dictation ended. The parent folder also holds what was sent.
+On the phone, `Library/Application Support/recordings/<recording_id>/` matches the `recording_id` on `dictation.started` in `client_logs`. The folder holds `audio.wav` (16 kHz mono floats) and `recording.json`. The JSON gives the build, model revision, language, hints, live and final words and how dictation ended. The parent folder also holds what was sent.
 
 These files can contain private speech, typed text and chat history. With the person's permission, copy the relevant recording folder into a private directory on the Mac. Pass that parent directory to the replay tool. [Replay the recordings](../../docs/reference/commands.md) with `speech-eval kept hear` and compare the results with `kept compare`. Remove the copies when done. The app excludes recordings from iCloud backups. Turning the setting off leaves earlier recordings on the phone until you choose **Delete recordings**.
 
 #### When dictation takes a while to become available
 
-`dictation.model.time_to_ready` in `metrics.jsonl` measures the wait in milliseconds until dictation is ready. The clock starts when the app sets up dictation at launch or returns to the foreground. Leaving the app discards the wait. Only a successful preparation while the app is visible contributes a sample.
+`dictation.model.time_to_ready` in `client_metrics` measures the wait in milliseconds until dictation is ready. The clock starts when the app sets up dictation at launch or returns to the foreground. Leaving the app discards the wait. Only a successful preparation while the app is visible contributes a sample.
 
 If someone turns dictation on later, retries manually or waits for Wi-Fi, the clock starts when preparation begins. It includes any download and automatic retry.
 
-Each `dictation.model.load` span in `traces.jsonl` covers the load and its automatic retry, if any. The span can include time iOS suspended the app. To compare uninterrupted loads, look for `dictation.started_in_front` set to true and no `app.visibility_changed` events. Each event's `in_front` says which way the app moved.
+Each `dictation.model.load` span in `client_spans` covers the load and its automatic retry, if any. The span can include time iOS suspended the app. To compare uninterrupted loads, look for `dictation.started_in_front` set to true and no `app.visibility_changed` events in `client_span_events`. Each event's `in_front` says which way the app moved.
 
-Check `dictation.model_load_retried` in `app.log` for the first failure and `dictation.unready` for a failure the app showed. The retry log carries the load's trace and span IDs.
+Check `dictation.model_load_retried` in `client_logs` for the first failure and `dictation.unready` for a failure the app showed. The retry log carries the load's trace and span IDs.
 
 #### Checking iOS audio
 

@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-telemetry.workspace = true
+telemetry-sdk.workspace = true
 protocol.workspace = true
 release-guard.workspace = true
 

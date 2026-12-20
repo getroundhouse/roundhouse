@@ -63,6 +63,7 @@ impl MobileApp {
     /// Shows the hub's workspaces. One followed since the app started is still connected, so it shows at once.
     fn show_hub(&mut self, key: &HubKey, window: &mut Window, cx: &mut Context<Self>) {
         let Some(hub) = self.hubs.show(key).cloned() else { return };
+        crate::diagnostics::show(key, cx);
         self.error = self.vault.save(&self.hubs).err().map(|e| format!("Couldn't keep which hub shows: {e}").into());
         self.cancel_search(window, cx);
         self.open = Open::default();
@@ -88,6 +89,7 @@ impl MobileApp {
         }
         self.left_on(None);
         self.hubs = hubs;
+        crate::diagnostics::paired(&self.hubs, cx);
         let deletion = self.pairings.forget(&key);
         self.followed.remove(&key);
         let vault = self.vault.clone();

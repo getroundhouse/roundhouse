@@ -93,7 +93,7 @@ impl Hub {
         names.extend(config.extra_providers.iter().map(|(provider, _)| provider.name()));
         store.register_providers(&names)?;
         let hub = Arc::new(Self::from_parts(HubParts {
-            metrics: crate::store::metrics::Metrics::default(),
+            telemetry: hub_telemetry::Store::default(),
             build: config.build,
             logins: Arc::new(Logins::in_memory(Arc::clone(&store), account_secrets)),
             github_logins,

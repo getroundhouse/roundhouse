@@ -17,7 +17,7 @@ In it:
 | | |
 |---|---|
 | `hub.db` | Machine providers, projects, workspaces, chats and their history, and each workspace's pull request |
-| `telemetry/telemetry.duckdb` | [Agent memory readings](../guides/chat-diagnostics.md) from this hub’s workers, with process and run identifiers and times. The hub keeps readings even when it can’t match a run to a chat. It keeps individual readings for a day and minute summaries for up to 30 days. Older readings can go sooner if the store fills up. |
+| `telemetry/telemetry.duckdb` | [Agent memory readings](../guides/chat-diagnostics.md) from this hub’s workers, with process and run identifiers and times. The hub keeps readings for a day even when it can’t match a run to a chat. It also keeps [phone diagnostics](#on-an-iphone-or-ipad). Minute summaries last up to 30 days. Older readings can go sooner if the store fills up. |
 | `backups/` | Copies of the database from before each migration |
 | `github-cache.db` | What the hub last read from GitHub, such as each workspace's pull request, the issues and pull requests chats link to, whether the project’s GitHub account can push to each repository, each GitHub account's username and the name and email its commits are by, and what GitHub calls each GitHub App and where it's installed, how many lines each workspace has added and removed, and its branches, as git last said, who each agent's account found on a machine is, its email, plan and login, what's left of each account's limits, the models each ChatGPT plan offers and the models Codex’s CLI offers on each provider, how full each chat's context is, what its prompt cache holds and which MCP servers its running agent has, including their icons and tools, as agents last said, and what each open wait last read of its pull requests, so it has them as it starts. The hub empties each part of it whose form an update changes, and deleting it while the hub isn't running loses only what's said again: a GitHub account's username is asked of GitHub again within a minute, a workspace's branches are said again once its worker next runs, an account's email and plan show again once an agent next launches under its login, its limits once an agent under it next says them, a chat's context ring and its cache's clock once its agent next works, its MCP servers as its agent's next turn starts, and why a wait's last read failed once it's read again |
 | `attachments/` | The files prompts carried, or will carry once an agent's start is set up, and the images and videos replies point to, as they were when each reply came |
@@ -60,12 +60,18 @@ The app keeps its own files in its Application Support folder, which only it can
 | `hubs.json` | Each paired hub's name, public key and relay, and which hub the app shows |
 | `preferences.json` | The workspace it was left on in each hub, so it opens there again |
 | `settings.json` | What's chosen in its Settings, such as Dictation and its language |
-| `app.log` | The app's log. If it exceeds 10 MiB, the next launch keeps it as `app.log.1` and starts a new one |
-| `traces.jsonl` and `metrics.jsonl` | Timings and measurements to diagnose dictation problems. Each file starts over after 10 MiB and keeps one previous copy with `.1` added to its name |
+| `app.log` | Startup, connections, problems sending diagnostics and serious faults. If the log exceeds 10 MiB, the next launch keeps it as `app.log.1` and starts a new one |
+| `telemetry/` | Diagnostics waiting to reach paired hubs. The app retries across launches for up to a day. It keeps up to 10 MiB of log entries, 5 MiB of measurements and 5 MiB of traces. Older entries go first |
 | `recordings/` | Once you turn on [Keep recordings](../guides/dictate-a-prompt.md#dictate-on-an-iphone-or-ipad), dictation audio (about 4 MB a minute), the live and final text, the hint words and their sources, and what you sent from the composer. These stay out of iCloud backups. **Delete recordings** in Settings removes them |
 | `dictation/` | Dictation's model, 0.6 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
 
-The Keychain holds the phone's identity key and a separate discovery key for each enrolled hub. Forgetting a hub removes its discovery key. The log and measurements stay on the device, outside iCloud backups. Dictation diagnostics include microphone levels and counts of text updates. They leave out audio, dictated words and the words used as hints.
+The Keychain holds the phone's identity key and a separate discovery key for each enrolled hub. Forgetting a hub removes its discovery key. The app excludes its private log and pending diagnostics from iCloud backups.
+
+When you forget a hub, the app tries to delete diagnostics waiting for it. If you pair with the same hub again before the app can delete them, it can receive those older diagnostics.
+
+Dictation diagnostics go to the hub you were using when you started recording. Switching hubs leaves that destination unchanged. Each paired hub gets device events such as app startup and how long the model took to load.
+
+The hub keeps detailed measurements for an hour, then one-second summaries for a day and minute summaries for up to 30 days. It keeps routine traces and debug logs for a day. Other logs and slow or failed traces can last a week. Size limits can shorten these times.
 
 ## Worktrees
 
@@ -91,6 +97,8 @@ A hub started from a terminal also reads these environment variables. Changing t
 | `ROUNDHOUSE_WORKSPACES` | The default worktree directory. Its parent is Local’s default storage folder. |
 
 ## What leaves your machine
+
+- **[Phone diagnostics](#on-an-iphone-or-ipad)** go to paired hubs. They include the device key, recording identifiers, microphone levels, timings and counts of text updates. They leave out audio, dictated words and hint words.
 
 - **Temporary names and a port on the local network** let paired devices [find a nearby hub](../guides/reach-a-nearby-hub.md).
 

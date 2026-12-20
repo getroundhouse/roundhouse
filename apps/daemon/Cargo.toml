@@ -16,7 +16,7 @@ agents-managed.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 hub.workspace = true
-telemetry.workspace = true
+telemetry-sdk.workspace = true
 process = { workspace = true, features = ["runtime"] }
 protocol.workspace = true
 release-guard.workspace = true

@@ -25,7 +25,7 @@ mod tests {
     use protocol::capability::settings::Settings;
     use protocol::client::v7::ClientToHub;
     use protocol::model::AgentKind;
-    use telemetry::testing::Logs;
+    use telemetry_sdk::testing::Logs;
 
     use super::*;
     use crate::hub::tests::hub_with_worktree;

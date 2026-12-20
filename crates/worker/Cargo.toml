@@ -39,7 +39,7 @@ same-file.workspace = true
 toml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-telemetry.workspace = true
+telemetry-sdk.workspace = true
 tempfile.workspace = true
 terminal-state.workspace = true
 thiserror.workspace = true
@@ -64,7 +64,7 @@ session-starter = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["test-util"] }
 # A stand-in for a tool server, and a lookup of names made up.
 tool-server-http = { workspace = true, features = ["testing"] }
-telemetry = { workspace = true, features = ["testing"] }
+telemetry-sdk = { workspace = true, features = ["testing"] }
 waiting.workspace = true
 
 [lints]

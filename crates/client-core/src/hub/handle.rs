@@ -140,7 +140,8 @@ impl Hub {
         connection.filter(|_| current == round)
     }
 
-    pub(crate) fn connection_round(&self) -> (Round, Option<Connection>) {
+    /// Read the round and its ready connection together, even during a reconnect.
+    pub fn connection_round(&self) -> (Round, Option<Connection>) {
         let (round, connection) = self.kept.connection_round();
         (Round(round), connection)
     }
@@ -224,7 +225,7 @@ impl Hub {
     }
 
     /// Hears each time a new connection catches up, while it's held.
-    pub(crate) fn rounds(&self) -> flume::Receiver<()> {
+    pub fn rounds(&self) -> flume::Receiver<()> {
         self.kept.rounds()
     }
 

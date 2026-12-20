@@ -18,12 +18,13 @@ path = "src/lib.rs"
 testing = ["client-core/testing", "client-ui/testing", "client-transcript/testing", "dictation/testing", "dictation-ui/testing"]
 
 [dependencies]
-telemetry = { workspace = true, features = ["local-export"] }
+telemetry-sdk = { workspace = true, features = ["hub-export"] }
 tracing.workspace = true
 anyhow.workspace = true
 protocol.workspace = true
 release-guard.workspace = true
 client-core.workspace = true
+client-telemetry.workspace = true
 client-dial.workspace = true
 client-endpoint.workspace = true
 # The phone's key in the Keychain.
@@ -51,7 +52,10 @@ objc2-ui-kit.workspace = true
 block2.workspace = true
 
 [dev-dependencies]
-telemetry = { workspace = true, features = ["testing"] }
+client-telemetry = { workspace = true, features = ["testing"] }
+duckdb.workspace = true
+rusqlite.workspace = true
+telemetry-sdk = { workspace = true, features = ["testing"] }
 kept-recordings.workspace = true
 agents.workspace = true
 daemon-for-tests = { workspace = true, features = ["testing"] }
