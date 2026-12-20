@@ -67,7 +67,7 @@ impl LocalProvider {
     }
 }
 
-/// What `roundhoused end-worker` runs on any provider's machine, so ending a worker's processes has one home.
+/// What the worker's `end-worker` command runs on any provider's machine, so ending a worker's processes has one home.
 pub async fn end_worker_in(dir: &Path, now: bool) {
     end_in(dir, if now { Duration::ZERO } else { ORPHAN_GRACE }).await;
 }

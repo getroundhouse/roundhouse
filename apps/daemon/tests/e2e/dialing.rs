@@ -15,7 +15,7 @@ use crate::support::TIMEOUT;
 
 /// Give the worker a separate process group as a provider does, so ending it ends what it started too.
 pub(crate) fn worker_command(dir: &Path, ticket: &WorkerTicket) -> Command {
-    let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(crate::support::daemon());
+    let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(crate::support::test_worker());
     process::own_group(&mut command);
     command
         .args(["worker", "--ticket", ticket.as_str(), "--log"])
@@ -343,7 +343,7 @@ async fn start_detached(
 
 fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::Child {
     tokio::process::Command::from(
-        WholeEnvironment::for_a_test(&dir.join("home")).command(env!("CARGO_BIN_EXE_roundhoused")),
+        WholeEnvironment::for_a_test(&dir.join("home")).command(env!("CARGO_BIN_FILE_WORKER_BINARY_roundhouse-worker")),
     )
     .args(["worker", "--ticket", ticket_arg, "--port", &port.to_string(), "--advertise"])
     .arg(format!("127.0.0.1:{port}"))
@@ -382,7 +382,7 @@ fn end_worker_ends_the_worker_serving_its_state_directory() {
     let _admitted = runtime.block_on(async { tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap() });
 
     let ended = WholeEnvironment::for_a_test(&dir.path().join("home"))
-        .command(env!("CARGO_BIN_EXE_roundhoused"))
+        .command(env!("CARGO_BIN_FILE_WORKER_BINARY_roundhouse-worker"))
         .args(["end-worker", "--now", "--state-dir"])
         .arg(dir.path().join("instance"))
         .output()

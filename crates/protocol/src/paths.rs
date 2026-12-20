@@ -20,8 +20,17 @@ pub const ENV_LOG: &str = "ROUNDHOUSE_LOG";
 
 pub const DAEMON_NAME: &str = "roundhoused";
 
-/// What each build's copy of the hub is called, and so what a stamped build's hub and its workers are called wherever a
-/// process is named for its file.
+pub const WORKER_NAME: &str = "roundhouse-worker";
+
+pub fn worker_file() -> String {
+    program_file(WORKER_NAME)
+}
+
+pub fn worker_version_line(version: &str) -> String {
+    format!("{WORKER_NAME} {version}")
+}
+
+/// What each build's copy of the hub is called.
 pub(crate) const HUB_COPY_NAME: &str = "Roundhouse Hub";
 
 pub const LOGINS_DIR: &str = "logins";

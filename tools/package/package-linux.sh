@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packages the binaries `tools/build.sh --package` built on Linux as Roundhouse's AppImage and update package, with
-# Velopack's `vpk`, and the hub's archive. The AppImage holds ONNX Runtime beside the app, from
+# Velopack's `vpk`, and separate hub and worker archives. The AppImage holds ONNX Runtime beside the app, from
 # `tools/onnxruntime-fetch.sh`. Runs on Linux, and needs `curl`, `jq`, `unzip`, `readelf`, the .NET SDK for `vpk`
 # and Ubuntu's `squashfs-tools`. It also makes an archive of each provider
 # `tools/build.sh --providers` built, which needs only `jq` and `readelf`.
@@ -120,9 +120,11 @@ package() {
     --icon "$ICON" --categories Development --outputDir "$out/releases"
   check "$out/releases"
   hub_archive "$staging/bins" "$out/releases/$(hub_archive_name "$CHANNEL")"
+  worker_archive "$staging/bins" "$staging" "$out/releases/$(worker_archive_name "$CHANNEL")"
   echo "Packaged $VERSION for Linux on $ARCH, build $BUILD:"
   echo "  $out/releases/$PACK_ID-$CHANNEL.AppImage"
   echo "  $out/releases/$(hub_archive_name "$CHANNEL")"
+  echo "  $out/releases/$(worker_archive_name "$CHANNEL")"
 }
 
 # The archive of each provider in `built`, once it's this build and runs where the release does.
@@ -138,7 +140,7 @@ package_providers() {
   echo "Packaged $VERSION's providers for Linux on $ARCH, build $BUILD:"
   for name in $names; do
     stage_program "$built" "roundhouse-$name" "$provider_staging"
-    provider_archive "$provider_staging/roundhouse-$name" "$out/releases/$(provider_archive_name "$CHANNEL" "$name")"
+    program_archive "$provider_staging/roundhouse-$name" "$out/releases/$(provider_archive_name "$CHANNEL" "$name")"
     echo "  $out/releases/$(provider_archive_name "$CHANNEL" "$name")"
   done
   # What the providers said of themselves, which `roundhouse-publish` lists them by, beside their archives.

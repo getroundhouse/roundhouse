@@ -206,6 +206,7 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
         // Ahead of the person's `gh`. A test that has `gh` answer, as `support::gh` does, puts its own ahead of this
         // one.
         .put_first_on_path(process::testing::logged_out_gh())
+        .set(protocol::testing::ENV_TEST_WORKER, stand_ins::test_worker())
         .set(protocol::paths::ENV_HOME, dir.join("home"))
         .set(protocol::paths::ENV_WORKSPACES, dir.join("workspaces"))
         // The worker's credential steps too, since a hub that times out after hello can only say that no reply came.

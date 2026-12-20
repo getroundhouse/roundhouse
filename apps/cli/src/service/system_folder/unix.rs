@@ -142,7 +142,10 @@ fn copy_build(daemon: &DaemonFiles, cli: &Path, to: &Path) -> io::Result<()> {
     std::fs::create_dir(to)?;
     let copy = daemon.in_service_build(to);
     match daemon {
-        DaemonFiles::Program(file) => process::copy_program(file, copy.whole())?,
+        DaemonFiles::Program(file) => {
+            process::copy_program(file, copy.whole())?;
+            process::copy_program(&daemon.worker(), &copy.worker())?;
+        }
         DaemonFiles::Bundle(folder) => process::copy_folder(folder, copy.whole())?,
     }
     process::copy_program(cli, &to.join(cli_file()))
@@ -184,6 +187,7 @@ mod tests {
             let copy = daemon.in_service_build(&system.builds.join("0.1.9-7"));
             assert_eq!(std::fs::read_to_string(staged.cli()).unwrap(), "first", "{shipped:?}");
             assert_eq!(std::fs::read_to_string(copy.program()).unwrap(), "first", "{shipped:?}");
+            assert_eq!(std::fs::read_to_string(copy.worker()).unwrap(), "first worker", "{shipped:?}");
             assert_eq!(files_under(copy.whole()), files_under(daemon.whole()), "{shipped:?}");
             assert_eq!(names_in(&system.builds), ["0.1.9-7"], "{shipped:?}");
             assert!(!system.command.exists(), "{shipped:?}");
@@ -311,6 +315,7 @@ mod tests {
         }
         assert_eq!(mode(&staged.cli()), 0o755);
         assert_eq!(mode(&copy.program()), 0o755);
+        assert_eq!(mode(&copy.worker()), 0o755);
         for file in files_under(copy.whole()) {
             let file = copy.whole().join(file);
             assert_eq!(mode(&file) & 0o444, 0o444, "{}", file.display());

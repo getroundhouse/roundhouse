@@ -22,7 +22,7 @@ use protocol::worker::{
 };
 use worker_endpoint::WorkerEndpoint;
 
-/// Let the daemon detach the worker as usual. Only the worker itself takes the ticket.
+/// Let the worker detach as usual. Only the worker itself takes the ticket.
 pub(super) fn run_if_asked() -> anyhow::Result<bool> {
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(OsStr::new("worker")) {

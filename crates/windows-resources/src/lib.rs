@@ -12,5 +12,5 @@ mod version_info;
 
 pub use embed::{EmbedError, embed};
 pub use icon::NotAnIcon;
-pub use program::{COMMAND_LINE, DESKTOP, HUB, Program};
+pub use program::{COMMAND_LINE, DESKTOP, HUB, Program, WORKER};
 pub use res::Unwritable;

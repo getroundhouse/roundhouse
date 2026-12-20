@@ -38,8 +38,7 @@ const STARTS_OR_STOPS_WITHIN: Duration = Duration::from_mins(2);
 /// provider protocol's own limit.
 const SET_UP_WITHIN: Duration = Duration::from_mins(10);
 
-/// A hub's archive is about 30 MB, which this allows at a megabit a second, and it leaves the rest of a start most of
-/// what the hub gives a request.
+/// Allows a 30 MB worker download at a megabit a second and leaves most of the request for setup.
 const FETCHED_WITHIN: Duration = Duration::from_mins(5);
 
 /// How much longer than the fetch its script has, to check and unpack what came.

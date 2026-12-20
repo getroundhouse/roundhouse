@@ -364,7 +364,8 @@ fn a_local_worker_an_earlier_build_left_listening_is_reached_by_the_next_hub() {
     wait_until("the hub's worker to stop", || !worker.is_running());
     let logged_before = std::fs::metadata(daemon.hub_log()).unwrap().len();
 
-    let listening = crate::attaching::start_listening(crate::support::daemon(), &daemon.path("workspaces"), &instance);
+    let listening =
+        crate::attaching::start_listening(crate::support::test_worker(), &daemon.path("workspaces"), &instance);
     daemon.start_hub();
 
     let logged = || {

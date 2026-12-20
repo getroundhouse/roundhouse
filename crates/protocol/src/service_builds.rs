@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::StampedBuild;
 use crate::hub_copies::DaemonFiles;
-use crate::paths::{Paths, daemon_file, program_file};
+use crate::paths::{Paths, daemon_file, program_file, worker_file};
 
 /// Where an update unpacks the next build. No build is named this, and it goes once the update is done, or as the next
 /// hub starts after one cut short.
@@ -18,8 +18,8 @@ pub fn cli_file() -> String {
 
 /// Each path a program of a service's build can have, from the build's directory. The daemon's come first, since
 /// processes run from the daemon, and its build's command line stays for as long as they do.
-pub fn service_programs() -> [PathBuf; 3] {
-    [DaemonFiles::bundle_in(Path::new("")).program(), daemon_file().into(), cli_file().into()]
+pub fn service_programs() -> [PathBuf; 4] {
+    [DaemonFiles::bundle_in(Path::new("")).program(), daemon_file().into(), worker_file().into(), cli_file().into()]
 }
 
 impl DaemonFiles {
@@ -88,6 +88,6 @@ mod tests {
         assert_eq!(bundle, DaemonFiles::bundle_in(&build));
         assert_eq!(plain, DaemonFiles::Program(build.join(daemon_file())));
         let programs = service_programs().map(|program| build.join(program));
-        assert_eq!(programs, [bundle.program(), plain.program(), build.join(cli_file())]);
+        assert_eq!(programs, [bundle.program(), plain.program(), plain.worker(), build.join(cli_file())]);
     }
 }

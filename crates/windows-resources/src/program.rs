@@ -18,6 +18,7 @@ pub struct Program {
 pub const DESKTOP: Program = Program { name: "roundhouse-desktop", description: PRODUCT };
 /// Named as the hub's program is on a Mac, `Roundhouse Hub.app`.
 pub const HUB: Program = Program { name: "roundhoused", description: "Roundhouse Hub" };
+pub const WORKER: Program = Program { name: "roundhouse-worker", description: "Roundhouse Worker" };
 pub const COMMAND_LINE: Program = Program { name: "roundhouse", description: "Roundhouse command line" };
 
 /// The `.res` that `rc.exe` compiles from `LANGUAGE 0, 0`, then `1 ICON` for `icon` if there's one, then

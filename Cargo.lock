@@ -3256,7 +3256,6 @@ dependencies = [
  "client-core",
  "client-endpoint",
  "computer",
- "computer-helper",
  "computer-helper-standin",
  "connection-iroh",
  "connection-rpc",
@@ -3282,11 +3281,11 @@ dependencies = [
  "tempfile",
  "test-hub",
  "tokio",
- "tracing",
  "update-feed",
  "waiting",
  "windows-resources",
  "worker",
+ "worker-app",
  "worker-endpoint",
 ]
 
@@ -3302,6 +3301,7 @@ dependencies = [
  "protocol",
  "tokio",
  "worker",
+ "worker-app",
  "worker-endpoint",
 ]
 
@@ -18787,6 +18787,30 @@ dependencies = [
  "usvg",
  "uuid",
  "waiting",
+ "worker",
+ "worker-endpoint",
+]
+
+[[package]]
+name = "worker-app"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "agents-managed",
+ "anyhow",
+ "clap",
+ "computer",
+ "computer-helper",
+ "connection-iroh",
+ "private-files",
+ "process",
+ "protocol",
+ "providers",
+ "release-guard",
+ "telemetry",
+ "tokio",
+ "tracing",
+ "windows-resources",
  "worker",
  "worker-endpoint",
 ]

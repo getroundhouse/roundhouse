@@ -50,9 +50,12 @@ pub(super) fn hub(channel: &Channel, says: &str) -> Vec<u8> {
         "[ -z \"${WAITS:-}\" ] || { : > \"$WAITS\"; exec sleep 30; }\n".to_owned(),
     ]
     .join("\n");
-    let daemon =
-        if channel.name == "macos-arm64" { "Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub" } else { "roundhoused" };
-    archive(&[("roundhouse", &roundhouse), (daemon, "#!/bin/sh\n")])
+    let (daemon, worker) = if channel.name == "macos-arm64" {
+        ("Roundhouse Hub.app/Contents/MacOS/Roundhouse Hub", "Roundhouse Hub.app/Contents/Helpers/Roundhouse Worker")
+    } else {
+        ("roundhoused", "roundhouse-worker")
+    };
+    archive(&[("roundhouse", &roundhouse), (daemon, "#!/bin/sh\n"), (worker, "#!/bin/sh\n")])
 }
 
 /// One run of the release job, whose packaging makes an archive of the hub that unpacks.

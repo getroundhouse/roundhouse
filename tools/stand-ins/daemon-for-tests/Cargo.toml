@@ -1,6 +1,6 @@
 [package]
 name = "daemon-for-tests"
-description = "The daemon with a main for tests."
+description = "Hub and worker entry points for tests."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -9,6 +9,11 @@ license.workspace = true
 [[bin]]
 name = "daemon_for_tests"
 path = "src/bin/daemon_for_tests/main.rs"
+required-features = ["testing"]
+
+[[bin]]
+name = "worker_for_tests"
+path = "src/bin/worker_for_tests/main.rs"
 required-features = ["testing"]
 
 [[bin]]
@@ -23,7 +28,7 @@ testing = [
     "dep:anyhow",
     "dep:connection-iroh",
     "dep:daemon",
-    "daemon/testing",
+    "dep:worker-app",
     "dep:hub",
     "hub/testing",
     "dep:process",
@@ -44,6 +49,7 @@ hub = { workspace = true, optional = true }
 process = { workspace = true, optional = true }
 protocol = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
+worker-app = { workspace = true, optional = true }
 worker = { workspace = true, optional = true }
 worker-endpoint = { workspace = true, optional = true }
 

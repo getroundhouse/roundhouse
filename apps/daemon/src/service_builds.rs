@@ -50,7 +50,7 @@ mod tests {
         let cli = dir.join(cli_file());
         File::create(&cli).unwrap();
         let daemon = shipped.install(&cli, &dir).unwrap();
-        for program in [daemon.program(), cli] {
+        for program in [daemon.program(), daemon.worker(), cli] {
             File::options().write(true).open(program).unwrap().set_modified(SystemTime::now() - ago).unwrap();
         }
         daemon
@@ -95,7 +95,7 @@ mod tests {
 
             assert_eq!(left(&paths.service_builds_dir()), ["0.1.7-2", "0.1.7-4", "0.1.7-5", "current"], "{shipped:?}");
             assert_eq!(left(&paths.service_build(&build(2))), whole, "{shipped:?}");
-            assert!(worker.program().exists(), "{shipped:?}");
+            assert!(worker.worker().exists(), "{shipped:?}");
         }
     }
 

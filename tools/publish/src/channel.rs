@@ -76,6 +76,11 @@ impl Channel {
         format!("{PACK_ID}-{}-hub.tar.gz", self.name)
     }
 
+    pub(crate) fn worker_archive(&self, version: &str) -> Option<String> {
+        (self.system == System::Linux && self.hub)
+            .then(|| update_feed::HubRecord { version, channel: self.name }.worker_name())
+    }
+
     /// As `hub_archive_name` in `tools/package/vpk.sh` names the archive of a release's hub.
     pub(crate) fn hub_archive(&self, version: &str) -> String {
         format!("{PACK_ID}-{version}-{}-hub.tar.gz", self.name)

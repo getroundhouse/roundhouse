@@ -85,7 +85,7 @@ pub(crate) const WORKER_BUILD: &str =
 /// Run as root, with [`fetch_worker_env`].
 pub(crate) const FETCH_WORKER: &str = include_str!("fetch-worker.sh");
 
-/// What [`FETCH_WORKER`] reads: where the worker goes, where the hub's archive is, what the archive must hash to, as
+/// What [`FETCH_WORKER`] reads: where the worker goes, where the worker archive is, what the archive must hash to, as
 /// `sha256sum` prints it, and how many seconds the fetch has.
 pub(crate) fn fetch_worker_env(worker: &PublishedWorker, within: Duration) -> Vec<(String, String)> {
     let env = [
@@ -113,15 +113,11 @@ mod tests {
         environment.command(program).args(args).output().unwrap()
     }
 
-    /// A hub's archive as a release packs one, with `worker` as its `roundhoused`, and its SHA-256 as a release's
-    /// record writes one, in capitals.
-    fn hub_archive(environment: &WholeEnvironment, dir: &Path, worker: &str) -> (Vec<u8>, String) {
-        for (name, holds) in [("roundhoused", worker), ("roundhouse", "the command line")] {
-            std::fs::write(dir.join(name), holds).unwrap();
-        }
-        let (archive, dir) = (dir.join("hub.tar.gz"), dir.to_str().unwrap());
-        let packed =
-            ran(environment, "tar", &["-czf", archive.to_str().unwrap(), "-C", dir, "roundhoused", "roundhouse"]);
+    /// The release record writes the SHA-256 in capitals.
+    fn worker_archive(environment: &WholeEnvironment, dir: &Path, worker: &str) -> (Vec<u8>, String) {
+        std::fs::write(dir.join("roundhoused"), worker).unwrap();
+        let (archive, dir) = (dir.join("worker.tar.gz"), dir.to_str().unwrap());
+        let packed = ran(environment, "tar", &["-czf", archive.to_str().unwrap(), "-C", dir, "roundhoused"]);
         assert!(packed.status.success(), "{packed:?}");
         let summed = ran(environment, "sha256sum", &[archive.to_str().unwrap()]);
         let sha256 = String::from_utf8(summed.stdout).unwrap().split(' ').next().unwrap().to_uppercase();
@@ -147,9 +143,9 @@ mod tests {
         for made in [&packed, &place] {
             std::fs::create_dir(made).unwrap();
         }
-        let (archive, sha256) = hub_archive(&environment, &packed, "the hub's worker");
-        let server = serve(vec![("hub.tar.gz".to_owned(), vec![Reply::file(archive)])]).unwrap();
-        let url = format!("{}/hub.tar.gz", server.base);
+        let (archive, sha256) = worker_archive(&environment, &packed, "the hub's worker");
+        let server = serve(vec![("worker.tar.gz".to_owned(), vec![Reply::file(archive)])]).unwrap();
+        let url = format!("{}/worker.tar.gz", server.base);
         let (worker, run_by_a_shell) = (place.join("roundhoused"), place.join("run"));
         let another = Sha256::from([7; 32]).to_string();
         let left = || {
@@ -165,7 +161,7 @@ mod tests {
         assert!(String::from_utf8_lossy(&refused.stderr).contains(&sha256.to_lowercase()), "{refused:?}");
         assert!(left().is_empty(), "nothing of what came is left: {:?}", left());
 
-        let not_fetched = fetch(&environment, &worker, &format!("file://{}/hub.tar.gz", packed.display()), &sha256);
+        let not_fetched = fetch(&environment, &worker, &format!("file://{}/worker.tar.gz", packed.display()), &sha256);
 
         assert!(!not_fetched.status.success(), "{not_fetched:?}");
         assert!(left().is_empty(), "only http and https are fetched: {:?}", left());
@@ -184,6 +180,14 @@ mod tests {
 
         assert!(!refused.status.success(), "{refused:?}");
         assert_eq!(std::fs::read_to_string(&worker).unwrap(), "the hub's worker", "the one there stays");
+        assert_eq!(left(), ["roundhoused"]);
+
+        let (upgrade, checksum) = worker_archive(&environment, &packed, "next worker");
+        let server = serve(vec![("next.tar.gz".to_owned(), vec![Reply::file(upgrade)])]).unwrap();
+        let upgraded = fetch(&environment, &worker, &format!("{}/next.tar.gz", server.base), &checksum);
+
+        assert!(upgraded.status.success(), "{upgraded:?}");
+        assert_eq!(std::fs::read_to_string(&worker).unwrap(), "next worker");
         assert_eq!(left(), ["roundhoused"]);
     }
 

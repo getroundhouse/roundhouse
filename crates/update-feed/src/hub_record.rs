@@ -6,8 +6,7 @@ use serde::Deserialize;
 
 use crate::{Archive, Unsigned, UpdateFeedKey};
 
-/// The channel that publishes the hub whose daemon is the worker for machines of `target`, as
-/// `tools/publish` names it. Only Linux's, since only a Linux hub's archive holds the worker at its top.
+/// The release channel that publishes workers for machines of `target`.
 pub fn hub_channel_for(target: &str) -> Option<&'static str> {
     match target {
         "x86_64-unknown-linux-gnu" => Some("linux-amd64"),
@@ -40,7 +39,16 @@ struct Said {
     #[serde(rename = "Version")]
     version: String,
     #[serde(flatten)]
-    archive: Archive,
+    hub: Archive,
+    #[serde(rename = "Worker")]
+    worker: Option<Archive>,
+}
+
+#[derive(Debug)]
+pub struct Archives {
+    pub hub: Archive,
+    /// Only Linux publishes a worker, and older records cover just the hub.
+    pub worker: Option<Archive>,
 }
 
 impl HubRecord<'_> {
@@ -54,6 +62,10 @@ impl HubRecord<'_> {
         format!("{}.tar.gz", self.stem())
     }
 
+    pub fn worker_name(&self) -> String {
+        format!("Roundhouse-{}-{}-worker.tar.gz", self.version, self.channel)
+    }
+
     fn stem(&self) -> String {
         format!("Roundhouse-{}-{}-hub", self.version, self.channel)
     }
@@ -61,16 +73,21 @@ impl HubRecord<'_> {
     /// What `record` says of the archive, once `signature` is `key`'s of exactly `record`, and it's the record of this
     /// release's archive. A record is signed apart from the name it's published under, so only what it says tells one
     /// release's from another's.
-    pub fn read(&self, record: &[u8], signature: &[u8], key: &UpdateFeedKey) -> Result<Archive, BadRecord> {
+    pub fn read(&self, record: &[u8], signature: &[u8], key: &UpdateFeedKey) -> Result<Archives, BadRecord> {
         key.verify(record, signature)?;
-        let Said { version, archive } = serde_json::from_slice(record)?;
+        let Said { version, hub, worker } = serde_json::from_slice(record)?;
         if version != self.version {
             return Err(BadRecord::AnotherRelease(version));
         }
-        if archive.file_name != self.archive_name() {
-            return Err(BadRecord::AnotherArchive(archive.file_name));
+        if hub.file_name != self.archive_name() {
+            return Err(BadRecord::AnotherArchive(hub.file_name));
         }
-        Ok(archive)
+        if let Some(archive) = &worker
+            && archive.file_name != self.worker_name()
+        {
+            return Err(BadRecord::AnotherArchive(archive.file_name.clone()));
+        }
+        Ok(Archives { hub, worker })
     }
 }
 
@@ -95,7 +112,8 @@ mod tests {
     fn a_record_the_release_workflow_signed_says_what_the_feed_says_of_the_archive() {
         let (record, signature) = published();
 
-        let archive = OF.read(&record, &signature, &fixture::KEY).unwrap();
+        let Archives { hub: archive, worker } = OF.read(&record, &signature, &fixture::KEY).unwrap();
+        assert!(worker.is_none());
 
         let feed: crate::Feed = serde_json::from_slice(fixture::FEED).unwrap();
         assert_eq!(Some(&archive), feed.releases().find(|release| release.version == OF.version).unwrap().hub);

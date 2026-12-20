@@ -39,9 +39,8 @@ pub struct WorkerBinary {
     pub sha256: String,
 }
 
-/// A worker inside the archive of the hub that the hub's release published for `target`. An instance fetches the
-/// archive itself, so its provider needs no way to write a file into it, and the hub needs no copy. For Linux, the
-/// archive is a gzipped tar with the worker, `roundhoused`, at its top.
+/// The instance fetches the archive directly, so the hub needs no copy. Linux providers extract `roundhoused`
+/// from the root of a gzipped tar archive.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PublishedWorker {
     pub target: WorkerTarget,

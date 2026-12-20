@@ -2,7 +2,7 @@ use std::fs::File;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use protocol::paths::{DaemonFiles, cli_file, daemon_file};
+use protocol::paths::{DaemonFiles, cli_file, daemon_file, worker_file};
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum UnpackError {
@@ -22,7 +22,7 @@ pub(super) struct Unpacked {
     pub(super) cli: PathBuf,
 }
 
-/// `into` is made afresh, and holds only the release's two programs and the bundle a daemon ships in, whatever else
+/// `into` is made afresh, and holds only the release's programs and the bundle a daemon ships in, whatever else
 /// the archive has. The daemon is the one that ships beside the command line there, as placing the build takes it.
 pub(super) fn unpack(archive: &Path, into: &Path) -> Result<Unpacked, UnpackError> {
     let _ = std::fs::remove_dir_all(into);
@@ -56,12 +56,16 @@ pub(super) fn unpack(archive: &Path, into: &Path) -> Result<Unpacked, UnpackErro
             return Err(UnpackError::Missing(name));
         }
     }
+    let worker = daemon.worker();
+    if !worker.is_file() {
+        return Err(UnpackError::Missing(worker.strip_prefix(into).unwrap_or(&worker).display().to_string()));
+    }
     Ok(Unpacked { daemon, cli })
 }
 
 /// What the hub takes from the archive, by where an entry is in it.
 enum Held {
-    /// One of the two programs, at the top.
+    /// One of the programs, at the top.
     Program(String),
     /// The daemon's bundle or anything in it, by its path from the top.
     InBundle(PathBuf),
@@ -80,7 +84,7 @@ impl Held {
             }
             return Ok(Some(Self::InBundle(Path::new(top).join(below.iter().collect::<PathBuf>()))));
         }
-        let program = [daemon_file(), cli_file()].into_iter().find(|program| top == program.as_str());
+        let program = [daemon_file(), worker_file(), cli_file()].into_iter().find(|program| top == program.as_str());
         Ok(program.filter(|_| below.is_empty()).map(Self::Program))
     }
 }
@@ -108,7 +112,10 @@ mod tests {
     }
 
     fn programs() -> ReleaseArchive {
-        ReleaseArchive::new().program(&daemon_file(), b"the daemon").program(&cli_file(), b"the command line")
+        ReleaseArchive::new()
+            .program(&daemon_file(), b"the daemon")
+            .program(&worker_file(), b"the worker")
+            .program(&cli_file(), b"the command line")
     }
 
     /// A bundle whose program holds `program`, and where it was made.
@@ -137,6 +144,7 @@ mod tests {
         let (daemon, cli) = (daemon_file(), cli_file());
         let archive = ReleaseArchive::new()
             .program(&format!("./{daemon}"), b"the daemon")
+            .program(&worker_file(), b"the worker")
             .program(&cli, b"the command line")
             .folder(shipped.whole())
             .file("README", b"")
@@ -151,11 +159,13 @@ mod tests {
         let bundle = DaemonFiles::bundle_in(&into);
         let beside = if cfg!(target_os = "macos") { bundle.clone() } else { plain.clone() };
         assert_eq!(unpacked.unwrap(), Unpacked { daemon: beside, cli: into.join(&cli) });
-        let mut held = [bundle_name(), cli.clone(), daemon];
+        let mut held = [bundle_name(), cli.clone(), daemon, worker_file()];
         held.sort();
         assert_eq!(names_in(&into), held);
         assert_eq!(files_under(bundle.whole()), files_under(shipped.whole()));
         assert_eq!(std::fs::read_to_string(bundle.program()).unwrap(), "the bundle's program");
+        assert_eq!(std::fs::read_to_string(bundle.worker()).unwrap(), "the bundle's program");
+        assert_eq!(std::fs::read_to_string(plain.worker()).unwrap(), "the worker");
         assert_eq!(std::fs::read_to_string(plain.program()).unwrap(), "the daemon");
         assert_eq!(std::fs::read_to_string(into.join(cli)).unwrap(), "the command line");
         assert_eq!(names_in(dir.path()), ["archive", "into"]);
@@ -175,6 +185,12 @@ mod tests {
         let only_the_cli = || ReleaseArchive::new().program(&cli_file(), b"");
         let mut refused = vec![
             ("a program that's a link", only_the_cli().link(&daemon_file()), not_a_file),
+            ("a worker that's a link", only_the_cli().link(&worker_file()), not_a_file),
+            (
+                "no worker",
+                only_the_cli().program(&daemon_file(), b""),
+                |e| matches!(e, UnpackError::Missing(name) if *name == worker_file()),
+            ),
             ("a link in the bundle", programs().link(&in_bundle("Contents/MacOS/link")), not_a_file),
             ("a link for the bundle", programs().link(&bundle_name()), not_a_file),
             ("a path out of the bundle", programs().program(&in_bundle("../../outside"), b""), outside),
@@ -182,7 +198,13 @@ mod tests {
             ("no command line", ReleaseArchive::new().program(&daemon_file(), b""), no_cli),
         ];
         // Only a Mac takes its daemon from a bundle.
-        if !cfg!(target_os = "macos") {
+        if cfg!(target_os = "macos") {
+            let bundle = DaemonFiles::bundle_in(Path::new(""));
+            let missing = programs().program(bundle.program().to_str().unwrap(), b"hub");
+            refused.push(("only a plain worker for a bundled hub", missing, |e| {
+                matches!(e, UnpackError::Missing(name) if Path::new(name) == DaemonFiles::bundle_in(Path::new("")).worker())
+            }));
+        } else {
             let (_made_in, shipped) = shipped_bundle(b"the bundle's program");
             refused.push(("only a bundle for a daemon", only_the_cli().folder(shipped.whole()), no_daemon));
         }
@@ -208,9 +230,15 @@ mod tests {
         let into = dir.path().join("into");
         let bundle = DaemonFiles::bundle_in(&into);
         let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        for only_its_user_runs in
-            [&into, &into.join(daemon_file()), &cli, &bundle.whole().join("Contents"), &bundle.program()]
-        {
+        for only_its_user_runs in [
+            &into,
+            &into.join(daemon_file()),
+            &into.join(worker_file()),
+            &cli,
+            &bundle.whole().join("Contents"),
+            &bundle.program(),
+            &bundle.worker(),
+        ] {
             assert_eq!(mode(only_its_user_runs), 0o700, "{}", only_its_user_runs.display());
         }
         assert_eq!(mode(&bundle.whole().join("Contents").join("Info.plist")), 0o600);
@@ -240,9 +268,12 @@ mod tests {
 
         let bundle = unpacked.daemon;
         assert_eq!(files_under(bundle.whole()), files_under(shipped.whole()));
-        let mode = std::fs::metadata(bundle.program()).unwrap().permissions().mode();
-        assert_ne!(mode & 0o100, 0, "its program can't be run: {mode:o}");
-        let verified = Command::new("codesign").args(["--verify", "--strict"]).arg(bundle.whole()).output().unwrap();
+        for program in [bundle.program(), bundle.worker()] {
+            let mode = std::fs::metadata(&program).unwrap().permissions().mode();
+            assert_ne!(mode & 0o100, 0, "{} can't be run: {mode:o}", program.display());
+        }
+        let verified =
+            Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(bundle.whole()).output().unwrap();
         assert!(verified.status.success(), "{}", String::from_utf8_lossy(&verified.stderr));
     }
 }

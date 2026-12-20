@@ -15,6 +15,7 @@ pub(crate) const UPDATES_FROM: &str = "UpdatesFrom";
 /// On a release's full package in the feed, the hub's archive, described as the feed describes a package. The feed's
 /// signature covers it, so a hub can check what it downloads.
 pub(crate) const HUB: &str = "Hub";
+pub(crate) const WORKER: &str = "Worker";
 
 /// A release's version as three numbers, which order as releases do.
 pub(crate) type Order = [u64; 3];
@@ -119,12 +120,13 @@ pub(crate) fn full_of<'a>(assets: &'a [Value], version: &str) -> anyhow::Result<
     Ok(fulls)
 }
 
-/// The files the feed lists for `asset`: its package, and the archive of its hub if it's a full package with one,
-/// each with its `FileName`, `Size` and checksums. A release from before releases published the hub has none.
+/// Older releases may list just the package or the package and hub.
+pub(crate) fn archives_of(asset: &Value) -> impl Iterator<Item = (&str, &Value)> {
+    [HUB, WORKER].into_iter().filter_map(|kind| Some((kind, asset.get(kind)?)))
+}
+
 pub(crate) fn files_of(asset: &Value) -> Vec<&Value> {
-    let mut files = vec![asset];
-    files.extend(asset.get(HUB));
-    files
+    std::iter::once(asset).chain(archives_of(asset).map(|(_, file)| file)).collect()
 }
 
 /// In capitals, as vpk writes a checksum.

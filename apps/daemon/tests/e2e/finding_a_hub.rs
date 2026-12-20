@@ -156,9 +156,12 @@ fn a_hub_started_through_a_link_stays_on_its_version_when_the_link_moves() {
     let (old, new, current) = (daemon.path("old"), daemon.path("new"), daemon.path("current"));
     std::fs::create_dir_all(&old).unwrap();
     std::fs::create_dir_all(&new).unwrap();
-    process::testing::install_program(crate::support::daemon(), &old.join("roundhoused")).unwrap();
+    daemon.env.remove(protocol::testing::ENV_TEST_WORKER);
+    process::testing::Shipped::Program
+        .install_pair(crate::support::daemon(), crate::support::test_worker(), &old)
+        .unwrap();
     std::fs::write(daemon.path("broken"), "#!/bin/sh\nexit 1\n").unwrap();
-    process::testing::install_program(&daemon.path("broken"), &new.join("roundhoused")).unwrap();
+    process::testing::Shipped::Program.install(&daemon.path("broken"), &new).unwrap();
     symlink(&old, &current).unwrap();
     daemon.hub = Some(daemon.command_at(&current.join("roundhoused")).spawn().unwrap().into());
     wait_until("the hub to accept connections", || local_hub::connect_local(&daemon.paths(), "test").is_ok());
@@ -181,7 +184,10 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     daemon.kill_hub();
     let app = daemon.path("app");
     std::fs::create_dir_all(&app).unwrap();
-    process::testing::install_program(crate::support::daemon(), &app.join("roundhoused")).unwrap();
+    daemon.env.remove(protocol::testing::ENV_TEST_WORKER);
+    process::testing::Shipped::Program
+        .install_pair(crate::support::daemon(), crate::support::test_worker(), &app)
+        .unwrap();
     let build = StampedBuild::new(protocol::this_build!().version(), 1).unwrap();
     let mut launcher = daemon.daemon_at(app.join("roundhoused"));
     launcher.build = Some(build);
@@ -199,7 +205,7 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     wait_until("the hub to accept connections", || local_hub::connect_local(&daemon.paths(), "test").is_ok());
     // The update, with a daemon that can run neither a hub nor a worker.
     std::fs::write(daemon.path("broken"), "#!/bin/sh\nexit 1\n").unwrap();
-    process::testing::install_program(&daemon.path("broken"), &app.join("roundhoused")).unwrap();
+    process::testing::Shipped::Program.install(&daemon.path("broken"), &app).unwrap();
     let client = daemon.client();
     let (_, session) = daemon.workspace(&client);
     client.session_prompt(&session.id, "say:still here", None).unwrap();

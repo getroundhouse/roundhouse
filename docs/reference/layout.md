@@ -41,7 +41,7 @@ A map for finding your way before reading code: the parts and what connects them
               provider's workers dial on loopback. The provider stays out of
               the connection between the hub and the worker.
  ┌──────────────────────────────────────────────────────────────────────┐
- │ `roundhoused worker`, one per workspace                              │
+ │ `roundhouse-worker worker`, one per workspace                        │
  │ git and the worktree, setup and archive scripts, files and diffs     │
  │ terminals, and agent adapters, such as `agents::claude`              │
  │ MCP on 127.0.0.1, forwarding `roundhouse` requests to the hub        │
@@ -68,7 +68,7 @@ The [JSON declarations](../../crates/protocol/src/rpc.rs) say which calls can be
 
 One Cargo workspace. Each crate's own doc comment says more.
 
-The worker opens the connection, then serves calls from the hub. `worker-endpoint` handles the first part. The daemon hands the connection to `worker`, which serves the calls through `connection-rpc`. Each endpoint builds without the RPC runtime. The hub and worker build without the client crates except in tests.
+The worker opens the connection, then serves calls from the hub. `worker-endpoint` handles the first part. The worker executable hands the connection to `worker`, which serves the calls through `connection-rpc`. Each endpoint builds without the RPC runtime. The hub and worker build without the client crates except in tests.
 
 ```
 crates/
@@ -119,7 +119,8 @@ crates/
   spec-screens/    Picture comparisons for the app and board galleries, and shared chat fixtures
   headless/        Drawing a view into a picture without opening a window on screen
 apps/
-  daemon/          `roundhoused`, which runs as a hub or a worker
+  daemon/          `roundhoused`, the hub
+  worker/          `roundhouse-worker`, one workspace and its helpers
   cli/             `roundhouse`, the command that installs, updates and stops the hub and pairs devices
   desktop/         `roundhouse-desktop`, the desktop app
   mobile-ios/      `roundhouse-ios`, the iPhone app

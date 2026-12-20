@@ -10,7 +10,7 @@ fi
 
 # Each name runs from its whole path, which can have spaces in it.
 running() {
-  pgrep -f '^/.*/(daemon_for_tests|roundhoused|Roundhouse Hub)( |$)' || true
+  pgrep -f '^/.*/(daemon_for_tests|worker_for_tests|roundhoused|roundhouse-worker|Roundhouse Hub|Roundhouse Worker)( |$)' || true
 }
 
 deadline=$((SECONDS + 30))

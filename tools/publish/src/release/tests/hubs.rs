@@ -46,6 +46,9 @@ fn a_hub_s_archive_is_published_with_a_signed_record_that_names_its_release() {
             assert!(bench.key().verify(&record, &signature).is_ok(), "{version}");
             let mut said = bench.hub_of(version).unwrap();
             said["Version"] = json!(version);
+            if let Some(worker) = bench.full(version)[0].get("Worker") {
+                said["Worker"] = worker.clone();
+            }
             assert_eq!(serde_json::from_slice::<Value>(&record).unwrap(), said, "{version}");
         }
     });
@@ -69,6 +72,12 @@ fn a_hub_s_archive_and_its_record_stay_once_its_release_has_left_the_feed() {
         let read = |name: &str| fs::read(bench.in_bucket(name)).unwrap();
         let (record, signature) = (read(&name), read(&format!("{name}.sig")));
         assert!(bench.key().verify(&record, &signature).is_ok());
+        if let Some(worker) = bench.channel.worker_archive("0.1.1") {
+            let of = update_feed::HubRecord { version: "0.1.1", channel: bench.channel.name };
+            let published = of.read(&record, &signature, &bench.key()).unwrap().worker.unwrap();
+            assert_eq!(published.file_name, worker);
+            assert_eq!(published.sha256, described(&bench.in_bucket(&worker)).unwrap()["SHA256"]);
+        }
         let held = described(&bench.in_bucket(&archive)).unwrap();
         assert_eq!(serde_json::from_slice::<Value>(&record).unwrap().get("SHA256"), held.get("SHA256"));
     });
@@ -123,24 +132,26 @@ fn a_release_after_ones_from_before_hubs_were_published_lists_its_hub_s_archive(
 }
 
 #[test]
-fn a_hub_archive_packaging_didn_t_make_or_that_changed_is_refused() {
+fn an_archive_packaging_didn_t_make_or_that_changed_is_refused() {
     each(|bench| {
         if !bench.channel.hub {
             return;
         }
-        let run = bench.packed("0.1.1");
-        let archive = run.releases().join(bench.hub_name("0.1.1"));
-        fs::remove_file(&archive).unwrap();
+        for name in std::iter::once(bench.hub_name("0.1.1")).chain(bench.channel.worker_archive("0.1.1")) {
+            let run = bench.packed("0.1.1");
+            let archive = run.releases().join(&name);
+            fs::remove_file(&archive).unwrap();
 
-        let unmade = merge(&run, "0.1.1", 10, &floors(SPEAKS, None));
+            let unmade = merge(&run, "0.1.1", 10, &floors(SPEAKS, None));
 
-        refused(unmade, &format!("packaging made no {}", bench.hub_name("0.1.1")));
-        fs::write(&archive, "hub").unwrap();
-        merge(&run, "0.1.1", 10, &floors(SPEAKS, None)).unwrap();
-        bench.sign(&run, "0.1.1");
-        fs::write(&archive, "changed").unwrap();
-        refused(upload(&bench.bucket(), &run, "0.1.1"), "doesn't match the signed feed");
-        assert!(!bench.in_bucket(&bench.feed()).exists());
+            refused(unmade, &format!("packaging made no {name}"));
+            fs::write(&archive, "hub").unwrap();
+            merge(&run, "0.1.1", 10, &floors(SPEAKS, None)).unwrap();
+            bench.sign(&run, "0.1.1");
+            fs::write(&archive, "changed").unwrap();
+            refused(upload(&bench.bucket(), &run, "0.1.1"), "doesn't match the signed feed");
+            assert!(!bench.in_bucket(&bench.feed()).exists());
+        }
     });
 }
 

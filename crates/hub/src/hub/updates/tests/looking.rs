@@ -45,9 +45,10 @@ fn served_published(releases: &[String], published: &[&str]) -> UpdateFeed {
         let record = |version: &&str| {
             let name = format!("Roundhouse-{version}-linux-arm64-hub");
             let sha256 = "AB".repeat(32);
-            let record = format!(
-                r#"{{"Version":"{version}","FileName":"{name}.tar.gz","Size":9,"SHA1":"A","SHA256":"{sha256}"}}"#
-            );
+            let record = serde_json::json!({
+                "Version": version, "FileName": format!("{name}.tar.gz"), "Size": 9, "SHA256": sha256,
+                "Worker": {"FileName": format!("Roundhouse-{version}-linux-arm64-worker.tar.gz"), "Size": 6, "SHA256": sha256}
+            }).to_string();
             let signature = pair.sign(record.as_bytes()).as_ref().to_vec();
             [(format!("{name}.json"), Reply::file(record)), (format!("{name}.json.sig"), Reply::file(signature))]
         };

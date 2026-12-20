@@ -57,6 +57,7 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
         "client-core",
         "local-hub",
         "daemon",
+        "worker-app",
         "cli",
     ];
     for package in non_ui {
@@ -90,14 +91,27 @@ fn check_boundary_layers(graph: &Graph<'_>, violations: &mut Vec<String>) {
             violations.push(format!("client-core depends on {banned}"));
         }
     }
+    check_hub_and_worker(graph, violations);
+}
+
+fn check_hub_and_worker(graph: &Graph<'_>, violations: &mut Vec<String>) {
     let hub = graph.runtime_closure("hub");
     for banned in ["worker", "agents"] {
         if hub.contains(banned) {
             violations.push(format!("hub depends on {banned}"));
         }
     }
-    if graph.runtime_closure("worker").contains("hub") {
-        violations.push("worker depends on hub".into());
+    for (package, banned) in [
+        ("daemon", &["worker", "worker-app"][..]),
+        ("worker-app", &["hub", "daemon", "cli", "duckdb", "libduckdb-sys"]),
+        ("worker", &["hub"]),
+    ] {
+        let closure = graph.runtime_closure(package);
+        for name in banned {
+            if closure.contains(name) {
+                violations.push(format!("{package} depends on {name}"));
+            }
+        }
     }
 }
 

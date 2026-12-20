@@ -20,8 +20,8 @@
 //!     Writes the feed to sign and prints its path: the feed in WORK/base and the packages vpk made for VERSION in
 //!     WORK/releases, checked against their files, with VERSION's full package saying its two floors, from FILE,
 //!     which `tools/build.sh --package` wrote beside the binaries: which versions of the worker protocol its hub
-//!     speaks, and the oldest release it updates from, if it says one. On a channel that publishes the hub as a
-//!     separate archive, it also says which archive that is. It refuses a release that would leave an app on the
+//!     speaks, and the oldest release it updates from, if it says one. It lists the hub archive on Mac and Linux,
+//!     and the sandbox worker archive on Linux. It refuses a release that would leave an app on the
 //!     newest published one no release to step to. It leaves out releases older than the newest COUNT, but for the
 //!     newest of each floor, as its full package, since that's the release an app steps to while it can't take a
 //!     newer one.
@@ -30,16 +30,16 @@
 //!     full package of VERSION the feed in WORK/feed has and the full packages that feed keeps for apps to step to,
 //!     and prints its path. Prints nothing for any other channel.
 //! roundhouse-publish release record --channel CHANNEL --version VERSION --work WORK
-//!     For a channel that publishes the hub as an archive, writes the record of VERSION's archive to sign, from the
+//!     For a channel that publishes the hub as an archive, writes the record of VERSION's archives to sign, from the
 //!     feed in WORK/feed, and prints its path. Prints nothing for any other channel.
 //! roundhouse-publish release upload --channel CHANNEL --store STORE --version VERSION --work WORK
-//!     Uploads the new packages, the hub's archive with its signed record, and what people download, then the signed
+//!     Uploads the new packages, the archives with their signed record, and what people download, then the signed
 //!     feed, reads the feed back, then the older channel's feed, if `bridge` wrote one, and then deletes the packages
-//!     that left the feed. A hub's archive and its record stay.
+//!     that left the feed. The archives and their record stay.
 //! roundhouse-publish release check --channel CHANNEL --url URL --version VERSION --work WORK
-//!     Checks that URL, where apps read the feed, serves the one in WORK/feed, VERSION's full package and hub
-//!     archive, the record of that archive, if this run published one, and the older channel's feed, if this run
-//!     published one, with each full package and hub archive it lists. A host with a cache can take a while to, so
+//!     Checks that URL, where apps read the feed, serves the one in WORK/feed, VERSION's full package and archives,
+//!     the record of those archives, if this run published one, and the older channel's feed, if this run
+//!     published one, with each full package and archive it lists. A host with a cache can take a while to, so
 //!     it tries for a minute.
 //!
 //! roundhouse-publish providers read --channel CHANNEL --store STORE --work WORK

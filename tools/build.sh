@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds the three binaries in release, stamped with the package version. The packaging scripts source this, so they
+# Builds the release binaries, stamped with the package version. The packaging scripts source this, so they
 # build and stamp the same way. Needs `jq`.
 #
 #   tools/build.sh --package DIR        Build this commit, put the binaries and DIR/worker-versions.json in DIR, and
-#                                       print the build. On a Mac, the library that pauses what's playing while
-#                                       dictating goes beside them
+#                                       print the build. On a Mac, the library that pauses playback during dictation
+#                                       goes beside them
 #   tools/build.sh --providers DIR      Build the providers a release publishes, put them and DIR/providers.json in
 #                                       DIR, and print the build. Apart from the binaries, so a release builds both at
 #                                       once
@@ -12,7 +12,7 @@
 #
 # `crates/protocol/src/build.rs` says what the stamp is for.
 
-BINARIES=(roundhouse-desktop roundhoused roundhouse)
+BINARIES=(roundhouse-desktop roundhoused roundhouse-worker roundhouse)
 # The library `/usr/bin/perl` loads to pause what's playing while dictating, which the app looks for beside its binary.
 NOW_PLAYING=libroundhouse_now_playing.dylib
 # The providers a release publishes apart from the hub, by the names they're listed under, where each runs.
@@ -31,15 +31,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # A Mac's release ships the daemon as the program of this bundle, where `protocol::paths::DaemonFiles` looks for it.
 HUB_PROGRAM="Roundhouse Hub"
 HUB_BUNDLE="$HUB_PROGRAM.app"
-
-# The daemon among a build's programs in a directory.
-daemon_in() {
-  if [ -d "$1/$HUB_BUNDLE" ]; then
-    echo "$1/$HUB_BUNDLE/Contents/MacOS/$HUB_PROGRAM"
-  else
-    echo "$1/roundhoused$EXE"
-  fi
-}
+WORKER_PROGRAM="Roundhouse Worker"
 
 version() {
   [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = false ] || {
@@ -77,10 +69,13 @@ target_dir() {
 build_release() {
   local dest=$1 target bin messages out_dir
   : "${BUILD:?stamp comes first}" "${NUMBER:?stamp comes first}"
+  target="$(target_dir)${CARGO_BUILD_TARGET:+/$CARGO_BUILD_TARGET}"
+  # Keep the desktop and hub's features out of the worker that also runs in Linux sandboxes.
+  (cd "$ROOT" && CARGO_RESOLVER_FEATURE_UNIFICATION=selected ROUNDHOUSE_BUILD="$BUILD" ROUNDHOUSE_BUILD_NUMBER="$NUMBER" \
+    cargo build --release --locked -p worker-app --bin roundhouse-worker) >&2
   # Cargo's messages, on stdout, say where each build script put what it made. What it reports goes to stderr.
   messages="$(cd "$ROOT" && CARGO_RESOLVER_FEATURE_UNIFICATION=selected ROUNDHOUSE_BUILD="$BUILD" ROUNDHOUSE_BUILD_NUMBER="$NUMBER" \
     cargo build --release --locked -p desktop -p daemon -p cli --bins --message-format=json-render-diagnostics)"
-  target="$(target_dir)${CARGO_BUILD_TARGET:+/$CARGO_BUILD_TARGET}"
   mkdir -p "$dest"
   for bin in "${BINARIES[@]}"; do
     cp "$target/release/$bin$EXE" "$dest/$bin$EXE"

@@ -104,7 +104,7 @@ jobs:
           cargo test --locked -p daemon --test e2e --
           dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash
           }
-      - run: cargo build --locked -p daemon -p cli --bins
+      - run: cargo build --locked -p daemon -p worker-app -p cli --bins
       - name: Run the CLI and a hub it starts
         timeout-minutes: 5
         run: |

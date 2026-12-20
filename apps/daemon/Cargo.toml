@@ -1,6 +1,6 @@
 [package]
 name = "daemon"
-description = "Runs as a hub or a worker."
+description = "Starts and serves the hub."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -10,39 +10,33 @@ license.workspace = true
 name = "roundhoused"
 path = "src/main.rs"
 
-[features]
-# Only daemon_for_tests can select the incomplete worker profile.
-testing = []
-
 [dependencies]
 agents.workspace = true
 agents-managed.workspace = true
 anyhow.workspace = true
 clap.workspace = true
-connection-iroh.workspace = true
-computer.workspace = true
-computer-helper.workspace = true
 hub.workspace = true
-telemetry = { workspace = true, features = ["hub-export"] }
-private-files.workspace = true
-process.workspace = true
-providers.workspace = true
+telemetry.workspace = true
+process = { workspace = true, features = ["runtime"] }
 protocol.workspace = true
 release-guard.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
-tracing.workspace = true
 update-feed.workspace = true
-worker.workspace = true
-worker-endpoint.workspace = true
 
 [target.'cfg(unix)'.dependencies]
+private-files.workspace = true
 libc.workspace = true
 
 [build-dependencies]
 windows-resources.workspace = true
 
 [dev-dependencies]
+computer.workspace = true
+connection-iroh.workspace = true
+providers.workspace = true
+tokio.workspace = true
+worker-binary.workspace = true
+worker-endpoint.workspace = true
 test-hub.workspace = true
 rrpc.workspace = true
 rrpc-jobs.workspace = true

@@ -27,6 +27,7 @@ pub(crate) fn hub_environment() -> WholeEnvironment {
         // Tests that don't configure Codex or Antigravity shouldn't download managed CLIs from the internet.
         .set(protocol::paths::ENV_CODEX_BIN, scratch.join("no-codex"))
         .set(protocol::paths::ENV_ANTIGRAVITY_BIN, scratch.join("no-antigravity"))
+        .set(protocol::testing::ENV_TEST_WORKER, env!("CARGO_BIN_FILE_DAEMON_FOR_TESTS_worker_for_tests"))
         // So a hub reaches no relay, which keeps a test off the internet.
         .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.

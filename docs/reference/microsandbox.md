@@ -46,7 +46,13 @@ The provider fetches `msb` and `libkrunfw` itself, from microsandbox's release o
 
 An entry can name a program in place of the published provider, with the same `args`, such as one built from a checkout: `"program": "/path/to/roundhouse-microsandbox"`. Nothing updates a program an entry names. One built before its hub can lack what the hub would ask of it, such as keeping base images, and the hub then goes without. So after the hub updates, build the program again from the hub's commit, and restart the hub.
 
-Each sandbox fetches the Linux worker its hub's release published. For a hub built from a checkout, include a matching worker for the hub's processor in the file before import. For example, on Apple silicon, add `"workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhoused"}]`.
+Each sandbox fetches the Linux worker its hub's release published. For Linux AMD64 and ARM64, the signed `Roundhouse-<version>-<channel>-hub.json` record lists a separate `Worker` archive. It stays available after the release leaves the update feed.
+
+The hub checks the signature, version and archive names and sends the provider the worker URL and SHA-256. The sandbox checks the download before replacing `/opt/roundhouse/roundhoused`. The archive contains only the worker and its built-in helpers so sandbox downloads exclude the hub and CLI.
+
+Linux builds the same `roundhouse-worker` for local workspaces and sandboxes. The sandbox archive names it `roundhoused` because providers extract that filename and check that `--version` prints `roundhoused <version>`.
+
+For a hub built from a checkout, include a matching worker for the hub's processor in the file before import. For example, on Apple silicon, add `"workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhouse-worker"}]`.
 
 A worker of another build than the hub's fails the workspace's start, saying which build each is. In the sandbox, the worker's log is `/home/roundhouse/.roundhouse/worker.log`.
 

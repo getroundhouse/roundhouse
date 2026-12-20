@@ -1,7 +1,7 @@
 use std::fs::File;
 
 use process::RunningFrom;
-use protocol::paths::{DaemonFiles, daemon_file};
+use protocol::paths::{DaemonFiles, daemon_file, worker_file};
 
 use super::super::tests::{build, copy_name, files_in, paths_in};
 use super::*;
@@ -11,7 +11,9 @@ const LONG_AGO: Duration = Duration::from_hours(48);
 
 fn copies(paths: &Paths, numbers: &[u64], ago: Duration) {
     for &number in numbers {
-        copy_at(&paths.hub_copy(&build(number)), ago);
+        let copy = DaemonFiles::Program(paths.hub_copy(&build(number)));
+        copy_at(&copy.program(), ago);
+        copy_at(&copy.worker(), ago);
     }
 }
 
@@ -47,6 +49,7 @@ fn a_copy_a_process_runs_from_stays() {
     remove_unused(&paths, &build(3));
 
     assert_eq!(left(&paths), ["abc123-1", "abc123-3"]);
+    assert!(paths.hub_copy(&build(1)).with_file_name(worker_file()).exists());
 }
 
 /// Older builds named their copies for the daemon, not Roundhouse Hub.
@@ -76,6 +79,7 @@ fn a_bundle_goes_whole_unless_a_process_runs_from_the_program_in_it() {
     let bundle = |number| paths.hub_copy_of(&build(number), &DaemonFiles::bundle_in(Path::new("app")));
     for number in [1, 2] {
         copy_at(&bundle(number).program(), LONG_AGO);
+        copy_at(&bundle(number).worker(), LONG_AGO);
         File::create(bundle(number).whole().join("Contents").join("Info.plist")).unwrap();
     }
     let _running = RunningFrom::mark(&bundle(1).program()).unwrap();
@@ -83,12 +87,11 @@ fn a_bundle_goes_whole_unless_a_process_runs_from_the_program_in_it() {
     remove_unused(&paths, &build(3));
 
     assert_eq!(left(&paths), ["abc123-1", "abc123-3"]);
-    assert_eq!(files_in(&bundle(1).whole().join("Contents")), ["Info.plist", "MacOS"]);
+    assert_eq!(files_in(&bundle(1).whole().join("Contents")), ["Helpers", "Info.plist", "MacOS"]);
     assert!(bundle(1).program().exists());
+    assert!(bundle(1).worker().exists());
 }
 
-/// A plain program is copied into a temporary file, and a bundle into a temporary folder, which a client killed while
-/// copying leaves with part of one in it.
 #[test]
 fn a_temporary_copy_goes_once_abandoned_and_one_being_made_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -111,7 +114,7 @@ fn a_temporary_copy_goes_once_abandoned_and_one_being_made_stays() {
 
     remove_unused(&paths, &build(1));
 
-    assert_eq!(files_in(&build_dir), [file_being_made, folder_being_made, copy_name(&paths)]);
+    assert_eq!(files_in(&build_dir), [file_being_made, folder_being_made, copy_name(&paths), worker_file()]);
 }
 
 #[test]

@@ -87,7 +87,7 @@ async fn a_hub_asked_to_update_places_the_release_and_restarts() {
     for &shipped in TAKEN_HERE {
         let dir = tempfile::tempdir().unwrap();
         let placed = dir.path().join("placed");
-        let archive = archive(shipped, "0.1.9", &placed);
+        let archive = archive(shipped, "0.1.9", "0.1.9", &placed);
         let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
 
         start(&hub).await;
@@ -106,7 +106,7 @@ async fn a_hub_asked_to_update_places_the_release_and_restarts() {
 #[tokio::test]
 async fn an_update_restarts_only_once_no_request_is_under_way() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = archive(Shipped::Program, "0.1.9", &dir.path().join("placed"));
+    let archive = archive(Shipped::Program, "0.1.9", "0.1.9", &dir.path().join("placed"));
     let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
     hub.requests.store(1, Ordering::SeqCst);
 
@@ -141,7 +141,7 @@ pub(super) fn updating_itself(on: bool) -> HubSettingsChange {
 async fn an_archive_other_than_the_feeds_is_never_placed() {
     let dir = tempfile::tempdir().unwrap();
     let placed = dir.path().join("placed");
-    let archive = archive(Shipped::Program, "0.1.9", &placed);
+    let archive = archive(Shipped::Program, "0.1.9", "0.1.9", &placed);
     let mut tampered = archive.clone();
     let middle = tampered.len() / 2;
     tampered[middle] ^= 0xff;
@@ -158,18 +158,20 @@ async fn an_archive_other_than_the_feeds_is_never_placed() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn a_release_whose_daemon_is_another_build_is_never_placed() {
+async fn a_release_whose_hub_or_worker_is_another_build_is_never_placed() {
     for &shipped in TAKEN_HERE {
-        let dir = tempfile::tempdir().unwrap();
-        let placed = dir.path().join("placed");
-        let archive = archive(shipped, "0.1.10", &placed);
-        let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
+        for (daemon, worker) in [("0.1.10", "0.1.9"), ("0.1.9", "0.1.10")] {
+            let dir = tempfile::tempdir().unwrap();
+            let placed = dir.path().join("placed");
+            let archive = archive(shipped, daemon, worker, &placed);
+            let (hub, _) = found_update(dir.path(), &archive, Reply::file(archive.clone())).await;
 
-        start(&hub).await;
+            start(&hub).await;
 
-        told(&hub, failed).await;
-        assert!(!placed.exists(), "{shipped:?}");
-        assert!(!hub.restarting(), "{shipped:?}");
+            told(&hub, failed).await;
+            assert!(!placed.exists(), "{shipped:?}");
+            assert!(!hub.restarting(), "{shipped:?}");
+        }
     }
 }
 
@@ -180,7 +182,7 @@ async fn seven_takes_the_latest_offer_and_keeps_the_selected_download_when_the_f
 
     let dir = tempfile::tempdir().unwrap();
     let placed = dir.path().join("placed");
-    let bytes = archive(Shipped::Program, "0.1.9", &placed);
+    let bytes = archive(Shipped::Program, "0.1.9", "0.1.9", &placed);
     let (held, finish) = Reply::file(bytes.clone()).held_after(1);
     let hub = hub_in(dir.path());
     let feed = served_beside(&[release_of("0.1.9", &bytes)], None, vec![(archive_name("0.1.9"), held)]);

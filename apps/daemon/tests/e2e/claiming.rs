@@ -9,7 +9,7 @@ use protocol::worker::{Hello, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerFrame, 
 
 fn worker(dir: &Path) -> Child {
     WholeEnvironment::for_a_test(&dir.join("home"))
-        .command(crate::support::daemon())
+        .command(crate::support::test_worker())
         .args(["worker", "--stdio", "--workspaces-root"])
         .arg(dir.join("workspaces"))
         .arg("--state-dir")

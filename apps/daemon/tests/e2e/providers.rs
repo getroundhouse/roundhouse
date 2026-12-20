@@ -262,7 +262,7 @@ fn a_ticket_a_provider_was_given_admits_no_second_worker() {
         .expect("workspace worker ticket");
 
     let second = process::testing::WholeEnvironment::for_a_test(&daemon.path("second-home"))
-        .command(env!("CARGO_BIN_EXE_roundhoused"))
+        .command(env!("CARGO_BIN_FILE_WORKER_BINARY_roundhouse-worker"))
         .args(["worker", "--ticket", &ticket, "--workspaces-root"])
         .arg(daemon.path("second-workspaces"))
         .arg("--state-dir")

@@ -2,7 +2,7 @@ use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use protocol::paths::{cli_file, daemon_version_line};
+use protocol::paths::{cli_file, daemon_version_line, worker_version_line};
 
 use super::unpacking::{UnpackError, unpack};
 
@@ -14,6 +14,8 @@ pub(super) enum PlaceError {
     Run { program: String, source: io::Error },
     #[error("the release's daemon didn't show it's that release: {0}")]
     Daemon(io::Error),
+    #[error("the release's worker didn't show it's that release: {0}")]
+    Worker(io::Error),
     #[error("the release couldn't place itself: {0}")]
     NotPlaced(String),
 }
@@ -21,6 +23,7 @@ pub(super) enum PlaceError {
 pub(super) fn place(archive: &Path, version: &str, into: &Path) -> Result<(), PlaceError> {
     let release = unpack(archive, into)?;
     process::check_version(&release.daemon.program(), &daemon_version_line(version)).map_err(PlaceError::Daemon)?;
+    process::check_version(&release.daemon.worker(), &worker_version_line(version)).map_err(PlaceError::Worker)?;
     // It finds where to place itself from the environment, which is this hub's, as the service gave it.
     output_of(Command::new(release.cli).args(["hub", "place"]), &cli_file())?;
     Ok(())

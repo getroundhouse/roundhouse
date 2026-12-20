@@ -2,10 +2,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::Context;
+use process::run_to_end;
 use protocol::client::HubStart;
 
 use crate::Config;
-use crate::runtime::run_to_end;
 
 /// `EX_TEMPFAIL`, a failure the service manager starts a hub again after, as it doesn't after a success.
 const RESTARTING: u8 = 75;
@@ -18,7 +18,8 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     // Follows symlinks, so moving an install's `current` link can't change what later workers run.
     let running =
         std::env::current_exe().and_then(std::fs::canonicalize).context("finding this binary to run workers")?;
-    let (worker_exe, _marked) = workers_from(&paths, given.build.stamped(), running);
+    let (worker, _marked) = worker_program(&paths, given.build.stamped(), running);
+    let worker_exe = given.worker.unwrap_or(worker);
     // The user's own home and login shell when whatever started the hub didn't say, as a service manager or a
     // container may not.
     let users = process::home_and_shell();
@@ -52,8 +53,8 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
         path,
         start,
         agents,
-        timers: given.hub_timers,
-        watchers: given.hub_watchers,
+        timers: given.timers,
+        watchers: given.watchers,
         github: given.github,
         browser_builds: given.browser_builds,
         update_feed,
@@ -65,19 +66,19 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     })
 }
 
-/// `build`'s copy, if this runs from [`Paths::fixed_hub`], since the fixed path can have another build by the time a
-/// worker starts, and Windows goes on giving a program the path it was started from after it's moved. The copy is
-/// marked as run from too, since the program marked as this process started can have been another build's. A copy
-/// that's gone is still used, so workers fail to start rather than run another build.
+/// The worker beside `build`'s copy of the hub, if this runs from [`Paths::fixed_hub`], since the fixed path can have
+/// another build by the time a worker starts, and Windows goes on giving a program the path it was started from after
+/// it's moved. The copy is marked as run from too, since the program marked as this process started can have been
+/// another build's. A copy that's gone is still used, so workers fail to start rather than run another build.
 ///
 /// [`Paths::fixed_hub`]: protocol::paths::Paths::fixed_hub
-fn workers_from(
+fn worker_program(
     paths: &protocol::paths::Paths,
     build: Option<protocol::StampedBuild>,
     running: PathBuf,
 ) -> (PathBuf, Option<process::RunningFrom>) {
     let at_fixed = std::fs::canonicalize(paths.fixed_hub()).is_ok_and(|fixed| fixed == running);
-    match build {
+    let (hub, marked) = match build {
         Some(build) if at_fixed => {
             let copy = paths.hub_copy(&build);
             let copy = std::fs::canonicalize(&copy).unwrap_or(copy);
@@ -85,7 +86,8 @@ fn workers_from(
             (copy, marked)
         }
         _ => (running, None),
-    }
+    };
+    (protocol::paths::DaemonFiles::from_program(&hub).worker(), marked)
 }
 
 #[cfg(test)]
@@ -93,7 +95,7 @@ mod tests {
     use std::path::Path;
 
     use protocol::StampedBuild;
-    use protocol::paths::Paths;
+    use protocol::paths::{Paths, worker_file};
 
     use super::*;
 
@@ -124,9 +126,9 @@ mod tests {
         let copy = placed(&paths, &build);
         let running = std::fs::canonicalize(paths.fixed_hub()).unwrap();
 
-        let (workers, marked) = workers_from(&paths, Some(build), running);
+        let (workers, marked) = worker_program(&paths, Some(build), running);
 
-        assert_eq!(workers, copy);
+        assert_eq!(workers, copy.with_file_name(worker_file()));
         assert!(marked.is_some());
     }
 
@@ -142,12 +144,12 @@ mod tests {
         let elsewhere = std::fs::canonicalize(elsewhere).unwrap();
         let unstamped_at_fixed = std::fs::canonicalize(paths.fixed_hub()).unwrap();
 
-        let (stamped, stamped_marked) = workers_from(&paths, Some(build), elsewhere.clone());
-        let (unstamped, unstamped_marked) = workers_from(&paths, None, unstamped_at_fixed.clone());
+        let (stamped, stamped_marked) = worker_program(&paths, Some(build), elsewhere.clone());
+        let (unstamped, unstamped_marked) = worker_program(&paths, None, unstamped_at_fixed.clone());
 
-        assert_eq!(stamped, elsewhere);
+        assert_eq!(stamped, elsewhere.with_file_name(worker_file()));
         assert!(stamped_marked.is_none());
-        assert_eq!(unstamped, unstamped_at_fixed);
+        assert_eq!(unstamped, unstamped_at_fixed.with_file_name(worker_file()));
         assert!(unstamped_marked.is_none());
     }
 
@@ -160,8 +162,8 @@ mod tests {
         std::fs::remove_file(paths.hub_copy(&build)).unwrap();
         let running = std::fs::canonicalize(paths.fixed_hub()).unwrap();
 
-        let (workers, _) = workers_from(&paths, Some(build), running);
+        let (workers, _) = worker_program(&paths, Some(build), running);
 
-        assert_eq!(workers, paths.hub_copy(&build));
+        assert_eq!(workers, paths.hub_copy(&build).with_file_name(worker_file()));
     }
 }

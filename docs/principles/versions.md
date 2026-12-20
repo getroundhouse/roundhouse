@@ -28,7 +28,7 @@ A break can follow another as soon as needed. A peer two breaks behind is incomp
 ## Forms that survive every break
 
 - Preserve hellos, refusals and the `Unsupported` error. Only add optional fields older peers ignore. A JSON Hello refusal names the hub release and supported range. A hub omitting both predates that information. Hub management requires a shared application protocol.
-- Published hubs expect `roundhoused --version` to print `roundhoused <version>`. At the archive root, ship `Roundhouse Hub.app` containing the daemon on macOS and `roundhoused` elsewhere. Keep `roundhouse hub place` argument-free, with its destination set by the environment. *Unconfirmed.*
+- Published hubs expect `roundhoused --version` to print `roundhoused <version>`. Ship the hub and worker together in `Roundhouse Hub.app` on macOS and as `roundhoused` and `roundhouse-worker` on Linux. Keep `roundhoused` and its version line for the single worker in the sandbox archive. Keep `roundhouse hub place` argument-free, with its destination set by the environment. *Unconfirmed.*
 
 `crates/protocol/tests/compatibility/` pins the wire forms. The daemon and CLI tests pin the update commands.
 

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use flate2::write::GzEncoder;
 use process::testing::Shipped;
-use protocol::paths::{cli_file, daemon_file};
+use protocol::paths::{cli_file, daemon_file, worker_file};
 use tar::EntryType;
 
 pub(super) struct ReleaseArchive {
@@ -58,20 +58,23 @@ impl ReleaseArchive {
 pub(super) const TAKEN_HERE: &[Shipped] =
     if cfg!(target_os = "macos") { &[Shipped::Program, Shipped::Bundle] } else { &[Shipped::Program] };
 
-/// An archive holding stand-ins for a release's programs, which only a Unix runs: a daemon that says it's `says`,
-/// shipped as `shipped`, and a command line that, asked to place its build, writes `placed`, where `roundhouse hub
-/// place` would place the build.
-pub(super) fn archive(shipped: Shipped, says: &str, placed: &Path) -> Vec<u8> {
-    let daemon = format!("#!/bin/sh\necho 'roundhoused {says}'\n");
+/// The command line writes `placed` when asked to place its build.
+pub(super) fn archive(shipped: Shipped, hub: &str, worker: &str, placed: &Path) -> Vec<u8> {
+    let daemon = format!("#!/bin/sh\necho 'roundhoused {hub}'\n");
+    let worker = format!("#!/bin/sh\necho 'roundhouse-worker {worker}'\n");
     let cli = format!("#!/bin/sh\n[ \"$1 $2\" = 'hub place' ] && echo placed > '{}'\n", placed.display());
     let archive = ReleaseArchive::new().program(&cli_file(), cli.as_bytes());
     match shipped {
-        Shipped::Program => archive.program(&daemon_file(), daemon.as_bytes()).bytes(),
+        Shipped::Program => {
+            archive.program(&daemon_file(), daemon.as_bytes()).program(&worker_file(), worker.as_bytes()).bytes()
+        }
         Shipped::Bundle => {
             let dir = tempfile::tempdir().unwrap();
-            let script = dir.path().join("daemon");
-            std::fs::write(&script, daemon).unwrap();
-            let bundle = shipped.install(&script, &dir.path().join("release")).unwrap();
+            let hub_script = dir.path().join("daemon");
+            let worker_script = dir.path().join("worker");
+            std::fs::write(&hub_script, daemon).unwrap();
+            std::fs::write(&worker_script, worker).unwrap();
+            let bundle = shipped.install_pair(&hub_script, &worker_script, &dir.path().join("release")).unwrap();
             archive.folder(bundle.whole()).bytes()
         }
     }

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Checks a build's CLI and hub run, for the release workflow, since packaging is often for another processor and can't
-# run them: both say they're BUILD, and the CLI starts a hub, finds it and stops it. The hub keeps its data and log in
-# WORK/home.
+# Packaging can run on another processor. Check each program's version here and have the CLI start and stop
+# a hub with its data and log in WORK/home.
 #
 #   tools/package/smoke.sh BINS BUILD WORK
 set -euo pipefail
@@ -21,7 +20,20 @@ says_build() {
   said="$("$program" --version)"
   [ "$said" = "$name $build" ] || { echo "error: $name says it's \"$said\", not $build" >&2; exit 1; }
 }
-says_build roundhoused "$(daemon_in "$bins")"
+if [ -d "$bins/$HUB_BUNDLE" ]; then
+  daemon="$bins/$HUB_BUNDLE/Contents/MacOS/$HUB_PROGRAM"
+  worker="$bins/$HUB_BUNDLE/Contents/Helpers/$WORKER_PROGRAM"
+else
+  daemon="$bins/roundhoused$EXE"
+  worker="$bins/roundhouse-worker$EXE"
+fi
+says_build roundhoused "$daemon"
+says_build roundhouse-worker "$worker"
+"$worker" worker --help > /dev/null
+if "$worker" hub --help > /dev/null 2>&1 || "$daemon" worker --help > /dev/null 2>&1; then
+  echo "error: the hub and worker must be separate programs" >&2
+  exit 1
+fi
 says_build roundhouse "$cli"
 # Needs a hub, so it starts one.
 "$cli" device list

@@ -87,5 +87,5 @@ fn the_record_a_hub_reads_is_the_one_this_writes_of_the_fixture_s_release() {
     let (name, signed) = signed_record(&run, "0.1.1", fixture::FEED).unwrap().unwrap();
     assert_eq!(name, RECORD);
     let archive = of.read(&signed.file, &signed.signature, &fixture::KEY).unwrap();
-    assert_eq!(archive.file_name, mac().hub_archive("0.1.1"));
+    assert_eq!(archive.hub.file_name, mac().hub_archive("0.1.1"));
 }

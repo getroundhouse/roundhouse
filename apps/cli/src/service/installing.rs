@@ -35,7 +35,7 @@ pub(crate) fn install(named: Option<&str>, auto_update: Option<bool>) -> anyhow:
     // program.
     let this = std::env::current_exe().and_then(|this| this.canonicalize()).context("finding this program")?;
     let daemon = DaemonFiles::beside(&this, Path::is_file);
-    check_daemon(&daemon.program())?;
+    super::placing::check_build(&daemon, &build)?;
     let paths = paths_of(&service_user)?;
     let staged = system.stage(&build, &daemon, &this)?;
     let cli = staged.cli();
@@ -129,13 +129,6 @@ fn is_on_a_newer_build(paths: &Paths, build: &StampedBuild) -> anyhow::Result<bo
     };
     let number = on.file_name().and_then(|name| StampedBuild::number_in_dir_name(&name.to_string_lossy()));
     Ok(number.is_some_and(|placed| placed > build.number()))
-}
-
-/// The service would run the daemon beside this program, so it has to be this build.
-fn check_daemon(daemon: &Path) -> anyhow::Result<()> {
-    let expected = paths::daemon_version_line(crate::BUILD.version());
-    process::check_version(daemon, &expected)
-        .with_context(|| format!("checking {}, which the service would run", daemon.display()))
 }
 
 /// Finds the service user's paths from only their home directory, as their own commands find them.

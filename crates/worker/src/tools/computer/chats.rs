@@ -15,7 +15,7 @@ use protocol::worker::ToolsToken;
 
 use crate::tools::Caller;
 
-/// The program that runs a chat's helper: the daemon in [`computer::HELPER_MODE`], or a stand-in in a test.
+/// The program that runs a chat's helper: the worker executable in [`computer::HELPER_MODE`], or a stand-in in a test.
 #[derive(Clone, Debug)]
 pub struct ComputerHelper(pub Program);
 

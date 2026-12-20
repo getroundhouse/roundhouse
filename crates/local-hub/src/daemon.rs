@@ -119,7 +119,7 @@ impl Daemon {
         let program = copy.program();
         // A copy appears only once it's whole and checked, so one that's there is ready. Another client can still
         // remove it before it starts, which `connect_or_start` allows for.
-        if !program.exists() {
+        if !program.is_file() || !copy.worker().is_file() {
             publish_copy(&daemon, build, &copy).map_err(|e| {
                 let (from, to) = (self.path.display(), copy.whole().display());
                 io::Error::new(e.kind(), format!("copying {from} to {to}: {e}"))
