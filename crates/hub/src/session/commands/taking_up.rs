@@ -84,6 +84,6 @@ impl LiveSession {
         let message = "The hub restarted before the agent was given the answer to a question whose answer is secret, which the hub doesn't keep. It's asked again.";
         let notice = EventBody::Notice { level: NoticeLevel::Warning, message: message.into(), subagent: None };
         self.record_or_log(Origin::Hub, notice).await;
-        self.record_or_log(Origin::Run { run, current: true, numbered: None }, asked).await;
+        self.record_or_log(Origin::Run { run, current: true, numbered: None, timing: None }, asked).await;
     }
 }

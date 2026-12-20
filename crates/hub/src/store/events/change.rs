@@ -32,6 +32,7 @@ impl From<SessionStatus> for StatusChange {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionChange {
+    pub timing: Option<protocol::event::EventTiming>,
     /// Facts about a turn that the end event alone cannot supply.
     pub stopped_by: Option<protocol::model::StoppedBy>,
     pub request_error: Option<String>,

@@ -23,6 +23,12 @@ impl LiveSession {
             if letting_go == LettingGo::Nothing {
                 return hub.session_get(self.id.clone()).await;
             }
+            self.observe(
+                run,
+                protocol::event::diagnostic::Report::RestartRequested {
+                    initiator: protocol::event::diagnostic::Initiator::Person,
+                },
+            );
             self.let_go(letting_go).await?;
         }
         let (started, starting) = oneshot::channel();

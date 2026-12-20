@@ -81,7 +81,14 @@ async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows
     };
     for body in [started, its_message] {
         session
-            .send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None })
+            .send_item(Item::Event {
+                run,
+                body: Box::new(body),
+                raw: None,
+                attachments: Vec::new(),
+                seq: None,
+                timing: None,
+            })
             .await;
     }
 
@@ -141,8 +148,14 @@ async fn a_follower_that_joins_as_a_subagent_writes_starts_from_only_what_it_fol
     let hub = hub_in(dir.path());
     let run = RunId::new(1);
     let session = carried_on(&hub, &stand_in_worker(&hub), run);
-    let started =
-        Item::Event { run, body: Box::new(subagent_started(true)), raw: None, attachments: Vec::new(), seq: None };
+    let started = Item::Event {
+        run,
+        body: Box::new(subagent_started(true)),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    };
     session.send_item(started).await;
     writes(&session, run, Some("task_1"), "There's").await;
     writes(&session, run, None, "Waiting").await;
@@ -161,7 +174,8 @@ async fn the_end_of_a_turn_leaves_a_subagent_in_the_foreground_s_follower_nothin
     let hub = hub_in(dir.path());
     let run = RunId::new(1);
     let session = carried_on(&hub, &stand_in_worker(&hub), run);
-    let event = |body| Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None };
+    let event =
+        |body| Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None, timing: None };
     session.send_item(event(subagent_started(false))).await;
     writes(&session, run, Some("task_1"), "There's").await;
     flushed(&session).await;

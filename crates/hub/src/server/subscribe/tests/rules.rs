@@ -148,7 +148,14 @@ async fn a_session_followed_from_where_a_client_got_to_is_sent_its_events_from_t
         let body = EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None };
         given
             .session
-            .send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None })
+            .send_item(Item::Event {
+                run,
+                body: Box::new(body),
+                raw: None,
+                attachments: Vec::new(),
+                seq: None,
+                timing: None,
+            })
             .await;
     }
     flushed(&given.session).await;

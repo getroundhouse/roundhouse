@@ -92,8 +92,16 @@ impl Outbox {
     pub(crate) async fn attach(&self, hub: mpsc::Sender<Outgoing>, keeping: bool) {
         let mut inner = self.0.lock().await;
         inner.keeping = keeping;
-        let kept = inner.kept.iter().map(|(_, frame)| frame.clone());
-        let catching_up: Vec<_> = kept.chain(inner.writing.frames().map(Arc::new)).collect();
+        let mut catching_up = Vec::with_capacity(inner.kept.len());
+        for (_, frame) in &mut inner.kept {
+            if let WorkerFrame::AgentEvent { timing: Some(time), .. }
+            | WorkerFrame::AgentReport { timing: Some(time), .. } = Arc::make_mut(frame)
+            {
+                time.replayed = true;
+            }
+            catching_up.push(frame.clone());
+        }
+        catching_up.extend(inner.writing.frames().map(Arc::new));
         for frame in catching_up {
             if hub.send(frame.into()).await.is_err() {
                 return;

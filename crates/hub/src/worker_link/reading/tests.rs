@@ -12,6 +12,7 @@ fn exited(session_id: &str, run: u64) -> WorkerFrame {
         raw: None,
         attachments: Vec::new(),
         seq: Some(1),
+        timing: None,
     }
 }
 
@@ -81,4 +82,43 @@ async fn a_worker_reconnecting_replaces_the_live_reply_even_when_it_has_stopped_
         assert_eq!(live.snapshot().tail, expected);
         assert!(following.try_recv().is_err());
     }
+}
+
+#[tokio::test]
+async fn a_buffered_failure_keeps_the_worker_time_and_is_recorded_once_in_hub_order() {
+    use protocol::event::{EventClock, EventTiming};
+    use protocol::model::Seq;
+
+    use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, store_of};
+
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let link = stand_in_worker(&hub);
+    let run = RunId::new(2);
+    let live = carried_on(&hub, &link, run);
+    let frame = WorkerFrame::AgentEvent {
+        session_id: "s".into(),
+        run,
+        body: protocol::fixtures::request_failed("failed", None),
+        raw: None,
+        attachments: Vec::new(),
+        seq: Some(1),
+        // The authenticated link establishes the source even if a frame claims a different clock.
+        timing: Some(EventTiming { replayed: true, ..EventTiming::hub(123) }),
+    };
+    let encoded = serde_json::to_vec(&frame).unwrap();
+    let received = serde_json::from_slice(&encoded).unwrap();
+    *link.held.lock().await = Some(vec![received, frame]);
+    link.release(&hub, &[]).await;
+    flushed(&live).await;
+    let store = store_of(&hub);
+    let events = store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false).unwrap();
+    let mut failures = events.iter().filter(|e| matches!(e.body, EventBody::RequestFailed { .. }));
+    let failed = failures.next().unwrap();
+    assert!(failures.next().is_none());
+    assert_eq!(failed.timing, Some(EventTiming { occurred_at_ms: 123, clock: EventClock::Worker, replayed: true }));
+    let history = store.diagnostics(&"s".into(), failed.seq, None).unwrap();
+    let entry = &history.failure().unwrap().entry;
+    assert_eq!(entry.timing, failed.timing);
+    assert_eq!((entry.seq, entry.at_ms), (failed.seq, failed.ts_ms));
 }

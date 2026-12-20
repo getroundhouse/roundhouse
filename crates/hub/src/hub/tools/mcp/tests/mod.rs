@@ -10,6 +10,7 @@ mod chats;
 mod control_retries;
 mod controls;
 mod current;
+mod diagnostics;
 mod discovery;
 mod legacy;
 mod messages;

@@ -29,7 +29,7 @@ pub(super) struct Shared {
 
 pub(super) struct CodexProcess {
     pub(super) shared: Arc<Shared>,
-    _credential: Option<super::credential::Credential>,
+    pub(super) credential: Option<super::credential::Credential>,
 }
 
 impl Drop for CodexProcess {
@@ -111,7 +111,7 @@ pub(super) async fn open_process(
     allow_apps: bool,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<CodexProcess>, AgentError> {
-    let (launched, credential) = super::credential::start(bin, cwd, env, options, allow_apps).await?;
+    let (launched, credential) = super::credential::start(bin, cwd, env, options, allow_apps, &output).await?;
     let shared = Arc::new(Shared {
         questions: options.questions.clone(),
         rpc: Rpc::new(launched.stdin, super::rpc::Dialect::Bare, "Codex", tap.clone()),
@@ -128,7 +128,7 @@ pub(super) async fn open_process(
     tokio::spawn(
         supervise::supervise(launched.child, launched.stdout, launched.stderr, shared.clone()).in_current_span(),
     );
-    Ok(Arc::new(CodexProcess { shared, _credential: credential }))
+    Ok(Arc::new(CodexProcess { shared, credential }))
 }
 
 #[expect(clippy::too_many_arguments, reason = "internal helper passing the launch parts to transport setup")]

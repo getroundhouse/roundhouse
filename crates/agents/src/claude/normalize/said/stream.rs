@@ -20,7 +20,7 @@ pub(in super::super) fn message(value: &Value, subagent: Option<SubagentId>) -> 
     let resets_at_ms =
         limit.and_then(|limit| limit.get("resetsAt")).and_then(Value::as_i64).map(|s| s.saturating_mul(1000));
     let kind = str_of(value, "error").map_or(FailureKind::Unknown, kind_of);
-    let failure = RequestFailure { message: text, kind, resets_at_ms };
+    let failure = RequestFailure { http_status: None, message: text, kind, resets_at_ms };
     Some(EventBody::RequestFailed { subagent, failure, again: None })
 }
 

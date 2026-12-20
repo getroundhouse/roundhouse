@@ -5,6 +5,7 @@ mod approvals;
 mod background;
 mod cards;
 mod chat;
+mod diagnostics;
 mod plan;
 mod questions;
 mod recovery;
@@ -20,6 +21,7 @@ pub use approvals::{
 pub use background::{Background, background};
 pub use cards::{Entry, History, badge_question, badge_reminder, entry, history};
 pub use chat::{allow_app, failed_step, from_a_chat, quiet_prompt, refused_step, working, yours};
+pub use diagnostics::{DiagnosticView, diagnostics};
 pub use plan::plan_tab;
 pub use questions::{Answer, PastQuestion, QuestionView, Withdrawn, answer, past_question, withdrawn_question};
 pub use recovery::{Recovery, request_failure};

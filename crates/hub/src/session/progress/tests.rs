@@ -29,7 +29,7 @@ fn progress(status: SessionStatus, tasks: usize) -> Progress {
 }
 
 fn current(run: u64) -> Origin {
-    Origin::Run { run: RunId::new(run), current: true, numbered: None }
+    Origin::Run { run: RunId::new(run), current: true, numbered: None, timing: None }
 }
 
 fn asked(id: &str) -> EventBody {
@@ -143,7 +143,7 @@ fn an_agent_that_goes_with_the_hub_cuts_off_nothing_but_its_work_besides_a_wait(
 #[test]
 fn what_a_replaced_agent_asks_stays_open_but_changes_nothing_on_the_record() {
     let mut progress = progress(SessionStatus::Running, 1);
-    let replaced = Origin::Run { run: RunId::new(1), current: false, numbered: None };
+    let replaced = Origin::Run { run: RunId::new(1), current: false, numbered: None, timing: None };
 
     let Step { change, next, .. } = progress.step(replaced, asked("a"), true);
     progress.take(next, Seq::new(5), 5, None);
@@ -214,8 +214,14 @@ fn a_turn_whose_prompt_the_hub_dropped_before_the_agent_said_anything_never_star
         after(idle, &EventBody::CompactionAsked { client_msg_id: None, keeping: None }, alone(), true),
         never_started
     );
-    let started =
-        EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities: None };
+    let started = EventBody::AgentStarted {
+        login: None,
+        pid: 1,
+        resumed: false,
+        build: None,
+        previous_build: None,
+        capabilities: None,
+    };
     assert_eq!(after(idle, &prompt, said(current(1), started), true), never_started, "its start isn't of the turn");
     let opened = protocol::fixtures::conversation_opened("thread".into());
     assert_eq!(after(idle, &prompt, said(current(1), opened), true), never_started, "opening hasn't taken the prompt");
@@ -362,7 +368,7 @@ fn another_failure_starts_a_row_and_a_subagents_is_no_part_of_one() {
 /// A row of failures comes from the log, which a session started again reads whoever said each event.
 #[test]
 fn what_a_replaced_agent_says_ends_the_row_too() {
-    let replaced = Origin::Run { run: RunId::new(1), current: false, numbered: None };
+    let replaced = Origin::Run { run: RunId::new(1), current: false, numbered: None, timing: None };
     let mut its_failure = failed("limit", None);
     if let EventBody::RequestFailed { again, .. } = &mut its_failure {
         *again = Some(repeats(9, 9));

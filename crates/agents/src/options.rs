@@ -9,9 +9,10 @@ use tokio::sync::{mpsc, oneshot};
 /// The worker adds the run before asking its hub to check or replace access.
 #[derive(Debug)]
 pub struct RenewLogin {
+    pub attempt: u32,
     pub previous: LoginToken,
     pub can_reuse: bool,
-    pub reply: oneshot::Sender<Result<AgentLogin, protocol::client::ApiError>>,
+    pub reply: oneshot::Sender<Result<protocol::worker::RenewedLogin, protocol::event::diagnostic::LoginError>>,
 }
 
 use crate::ToolServers;

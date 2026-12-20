@@ -15,6 +15,7 @@ mod command_parts;
 #[cfg(any(test, feature = "testing"))]
 pub mod conformance;
 mod context_dir;
+mod credentials;
 mod error;
 mod file_change;
 mod interface;

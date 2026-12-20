@@ -1,6 +1,7 @@
 //! Reads share a single set of inputs and results between the MCP versions.
 mod calls;
 mod chats;
+mod diagnostics;
 mod files;
 mod input;
 mod pages;

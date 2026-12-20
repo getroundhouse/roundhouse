@@ -150,7 +150,7 @@ async fn details_of_the_tools_already_listed_do_not_complete_a_reload() {
     server.tools = Some(1);
     server.catalog = Arc::new([ServerTool::named("lookup").unwrap()]);
     let report = Report::ToolServerDetails { servers: vec![server] };
-    running.live.send_item(Item::Report { run: running.run, report, seq: None }).await;
+    running.live.send_item(Item::Report { run: running.run, report, seq: None, timing: None }).await;
     settled(&running.live).await;
 
     let said = running.hub.observation_value::<SessionToolServers>(&running.live.observed_as()).unwrap();
@@ -183,7 +183,7 @@ async fn no_run_is_started_for_a_reload() {
     running.says("Linear", ServerState::Failed).await;
     let reason = ExitReason::Unexpected;
     let body = Box::new(EventBody::AgentExited { reason, code: Some(0), signal: None, stderr_tail: Vec::new() });
-    let exited = Item::Event { run: running.run, body, raw: None, attachments: Vec::new(), seq: None };
+    let exited = Item::Event { run: running.run, body, raw: None, attachments: Vec::new(), seq: None, timing: None };
     running.live.send_item(exited).await;
     settled(&running.live).await;
 

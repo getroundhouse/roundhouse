@@ -1,12 +1,15 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use protocol::attachment::NewAttachment;
 use protocol::capability::Report;
-use protocol::event::{EventBody, ExitReason};
+use protocol::event::{EventBody, EventClock, EventTiming, ExitReason};
 use protocol::tail::{Retrying, StreamDelta};
 
 #[derive(Debug)]
 pub enum AgentOutput {
     Event {
         body: EventBody,
+        timing: Option<EventTiming>,
         raw: Option<String>,
         /// For the hub to keep. `raw` is without their bytes.
         attachments: Vec<NewAttachment>,
@@ -26,7 +29,21 @@ pub enum AgentOutput {
 
 impl AgentOutput {
     pub fn event(body: EventBody, raw: Option<String>) -> Self {
-        AgentOutput::Event { body, raw, attachments: Vec::new() }
+        Self::event_with_attachments(body, raw, Vec::new())
+    }
+
+    pub(crate) fn event_with_attachments(
+        body: EventBody,
+        raw: Option<String>,
+        attachments: Vec<NewAttachment>,
+    ) -> Self {
+        Self::Event { body, raw, attachments, timing: Self::worker_time() }
+    }
+
+    pub fn worker_time() -> Option<EventTiming> {
+        let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+        let occurred_at_ms = i64::try_from(elapsed.as_millis()).ok()?;
+        Some(EventTiming { occurred_at_ms, clock: EventClock::Worker, replayed: false })
     }
 
     pub fn exit_event(code: Option<i32>, signal: Option<i32>, stderr_tail: Vec<String>, requested: bool) -> EventBody {

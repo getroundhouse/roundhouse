@@ -38,7 +38,7 @@ async fn goal_changes_reach_the_agent_and_only_the_current_run_reports_the_resul
     assert_eq!(last["objective"], "Fix build");
     assert_eq!(last["budget_tokens"], 20);
     let report = async |run, goal| {
-        live.send_item(Item::Report { run, report: Report::Goal { goal }, seq: None }).await;
+        live.send_item(Item::Report { run, report: Report::Goal { goal }, seq: None, timing: None }).await;
         flushed(&live).await;
         hub.observation_value::<SessionGoal>(&live.observed_as())
     };
@@ -97,7 +97,7 @@ async fn a_restored_goal_report_waits_for_the_launch_reply_to_supply_its_claims(
     let run = current_run(&live);
     let launch = live.configuring.lock().await;
     let claims = live.state.lock().capabilities.take().unwrap();
-    let report = live.take_report(run, Report::Goal { goal: None }, None);
+    let report = live.take_report(run, Report::Goal { goal: None }, None, None);
     tokio::pin!(report);
     tokio::select! {
         biased;
@@ -140,7 +140,7 @@ async fn each_stop_keeps_its_own_answer_even_when_the_decision_is_on_another_pag
         };
         let target = goal.target();
         let blocked = EventBody::GoalBlocked { goal: Box::new(goal), resolution: None };
-        let origin = Origin::Run { run, current: true, numbered: None };
+        let origin = Origin::Run { run, current: true, numbered: None, timing: None };
         let (event, _) = live.record(origin, blocked, None).await.unwrap();
         let command = if action == GoalAction::Resumed {
             GoalChange::Resume { target: target.clone() }

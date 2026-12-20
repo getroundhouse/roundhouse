@@ -81,13 +81,17 @@ fn read(
     Ok(TranscriptRead { chat: chat.id, title: chat.title, turns: window.turns, earlier: window.earlier })
 }
 
+pub(in crate::hub::tools) fn passage_text(blocks: Vec<ContentBlock>) -> String {
+    blocks
+        .into_iter()
+        .filter_map(|block| if let ContentBlock::Text { text, .. } = block { Some(text) } else { None })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 impl Window {
     fn passage(&mut self, blocks: Vec<ContentBlock>, seq: Seq, passages: bool) -> Option<String> {
-        let text = blocks
-            .into_iter()
-            .filter_map(|b| if let ContentBlock::Text { text, .. } = b { Some(text) } else { None })
-            .collect::<Vec<_>>()
-            .join("\n");
+        let text = passage_text(blocks);
         if text.is_empty() {
             return None;
         }

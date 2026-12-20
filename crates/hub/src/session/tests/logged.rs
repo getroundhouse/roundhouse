@@ -16,7 +16,7 @@ async fn what_a_sessions_tasks_log_says_whose_they_are() {
     let run = RunId::new(1);
     let live = crate::spans::request(1, 2).in_scope(|| carried_on(&hub, &link, run));
 
-    live.send_item(Item::Report { run, report: Report::Unknown, seq: None }).await;
+    live.send_item(Item::Report { run, report: Report::Unknown, seq: None, timing: None }).await;
     flushed(&live).await;
 
     let events = logs.events();

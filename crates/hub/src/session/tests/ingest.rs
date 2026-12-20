@@ -85,7 +85,7 @@ async fn a_report_its_run_doesnt_claim_is_dropped() {
     let held = |claims: Capabilities| live.state.lock().capabilities = Some(RunCapabilities::new(run, claims));
     let reported = async |used_tokens| {
         let report = Report::Context { context: context(used_tokens) };
-        live.send_item(Item::Report { run, report, seq: None }).await;
+        live.send_item(Item::Report { run, report, seq: None, timing: None }).await;
         flushed(&live).await;
         let listed = hub.session_records(live.id.clone()).await.unwrap().observations;
         listed.into_iter().find_map(|observation| {
@@ -152,7 +152,7 @@ async fn the_agents_to_do_list_is_kept_as_an_observation_and_moves_nothing_of_th
     let (hub, live, run) = todos_session(dir.path());
     let todos = |status| TodoList { items: vec![todo_item("Write it", status)], note: Some("One step".into()) };
     let recorded = async |said: TodoList| {
-        live.send_item(Item::Report { run, report: Report::Todos(said), seq: None }).await;
+        live.send_item(Item::Report { run, report: Report::Todos(said), seq: None, timing: None }).await;
         flushed(&live).await;
         let id = live.id.clone();
         let session = hub.blocking(move |store| store.get_session(&id)).await.unwrap().session;
@@ -186,7 +186,7 @@ async fn finished_todos_clear_on_the_next_prompt_while_unfinished_ones_stay() {
         items: vec![todo_item("First", TodoStatus::Done), todo_item("Second", TodoStatus::InProgress)],
         note: None,
     };
-    live.send_item(Item::Report { run, report: Report::Todos(active.clone()), seq: None }).await;
+    live.send_item(Item::Report { run, report: Report::Todos(active.clone()), seq: None, timing: None }).await;
     flushed(&live).await;
     send_prompt("Keep going").await;
     assert_eq!(kept_todos(&hub, &live).await, Some(active), "unfinished steps stay when steering");
@@ -195,7 +195,7 @@ async fn finished_todos_clear_on_the_next_prompt_while_unfinished_ones_stay() {
         items: vec![todo_item("First", TodoStatus::Done), todo_item("Second", TodoStatus::Cancelled)],
         note: None,
     };
-    live.send_item(Item::Report { run, report: Report::Todos(finished.clone()), seq: None }).await;
+    live.send_item(Item::Report { run, report: Report::Todos(finished.clone()), seq: None, timing: None }).await;
     flushed(&live).await;
     assert_eq!(kept_todos(&hub, &live).await, Some(finished), "finished steps stay until the next prompt");
 
@@ -226,7 +226,15 @@ async fn the_mode_the_agent_says_is_written_only_with_the_event_that_says_it() {
     store.holding_writes().execute_batch(watch).unwrap();
     let says = async |run, mode| {
         let body = EventBody::AgentMode { mode };
-        live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+        live.send_item(Item::Event {
+            run,
+            body: Box::new(body),
+            raw: None,
+            attachments: Vec::new(),
+            seq: None,
+            timing: None,
+        })
+        .await;
         flushed(&live).await;
     };
     let before = store.get_session(&live.id).unwrap().session.mode;
@@ -310,4 +318,58 @@ fn a_worker_cannot_record_chat_questions_or_start_a_new_conversation() {
     for event in [ask, answer, withdraw, switch, retry] {
         assert!(matches!(from_worker(event), EventBody::Notice { .. }));
     }
+}
+
+#[tokio::test]
+async fn diagnostics_are_logged_only_once_on_numbered_replay_and_cannot_impersonate_the_hub() {
+    use protocol::event::diagnostic::{Report, Route};
+
+    use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, store_of};
+    let logs = telemetry::testing::Logs::capture();
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let run = RunId::new(7);
+    let live = carried_on(&hub, &stand_in_worker(&hub), run);
+    let before = store_of(&hub).get_session(&"s".into()).unwrap().session;
+    let timing = protocol::event::EventTiming {
+        occurred_at_ms: 900,
+        clock: protocol::event::EventClock::Worker,
+        replayed: true,
+    };
+    let send = |n, fact| Item::Event {
+        run,
+        seq: Some(n),
+        timing: Some(timing),
+        body: Box::new(EventBody::Diagnostic { fact: Box::new(fact) }),
+        raw: Some("untrusted text".into()),
+        attachments: Vec::new(),
+    };
+    for _ in 0..2 {
+        live.send_item(send(3, Report::CredentialRequested { attempt: 1, route: Route::LaunchCache, can_reuse: None }))
+            .await;
+    }
+    live.send_item(send(4, Report::RestartRequested { initiator: protocol::event::diagnostic::Initiator::Person }))
+        .await;
+    flushed(&live).await;
+    let store = store_of(&hub);
+    let events = store.read_events(&"s".into(), protocol::model::Seq::FIRST, 100, u64::MAX, true).unwrap();
+    let entries = events.iter().filter_map(::diagnostics::Entry::recorded).collect::<Vec<_>>();
+    let calls = entries.iter().filter(|e| e.fact.kind() == "credential_requested").collect::<Vec<_>>();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].timing, Some(timing));
+    assert!(!entries.iter().any(|e| e.fact.kind() == "restart_requested"));
+    assert_eq!(store.recorded_from_worker(&"s".into()).unwrap(), Some((run, 4)));
+    let after = store.get_session(&"s".into()).unwrap().session;
+    assert_eq!((after.status, after.reply_seq), (before.status, before.reply_seq));
+    let reported = logs
+        .events()
+        .into_iter()
+        .filter(|v| v["event"] == "session.diagnostic" && v["fields"]["kind"] == "credential_requested")
+        .collect::<Vec<_>>();
+    assert_eq!(reported.len(), 1);
+    assert_eq!(reported[0]["fields"]["seq"], calls[0].seq.get());
+    assert_eq!(reported[0]["fields"]["occurred_at_ms"], 900);
+    assert_eq!(reported[0]["fields"]["clock"], "worker");
+    assert_eq!(reported[0]["fields"]["replayed"], true);
+    assert!(!logs.text().contains("untrusted text"));
 }

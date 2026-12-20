@@ -8,6 +8,7 @@ extern crate gpui_kit as gpui;
 
 mod attachments;
 mod calls;
+mod diagnostics;
 mod diagrams;
 mod document;
 mod file_links;
@@ -41,6 +42,8 @@ mod transcript;
 mod videos;
 
 pub use client_core::calls::agent::shown_kind;
+#[cfg(any(feature = "testing", test))]
+pub use diagnostics::diagnostic_examples;
 pub use document::{ChangedBlock, Document, added_block, removed_block};
 pub use file_links::{FileLink, FileLinks, FileTarget};
 pub use list::{Place, TranscriptList};

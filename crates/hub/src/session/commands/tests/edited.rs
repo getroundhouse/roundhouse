@@ -50,7 +50,7 @@ async fn says(live: &LiveSession, run: RunId, state: ServerState) {
 
 async fn event(live: &LiveSession, run: RunId, body: EventBody) {
     let body = Box::new(body);
-    live.send_item(Item::Event { run, body, raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event { run, body, raw: None, attachments: Vec::new(), seq: None, timing: None }).await;
     settled(live).await;
 }
 

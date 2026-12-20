@@ -44,7 +44,7 @@ fn request(read_tokens: u64, written_tokens: u64) -> CacheRequest {
 }
 
 async fn says(live: &LiveSession, report: Report) {
-    live.send_item(Item::Report { run: RUN, report, seq: None }).await;
+    live.send_item(Item::Report { run: RUN, report, seq: None, timing: None }).await;
     flushed(live).await;
 }
 
@@ -66,7 +66,15 @@ async fn held(hub: &Hub) -> Option<PromptCache> {
 }
 
 async fn the_agent_says(live: &LiveSession, body: EventBody) {
-    live.send_item(Item::Event { run: RUN, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event {
+        run: RUN,
+        body: Box::new(body),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
     flushed(live).await;
 }
 

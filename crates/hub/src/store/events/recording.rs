@@ -1,5 +1,5 @@
 use protocol::client::log::ReadLimit;
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{EventBody, EventClock, EventTiming, SessionEvent};
 use protocol::model::{ApprovalId, ClientMessageId, InteractionMode, Place, RunId, Seq, SessionId, SubagentId};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -10,10 +10,10 @@ use super::super::prompts::note_prompts;
 use super::super::sent::{Sent, note_sent};
 use super::super::subagents::note_subagents;
 use super::super::{
-    Appended, ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, place_column, place_of,
-    seq_column, seq_of, text_of,
+    Appended, ByColumn, Columns, OneValue, Store, StoreError, lock, place_column, place_of, seq_column, seq_of, text_of,
 };
 use super::change::{SessionChange, TurnEdge, change_session};
+use super::rows::{EventColumns, event_in};
 
 impl Appended {
     pub(super) fn already_recorded(event: SessionEvent) -> Self {
@@ -105,7 +105,11 @@ fn next_seq(tx: &Connection, session_id: &SessionId) -> Result<Seq, StoreError> 
     Ok(last_seq.next())
 }
 
-fn append_in(tx: &Transaction<'_>, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
+fn insert_event(
+    tx: &Transaction<'_>,
+    session_id: &SessionId,
+    recording: Recording<'_>,
+) -> Result<SessionEvent, StoreError> {
     let recorded = recording.body_for_log(tx, session_id)?;
     let Recording { ts_ms, run, raw, client_msg_id, change, .. } = recording;
     let seq = next_seq(tx, session_id)?;
@@ -113,12 +117,14 @@ fn append_in(tx: &Transaction<'_>, session_id: &SessionId, recording: Recording<
     let encoded = serde_json::to_string(body)?;
     let subagent = body.subagent();
     let place = last_place(tx, session_id, subagent)?.next();
+    let timing = change.as_ref().and_then(|change| change.timing).unwrap_or_else(|| EventTiming::hub(ts_ms));
     // Before the event's row, so it's stamped with the mode it leaves the session in.
     change_session(tx, session_id, seq, ts_ms, change.unwrap_or_default())?;
     let interaction = interaction_of(tx, session_id)?;
     tx.execute(
-        "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction, body, raw)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO events (session_id, seq, ts_ms, kind, client_msg_id, run, subagent, place, interaction, body, raw,
+                                 occurred_at_ms, worker_clock, replayed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             session_id.as_str(),
             seq_column(seq),
@@ -130,24 +136,34 @@ fn append_in(tx: &Transaction<'_>, session_id: &SessionId, recording: Recording<
             place_column(place),
             interaction_column(interaction),
             encoded,
-            raw
+            raw,
+            timing.occurred_at_ms,
+            timing.clock == EventClock::Worker,
+            timing.replayed,
         ],
     )?;
-    let Sent { dequeued, by_the_person, account } = note_sent(tx, session_id, ts_ms, run, body, client_msg_id)?;
-    let (untaken, told) = note_prompts(tx, session_id, (seq, ts_ms), body)?;
-    let approvals = note_approvals(tx, session_id, seq, body)?;
-    let event = SessionEvent {
+    Ok(SessionEvent {
         answered_by: None,
         session_id: session_id.clone(),
         seq,
         ts_ms,
+        timing: Some(timing),
         run,
         subagent: subagent.cloned(),
         place,
         interaction,
         body: recorded,
         raw: None,
-    };
+    })
+}
+
+fn append_in(tx: &Transaction<'_>, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
+    let client_msg_id = recording.client_msg_id;
+    let event = insert_event(tx, session_id, recording)?;
+    let (seq, ts_ms, run, body) = (event.seq, event.ts_ms, event.run, &event.body);
+    let Sent { dequeued, by_the_person, account } = note_sent(tx, session_id, ts_ms, run, body, client_msg_id)?;
+    let (untaken, told) = note_prompts(tx, session_id, (seq, ts_ms), body)?;
+    let approvals = note_approvals(tx, session_id, seq, body)?;
     let subagents = note_subagents(tx, &event)?;
     let question = super::super::questions::record(tx, &event)?;
     clear_decision_draft(tx, session_id, &event.body)?;
@@ -352,37 +368,6 @@ fn events_in(
     max_bytes: u64,
 ) -> Result<Vec<SessionEvent>, StoreError> {
     ReadLimit { events: limit, bytes: max_bytes }.cut(rows.and_then(|row| event_in(session_id, row)))
-}
-
-columns! {
-    /// An event's columns, then its raw line, which a query reads as `raw` or leaves out as `NULL`, after
-    /// [`Columns::ROW`].
-    pub(super) struct EventColumns {
-        seq, ts_ms, run, subagent, place, interaction, body,
-    } then {
-        raw,
-    }
-}
-
-/// The event, and how many bytes its body and raw line take.
-pub(super) fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Result<(SessionEvent, u64), StoreError> {
-    let c = EventColumns::at(0);
-    let body: String = row.at(c.body)?;
-    let raw: Option<String> = row.at(c.raw)?;
-    let size = (body.len() + raw.as_ref().map_or(0, String::len)) as u64;
-    let event = SessionEvent {
-        answered_by: None,
-        session_id: session_id.clone(),
-        seq: seq_of(row, c.seq)?,
-        ts_ms: row.at(c.ts_ms)?,
-        run: row.at::<Option<i64>>(c.run)?.map(|run| RunId::new(run.cast_unsigned())),
-        subagent: row.at::<Option<String>>(c.subagent)?.map(SubagentId::from),
-        place: place_of(row, c.place)?,
-        interaction: maybe_text_at(row, c.interaction)?.unwrap_or(InteractionMode::Typing),
-        body: serde_json::from_str(&body)?,
-        raw,
-    };
-    Ok((event, size))
 }
 
 pub(super) fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<InteractionMode, StoreError> {

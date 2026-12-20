@@ -12,6 +12,7 @@ license.workspace = true
 testing = ["client-core/testing", "look/testing", "dictation-ui/testing"]
 
 [dependencies]
+diagnostics.workspace = true
 protocol.workspace = true
 client-core.workspace = true
 # The chip an issue or a pull request is drawn as, and what's known of those a transcript draws.

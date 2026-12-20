@@ -16,6 +16,7 @@ mod approving;
 mod claims;
 mod compaction;
 mod content;
+pub mod diagnostic;
 mod ending;
 mod failure;
 mod file_change;
@@ -26,4 +27,4 @@ mod tokens;
 mod recorded;
 #[cfg(test)]
 mod tests;
-pub use recorded::{AgentRunState, EventBody, ModelReroute, NoticeLevel, SessionEvent};
+pub use recorded::{AgentRunState, EventBody, EventClock, EventTiming, ModelReroute, NoticeLevel, SessionEvent};

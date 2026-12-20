@@ -26,6 +26,7 @@ mod chats;
 mod checkout;
 mod context;
 mod core_loop;
+mod diagnostics;
 mod dictation;
 mod diff_lines;
 mod diff_read_again;

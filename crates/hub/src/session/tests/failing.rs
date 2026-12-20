@@ -11,7 +11,15 @@ use crate::session::progress::READ_AT_ONCE;
 
 async fn send(live: &LiveSession, run: RunId, bodies: Vec<EventBody>) {
     for body in bodies {
-        live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+        live.send_item(Item::Event {
+            run,
+            body: Box::new(body),
+            raw: None,
+            attachments: Vec::new(),
+            seq: None,
+            timing: None,
+        })
+        .await;
     }
     flushed(live).await;
 }

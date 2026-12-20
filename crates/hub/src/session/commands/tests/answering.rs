@@ -24,13 +24,21 @@ async fn an_answer_to_a_request_in_the_log_is_taken_however_soon_it_comes() {
     let mut claims = Capabilities::default();
     claims.approvals.requests = Some(Requests { parts: Vec::new(), kept: Vec::new() });
     let init = protocol::fixtures::started_claiming(claims);
-    live.send_item(Item::Event { run, body: Box::new(init), raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event {
+        run,
+        body: Box::new(init),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
     flushed(&live).await;
     let request = approval_request("a", to_run("ls")).into();
 
     // Recorded as the session records an event, and held between the store's commit and the session taking it in.
     let in_order = live.recording.lock().await;
-    let origin = Origin::Run { run, current: true, numbered: None };
+    let origin = Origin::Run { run, current: true, numbered: None, timing: None };
     let Step { body, change, next, .. } = live.state.lock().progress.step(origin, request, true);
     let id = live.id.clone();
     let appended = hub.blocking(move |store| store.append(&id, Some(run), &body, None, None, Some(change))).await;
@@ -66,7 +74,15 @@ async fn approval_during_delivery(steer: bool) {
     let mut claims = Capabilities::default();
     claims.approvals.requests = Some(Requests { parts: Vec::new(), kept: Vec::new() });
     let init = protocol::fixtures::started_claiming(claims);
-    live.send_item(Item::Event { run, body: Box::new(init), raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event {
+        run,
+        body: Box::new(init),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
     flushed(&live).await;
     let from = if steer {
         PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: Vec::new() } }
@@ -89,7 +105,7 @@ async fn approval_during_delivery(steer: bool) {
     let mut sending =
         std::pin::pin!(async { if steer { live.send_the_hubs().await } else { live.send_queued().await } });
     assert!(sending.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
-    let origin = Origin::Run { run, current: true, numbered: None };
+    let origin = Origin::Run { run, current: true, numbered: None, timing: None };
     let request = approval_request("a", to_run("ls")).into();
     live.record_in_order(origin, request, None, |_| Ok(Admitted::default())).await.unwrap();
     drop(in_order);

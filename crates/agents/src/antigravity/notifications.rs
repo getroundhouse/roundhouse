@@ -328,7 +328,7 @@ async fn on_tool(shared: &Shared, wire: ToolCallWire, raw: String) {
             images: Vec::new(),
         }],
     };
-    shared.run.emit(AgentOutput::Event { body, raw: Some(raw), attachments: images }).await;
+    shared.run.emit(AgentOutput::event_with_attachments(body, Some(raw), images)).await;
     let updated_tasks = shared.state.lock().finish_listed_task(&id, task_outcome);
     if let Some((tasks, stopped)) = updated_tasks {
         shared.run.event(EventBody::AgentTasks { tasks, stopped }, None).await;

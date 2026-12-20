@@ -1,10 +1,13 @@
-use super::{Capabilities, Capability, approvals, asking, background, context, conversation, output, setup, turns};
+use super::{
+    Capabilities, Capability, account, approvals, asking, background, context, conversation, output, setup, turns,
+};
 
 /// Each claim that needs another, with those that meet its need, one of which a run that claims it claims too, as each
 /// one's contract says. A claim in two rows needs one of each.
 const NEEDS: &[(Capability, &[Capability])] = {
-    use Capability::{Approvals, Asking, Background, Context, Conversation, Output, Setup, Turns};
+    use Capability::{Account, Approvals, Asking, Background, Context, Conversation, Output, Setup, Turns};
     &[
+        (Account(account::Capability::CredentialDelivery), &[Account(account::Capability::CredentialRequests)]),
         (Conversation(conversation::Capability::Fork), &[Conversation(conversation::Capability::Resume)]),
         (Conversation(conversation::Capability::UndoRewind), &[Conversation(conversation::Capability::Rewind)]),
         (

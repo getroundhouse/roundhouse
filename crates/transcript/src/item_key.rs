@@ -15,6 +15,8 @@ pub(crate) enum ItemKey {
     Block(MessageId, u32),
     /// Anything else, by its event and its place in that event.
     Event(Seq, usize),
+    /// A diagnostic and the message it explains can share a sequence.
+    Diagnostic(Seq),
     /// By the ID its client chose.
     Attachment(AttachmentId),
     /// A call drawn from a record rather than an event, such as a subagent's newest.
@@ -57,6 +59,7 @@ impl ItemKey {
             ItemKey::Prompt(id) => format!("{part}/prompt/{id}"),
             ItemKey::Block(message, index) => format!("{part}/block/{message}/{index}"),
             ItemKey::Event(seq, position) => format!("{part}/event/{seq}/{position}"),
+            ItemKey::Diagnostic(seq) => format!("{part}/diagnostic/{seq}"),
             ItemKey::Attachment(id) => format!("{part}/attachment/{id}"),
             ItemKey::Call(id) => format!("{part}/call/{id}"),
             ItemKey::Before(id) => format!("{part}/before/{id}"),
@@ -106,6 +109,7 @@ mod tests {
     #[test]
     fn no_two_items_or_parts_share_an_id() {
         let ids = [
+            ItemKey::Diagnostic(Seq::new(1)).element("text"),
             ItemKey::Event(Seq::new(1), 256).element("text"),
             ItemKey::Event(Seq::new(2), 0).element("text"),
             ItemKey::Event(Seq::new(1), 0).element("text"),

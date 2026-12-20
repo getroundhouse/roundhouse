@@ -114,6 +114,7 @@ async fn every_event_is_recorded_under_the_mode_and_a_typed_prompt_turns_it_off(
     let expected = [
         ("conversation_started", conversation),
         ("user_prompt", conversation),
+        ("diagnostic", conversation),
         ("prompt_taken", conversation),
         ("turn_ended", conversation),
         ("agent_state", conversation),

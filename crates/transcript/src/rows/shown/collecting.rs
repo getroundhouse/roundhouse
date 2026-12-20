@@ -171,6 +171,7 @@ fn of_event(event: &SessionEvent, around: &Around, gather: &mut Gather) {
         | EventBody::CacheExpired { .. }
         | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
+        | EventBody::Diagnostic { .. }
         | EventBody::Unknown => {}
     }
 }

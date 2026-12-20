@@ -106,7 +106,9 @@ impl Chat {
             tokio::time::timeout(TIMEOUT, restarting).await.expect("the restart finished").unwrap().unwrap();
         if !doing.cut_short() {
             let body = Box::new(exited());
-            self.hub.route(&self.id, Item::Event { run, body, raw: None, attachments: Vec::new(), seq: None }).await;
+            self.hub
+                .route(&self.id, Item::Event { run, body, raw: None, attachments: Vec::new(), seq: None, timing: None })
+                .await;
             flushed(&self.hub.live_session(&self.id).await.unwrap()).await;
         }
         restarted
@@ -267,9 +269,38 @@ async fn recovering_history_only_for_the_current_run_and_retrying_until_it_takes
     assert_eq!(history, items);
     assert_ne!(next.as_str(), "replacement");
 
-    let late = Item::Event { run, body: Box::new(opened), raw: None, attachments: Vec::new(), seq: None };
+    let late = Item::Event { run, body: Box::new(opened), raw: None, attachments: Vec::new(), seq: None, timing: None };
     hub.route(id, late).await;
     flushed(&live).await;
     live.restart_agent(retry.run, false).await.unwrap();
     assert_eq!(chat.starts().last().unwrap().1, Start::Resume { conversation: next });
+}
+
+#[tokio::test]
+async fn diagnostics_distinguish_a_restart_from_a_successful_reply() {
+    use diagnostics::{Entry, Fact, History};
+    use protocol::event::diagnostic::Report;
+    let chat = Chat::doing(Doing::Working).await;
+    let first = chat.run();
+    let mut refused = protocol::fixtures::request_failed("bad request", None);
+    let EventBody::RequestFailed { failure, .. } = &mut refused else { panic!() };
+    failure.http_status = Some(400);
+    chat.says([refused.clone(), refused]).await;
+    chat.restarted(first, Doing::Working).await;
+    let second = chat.run();
+    let mut history = History::default();
+    let events = chat.hub.store.read_events(&chat.id, Seq::FIRST, 100, u64::MAX, false).unwrap();
+    let entries = events.iter().filter_map(Entry::recorded).filter_map(|e| history.record(e)).collect::<Vec<_>>();
+    let restart = entries.iter().find(|e| matches!(e.fact, Fact::Report(Report::RestartRequested { .. }))).unwrap();
+    assert_eq!(restart.run, Some(first));
+    let start = entries.iter().find(|e| matches!(e.fact, Fact::AgentStarted { .. }) && e.run == Some(second)).unwrap();
+    assert!(restart.seq < start.seq);
+    let failure = history.failure().unwrap();
+    assert!(failure.previous_failure_seq.is_some());
+    assert_eq!(failure.next_success_seq, None);
+    a_turn(&chat.hub, &chat.asked, &chat.id, Prompt::new("try again"), None).await;
+    let after = chat.hub.store.diagnostics(&chat.id, chat.record().last_seq, None).unwrap();
+    let recovered = after.failure().unwrap();
+    assert_eq!(recovered.entry.seq, failure.entry.seq);
+    assert!(recovered.next_success_seq.is_some_and(|seq| seq > start.seq));
 }

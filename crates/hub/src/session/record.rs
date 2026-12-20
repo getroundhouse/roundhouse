@@ -6,7 +6,7 @@ use protocol::client::ApiError;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ClientMessageId, Interaction, InteractionMode, RunCapabilities, RunId, Session, Title};
 use protocol::tail::Tail;
-use tracing::{error, info};
+use tracing::error;
 
 use super::conversation::{left_conversation, set_interaction};
 use super::progress::{Next, Step};
@@ -86,6 +86,7 @@ impl LiveSession {
         {
             *recovered = false;
         }
+        change.timing.get_or_insert_with(|| protocol::event::EventTiming::hub(hub.now_ms()));
         let made = Made::of(&change, waits);
         let id = self.id.clone();
         let client_msg_id = sent_as(&body).cloned();
@@ -96,19 +97,6 @@ impl LiveSession {
             .await?;
         if appended.duplicate {
             return Ok((appended.event, true));
-        }
-        if let (Some(run), EventBody::RequestFailed { failure, subagent, .. }) = (run, &appended.event.body) {
-            info!(
-                name: "session.request_failed",
-                session_id = %self.id,
-                agent = self.agent().as_str(),
-                run = run.get(),
-                seq = appended.event.seq.get(),
-                recorded_at_ms = appended.event.ts_ms,
-                kind = ?failure.kind,
-                subagent = subagent.is_some(),
-                "Recorded a failed model request"
-            );
         }
         let told = std::mem::take(&mut appended.told);
         self.after_commit(&hub, vec![(origin, &appended, next)], made).await;
@@ -150,6 +138,9 @@ impl LiveSession {
     /// Those following the log are told once for each run of events from the agent or the same subagent, at the newest,
     /// so they read them together.
     async fn after_commit(&self, hub: &Arc<Hub>, recorded: Vec<(Origin, &Appended, Next)>, made: Made) {
+        for (_, item, _) in &recorded {
+            super::diagnostics::log_diagnostic(&item.event, Some(self));
+        }
         let appended: Vec<&Appended> = recorded.iter().map(|(_, appended, _)| *appended).collect();
         let (ready, turn_ended, between_turns, left, mode_changed, answered) = {
             let mut state = self.state.lock();
@@ -323,8 +314,9 @@ fn mode_said(body: &EventBody) -> Option<ApprovalMode> {
 /// Notes the worker's number for the event, if it has one, in the change it's recorded with, so a hub that connects to
 /// the worker again knows what it has.
 fn note_recorded(origin: Origin, change: &mut SessionChange) {
-    if let Origin::Run { run, numbered: Some(through), .. } = origin {
-        change.recorded = Some((run, through));
+    if let Origin::Run { run, numbered, timing, .. } = origin {
+        change.recorded = numbered.map(|through| (run, through));
+        change.timing = timing;
     }
 }
 

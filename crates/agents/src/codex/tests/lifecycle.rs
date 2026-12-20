@@ -62,6 +62,9 @@ async fn a_thread_is_started_with_each_tool_server_under_its_name_and_the_enviro
     let mut h = Harness::with_options(&json!([]), options);
 
     let agent = h.started().await;
+    let claims = agent.capabilities().account;
+    assert!(claims.credential_requests.is_none());
+    assert!(claims.credential_delivery.is_none());
     let started = h.request("thread/start").await;
 
     let headers = json!({ "Authorization": "Bearer token-s" });
@@ -123,7 +126,12 @@ async fn a_plan_login_pins_the_provider_without_putting_a_credential_in_the_laun
     assert_eq!(started["params"]["modelProvider"], provider);
     let calls = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
     assert!(calls.contains("codex-credential"));
-    assert!(calls.contains("refresh_interval_ms=300000"));
+    let claims = agent.capabilities().account;
+    let interval = claims.credential_requests.unwrap().refresh_interval_ms.unwrap();
+    assert_eq!(interval, 300_000);
+    assert!(claims.credential_delivery.is_some());
+    assert_eq!(claims, crate::codex::description().capabilities.account);
+    assert!(calls.contains(&format!("refresh_interval_ms={interval}")));
     assert!(!calls.contains("synthetic-access"));
     let mut wrong = started["params"].clone();
     wrong["modelProvider"] = json!("openai");

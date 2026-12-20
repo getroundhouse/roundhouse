@@ -18,7 +18,15 @@ fn start() -> EventBody {
 }
 
 async fn event(live: &LiveSession, body: EventBody) {
-    live.send_item(Item::Event { run: RUN, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event {
+        run: RUN,
+        body: Box::new(body),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
 }
 
 async fn reroute(live: &LiveSession, run: RunId, seq: u64, to: &'static str) {
@@ -29,7 +37,7 @@ async fn reroute(live: &LiveSession, run: RunId, seq: u64, to: &'static str) {
         why: RerouteReason::Unknown,
         lasts: RerouteLasts::Turn,
     });
-    live.send_item(Item::Report { run, report, seq: Some(seq) }).await;
+    live.send_item(Item::Report { run, report, seq: Some(seq), timing: None }).await;
 }
 
 fn history(hub: &Hub) -> Vec<SessionEvent> {

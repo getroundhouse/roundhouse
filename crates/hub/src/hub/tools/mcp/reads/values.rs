@@ -36,8 +36,12 @@ pub(super) fn size(value: &Value) -> usize {
 
 /// Budget the JSON string including escapes. Keep the start of a prompt and the end of a reply.
 pub(super) fn shorten(record: &mut Value, key: &str, budget: usize, suffix: bool) {
+    shorten_with_omissions(record, key, budget, suffix, 0);
+}
+
+pub(super) fn shorten_with_omissions(record: &mut Value, key: &str, budget: usize, suffix: bool, omitted: usize) {
     let Some(text) = record[key].as_str() else { return };
-    let total = text.chars().count();
+    let total = text.chars().count() + omitted;
     let mut best = 0;
     let mut limit = total.min(TARGET_ANSWER_BYTES) + 1;
     while best + 1 < limit {
@@ -56,7 +60,7 @@ pub(super) fn shorten(record: &mut Value, key: &str, budget: usize, suffix: bool
     }
 }
 
-fn piece(text: &str, n: usize, suffix: bool) -> &str {
+pub(super) fn piece(text: &str, n: usize, suffix: bool) -> &str {
     if suffix {
         text.char_indices().rev().nth(n).map_or(text, |(i, c)| &text[i + c.len_utf8()..])
     } else {

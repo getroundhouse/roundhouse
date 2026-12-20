@@ -19,12 +19,19 @@ fn a_goal_met_keeps_the_totals_the_agent_knew() {
 #[test]
 fn an_agent_s_start_from_before_builds_were_recorded_says_nothing_of_them() {
     let before: EventBody = serde_json::from_str(r#"{"type":"agent_started","pid":7,"resumed":true}"#).unwrap();
-    let EventBody::AgentStarted { pid: 7, resumed: true, build: None, previous_build: None, capabilities: None } =
-        before
+    let EventBody::AgentStarted {
+        login: None,
+        pid: 7,
+        resumed: true,
+        build: None,
+        previous_build: None,
+        capabilities: None,
+    } = before
     else {
         panic!("{before:?}");
     };
     let updated = EventBody::AgentStarted {
+        login: None,
         pid: 7,
         resumed: true,
         build: Some("1.0.0".into()),
@@ -38,6 +45,7 @@ fn an_agent_s_start_from_before_builds_were_recorded_says_nothing_of_them() {
     let mut claims = protocol::capability::Capabilities::default();
     claims.prompts.steer = Some(protocol::capability::Claimed {});
     let claimed = EventBody::AgentStarted {
+        login: None,
         pid: 7,
         resumed: false,
         build: None,
@@ -100,6 +108,7 @@ fn a_failed_request_keeps_the_form_and_the_kind_its_stored_under() {
     let failed: EventBody = serde_json::from_str(stored).unwrap();
 
     let failure = RequestFailure {
+        http_status: None,
         message: "You've reached your limit.".into(),
         kind: FailureKind::Limit,
         resets_at_ms: Some(1_700_000_000_000),
@@ -122,8 +131,12 @@ fn a_failed_request_that_repeats_the_one_before_keeps_the_form_its_stored_in() {
 
     let failed: EventBody = serde_json::from_str(stored).unwrap();
 
-    let failure =
-        RequestFailure { message: "You've reached your limit.".into(), kind: FailureKind::Limit, resets_at_ms: None };
+    let failure = RequestFailure {
+        http_status: None,
+        message: "You've reached your limit.".into(),
+        kind: FailureKind::Limit,
+        resets_at_ms: None,
+    };
     let again = Some(Again { previous: Seq::new(12), times: 3 });
     assert_eq!(failed, EventBody::RequestFailed { subagent: None, failure, again });
     assert_eq!(serde_json::to_string(&failed).unwrap(), stored);

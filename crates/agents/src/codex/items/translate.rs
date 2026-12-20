@@ -324,7 +324,7 @@ impl Reader<'_> {
                 images: Vec::new(),
             }],
         };
-        self.shared.run.emit(AgentOutput::Event { body, raw: Some(raw), attachments: images }).await;
+        self.shared.run.emit(AgentOutput::event_with_attachments(body, Some(raw), images)).await;
         if background {
             tasks::changed(self.shared).await;
         }

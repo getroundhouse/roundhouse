@@ -92,9 +92,10 @@ fn renewals(state: &State, session: SessionId, run: RunId) -> mpsc::Sender<agent
     let (tx, mut rx) = mpsc::channel::<agents::RenewLogin>(1);
     let asks = Arc::clone(&state.asks);
     tokio::spawn(async move {
-        while let Some(agents::RenewLogin { previous, can_reuse, reply }) = rx.recv().await {
-            let asked = protocol::worker::RenewAgentLogin { run, previous, can_reuse };
-            let _ = reply.send(asks.ask(session.clone(), asked).await);
+        while let Some(agents::RenewLogin { attempt, previous, can_reuse, reply }) = rx.recv().await {
+            let asked = protocol::worker::RenewAgentLogin { attempt: Some(attempt), run, previous, can_reuse };
+            let answer = asks.renew_login(session.clone(), asked).await;
+            let _ = reply.send(answer);
         }
     });
     tx
@@ -216,19 +217,31 @@ async fn forward_output(
 ) {
     while let Some(item) = reports.next(&mut output).await {
         let frame = match item {
-            AgentOutput::Event { body, raw, mut attachments } => {
+            AgentOutput::Event { body, raw, mut attachments, timing } => {
                 holding.said(&body);
                 let (body, linked) = crate::linked_images::keep_in(&worktree, body).await;
                 attachments.extend(linked);
-                WorkerFrame::AgentEvent { session_id: session_id.clone(), run, body, raw, attachments, seq: None }
+                WorkerFrame::AgentEvent {
+                    session_id: session_id.clone(),
+                    run,
+                    body,
+                    raw,
+                    attachments,
+                    timing,
+                    seq: None,
+                }
             }
             AgentOutput::Delta(delta) => WorkerFrame::AgentDelta { session_id: session_id.clone(), run, delta },
             AgentOutput::Retrying(retrying) => {
                 WorkerFrame::AgentRetrying { session_id: session_id.clone(), run, retrying }
             }
-            AgentOutput::Report(report) => {
-                WorkerFrame::AgentReport { session_id: session_id.clone(), run, report, seq: None }
-            }
+            AgentOutput::Report(report) => WorkerFrame::AgentReport {
+                session_id: session_id.clone(),
+                run,
+                report,
+                timing: AgentOutput::worker_time(),
+                seq: None,
+            },
             AgentOutput::Exited { code, signal, stderr_tail, requested } => {
                 {
                     let mut agents = state.agents.lock();
@@ -245,6 +258,7 @@ async fn forward_output(
                     raw: None,
                     attachments: Vec::new(),
                     seq: None,
+                    timing: AgentOutput::worker_time(),
                 }
             }
         };

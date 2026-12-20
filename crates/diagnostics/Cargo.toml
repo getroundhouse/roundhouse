@@ -1,0 +1,17 @@
+[package]
+name = "diagnostics"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+protocol.workspace = true
+# Copy details and the hub export the same safe fields for each event.
+serde_json.workspace = true
+
+[dev-dependencies]
+protocol = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

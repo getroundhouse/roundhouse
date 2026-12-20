@@ -110,16 +110,16 @@ impl TurnError {
         {
             return Some(Self::Request(failure));
         }
-        let (message, kind) = if matches!(info.as_str(), Some("other" | "badRequest"))
+        let (message, kind, http_status) = if matches!(info.as_str(), Some("other" | "badRequest"))
             && let Some(refusal) = refusal(message)
         {
             refusal
         } else if let Some(kind) = request_kind(info) {
-            (message.to_owned(), kind)
+            (message.to_owned(), kind, connection(info).and_then(status))
         } else {
             return Some(Self::Other(message.to_owned()));
         };
-        Some(Self::Request(RequestFailure { message, kind, resets_at_ms: None }))
+        Some(Self::Request(RequestFailure { http_status, message, kind, resets_at_ms: None }))
     }
 
     pub(super) fn take(work: &mut Work, turn: &Value) -> Option<Self> {
@@ -139,17 +139,18 @@ impl TurnError {
 }
 
 /// Codex can put the whole response in the message. Some providers give only the HTTP status and no error type.
-fn refusal(message: &str) -> Option<(String, FailureKind)> {
+fn refusal(message: &str) -> Option<(String, FailureKind, Option<u16>)> {
     let body: Value = serde_json::from_str(message).ok()?;
     let error = &body["error"];
-    let bad_request = body["status"] == 400;
+    let code = body["status"].as_u64().and_then(|n| u16::try_from(n).ok()).filter(|n| (400..=599).contains(n));
+    let bad_request = code == Some(400);
     let reason = error["message"].as_str().unwrap_or_default().trim();
     if (bad_request || body.get("status").is_none())
         && error["code"] == "subscription_sharing_unsupported_capability"
         && error["param"] == "input"
     {
         let words = if reason.is_empty() { "The service rejected an unsupported input item." } else { reason };
-        return Some((words.to_owned(), FailureKind::UnsupportedInput));
+        return Some((words.to_owned(), FailureKind::UnsupportedInput, code));
     }
     if !error.is_object() || (!bad_request && error["type"] != "invalid_request_error") {
         return None;
@@ -159,9 +160,10 @@ fn refusal(message: &str) -> Option<(String, FailureKind)> {
             "Bad Request (HTTP 400). If it happens again, right-click the chat tab, choose Restart agent and try again."
                 .into(),
             FailureKind::Refused,
+            code,
         ));
     }
-    (!reason.is_empty()).then(|| (reason.to_owned(), FailureKind::Refused))
+    (!reason.is_empty()).then(|| (reason.to_owned(), FailureKind::Refused, code))
 }
 
 /// Only errors of a request to the model get a Retry card. A sandbox or thread error belongs to the turn.

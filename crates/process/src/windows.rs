@@ -40,6 +40,7 @@ struct Process {
     handle: OwnedHandle,
     /// In 100 ns ticks since 1601, as Windows counts.
     started: u64,
+    cpu: crate::CpuTime,
 }
 
 impl Process {
@@ -64,8 +65,12 @@ impl Process {
         if unsafe { GetProcessTimes(handle.as_raw_handle(), created, exited, kernel, user) } == 0 {
             return None;
         }
-        let started = u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime);
-        Some(Self { pid, handle, started })
+        let ticks = |time: &FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
+        let started = ticks(created);
+        // FILETIME counts 100 ns intervals.
+        let time = |value| std::time::Duration::from_secs(ticks(value)).checked_div(10_000_000);
+        let cpu = crate::CpuTime { user: time(user)?, system: time(kernel)? };
+        Some(Self { pid, handle, started, cpu })
     }
 
     /// Waits a moment for it to be gone, since until then it can still start another process.
@@ -96,6 +101,20 @@ impl Process {
         path.truncate(usize::try_from(length).ok()?);
         Some(PathBuf::from(OsString::from_wide(&path)))
     }
+}
+
+pub(crate) fn measure(record: &crate::ProcessRecord) -> Option<crate::Usage> {
+    use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    let process = Process::open(record.pid, 0)?;
+    if process.started.to_string() != record.started {
+        return None;
+    }
+    let size = u32::try_from(size_of::<PROCESS_MEMORY_COUNTERS>()).ok()?;
+    let mut counters = PROCESS_MEMORY_COUNTERS { cb: size, ..Default::default() };
+    // SAFETY: the open handle and writable counters live through the call. Size is the buffer size.
+    let ok = unsafe { GetProcessMemoryInfo(process.handle.as_raw_handle(), &raw mut counters, size) };
+    let resident_bytes = (ok != 0).then(|| u64::try_from(counters.WorkingSetSize).ok()).flatten();
+    Some(crate::Usage { cpu: Some(process.cpu), resident_bytes })
 }
 
 const LONGEST_PATH: usize = 32_768;

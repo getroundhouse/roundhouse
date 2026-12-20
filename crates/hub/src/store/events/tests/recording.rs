@@ -254,3 +254,19 @@ fn a_read_from_past_the_furthest_a_column_holds_reads_nothing() {
         assert_eq!((by_place, last), (Vec::new(), Place::new(1)), "from place {past}, and it says how far they go");
     }
 }
+
+#[test]
+fn hub_observation_and_recording_times_survive_a_read_without_backfilling_older_events() {
+    use protocol::event::EventTiming;
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_session(dir.path());
+    let chat = "s".into();
+    let change = SessionChange { timing: Some(EventTiming::hub(91)), ..SessionChange::default() };
+    let event = store.append(&chat, None, &notice("observed"), None, None, Some(change)).unwrap().event;
+    assert_eq!(event.timing, Some(EventTiming::hub(91)));
+    let read = || store.read_events(&chat, Seq::FIRST, 1, u64::MAX, false).unwrap().pop().unwrap();
+    assert_eq!(read(), event);
+    lock(&store.writer).execute("UPDATE events SET occurred_at_ms = NULL", []).unwrap();
+    assert_eq!(read(), SessionEvent { timing: None, ..event });
+}

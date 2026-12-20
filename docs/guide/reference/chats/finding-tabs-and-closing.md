@@ -31,6 +31,7 @@ A chat scrolled away from its end also shows a button at its bottom left, which 
 
 - **What's typed is looked for as plain text, ignoring case.**
 - **It finds what the chat shows:** your prompts, the agent's words and thinking, what calls were given and sent back, and what went wrong.
+- Find skips [chat diagnostics](../../guides/chat-diagnostics.md), even when you show them.
 - **The count is of the whole chat, however long,** such as `2 of 41`. Until it's counted, the count ends in `…`.
 - **Going to a match opens the call or the thought it's in,** and scrolls it into view.
 - **It doesn't search** the file tab, the subagent tab, the proposal tab, answered questions, or a compaction's summary.

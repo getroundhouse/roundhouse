@@ -320,3 +320,37 @@ async fn only_the_call_transferring_files_gets_more_time_and_a_reconnect_cannot_
     assert_eq!(plain, asks.patience);
     assert_eq!(files, asks.patience + TOOL_FILE_TRANSFER);
 }
+
+#[tokio::test(start_paused = true)]
+async fn retrying_a_renewal_keeps_the_first_answer_id_and_only_the_deadline_means_timeout() {
+    use protocol::event::diagnostic::LoginError;
+    use protocol::model::{LoginToken, RunId};
+    use protocol::worker::{RenewAgentLogin, RenewedLogin};
+
+    let (asks, mut sent) = asks();
+    let renew = || {
+        asks.renew_login(
+            "s".into(),
+            RenewAgentLogin { attempt: Some(7), run: RunId::new(2), previous: LoginToken::new("a"), can_reuse: true },
+        )
+    };
+    let retry = async {
+        let id = asked(&mut sent).await;
+        asks.ask_again(None, false).await;
+        assert_eq!(asked(&mut sent).await, id);
+        for supply in [801, 513] {
+            let reply = RenewedLogin { token: LoginToken::new("b"), supply: Some(supply) };
+            asks.answer(AskAnswer { answer: id, outcome: AskOutcome::Response(AskReply::AgentLogin(reply)) });
+        }
+    };
+    let (result, ()) = tokio::join!(renew(), retry);
+    assert_eq!(result.unwrap().supply, Some(801));
+
+    let refuse = async {
+        let answer = asked(&mut sent).await;
+        asks.answer(AskAnswer { answer, outcome: AskOutcome::Error(ApiError::new(ErrorCode::Unavailable, "busy")) });
+    };
+    let (result, ()) = tokio::join!(renew(), refuse);
+    assert_eq!(result.unwrap_err(), LoginError::Renewal);
+    assert_eq!(renew().await.unwrap_err(), LoginError::Timeout);
+}

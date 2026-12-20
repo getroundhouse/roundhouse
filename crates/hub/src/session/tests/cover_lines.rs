@@ -35,7 +35,7 @@ fn claiming_cover_lines(dir: &std::path::Path) -> (Arc<Hub>, Arc<LiveSession>, W
 }
 
 async fn reported(live: &LiveSession, by: RunId, report: Report) -> Option<(Option<RunId>, CoverLine)> {
-    live.send_item(Item::Report { run: by, report, seq: None }).await;
+    live.send_item(Item::Report { run: by, report, seq: None, timing: None }).await;
     said(live).await
 }
 

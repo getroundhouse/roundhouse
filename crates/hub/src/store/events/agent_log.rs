@@ -2,9 +2,9 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId};
 use rusqlite::params;
 
-use super::recording::{EventColumns, event_in};
+use super::rows::{EventColumns, event_in};
 use crate::store::sent::queued_by_the_person;
-use crate::store::{Columns, Store, StoreError, lock, seq_column};
+use crate::store::{Columns, OneValue, Store, StoreError, lock, seq_column, seq_of};
 
 #[derive(Clone, Copy)]
 pub(crate) enum AgentLog {
@@ -18,7 +18,21 @@ pub(crate) struct LaterEnd {
     pub(crate) adjacent_reply: Option<String>,
 }
 
+const DROPPED: &str = "SELECT json_extract(body,'$.prompt') FROM events WHERE session_id=?1 AND kind='prompt_dropped'
+                 AND json_extract(body,'$.prompt') IS NOT NULL";
+
 impl Store {
+    /// Even a page ending before the drop must hide the original prompt's text.
+    pub(crate) fn visit_dropped_prompts(&self, id: &SessionId, mut visit: impl FnMut(Seq)) -> Result<(), StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(DROPPED)?;
+        let mut rows = statement.query([id.as_str()])?;
+        while let Some(row) = rows.next()? {
+            visit(seq_of(row, OneValue)?);
+        }
+        Ok(())
+    }
+
     /// Visit top-level events newest first. Stop at the caller's turn or byte boundary. Exclude dropped
     /// prompts even when the event dropping one falls after the requested window.
     pub(crate) fn visit_agent_log(
@@ -38,9 +52,7 @@ impl Store {
         let mut statement = conn.prepare_cached(&format!(
             "SELECT {}, NULL FROM events WHERE session_id=?1 AND subagent IS NULL
              AND seq < ?2 AND kind IN ({kinds})
-             AND (kind != 'user_prompt' OR seq NOT IN (
-                 SELECT json_extract(body,'$.prompt') FROM events WHERE session_id=?1 AND kind='prompt_dropped'
-                 AND json_extract(body,'$.prompt') IS NOT NULL))
+             AND (kind != 'user_prompt' OR seq NOT IN ({DROPPED}))
              ORDER BY seq DESC",
             EventColumns::ROW
         ))?;

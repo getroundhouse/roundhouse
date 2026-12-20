@@ -21,13 +21,13 @@ async fn says(live: &LiveSession, run: RunId, name: &str) {
     let state = ServerState::Connected;
     let server = ToolServerState { tools: Some(2), ..ToolServerState::new(name.into(), state) };
     let report = Report::ToolServers { servers: vec![server] };
-    live.send_item(Item::Report { run, report, seq: None }).await;
+    live.send_item(Item::Report { run, report, seq: None, timing: None }).await;
     flushed(live).await;
 }
 
 async fn exits(live: &LiveSession, run: RunId) {
     let body: Box<EventBody> = Box::new(exited());
-    live.send_item(Item::Event { run, body, raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event { run, body, raw: None, attachments: Vec::new(), seq: None, timing: None }).await;
     flushed(live).await;
 }
 

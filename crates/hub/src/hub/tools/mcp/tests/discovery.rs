@@ -40,6 +40,7 @@ async fn the_tools_listed_are_the_ones_it_answers() {
         "get_workspace_diff",
         "get_chat",
         "get_transcript",
+        "get_diagnostics",
         "search_transcript",
         workspaces::START,
         workspaces::chat::NAME,

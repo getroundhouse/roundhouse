@@ -32,6 +32,7 @@ pub(super) fn record(log: &mut Vec<SessionEvent>, run: Option<RunId>, body: Even
     let (seq, place) = (Seq::new(log.len() as u64 + 1), Place::default());
     let interaction = protocol::model::InteractionMode::Typing;
     log.push(SessionEvent {
+        timing: None,
         answered_by: None,
         session_id: "trial".into(),
         seq,
@@ -266,7 +267,14 @@ mod tests {
         let mut record = |run, body| super::record(&mut log, run, body);
         record(
             run,
-            EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities: None },
+            EventBody::AgentStarted {
+                login: None,
+                pid: 1,
+                resumed: false,
+                build: None,
+                previous_build: None,
+                capabilities: None,
+            },
         );
         record(
             None,

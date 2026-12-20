@@ -8,7 +8,7 @@ use super::*;
 
 fn limits() -> WorkerFrame {
     let report = Report::AccountLimits { limits: Vec::new(), complete: false };
-    WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(1), report, seq: None }
+    WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(1), report, seq: None, timing: None }
 }
 
 fn delta() -> WorkerFrame {
@@ -39,6 +39,7 @@ fn finished() -> WorkerFrame {
         raw: None,
         attachments: Vec::new(),
         seq: None,
+        timing: None,
     }
 }
 
@@ -51,6 +52,7 @@ fn exited(run: u64) -> WorkerFrame {
         raw: None,
         attachments: Vec::new(),
         seq: None,
+        timing: None,
     }
 }
 
@@ -184,7 +186,7 @@ async fn nothing_is_kept_of_a_session_once_its_message_finishes_or_its_agent_exi
 }
 
 fn cover(report: Report) -> WorkerFrame {
-    WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(1), report, seq: None }
+    WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(1), report, seq: None, timing: None }
 }
 
 async fn handed_over(outbox: &Outbox) -> Option<CoverLine> {
@@ -238,4 +240,48 @@ async fn what_is_for_one_hub_goes_to_no_other() {
     assert_ne!(outbox.connection().await, Some(watched));
     assert_eq!((sent(&mut first_hub).len(), sent(&mut next_hub).len()), (1, 0));
     assert_eq!(room.available_permits(), 3, "a frame read, or not sent, holds no room");
+}
+
+#[tokio::test]
+async fn only_the_backlog_is_replayed_and_its_first_observation_survives_reconnects() {
+    use protocol::event::{EventClock, EventTiming};
+    let at = |mut frame, occurred_at_ms| {
+        let time = EventTiming { occurred_at_ms, clock: EventClock::Worker, replayed: false };
+        let (WorkerFrame::AgentEvent { timing, .. } | WorkerFrame::AgentReport { timing, .. }) = &mut frame else {
+            panic!()
+        };
+        *timing = Some(time);
+        frame
+    };
+    let observations = |frames: &[Arc<WorkerFrame>]| {
+        frames
+            .iter()
+            .map(|frame| {
+                let (WorkerFrame::AgentEvent { timing: Some(time), .. }
+                | WorkerFrame::AgentReport { timing: Some(time), .. }) = frame.as_ref()
+                else {
+                    panic!()
+                };
+                (time.occurred_at_ms, time.replayed)
+            })
+            .collect::<Vec<_>>()
+    };
+    let outbox = Outbox::default();
+    let (first, mut link) = mpsc::channel(8);
+    outbox.attach(first, true).await;
+    outbox.send(at(limits(), 10)).await;
+    let live = sent(&mut link);
+    outbox.detach().await;
+    outbox.send(at(finished(), 20)).await;
+
+    let (next, mut link) = mpsc::channel(8);
+    outbox.attach(next, true).await;
+    outbox.send(at(finished(), 30)).await;
+    assert_eq!(observations(&live), [(10, false)]);
+    assert_eq!(observations(&sent(&mut link)), [(10, true), (20, true), (30, false)]);
+    outbox.received(1).await;
+
+    let (again, mut link) = mpsc::channel(8);
+    outbox.attach(again, true).await;
+    assert_eq!(observations(&sent(&mut link)), [(20, true), (30, true)]);
 }

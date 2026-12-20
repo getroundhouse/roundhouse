@@ -257,7 +257,7 @@ impl Transcript {
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
         let (log, changes) = self.session.catch_up();
-        self.model.borrow_mut().update_groups(&self.log, &log, &changes, &self.list);
+        self.model.borrow_mut().update_rows(&self.log, &log, &changes, &self.list);
         self.log = log;
         let errors = self.session.take_errors();
         // What's asked opens and closes with an event, its own row rather than the tail, or is fetched separately.
@@ -298,6 +298,7 @@ impl Transcript {
         self.model.borrow_mut().choose_fold(key, fold, open, &self.list);
         if let Some(row) = self.log.row_of(seq) {
             self.list.keep_still(row, open);
+            self.list.out_of_date(row..row + 1);
         }
         self.remeasure(seq, cx);
     }

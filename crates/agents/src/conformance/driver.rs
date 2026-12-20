@@ -81,6 +81,7 @@ impl Driver {
         self.claims.push((run, claims.clone()));
         let capabilities = Some(Box::new(claims));
         let started = EventBody::AgentStarted {
+            login: None,
             pid: agent.pid(),
             resumed: resume,
             build: None,

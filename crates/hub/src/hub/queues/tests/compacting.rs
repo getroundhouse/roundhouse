@@ -60,7 +60,18 @@ async fn a_compaction_asked_for_mid_turn_is_queued_once_and_asked_of_the_agent_o
     assert_eq!(ids(&queued), ["typed"]);
     assert_eq!(queued[0].compaction, Some(QueuedCompaction { keeping: Some("The API".into()) }));
     assert_eq!(compactions_asked(&meanwhile), [], "nothing is asked mid-turn");
-    assert_eq!(compactions_asked(&chat.log()), [(given[0], Some("typed"), Some("The API"))]);
+    crate::hub::tests::flushed(&chat.hub.live_session(&chat.id).await.unwrap()).await;
+    let events = chat.log();
+    assert_eq!(compactions_asked(&events), [(given[0], Some("typed"), Some("The API"))]);
+    let dispatched: Vec<_> = events
+        .iter()
+        .filter_map(|event| {
+            let EventBody::Diagnostic { fact } = &event.body else { return None };
+            let protocol::event::diagnostic::Report::PromptDispatched { prompt_seq } = **fact else { return None };
+            Some(prompt_seq)
+        })
+        .collect();
+    assert_eq!(dispatched, chat.given(1).await, "compacting leaves the last prompt delivery alone");
     assert!(chat.record().queued.is_empty(), "it came out of the queue as it was recorded");
 }
 

@@ -48,6 +48,7 @@ Use `Ctrl` on a Mac and `Alt` on Windows and Linux. In a terminal these keys go 
 | `Cmd-W` | Close the chat, or the file tab, subagent tab, proposal tab or terminal while it shows |
 | `Cmd-Shift-]`, `Cmd-Shift-[` | The tab after, and before |
 | `Ctrl-Tab`, `Ctrl-Shift-Tab` | The tab after, and before, too |
+| `Cmd-Shift-D` | Show or hide [chat diagnostics](../guides/chat-diagnostics.md) |
 | `Cmd-F` | Find in the chat, or in a file's lines or a diff's while the file tab shows them |
 | `Cmd-G`, `Cmd-Shift-G` | Go to the next or previous match. If the Find bar is closed, either shortcut opens it |
 | `F3`, `Shift-F3` | On Windows and Linux, the next match, and the one before, too |

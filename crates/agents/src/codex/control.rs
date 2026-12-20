@@ -15,7 +15,8 @@ use crate::{AgentError, AgentProcess, attachments};
 #[async_trait]
 impl AgentProcess for CodexProcess {
     fn capabilities(&self) -> protocol::capability::Capabilities {
-        let mut claims = self.shared.questions.claims(super::claims::claims());
+        let requests = self.credential.as_ref().and_then(|credential| credential.requests);
+        let mut claims = self.shared.questions.claims(super::claims::for_run(requests));
         if self.shared.opened.lock().as_ref().is_some_and(|opened| opened.uses_plan) {
             claims.background.subagents = None;
         }

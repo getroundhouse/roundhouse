@@ -4,6 +4,8 @@ What to check when something isn't working.
 
 ## An agent doesn't answer
 
+[Check the chat’s diagnostics](../guides/chat-diagnostics.md) to see whether your prompt reached the agent and what happened next.
+
 If Roundhouse couldn’t download an agent, check that the machine running the workspace can reach the [publisher](../concepts/the-hub.md#agent-downloads), then try again. Installing another version in your terminal won’t change the version Roundhouse runs.
 
 If you use a machine login, sign in through the publisher’s CLI. Install it first if you don’t have it in your terminal. For Claude, run:

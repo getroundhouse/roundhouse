@@ -25,7 +25,13 @@ impl LiveSession {
 
     /// Keeps what the run reports, unless the run doesn't claim what it needs. One this hub has nowhere to keep yet is
     /// dropped, as one it doesn't know is.
-    pub(super) async fn take_report(self: &Arc<Self>, run: RunId, report: Report, numbered: Option<u64>) {
+    pub(super) async fn take_report(
+        self: &Arc<Self>,
+        run: RunId,
+        report: Report,
+        numbered: Option<u64>,
+        timing: Option<protocol::event::EventTiming>,
+    ) {
         self.wait_for_claims(run).await;
         if !self.state.lock().run_claims().is_some_and(|claims| report.allowed(claims)) {
             return self.unclaimed(run, &report);
@@ -50,7 +56,7 @@ impl LiveSession {
             Report::AccountLimits { limits, complete } => self.heard_limits(run, limits, complete, hub.now_ms()),
             Report::Covering(line) => self.covering(run, line),
             Report::Covered { wait } => self.covered(run, wait),
-            Report::Rerouted(route) => self.rerouted(run, numbered, route, hub.now_ms()).await,
+            Report::Rerouted(route) => self.rerouted(run, numbered, timing, route, hub.now_ms()).await,
             Report::Commands { .. }
             | Report::Skills { .. }
             | Report::Personas { .. }
@@ -86,7 +92,14 @@ impl LiveSession {
     }
 
     /// A change of model belongs at the point the agent reported it, even if the turn never finishes.
-    async fn rerouted(&self, run: RunId, numbered: Option<u64>, route: Rerouted, heard_at_ms: i64) {
+    async fn rerouted(
+        &self,
+        run: RunId,
+        numbered: Option<u64>,
+        timing: Option<protocol::event::EventTiming>,
+        route: Rerouted,
+        heard_at_ms: i64,
+    ) {
         let _in_order = self.recording.lock().await;
         let after_ms = {
             let state = self.state.lock();
@@ -99,7 +112,7 @@ impl LiveSession {
                 .and_then(|start| heard_at_ms.checked_sub(start))
                 .and_then(|elapsed| u64::try_from(elapsed).ok())
         };
-        let origin = Origin::Run { run, current: true, numbered };
+        let origin = Origin::Run { run, current: true, numbered, timing };
         let body = EventBody::ModelRerouted(ModelReroute {
             from: route.from,
             to: route.to,

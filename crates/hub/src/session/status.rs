@@ -109,6 +109,7 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
         | EventBody::CacheExpired { .. }
         | EventBody::AgentChanged { .. }
         | EventBody::ConversationStarted { .. }
+        | EventBody::Diagnostic { .. }
         | EventBody::Unknown => current,
     }
 }

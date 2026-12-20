@@ -5,6 +5,7 @@ use super::super::tests::{notice, store_with_session};
 
 fn started(build: Option<&str>) -> EventBody {
     EventBody::AgentStarted {
+        login: None,
         pid: 1,
         resumed: true,
         build: build.map(str::to_string),

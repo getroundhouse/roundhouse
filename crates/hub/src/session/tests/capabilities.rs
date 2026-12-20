@@ -17,7 +17,15 @@ use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, taking_wor
 async fn initialized(live: &Arc<LiveSession>, run: RunId, conversation: &str, claims: Capabilities) {
     let init = protocol::fixtures::conversation_opened(conversation.into());
     for body in [started_claiming(claims), init] {
-        live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+        live.send_item(Item::Event {
+            run,
+            body: Box::new(body),
+            raw: None,
+            attachments: Vec::new(),
+            seq: None,
+            timing: None,
+        })
+        .await;
     }
     flushed(live).await;
 }
@@ -90,8 +98,15 @@ async fn a_secret_answer_goes_to_the_agent_and_not_the_log() {
     let answers = Decision::Answer { answers: vec![typed("synthetic-secret"), typed("public")] };
     let secret = Question { typed: TypedAnswer::Secret, ..question("Secret?", &[], false) };
     let request = approval_request("q", asking(vec![secret, question("Public?", &[], false)]));
-    live.send_item(Item::Event { run, body: Box::new(request.into()), raw: None, attachments: Vec::new(), seq: None })
-        .await;
+    live.send_item(Item::Event {
+        run,
+        body: Box::new(request.into()),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
     flushed(&live).await;
     hub.session_decide(live.id.clone(), "q".into(), answers).await.unwrap();
 
@@ -170,7 +185,15 @@ async fn an_answer_once_the_agent_that_asked_has_exited_is_refused_as_too_late()
         stderr_tail: vec![],
     };
     for body in [request, exited] {
-        live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+        live.send_item(Item::Event {
+            run,
+            body: Box::new(body),
+            raw: None,
+            attachments: Vec::new(),
+            seq: None,
+            timing: None,
+        })
+        .await;
     }
     flushed(&live).await;
 
@@ -200,6 +223,7 @@ async fn a_runs_claims_go_from_the_session_with_the_run_and_not_with_another() {
         raw: None,
         attachments: Vec::new(),
         seq: None,
+        timing: None,
     };
     let on_record = || {
         let id = live.id.clone();

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use client_core::follows::Subject;
 use client_core::records::Snapshot;
-use client_core::session_log::RecordedApprovals;
+use client_core::session_log::{Changes, RecordedApprovals, SessionLog};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
@@ -15,6 +15,7 @@ use protocol::model::{
 };
 
 use super::record::AtWork;
+use crate::TranscriptList;
 use crate::attachments::Loaded;
 use crate::find::FindLook;
 use crate::folds::Folds;
@@ -27,6 +28,7 @@ pub(crate) struct Model {
     /// What the agent's kind can do, unless the run says otherwise. `None` as for `agent`.
     pub kind_claims: Option<protocol::capability::Capabilities>,
     pub folds: Folds,
+    pub diagnostics: Option<crate::diagnostics::Timeline>,
     pub(crate) outputs: crate::rows::Outputs,
     pub groups: Groups,
     /// From the first time a row drew each.
@@ -65,6 +67,31 @@ pub(crate) struct Model {
 type DrawnChips = HashMap<(Seq, Subject), Option<LiveChip>>;
 
 impl Model {
+    /// A page can leave memory without a row changing. Rebuild when the loaded history changes under us.
+    pub(crate) fn update_rows(
+        &mut self,
+        before: &SessionLog,
+        log: &SessionLog,
+        changes: &Changes,
+        list: &TranscriptList,
+    ) {
+        let first = before.row_count();
+        let added = log.row_count().saturating_sub(first);
+        let from = if changes.rows.as_ref().is_some_and(|rows| rows.start < first)
+            || log.loaded_events() != before.loaded_events() + added
+        {
+            0
+        } else if added > 0 {
+            first
+        } else {
+            return;
+        };
+        self.regroup(log, from, list);
+        if let Some(timeline) = &mut self.diagnostics {
+            timeline.update(log, from);
+        }
+    }
+
     /// Taken as so until its claims are known, as from a hub from before runs claimed, which only Claude's ran under.
     pub(crate) fn records_subagents(&self) -> bool {
         self.claims.as_ref().is_none_or(|run| run.claims.background.subagents.is_some())
@@ -88,6 +115,7 @@ impl Model {
             claims: None,
             kind_claims: None,
             folds: Folds::default(),
+            diagnostics: None,
             outputs: crate::rows::Outputs::default(),
             groups: Groups::default(),
             pictures: HashMap::new(),

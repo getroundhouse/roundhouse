@@ -35,7 +35,15 @@ async fn a_turn_the_agent_started_by_itself_carries_the_hubs_record_of_each_wait
     let heard = vec![ended("k1", TaskKind::Wait, "toolu_w"), command, ended("k3", TaskKind::Wait, "toolu_elsewhere")];
     let body = EventBody::OwnTurn(OwnTurn::TaskEnded { ended: heard });
 
-    live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+    live.send_item(Item::Event {
+        run,
+        body: Box::new(body),
+        raw: None,
+        attachments: Vec::new(),
+        seq: None,
+        timing: None,
+    })
+    .await;
     flushed(&live).await;
 
     let events = hub.blocking(|store| store.read_events(&"s".into(), Seq::FIRST, 1000, u64::MAX, false)).await.unwrap();

@@ -144,3 +144,37 @@ fn typed_requests_need_their_own_capabilities() {
     claims.asking.questions = Some(Claimed {});
     assert!(check(&log, |_| &claims).is_empty());
 }
+
+#[test]
+fn only_adapter_observations_need_credential_claims() {
+    use crate::capability::account;
+    use crate::event::diagnostic::{Completion, Report, Route, Stage};
+    let report = |seq, fact| from_run(1, seq, EventBody::Diagnostic { fact: Box::new(fact) });
+    let log = [
+        report(1, Report::CredentialRequested { attempt: 1, route: Route::LaunchCache, can_reuse: None }),
+        report(
+            2,
+            Report::HelperCompleted {
+                attempt: 1,
+                stage: Stage::Write,
+                result: Completion::Sent,
+                supply: Some(1),
+                elapsed_ms: 2,
+            },
+        ),
+        report(3, Report::HelperGap {}),
+        report(4, Report::RecordingGap {}),
+    ];
+    let mut c = claims();
+    assert_eq!(
+        breaches(&log, &c),
+        [(Law::OnlyWhatsClaimed, 1), (Law::OnlyWhatsClaimed, 2), (Law::OnlyWhatsClaimed, 3)]
+    );
+    c.account.credential_requests = Some(account::CredentialRequests::default());
+    assert_eq!(breaches(&log, &c), [(Law::OnlyWhatsClaimed, 2)]);
+    c.account.credential_delivery = Some(Claimed {});
+    assert!(breaches(&log, &c).is_empty());
+    assert!(c.unmet_needs().is_empty());
+    c.account.credential_requests = None;
+    assert_eq!(c.unmet_needs(), [Capability::from(account::Capability::CredentialDelivery)]);
+}

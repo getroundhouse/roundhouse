@@ -150,6 +150,7 @@ actions!(
         PreviousChat,
         TogglePlanMode,
         Find,
+        ToggleChatDiagnostics,
         FindNext,
         FindPrevious,
         SaveFile,

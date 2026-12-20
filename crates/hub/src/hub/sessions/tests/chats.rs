@@ -10,7 +10,7 @@ use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, writing};
 use crate::session::{Item, LiveItem, LiveSession, Origin};
 use crate::store::cancelled_approval;
 
-const FROM_AGENT: Origin = Origin::Run { run: RunId::new(1), current: true, numbered: None };
+const FROM_AGENT: Origin = Origin::Run { run: RunId::new(1), current: true, numbered: None, timing: None };
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 

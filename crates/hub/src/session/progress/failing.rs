@@ -76,7 +76,8 @@ pub(super) fn keeps(body: &EventBody) -> bool {
         return true;
     }
     match body {
-        EventBody::AgentInit { .. }
+        EventBody::Diagnostic { .. }
+        | EventBody::AgentInit { .. }
         | EventBody::AgentState { .. }
         | EventBody::AgentTasks { .. }
         | EventBody::OwnTurn(_)

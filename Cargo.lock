@@ -3525,6 +3525,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagnostics"
+version = "0.1.0"
+dependencies = [
+ "protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "diatomic-waker"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6533,6 +6541,7 @@ dependencies = [
  "client-endpoint",
  "connection-iroh",
  "connection-rpc",
+ "diagnostics",
  "environment-printer",
  "fastrand",
  "fetching",
@@ -15841,6 +15850,7 @@ version = "0.1.0"
 dependencies = [
  "client-core",
  "client-ui",
+ "diagnostics",
  "dictation-ui",
  "flume",
  "gpui-kit",

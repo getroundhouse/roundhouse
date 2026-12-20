@@ -139,7 +139,13 @@ pub(super) async fn says_of(live: &LiveSession, run: RunId, hubs: Option<&str>, 
 }
 
 pub(super) async fn says_server(live: &LiveSession, run: RunId, server: ToolServerState) {
-    live.send_item(Item::Report { run, report: Report::ToolServers { servers: vec![server] }, seq: None }).await;
+    live.send_item(Item::Report {
+        run,
+        report: Report::ToolServers { servers: vec![server] },
+        seq: None,
+        timing: None,
+    })
+    .await;
     settled(live).await;
 }
 

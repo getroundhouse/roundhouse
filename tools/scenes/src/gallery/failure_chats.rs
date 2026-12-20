@@ -46,6 +46,7 @@ pub(super) fn stopped_short(hub: &TestHub) {
 /// Saying it repeats the failure `again` says.
 pub(super) fn refused(resets_at_ms: i64, again: Option<Again>) -> [EventBody; 2] {
     let failure = RequestFailure {
+        http_status: None,
         message: LIMIT_REACHED.to_string(),
         kind: FailureKind::Limit,
         resets_at_ms: Some(resets_at_ms),

@@ -239,6 +239,7 @@ fn comment_on_its_way() -> TestHub {
 
 fn updated() -> TestHub {
     let started = |pid, resumed, build: &str, previous_build: Option<&str>| EventBody::AgentStarted {
+        login: None,
         pid,
         resumed,
         build: Some(build.to_string()),

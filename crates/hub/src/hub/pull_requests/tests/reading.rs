@@ -351,7 +351,15 @@ async fn a_turn_ending_just_after_a_read_reads_again() {
 
     let working = EventBody::AgentState { state: AgentRunState::Running };
     for body in [working, turn_ended(TurnOutcome::Success)] {
-        live.send_item(Item::Event { run, body: Box::new(body), raw: None, attachments: Vec::new(), seq: None }).await;
+        live.send_item(Item::Event {
+            run,
+            body: Box::new(body),
+            raw: None,
+            attachments: Vec::new(),
+            seq: None,
+            timing: None,
+        })
+        .await;
     }
 
     let hub = &hub;

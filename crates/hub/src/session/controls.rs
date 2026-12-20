@@ -78,7 +78,13 @@ impl LiveSession {
         control: Control,
         claims: &Capabilities,
     ) -> Result<Delivery, ApiError> {
-        link.call(self.checked_control(control, claims)?).await
+        let request = self.checked_control(control, claims)?;
+        if let Control::Prompt { seq, .. } = &request.control
+            && let Some(agent) = self.state.lock().agent.filter(|a| a.link == link.id)
+        {
+            self.observe(agent.run, protocol::event::diagnostic::Report::PromptDispatched { prompt_seq: *seq });
+        }
+        link.call(request).await
     }
 
     pub(super) fn checked_control(&self, control: Control, claims: &Capabilities) -> Result<AgentControl, ApiError> {

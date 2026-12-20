@@ -74,6 +74,7 @@ impl Render for Transcript {
             }
             model.borrow().questions.after_draw(&list, recorded, cx);
         });
+        let chat = self.with_diagnostics(chat, window, cx);
         with_step_keys(self.selection.with_keys(chat), cx)
     }
 }

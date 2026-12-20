@@ -2,6 +2,7 @@ pub use events::TranscriptEvent;
 
 mod answers;
 mod chat_questions;
+mod diagnostics;
 mod drawing;
 mod events;
 mod find;

@@ -1,8 +1,18 @@
+use protocol::capability::account::CredentialRequests;
 use protocol::capability::{
     Capabilities, Claimed, approvals, background, context, conversation, settings, setup, turns,
 };
 
+pub(super) fn credential_requests() -> CredentialRequests {
+    let interval = protocol::worker::RenewAgentLogin::CACHE_FOR;
+    CredentialRequests { refresh_interval_ms: u64::try_from(interval.as_millis()).ok() }
+}
+
 pub(super) fn claims() -> Capabilities {
+    for_run(Some(credential_requests()))
+}
+
+pub(super) fn for_run(requests: Option<CredentialRequests>) -> Capabilities {
     let mut claims = Capabilities::default();
     claims.conversation.handoff = Some(conversation::HistoryFormat::Messages);
     claims.conversation.resume = Some(conversation::Resume { ids: conversation::ConversationIds::Chosen });
@@ -26,6 +36,8 @@ pub(super) fn claims() -> Capabilities {
     // `thread/compact/start` takes nothing to keep.
     claims.context.compaction = Some(context::Compaction { keeping: context::Keeping::Ignored });
     claims.account.limits = Some(Claimed {});
+    claims.account.credential_requests = requests;
+    claims.account.credential_delivery = requests.map(|_| Claimed {});
     claims.setup.tool_servers = Some(Claimed {});
     // Not `tool_server_reload`, since its reload leaves a connected server as it is.
     claims.setup.tool_server_reconnect = Some(Claimed {});

@@ -36,6 +36,7 @@ async fn initializes_without_modern_headers_and_offers_its_tools() {
         "get_workspace_diff",
         "get_chat",
         "get_transcript",
+        "get_diagnostics",
         "search_transcript",
     ]);
     tools.extend([workspaces::START, workspaces::chat::NAME, "prompt_chat", "change_chat_queue"]);

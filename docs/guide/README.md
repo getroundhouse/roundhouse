@@ -43,6 +43,7 @@ New here? Start with the [quickstart](get-started/quickstart.md).
 - [Know when an agent needs you](guides/know-when-an-agent-needs-you.md): the mark, a bright title, and notifications
 - [Set a goal](guides/set-a-goal.md) to let Codex work toward an outcome across turns
 - [Switch agents in a chat](guides/switch-agents.md) to pick up where another agent left off
+- [Find out why a chat stopped](guides/chat-diagnostics.md) by checking what happened to your prompt
 - [Restart with fresh context](guides/restart-with-fresh-context.md) when the model keeps refusing a request
 - [Steer or queue while it works](guides/steer-or-queue.md): send a prompt now, or for when the agent finishes
 - [Dictate a prompt](guides/dictate-a-prompt.md): say it rather than type it, heard on your computer

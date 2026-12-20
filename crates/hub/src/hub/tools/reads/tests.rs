@@ -199,7 +199,12 @@ async fn a_failure_belongs_to_the_parent_and_disappears_after_recovery() {
     let failure = |message: &str, subagent| EventBody::RequestFailed {
         subagent,
         again: None,
-        failure: RequestFailure { message: message.into(), kind: FailureKind::default(), resets_at_ms: None },
+        failure: RequestFailure {
+            http_status: None,
+            message: message.into(),
+            kind: FailureKind::default(),
+            resets_at_ms: None,
+        },
     };
     for event in [events::user_prompt("go"), failure("the parent", None), failure("a child", Some("child".into())), end]
     {

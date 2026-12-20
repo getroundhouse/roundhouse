@@ -18,7 +18,7 @@ fn fail_rate_limit(turn: &mut AgentTurn) {
 }
 
 fn fail(turn: &mut AgentTurn, kind: FailureKind, message: &str, resets_at_ms: Option<i64>) {
-    let failure = RequestFailure { kind, message: message.into(), resets_at_ms };
+    let failure = RequestFailure { http_status: None, kind, message: message.into(), resets_at_ms };
     turn.event(EventBody::RequestFailed { subagent: None, failure, again: None });
     turn.end_with(EventBody::TurnEnded {
         outcome: TurnOutcome::Error,
@@ -85,6 +85,7 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     hub.queue_turn(|mut turn| async move {
         fail_rate_limit(&mut turn);
     });
+    ui.press("secondary-shift-d");
     ui.paste_text("fail:rate_limit");
     ui.press("enter");
     let failed =
@@ -92,6 +93,14 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     ui.wait("the failed request", |ui| failed(ui).is_some());
     let card = failed(&ui).unwrap();
     ui.wait("its Retry", |ui| ui.visible(retry(card)));
+    let line = gpui_kit::SharedString::from(format!("diagnostic-{card}"));
+    ui.wait("the live failure diagnostic", |ui| ui.visible(line.clone()));
+    ui.click(line);
+    let copy = gpui_kit::SharedString::from(format!("copy-diagnostic-{card}"));
+    ui.click(copy);
+    let details = ui.cx.read_from_clipboard().unwrap().text().unwrap();
+    assert!(!details.contains("example.com/usage"));
+    assert!(ui.visible(retry(card)));
 
     let transcript = ui.transcript().unwrap();
     assert_eq!(ui.cx.read_entity(&transcript, |t, _| t.retry_offered_at()), Some(card));
