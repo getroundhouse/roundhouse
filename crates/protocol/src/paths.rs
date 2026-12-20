@@ -1,5 +1,6 @@
 //! Takes the environment as a function, to stay free of IO.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::client::{ApiError, ErrorCode};
@@ -139,6 +140,24 @@ pub struct Paths {
     pub workspaces_root: PathBuf,
 }
 
+/// Managed CLIs are shared by the user's workers, even across different hub homes.
+pub fn agent_cache(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let root = if cfg!(windows) {
+        let local = env("LOCALAPPDATA").filter(|v| !v.is_empty())?;
+        windows_data_dir(Path::new(&local))
+    } else {
+        let folder = if cfg!(target_os = "macos") { "Library/Caches" } else { ".cache" };
+        PathBuf::from(env(HOME_VAR)?).join(folder).join(DIR_NAME)
+    };
+    Some(root.join(AGENTS_DIR))
+}
+
+// Velopack stops every process running from its install folder before updating.
+// Windows treats `roundhouse` and `Roundhouse` as the same folder.
+fn windows_data_dir(local: &Path) -> PathBuf {
+    local.join(format!("{DIR_NAME}-data"))
+}
+
 pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
     let home = env(HOME_VAR).filter(|h| !h.is_empty()).map(PathBuf::from);
     let no_home = || format!("{HOME_VAR} is not set");
@@ -146,9 +165,7 @@ pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
         PathBuf::from(dir)
     } else if cfg!(windows) {
         let local = env("LOCALAPPDATA").filter(|v| !v.is_empty()).ok_or("LOCALAPPDATA is not set")?;
-        // Not the bare name. Velopack installs an app in a directory named for it there, with its updater and
-        // packages, and Windows would take that one for this, since it ignores case.
-        PathBuf::from(local).join(format!("{DIR_NAME}-data"))
+        windows_data_dir(Path::new(&local))
     } else {
         let home = home.clone().ok_or_else(no_home)?;
         if cfg!(target_os = "macos") {
@@ -227,6 +244,24 @@ mod tests {
         let paths = resolve(env_of(&[(HOME_VAR, &home), ("LOCALAPPDATA", &local)])).unwrap();
 
         assert_eq!(paths.workspaces_root, Path::new(&home).join(DIR_NAME).join("workspaces"));
+    }
+
+    #[test]
+    fn managed_agents_run_outside_the_windows_installation_and_ignore_hub_overrides() {
+        let home = whole("/home");
+        let local = whole("/local");
+        let vars = [(HOME_VAR, home.as_str()), ("LOCALAPPDATA", local.as_str()), (ENV_HOME, "/other")];
+        let env = env_of(&vars);
+        let cache = agent_cache(|name| env(name).map(OsString::from)).unwrap();
+
+        let expected = if cfg!(windows) {
+            Path::new(&local).join(format!("{DIR_NAME}-data"))
+        } else if cfg!(target_os = "macos") {
+            Path::new(&home).join("Library/Caches").join(DIR_NAME)
+        } else {
+            Path::new(&home).join(".cache").join(DIR_NAME)
+        };
+        assert_eq!(cache, expected.join("agents"));
     }
 
     #[test]

@@ -48,7 +48,7 @@ For [machine logins](settings.md#agents), the hub keeps the last sign-in report 
 
 ## Agent downloads
 
-Workers share a [cache of managed agent CLIs](../concepts/the-hub.md#agent-downloads) for your user account on each machine. It’s in `~/Library/Caches/roundhouse/agents` on a Mac, `~/.cache/roundhouse/agents` on Linux and `%LOCALAPPDATA%\roundhouse\agents` on Windows. When a worker prepares a CLI, it can remove other versions installed at least a day ago. It keeps any version another worker is using.
+Workers share a [cache of managed agent CLIs](../concepts/the-hub.md#agent-downloads) for your user account on each machine. It’s in `~/Library/Caches/roundhouse/agents` on a Mac, `~/.cache/roundhouse/agents` on Linux and `%LOCALAPPDATA%\roundhouse-data\agents` on Windows. When a worker prepares a CLI, it can remove other versions installed at least a day ago. It keeps any version another worker is using.
 
 ## On an iPhone or iPad
 

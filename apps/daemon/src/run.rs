@@ -204,14 +204,8 @@ fn agent_binary(variable: &str) -> Option<PathBuf> {
 }
 
 fn agent_clis() -> agents_managed::AgentClis {
-    let root = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-    } else {
-        let folder = if cfg!(target_os = "macos") { "Library/Caches" } else { ".cache" };
-        std::env::var_os(protocol::paths::HOME_VAR).map(|home| PathBuf::from(home).join(folder))
-    };
     agents_managed::AgentClis::new(
-        root.map(|root| root.join(protocol::paths::DIR_NAME).join(protocol::paths::AGENTS_DIR)),
+        protocol::paths::agent_cache(|name| std::env::var_os(name)),
         agent_binary(worker::ENV_CLAUDE_BIN),
         agent_binary(worker::ENV_CODEX_BIN),
         agent_binary(worker::ENV_ANTIGRAVITY_BIN),
