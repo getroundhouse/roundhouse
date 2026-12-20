@@ -69,12 +69,14 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/codex-cli.md` | How Codex's app-server behaves on the wire, and how to probe it |
 | `docs/reference/antigravity-cli.md` | How Antigravity's ACP server behaves on the wire, and how the worker drives it |
 | `docs/reference/boards.md` | How a design board is written in Rust, and the commands an agent reads its picture with |
-| `docs/reference/git.md` | What git does that took an experiment to find, or that more than one place in the code depends on |
+| `docs/reference/git.md` | How git handles worktrees, diffs, configuration and credentials |
 | `docs/reference/file-watching.md` | What the OS's file watchers do through `notify`, as found by experiment or read from its source |
-| `docs/reference/github.md` | How GitHub and `gh` behave, where more than one place in the code depends on it, or it took an experiment to find |
+| `docs/reference/github.md` | GitHub's API, merge queue, authentication and `gh` |
+| `docs/reference/1password.md` | When 1Password shows an SSH prompt and which program it names |
 | `docs/reference/mcp-oauth.md` | How MCP servers handle OAuth clients, permissions and sign-in |
 | `docs/reference/starting-processes.md` | Forking, `posix_spawn` and controlling terminals on Unix |
-| `docs/reference/launchd.md` | What launchd does to a hub run as a launch daemon, and to the processes it starts, as found by experiment |
+| `docs/reference/launchd.md` | How launchd starts and stops a hub and its children |
+| `docs/reference/macos-permissions.md` | Whose permissions macOS checks for local workers across launches and updates |
 | `docs/reference/microsandbox.md` | How microsandbox behaves under the provider, and how to set the provider up on a hub's machine |
 | `docs/reference/bluetooth-audio.md` | Bluetooth microphones and playback on Apple devices |
 | `docs/reference/media-remote.md` | What MediaRemote, the private framework that says what a Mac is playing, does, as found by experiment |
