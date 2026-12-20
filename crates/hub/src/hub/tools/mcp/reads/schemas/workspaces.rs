@@ -2,7 +2,7 @@ use protocol::worker::reads::MOST_LISTED;
 use serde_json::{Value, json};
 
 use super::chats::{Chat, chat_schema};
-use super::fields::{definition, described, project_filter, setup, starter, workspace_input};
+use super::fields::{definition, described, project_filter, setup, starter};
 use crate::hub::tools::mcp::schema::{choices, link, nonempty, object, positive, text, timestamp};
 
 pub(in crate::hub::tools::mcp::reads) fn projects() -> Value {
@@ -59,7 +59,10 @@ pub(in crate::hub::tools::mcp::reads) fn workspace() -> Value {
         "get_workspace",
         "Get workspace",
         "Reads a workspace on this hub, including its closed chats.",
-        object(&["workspace"], json!({"workspace":workspace_input()})),
+        object(
+            &[],
+            json!({"workspace":described(link("workspace"), "The workspace's link. Leave out for this workspace.")}),
+        ),
         workspace_schema(true),
     )
 }

@@ -102,7 +102,7 @@ static CONTROLS: LazyLock<[Control; 7]> = LazyLock::new(|| {
         control(
             "archive_workspace",
             "Archive a workspace",
-            "Archive a workspace on this hub, keeping its branch and chats. Get this workspace's link from get_chat \
+            "Archive a workspace on this hub, keeping its branch and chats. Get this workspace's link from get_workspace \
              with no arguments. If asked to archive this workspace, call once you're done, after confirming any requested \
              merge. It archives when your turn succeeds. A new prompt cancels the request and pending work prevents it. \
              Other workspaces archive immediately. Only use force for another workspace if the person explicitly agreed \
