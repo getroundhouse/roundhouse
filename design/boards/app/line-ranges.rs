@@ -26,7 +26,7 @@ pub fn line_ranges() -> Board {
             ]),
         ]),
         section("Comment on a replacement").id("replacement").of([
-            says("In one column, drag across removed and added lines in either direction. One comment covers both ranges. Each uses the line numbers of its own version."),
+            says("In one column, drag across removed and added lines in either direction. One comment shows the old line numbers for removals and the new ones for additions."),
             across().id("mixed").align(Align::Start).gap(Space::XXLarge).of([
                 part("Drag up from added 27 to removed 23").of([scene("range-across").cut(0, 0, 598, 428).id("across")]),
                 part("One comment below the replacement").of([scene("range-replacement").cut(0, 0, 598, 588).id("both")]),
