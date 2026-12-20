@@ -226,7 +226,7 @@ pub fn start_hub_only(build: protocol::Build) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
+pub fn run(build: protocol::Build, checkout: Option<Checkout>, installed: Option<String>) {
     let paths = app::HubSource::paths();
     log::start(paths.as_ref().ok());
     tracing::info!(name: "app.started", version = build.version(), pid = std::process::id(), "Started");
@@ -247,6 +247,9 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         // Only the app as it runs plays sounds, shows a badge on the Dock, opens a file in another app, and asks the
         // system for permissions and about the keyboard, so a test or a picture of the app is quiet, leaves the Dock
         // alone and keeps to itself.
+        if let Some(version) = installed {
+            cx.set_global(app::Installed(version));
+        }
         cx.set_global(sounds::Speaker);
         cx.set_global(dock::Tile);
         cx.set_global(file_view::SystemOpens);

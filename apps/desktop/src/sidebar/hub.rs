@@ -16,22 +16,11 @@ use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::Side;
 
 pub(crate) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    let selected = app.hub.remote.as_ref().map(|hub| hub.hub_key.clone());
-    let name = app.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
-    let icon = if selected.is_none() { Lucide::Laptop } else { Lucide::Server };
+    let (name, icon) = selected(app);
     let colors = look::colors(cx);
     let background_attention: usize =
         hubs::other_views(cx.entity_id(), cx).iter().map(|other| needing_a_look(other.read(cx), cx)).sum();
-    let (status_a11y, trailing) = switcher_trailing(app, selected.is_some(), background_attention, window, cx);
-    let saved = crate::settings::get(cx).hubs;
-    let local_connected = if app.hub.remote.is_none() {
-        app.is_connected()
-    } else {
-        hubs::local_view(cx)
-            .filter(|local| local.entity_id() != cx.entity_id())
-            .is_some_and(|local| local.read(cx).is_connected())
-    };
-    let menu_width = (Side::Left.width(cx) - LIST_PAD.size() * 2.0).max(px(180.0));
+    let (status_a11y, trailing) = switcher_trailing(app, background_attention, window, cx);
     let a11y =
         status_a11y.map_or_else(|| format!("Switch hub: {name}"), |detail| format!("Switch hub: {name}, {detail}"));
     let variant =
@@ -48,16 +37,44 @@ pub(crate) fn render(app: &AppView, window: &Window, cx: &mut Context<AppView>) 
             .border_color(colors.control_edge)
             .corners(look::Corner::Control)
             .child(switcher_face(icon, name, trailing, window, cx))
-            .dropdown_menu_with_anchor(
-                Anchor::TopLeft,
-                look::menu(
-                    move |menu: look::Menu, _: &mut Window, cx| {
-                        hub_menu(menu.width(menu_width), selected.as_ref(), &saved, local_connected, cx)
-                    },
-                    window,
-                ),
-            ),
+            .dropdown_menu_with_anchor(Anchor::TopLeft, look::menu(choices(app, cx), window)),
     )
+}
+
+pub(crate) fn standalone(app: &AppView, window: &Window, cx: &Context<AppView>) -> impl IntoElement {
+    let (name, icon) = selected(app);
+    let picker = look::button("hub-switcher", look::ButtonKind::Quiet, look::ControlSize::Large, name.to_owned())
+        .accessibility_label(format!("Switch hub: {name}"))
+        .icon(icon)
+        .tooltip("Switch hub")
+        .menu(Anchor::TopLeft, choices(app, cx))
+        .indicator(Icon::new(Lucide::ChevronsUpDown).sized(look::IconSize::Small, window));
+    div()
+        .absolute()
+        .top(look::BarSize::Regular.height(window) + look::Space::Small.size())
+        .left(look::Space::Small)
+        .child(picker)
+}
+
+fn selected(app: &AppView) -> (&str, Lucide) {
+    match &app.hub.remote {
+        Some(hub) => (hub.hub_name.as_str(), Lucide::Server),
+        None => (THIS_MACHINE, Lucide::Laptop),
+    }
+}
+
+fn choices(app: &AppView, cx: &Context<AppView>) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + use<> {
+    let selected = app.hub.remote.as_ref().map(|hub| hub.hub_key.clone());
+    let saved = crate::settings::get(cx).hubs;
+    let local_connected = if app.hub.remote.is_none() {
+        app.is_connected()
+    } else {
+        hubs::local_view(cx)
+            .filter(|local| local.entity_id() != cx.entity_id())
+            .is_some_and(|local| local.read(cx).is_connected())
+    };
+    let menu_width = (Side::Left.width(cx) - LIST_PAD.size() * 2.0).max(px(180.0));
+    move |menu, _, cx| hub_menu(menu.width(menu_width), selected.as_ref(), &saved, local_connected, cx)
 }
 
 fn switcher_face(
@@ -89,16 +106,20 @@ fn switcher_face(
 
 fn switcher_trailing(
     app: &AppView,
-    remote: bool,
     background_attention: usize,
     window: &Window,
     cx: &App,
 ) -> (Option<String>, Option<AnyElement>) {
     let colors = look::colors(cx);
+    if let Some(label) = app.hub_progress(cx) {
+        let progress = h_flex()
+            .flex_none()
+            .gap(look::Space::XSmall)
+            .child(look::task_ring(look::TaskRing::Running, cx))
+            .child(inline_detail(label, colors.text_muted, window));
+        return (Some(label.into()), Some(progress.into_any_element()));
+    }
     match app.linking() {
-        Linking::Connecting if remote => {
-            (Some("Connecting".to_string()), Some(inline_detail("Connecting…", colors.text_muted, window)))
-        }
         Linking::Failed(failure) => {
             let label = failure.switcher_label();
             let color = if failure.needs_attention() { colors.error } else { colors.text_muted };
@@ -177,11 +198,8 @@ fn hub_row(
 
 fn note_for(hub: Option<&HubKey>, is_selected: bool, cx: &App) -> Option<(SharedString, look::NoteKind)> {
     if let Some(view) = hubs::view_of(hub, cx).as_ref().map(|v: &Entity<AppView>| v.read(cx)) {
-        if !is_selected {
-            let count = needing_a_look(view, cx);
-            if count > 0 {
-                return Some((count.to_string().into(), look::NoteKind::Count));
-            }
+        if let Some(label) = view.hub_progress(cx) {
+            return Some((label.into(), look::NoteKind::Detail));
         }
         match view.linking() {
             Linking::Failed(failure) => {
@@ -190,6 +208,12 @@ fn note_for(hub: Option<&HubKey>, is_selected: bool, cx: &App) -> Option<(Shared
             }
             Linking::Stopped(_) => return Some((STOPPED.into(), look::NoteKind::Detail)),
             Linking::Connecting | Linking::Ready => {}
+        }
+        if !is_selected {
+            let count = needing_a_look(view, cx);
+            if count > 0 {
+                return Some((count.to_string().into(), look::NoteKind::Count));
+            }
         }
     }
     None

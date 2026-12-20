@@ -5,7 +5,7 @@ The app updates itself, and updating never stops a running agent unless you choo
 ## What an update does
 
 1. **The app downloads an update in the background.** Copper dots and a percentage at the bottom of the sidebar show how much has arrived. The app verifies the download before the `Update ready` card appears.
-2. **Choose `Restart to update` or quit Roundhouse.** If Roundhouse stays in the menu bar or system tray when you close its window, choose Quit Roundhouse from its menu there. The app saves pending changes and waits for the local hub to finish setup scripts and requests before installing.
+2. **Choose `Restart to update` or quit Roundhouse.** If Roundhouse stays in the menu bar or system tray when you close its window, choose Quit Roundhouse from its menu there. While the button says `Preparing to restart`, the app saves pending changes and waits for the local hub to finish setup scripts and requests.
 3. **The new version starts the hub again.** `Restart to update` also opens the window. Quit leaves the window closed. Each running agent carries on with its original worker. Restarting the hub closes [browser sessions](../concepts/the-browser.md#each-workspace-has-its-own-session), so an agent may need to sign in again.
 4. **Each workspace moves to the new version by itself,** once nothing is at work in it.
 
@@ -29,9 +29,9 @@ An update leaves the prompt cache as it was, so a chat moved to a new version wr
 
 ## What's kept through a restart
 
-Restarting to update loses nothing that's reached the hub: what's typed and attached in every composer, an answer being typed to a question, a comment being written, and what's in the new-workspace dialog. The app opens again on the workspace it was left on.
+Restarting to update loses nothing that's reached the hub: what's typed and attached in every composer, an answer being typed to a question, a comment being written, and what's in the new-workspace dialog. When the app reopens, it connects to the hub you last used. You can switch hubs in the top left while it connects. Your sidebars and last workspace return once the hub sends the current workspace list.
 
-If something hasn't reached the hub yet, such as a prompt still on its way, the card asks first: `Restart to update?`, with `Keep working` and `Restart`.
+If the hub hasn't confirmed a save, Roundhouse asks before restarting. Choose `Keep working` to give the save more time. Choosing `Restart` can lose the unsaved changes.
 
 ## Checking by hand
 
@@ -49,7 +49,7 @@ A hub from before agents could outlive a restart still has to wait for its agent
 
 ## A hub installed as a service
 
-A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service) updates itself once nobody is using the app or a command with it. It looks for a newer release as it starts, and every 10 minutes. Where it runs workspaces on another provider's machines, it takes a release only once that release's worker is published for them, which can be some minutes after the release. While someone is using it, the card says `Hub update ready`, and `Update hub` updates it at once. The hub downloads the release, checks it, and restarts on it, and agents at work keep going. The card says `Updating hub` meanwhile, and the app connects again by itself.
+A hub [installed as a service](../get-started/install.md#a-hub-installed-as-a-service) updates itself once nobody is using the app or a command with it. It looks for a newer release as it starts, and every 10 minutes. Where it runs workspaces on another provider's machines, it takes a release only once that release's worker is published for them, which can be some minutes after the release. While someone is using it, the card says `Hub update ready`, and `Update hub` updates it at once. The hub downloads the release, checks it, and restarts on it, and agents at work keep going. The card says `Updating hub` during the download and `Reconnecting` while the hub restarts. Your workspace stays open. You can keep typing and [send when the hub is back](../guides/connect-another-hub.md#when-it-cannot-connect).
 
 ![The card once a hub on another machine has found a newer release](../../spec/screens/hub-update-ready.png)
 

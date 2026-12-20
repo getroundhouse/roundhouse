@@ -12,18 +12,20 @@ impl AppView {
         let round = self.linked.round();
         let hub = self.is_connected().then(|| self.linked.hub_version());
         // As the hub counts them, from what the sidebar already has, so it's current without asking.
-        let restarting = self.restartable_hub.is_some_and(|older| older.restarting);
-        let chats = self.records.every_session().map(|s| (s.status, s.background_tasks.as_slice()));
-        let terminals = self.records.workspaces().iter().map(|workspace| self.records.terminals(&workspace.id).len());
-        let holding = Holding::of(restarting, chats, terminals.sum());
-        let may_restart = self.restartable_hub.is_some();
+        let holding = self.restartable_hub.map(|older| {
+            let chats = self.records.every_session().map(|s| (s.status, s.background_tasks.as_slice()));
+            let terminals = self.records.workspaces().iter().map(|w| self.records.terminals(&w.id).len());
+            Holding::of(older.restarting, chats, terminals.sum())
+        });
         let ready = crate::updates::ready(cx);
-        let status = self.updates.updates(&self.records);
+        let restarting =
+            self.preparing_restart() || matches!(self.update_question, Some(super::UpdateQuestion::Restart { .. }));
+        let status = if restarting { None } else { self.updates.updates(&self.records) };
         BuildLine::new(
             self.hub.build_version,
             hub.as_deref(),
-            may_restart,
-            holding,
+            holding.is_some(),
+            holding.unwrap_or_default(),
             ready,
             status.as_deref().map(|s| (s, round)),
             self.hub_update_asked.as_ref(),
@@ -100,8 +102,7 @@ impl Holding {
 }
 
 impl BuildLine {
-    /// A downloaded update comes first, since it's what installs, and the app's own update finishing next, since it's
-    /// under way.
+    /// Keep an active hub update visible even if the app finishes downloading its own update.
     pub(super) fn new(
         app: &str,
         hub: Option<&str>,
@@ -113,13 +114,15 @@ impl BuildLine {
     ) -> Self {
         let another = hub.filter(|hub| *hub != app).map(str::to_string);
         let other_hub = another.clone().filter(|_| !may_restart);
+        let service = hub.and_then(|hub| hub_update(hub, status?, asked));
         let update = match (ready, another) {
+            _ if matches!(service, Some(Updating::Hub { updating: true, .. })) => service,
             (Some(next), _) => Some(Updating::Ready { next: next.to_string() }),
             (None, Some(hub)) if may_restart => {
                 let Holding { agents, terminals } = holding;
                 Some(Updating::Finishing { hub, agents, terminals })
             }
-            (None, _) => hub.and_then(|hub| hub_update(hub, status?, asked)),
+            (None, _) => service,
         };
         Self { app: app.to_string(), other_hub, update }
     }
@@ -138,7 +141,7 @@ fn hub_update(hub: &str, (found, round): (&UpdateStatus, Round), asked: Option<&
     };
     let target = UpdateTarget { version: next, round };
     let asked = asked.filter(|ask| ask.target == target);
-    let refused = asked.and_then(|ask| ask.refused.as_ref());
+    let refused = asked.and_then(|ask| ask.answer.as_ref()?.as_ref().err());
     // A failure the hub recorded before the app asked is of the update before.
     let asking = asked.is_some_and(|ask| refused.is_none() && (failed.is_none() || found.through <= ask.rev));
     let updating = under_way.is_some() || asking;
@@ -213,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hub_s_update_shows_after_the_app_s_update_and_says_when_it_s_updating() {
+    fn an_active_hub_update_stays_visible_when_the_app_update_is_ready() {
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
 
         assert_eq!(
@@ -221,7 +224,7 @@ mod tests {
             line(Some("def"), Some(hub("ghi", false, None, 1)))
         );
         assert_eq!(
-            line_with(None, &found(Some("ghi"), under_way, 1), None),
+            line_with(Some("jkl"), &found(Some("ghi"), under_way, 1), None),
             line(Some("def"), Some(hub("ghi", true, None, 1)))
         );
         let ready = Some(Updating::Ready { next: "jkl".to_string() });
@@ -237,9 +240,9 @@ mod tests {
         let asked = HubUpdateAsk {
             target: UpdateTarget { round: Round::default(), version: "ghi".to_string() },
             rev: Rev::new(2),
-            refused: None,
+            answer: None,
         };
-        let refused = HubUpdateAsk { refused: Some("busy".to_string()), ..asked.clone() };
+        let refused = HubUpdateAsk { answer: Some(Err("busy".to_string())), ..asked.clone() };
         let failed = || Some(UpdateAttempt::Failed { to: "ghi".to_string(), why: "offline".to_string() });
 
         let asking = line_with(None, &found(Some("ghi"), None, 2), Some(&asked));

@@ -37,10 +37,11 @@ mod updater;
 pub(crate) use source::Heard;
 pub use updater::{HUB_ONLY, check_now, run_hooks, start};
 pub(crate) use updater::{
-    Relaunch, clear_ready, install, installs, keep, keep_without_the_hub, observe, own_update, ready, said,
+    Relaunch, clear_ready, install, installs, keep, keep_without_the_hub, observe, own_update, problem_shown, ready,
+    said,
 };
 #[cfg(test)]
-pub(crate) use updater::{answered, checking, problem_shown};
+pub(crate) use updater::{answered, checking};
 #[cfg(test)]
 use updater::{apply, keep_looking, keep_up_to_date, newest, options};
 #[cfg(any(test, feature = "testing"))]

@@ -12,6 +12,7 @@ pub mod clips;
 mod codex_screens;
 mod compaction_chats;
 mod component_screens;
+mod connection_screens;
 mod context_screens;
 mod conversation_chats;
 #[cfg(test)]

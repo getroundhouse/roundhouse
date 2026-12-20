@@ -20,6 +20,8 @@ pub enum Quitting {
     #[default]
     No,
     Waiting,
+    /// An explicit Restart to update, from the moment it is chosen until the app can close.
+    Restarting,
     Updating,
     Quit,
 }
@@ -78,7 +80,7 @@ impl AppView {
 
     /// Asks first, too, whether to leave `hub` running or stop it, since quitting from the menu bar quits for good.
     pub fn quit_leaving(&mut self, hub: Option<HubStatus>, cx: &mut Context<Self>) {
-        self.once_kept(cx, move |t, unsent, cx| match (unsent, hub) {
+        self.once_kept(Quitting::Waiting, cx, move |t, unsent, cx| match (unsent, hub) {
             ((0, 0), None) => t.quit_now(cx),
             (unsent, hub) => t.ask_to_quit(Asked { unsent, hub }, cx),
         });
@@ -111,13 +113,14 @@ impl AppView {
     /// Restart to update again meanwhile changes nothing.
     pub(super) fn once_kept(
         &mut self,
+        waiting: Quitting,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, (usize, usize), &mut Context<Self>) + 'static,
     ) {
         if self.quitting != Quitting::No {
             return;
         }
-        self.quitting = Quitting::Waiting;
+        self.quitting = waiting;
         let typed = self.finish_typing(cx);
         let wait = Timers::of(cx).keeping;
         let by = Instant::now() + wait;

@@ -39,6 +39,8 @@ pub(crate) enum AtTheTop {
     RightSidebar,
     /// What fills the strip above the header, as an error does.
     AboveTheHeader,
+    /// A banner across Settings or a connection screen, with no sidebar toggle.
+    AcrossWindow,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -79,6 +81,7 @@ impl Clearance {
             AtTheTop::Header => Insets { start: beside(start, self.shown.0), end: beside(end, self.shown.1) },
             AtTheTop::RightSidebar => Insets { start: px(0.0), end },
             AtTheTop::AboveTheHeader => Insets { start: beside(start, self.shown.0), end },
+            AtTheTop::AcrossWindow => Insets { start: self.toggle_starts(button), end },
         }
     }
 

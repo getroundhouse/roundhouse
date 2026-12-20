@@ -10,7 +10,7 @@ const BUILT_FROM: Option<&str> = built_from(BUILD, env!("CARGO_MANIFEST_DIR"));
 
 fn main() {
     desktop::appimage::leave_behind();
-    desktop::updates::run_hooks();
+    let installed = desktop::updates::run_hooks();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let note = take_note(&mut args);
     if args == [desktop::updates::HUB_ONLY] {
@@ -20,5 +20,5 @@ fn main() {
         }
         return;
     }
-    desktop::run(BUILD, Checkout::of_this_build(BUILT_FROM, note));
+    desktop::run(BUILD, Checkout::of_this_build(BUILT_FROM, note), installed);
 }

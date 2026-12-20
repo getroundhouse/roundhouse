@@ -33,11 +33,11 @@ impl AppView {
         look::empty(look::EmptyKind::Failed, heading)
             .says(says)
             .answer(switch_to_local("failed-switch-local"))
-            .answer(Self::main_button(then, cx))
+            .answer(self.main_button(then, cx))
             .into_any_element()
     }
 
-    fn main_button(then: Then, cx: &mut Context<Self>) -> look::Button {
+    fn main_button(&self, then: Then, cx: &mut Context<Self>) -> look::Button {
         let button =
             |id: &'static str, words| look::button(id, look::ButtonKind::Main, look::ControlSize::Large, words);
         match then {
@@ -45,8 +45,7 @@ impl AppView {
             Then::PairAgain => {
                 button("pair-hub-again", "Pair again…").on_click(move |_, window, cx| pairing::open(window, cx))
             }
-            Then::RestartToUpdate => button("failed-restart-to-update", "Restart to update")
-                .on_click(cx.listener(|t, _, _, cx| t.restart_to_update(cx))),
+            Then::RestartToUpdate => self.restart_button("failed-restart-to-update", look::ControlSize::Large, cx),
             Then::CheckForUpdates { checking } => button("failed-check-for-updates", "Check for updates")
                 .waiting(checking)
                 .on_click(|_, _, cx| updates::check_now(cx)),
@@ -73,8 +72,7 @@ fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate
         ConnectionFailure::Unreachable => Failed {
             heading: format!("Can’t reach {hub_name}"),
             says: format!(
-                "Couldn’t connect. Retrying automatically — check that {hub_name} is awake and that both machines \
-                 have the internet."
+                "Roundhouse will keep trying. Check that {hub_name} is awake and both {MACHINE}s are online."
             ),
             then: Then::TryAgain,
         },

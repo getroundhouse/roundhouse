@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use std::time::Duration;
+
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::AgentKind;
 use protocol::pairing::{PairingCode, PairingLink};
@@ -126,6 +128,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     // hears the answer.
     let _ = remote.client().device_revoke(&paired[0].id);
     ui.wait("the revoked screen", |ui| ui.has("pair-hub-again") && ui.has("failed-switch-local"));
+    assert!(ui.has("hub-switcher") && !ui.has("toggle-sidebar"));
     ui.click("failed-switch-local");
     ui.wait("back on this computer's hub", |ui| ui.has(sidebar_row(&local_ws.id)));
 }
@@ -151,10 +154,25 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     ui.wait("the remote workspace's composer", |ui| ui.has(look::Region::Composer.id()));
 
     drop(remote_hub);
+    ui.wait("the switcher to report the interruption", |ui| {
+        ui.shows_label("hub-switcher", &format!("Switch hub: {}, Reconnecting", pairing.link.hub_name))
+    });
+    assert!(!ui.has("reconnect-strip"));
+    ui.paste_text("Still writing");
+    ui.press("enter");
+    assert!(ui.off("send"));
+    ui.cx.executor().advance_clock(Duration::from_secs(29));
+    assert!(!ui.has("retry-connection"));
+    ui.cx.executor().advance_clock(Duration::from_secs(1));
     ui.wait("the switcher to report the hub offline", |ui| {
         ui.shows_label("hub-switcher", &format!("Switch hub: {}, Offline", pairing.link.hub_name))
     });
+    ui.click("retry-connection");
+    assert!(ui.has("retry-connection"), "a manual retry keeps the warning");
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
+    ui.press("secondary-a");
+    ui.press("secondary-c");
+    assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("Still writing"));
 }
 
 fn only_github_on_another_machine(ui: &mut Ui<'_>) {

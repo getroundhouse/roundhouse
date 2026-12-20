@@ -1,7 +1,7 @@
 use gpui_kit::component::IconName;
 use gpui_kit::{Context, Div, IntoElement, ParentElement as _, Pixels, Styled as _, Window, div};
 
-use super::{AppView, TOP_STRIP, menu_button, title_bar};
+use super::{AppView, ConnectionFailure, Linking, TOP_STRIP, menu_button, title_bar};
 use crate::ToggleSidebar;
 use crate::menus::System;
 use crate::sides::{self, Beside, MenusButton, Side, Sidebar};
@@ -15,7 +15,10 @@ impl AppView {
         let pane = self.pane_to_draw().filter(|_| !self.home_showing());
         let changes = pane.is_some_and(|pane| pane.read(cx).lists_changes());
         let buttons = title_bar::buttons_in_this_frame(window, cx);
-        sides::place(Beside { changes, above_the_header: self.error.is_some() }, buttons, MENUS, window, cx);
+        let above_the_header = self.error.is_some()
+            || matches!(self.linking, Linking::Failed(ConnectionFailure::Unreachable) | Linking::Stopped(_))
+            || (matches!(self.linking, Linking::Connecting) && Side::Left.state(cx) == Sidebar::Hidden);
+        sides::place(Beside { changes, above_the_header }, buttons, MENUS, window, cx);
     }
 }
 

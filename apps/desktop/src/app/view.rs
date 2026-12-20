@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 use look::Typeset as _;
 
-use super::{AppView, ConnectionFailure, Linking, corner, hubs, performance, title_bar, window_buttons};
+use super::{AppView, corner, hubs, performance, title_bar, window_buttons};
 use crate::menus::System;
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::{self, AtTheTop, Side};
@@ -24,7 +24,11 @@ impl Render for AppView {
         self.keep_dialog_current(cx);
         self.place_sidebars(window, cx);
         self.keep_menus_current(window, cx);
-        let arranged = crate::sidebar::arrange(self, window, cx);
+        if let Some(screen) = self.connection_screen(window, cx) {
+            self.sidebar.not_drawn();
+            self.home.not_drawn();
+            return screen;
+        }
         if self.settings_open() || Side::Left.shown(cx).is_none() {
             self.sidebar.not_drawn();
         }
@@ -41,11 +45,13 @@ impl Render for AppView {
             let page = crate::settings::page(&self.settings_focus, width, back, hub, self.linked.clone(), chosen)
                 .on_hub(switcher, name.to_owned());
             return self
-                .root(div(), window, cx)
-                .child(page)
+                .root(v_flex(), window, cx)
+                .children(self.reconnect_strip(window, cx))
+                .child(div().flex_1().min_h_0().w_full().child(page))
                 .children(corner::menus(self, window, cx))
                 .children(window_buttons::of_windows(window, cx));
         }
+        let arranged = crate::sidebar::arrange(self, window, cx);
         let main = self.beside_the_sidebar(home, window, cx);
         // Built only while some of it shows.
         let mut sidebar = Side::Left.shown(cx).map(|shown| {
@@ -61,7 +67,10 @@ impl Render for AppView {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .when_some(self.error.clone(), |d, error| d.child(error_bar(error, window, cx)))
+                    .when_some(self.error.clone(), |d, error| {
+                        d.child(error_bar(error, AtTheTop::AboveTheHeader, window, cx))
+                    })
+                    .children(self.reconnect_strip(window, cx))
                     .children(self.stopped_strip(self.error.is_none(), window, cx))
                     .child(div().flex_1().min_h_0().child(main)),
             )
@@ -83,36 +92,18 @@ impl AppView {
         if let Some(rows) = home {
             return crate::home::page(self, rows, window, cx).into_any_element();
         }
-        if let Some(history) = &self.archived
-            && matches!(self.linking(), Linking::Ready | Linking::Connecting | Linking::Stopped(_))
-        {
+        if let Some(history) = &self.archived {
             return self.history_view(history, window, cx);
         }
-        match self.linking() {
-            Linking::Connecting if self.pane_to_draw().is_none() => {
-                look::nothing_to_show("Connecting…").into_any_element()
-            }
-            Linking::Failed(ConnectionFailure::NoKey(detail)) if self.hub.remote.is_none() => without_a_key(detail, cx),
-            Linking::Failed(ConnectionFailure::Local(reason)) => failed(reason, cx),
-            Linking::Failed(failure) if self.pane_to_draw().is_none() => self.remote_failed(failure, cx),
-            Linking::Stopped(stopped) if self.pane_to_draw().is_none() => self.stopped(*stopped, cx),
-            Linking::Ready | Linking::Connecting | Linking::Failed(_) | Linking::Stopped(_) => {
-                match self.pane_to_draw() {
-                    Some(pane) => pane.into_any_element(),
-                    None if self.records.projects().is_empty() => self.no_projects(cx),
-                    None => empty_state(
-                        "Start a workspace",
-                        "Pick a project in the sidebar and press + to give an agent its own branch.",
-                        look::button(
-                            "first-new-workspace",
-                            look::ButtonKind::Main,
-                            look::ControlSize::Large,
-                            "New workspace",
-                        )
-                        .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
-                    ),
-                }
-            }
+        match self.pane_to_draw() {
+            Some(pane) => pane.into_any_element(),
+            None if self.records.projects().is_empty() => self.no_projects(cx),
+            None => empty_state(
+                "Start a workspace",
+                "Pick a project in the sidebar and press + to give an agent its own branch.",
+                look::button("first-new-workspace", look::ButtonKind::Main, look::ControlSize::Large, "New workspace")
+                    .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
+            ),
         }
     }
 
@@ -143,17 +134,10 @@ impl AppView {
     /// The selected one stays on screen while the app connects to a hub again, and while this machine's hub is
     /// stopped, so what's typed then goes somewhere. `selected_pane` only gives one with a hub to act through.
     pub(in crate::app) fn pane_to_draw(&self) -> Option<Entity<WorkspacePane>> {
-        let drawn = matches!(
-            self.linking(),
-            Linking::Ready
-                | Linking::Connecting
-                | Linking::Failed(ConnectionFailure::Unreachable)
-                | Linking::Stopped(_)
-        );
-        self.selected().filter(|_| drawn).and_then(|id| self.panes.get(id).cloned())
+        self.selected().filter(|_| self.linking.keeps_page()).and_then(|id| self.panes.get(id).cloned())
     }
 
-    fn root(&self, root: Div, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn root(&self, root: Div, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = look::colors(cx);
         let (background, foreground) = (colors.pane, colors.text);
         // Body text is the kit's small size, 14px, a step under the 16px its sizes are measured from, so its other
@@ -179,8 +163,8 @@ impl AppView {
     }
 }
 
-fn error_bar(error: String, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
-    let clear = sides::clearance(AtTheTop::AboveTheHeader, window, cx);
+pub(super) fn error_bar(error: String, at: AtTheTop, window: &Window, cx: &mut Context<AppView>) -> impl IntoElement {
+    let clear = sides::clearance(at, window, cx);
     look::banner(look::BannerKind::Error)
         .id("error-bar")
         .clear(clear.start, clear.end)
@@ -202,10 +186,10 @@ pub(super) fn switch_to_local(id: &'static str) -> look::Button {
 
 pub(super) fn try_again(cx: &mut Context<AppView>) -> look::Button {
     look::button("try-hub-again", look::ButtonKind::Main, look::ControlSize::Large, "Try again")
-        .on_click(cx.listener(|t, _, _, cx| t.connect(cx)))
+        .on_click(cx.listener(|t, _, _, cx| t.try_again(cx)))
 }
 
-fn failed(reason: &str, cx: &mut Context<AppView>) -> AnyElement {
+pub(super) fn failed(reason: &str, cx: &mut Context<AppView>) -> AnyElement {
     look::empty(look::EmptyKind::Failed, "Couldn't reach the hub")
         .says(reason.to_string())
         .answer(try_again(cx))
@@ -213,7 +197,7 @@ fn failed(reason: &str, cx: &mut Context<AppView>) -> AnyElement {
 }
 
 /// This computer's hub, which the app can't reach without its key either, so there's no other hub to switch to.
-fn without_a_key(detail: &str, cx: &mut Context<AppView>) -> AnyElement {
+pub(super) fn without_a_key(detail: &str, cx: &mut Context<AppView>) -> AnyElement {
     look::empty(look::EmptyKind::Failed, "Can’t use this computer’s key")
         .says(format!("{} The app needs it to connect to any hub.", separate_sentence(detail)))
         .answer(try_again(cx))

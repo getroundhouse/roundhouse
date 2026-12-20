@@ -309,6 +309,12 @@ pub struct MenuButton {
 }
 
 impl MenuButton {
+    /// Use the supplied indicator in place of the usual menu caret.
+    pub fn indicator(mut self, indicator: impl IntoElement) -> Self {
+        self.trigger = Trigger(self.trigger.0.kit(|kit| kit.dropdown_caret(false)).after(indicator));
+        self
+    }
+
     /// Told whether it's open now.
     pub fn on_open_change(mut self, change: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_open_change = Some(Rc::new(change));

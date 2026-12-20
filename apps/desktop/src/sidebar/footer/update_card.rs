@@ -14,18 +14,21 @@ use crate::app::{Agents, AppView, BuildLine, UpdateQuestion, UpdateTarget, Updat
 /// update now stops agents, so that's a quiet button, and a dialog asks first.
 pub(super) fn update_card(
     line: &BuildLine,
-    question: Option<&UpdateQuestion>,
+    app: &AppView,
     window: &Window,
     cx: &mut Context<AppView>,
 ) -> Option<AnyElement> {
+    let question = app.update_question.as_ref().filter(|q| matches!(q, UpdateQuestion::Restart { .. }));
+    if app.reconnecting_after_update() && !app.preparing_restart() && question.is_none() {
+        let about = card_text("Updating hub", "Reconnecting", window, cx);
+        return Some(UpdateCard { about, details: None, action: None }.into_any_element());
+    }
     let (about, action) = match line.update.as_ref()? {
-        Updating::Ready { next } => {
-            ready_card(next, question.filter(|q| matches!(q, UpdateQuestion::Restart { .. })), window, cx)
-        }
+        Updating::Ready { next } => ready_card(app, next, question, window, cx),
         Updating::Finishing { agents, terminals, .. } => (finishing_card(*agents, *terminals, window, cx), None),
         Updating::Hub { target, updating, problem, .. } => hub_card(target, *updating, problem.as_deref(), window, cx),
     };
-    let details = Details::of(line)?;
+    let details = Details::of(line);
     Some(UpdateCard { about, details, action }.into_any_element())
 }
 
@@ -33,15 +36,15 @@ pub(super) fn update_card(
 #[derive(IntoElement)]
 struct UpdateCard {
     about: Stateful<Div>,
-    details: Details,
+    details: Option<Details>,
     action: Option<AnyElement>,
 }
 
 impl RenderOnce for UpdateCard {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let shown = window.use_keyed_state("update-details-shown", cx, |_, _| Shown::default());
-        let details = self.details.shown(shown.read(cx), window, cx);
-        let mark = Details::mark(&shown, window, cx);
+        let details = self.details.as_ref().and_then(|d| d.shown(shown.read(cx), window, cx));
+        let mark = self.details.map(|_| Details::mark(&shown, window, cx));
         let card = look::card(look::CardKind::SidebarStatus, look::CardWidth::Fills)
             .id("update-card")
             .child(
@@ -50,7 +53,7 @@ impl RenderOnce for UpdateCard {
                     .gap(look::Space::Medium)
                     .child(look::app_icon(AppIconStyle::Working, AppIconSize::Px64, cx))
                     .child(self.about.flex_1())
-                    .child(mark),
+                    .children(mark),
             )
             .when_some(self.action, ParentElement::child)
             .when_some(details, ParentElement::child);
@@ -81,6 +84,7 @@ fn whats_new(window: &Window, cx: &App) -> Stateful<Div> {
 }
 
 fn ready_card(
+    app: &AppView,
     next: &str,
     question: Option<&UpdateQuestion>,
     window: &Window,
@@ -92,11 +96,7 @@ fn ready_card(
     let action = if let Some(question) = question {
         asking(question, "Keep working", "Restart", AppView::restart_to_update_anyway, window, cx)
     } else {
-        let restart = cx.listener(|t, _, _, cx| t.restart_to_update(cx));
-        look::button("restart-to-update", look::ButtonKind::Main, look::ControlSize::Regular, "Restart to update")
-            .full_width()
-            .on_click(restart)
-            .into_any_element()
+        app.restart_button("restart-to-update", look::ControlSize::Regular, cx).full_width().into_any_element()
     };
     (about, Some(action))
 }
