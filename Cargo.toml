@@ -297,6 +297,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 claxon = "0.4.3"
 # Builds against libasound2-dev on Linux.
 cpal = "0.18.2"
+dunce = "1.0.5"
 fastrand = "2.5.0"
 # The desktop app's key in the system's credential store, with the store each platform has.
 keyring-core = "1.1.0"

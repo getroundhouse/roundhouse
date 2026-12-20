@@ -252,7 +252,10 @@ impl State {
             warn!(name: "worktree.tmp_unlinked", worktree = %worktree.display(), error = %e,
                 "Couldn't link the workspace's temporary folder into .context");
         }
-        Ok(VARIABLES.iter().fold(given.clone(), |given, name| given.with(*name, &saved.directory)))
+        // Git for Windows rejects verbatim paths in worktree add. Keep the canonical path
+        // in the record and give commands the ordinary spelling when it names the same folder.
+        let directory = dunce::simplified(&saved.directory);
+        Ok(VARIABLES.iter().fold(given.clone(), |given, name| given.with(*name, directory)))
     }
 
     pub(super) async fn editor_location(
