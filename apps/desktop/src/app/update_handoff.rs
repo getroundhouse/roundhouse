@@ -1,13 +1,35 @@
 //! The outgoing app can still speak to its hub. After the update the new app might not be able to.
 
+use std::time::Duration;
+
 use gpui_kit::{AppContext as _, Context};
 
 use super::{AppView, Quitting, hubs};
 use crate::updates::{self, Relaunch};
 
+// A quick restart can close the window before anyone could read a new label.
+const SHOW_PROGRESS_AFTER: Duration = Duration::from_millis(500);
+
 impl AppView {
     pub(crate) fn preparing_restart(&self) -> bool {
         self.quitting == Quitting::Restarting
+    }
+
+    pub(super) fn delay_restart_progress(&mut self, cx: &mut Context<Self>) {
+        let delay = cx.background_executor().timer(SHOW_PROGRESS_AFTER);
+        self.restart_delay = Some(cx.spawn(async move |this, cx| {
+            delay.await;
+            let _ = this.update(cx, |t, cx| {
+                t.restart_delay = None;
+                if t.preparing_restart() {
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    pub(crate) fn restart_progress(&self) -> Option<&'static str> {
+        (self.preparing_restart() && self.restart_delay.is_none()).then_some("Preparing to restart")
     }
 
     pub(crate) fn restart_button(
@@ -16,9 +38,10 @@ impl AppView {
         size: look::ControlSize,
         cx: &mut Context<Self>,
     ) -> look::Button {
-        let title = if self.preparing_restart() { "Preparing to restart" } else { "Restart to update" };
-        look::button(id, look::ButtonKind::Main, size, title)
-            .waiting(self.preparing_restart())
+        let progress = self.restart_progress();
+        look::button(id, look::ButtonKind::Main, size, progress.unwrap_or("Restart to update"))
+            .on(self.preparing_restart() && progress.is_none())
+            .waiting(progress.is_some())
             .on_click(cx.listener(|t, _, _, cx| t.restart_to_update(cx)))
     }
 

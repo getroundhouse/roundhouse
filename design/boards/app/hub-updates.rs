@@ -89,16 +89,16 @@ pub fn hub_updates() -> Board {
             ]),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("Restart from the sidebar").width(1320).of([
-                    says("Immediately replace “Restart to update” with a spinner and “Preparing to restart”. Keep the card the same size."),
+                    says("Start immediately and keep “Restart to update” pressed for the first 500 ms. If the app is still preparing, replace the button with a ring and bright “Preparing to restart” text, centered in the same space. Keep the card the same size."),
                     scene("restart-preparing").id("preparing-button"),
                 ]),
                 part("Restart from a connection screen").width(1320).of([
-                    says("Show the same progress in the center button. If a draft might be lost, ask here too. Keep both sidebars hidden."),
+                    says("Keep the center button pressed for the same 500 ms before showing progress inside it. If a draft might be lost, ask here too. Keep both sidebars hidden."),
                     scene("app-older-preparing").id("preparing-center"),
                 ]),
             ]),
             part("Restart to update").width(760).of([
-                says("Ignore repeat clicks. Close the window as soon as the app can restart. If a draft might be lost, the question replaces progress. “Keep working” restores the original action. If restarting fails, stop showing progress and explain the problem."),
+                says("Ignore repeat clicks. Close the window as soon as the app can restart, even during the first 500 ms. Show a question about unsaved work or a failure immediately. “Keep working” restores the original action."),
                 says("Show the installed version only after a confirmed app update. Say “Starting hub” while the app starts its own hub. Otherwise say “Connecting”. The menu shows which hub is selected."),
                 says("Keep the same view through retries. The task ring turns once per WORKING cycle and stays still with Reduce Motion. Skip any step that’s already done, including the entire screen."),
             ]),

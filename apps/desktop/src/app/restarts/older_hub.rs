@@ -155,6 +155,7 @@ impl AppView {
             return;
         }
         self.update_question = None;
+        self.delay_restart_progress(cx);
         cx.notify();
         self.once_kept(Quitting::Restarting, cx, move |t, (chats, comments), cx| {
             if chats > said_chats || comments > said_comments {

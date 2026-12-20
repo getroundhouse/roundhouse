@@ -5,7 +5,7 @@ The app updates itself, and updating never stops a running agent unless you choo
 ## What an update does
 
 1. **The app downloads an update in the background.** Copper dots and a percentage at the bottom of the sidebar show how much has arrived. The app verifies the download before the `Update ready` card appears.
-2. **Choose `Restart to update` or quit Roundhouse.** If Roundhouse stays in the menu bar or system tray when you close its window, choose Quit Roundhouse from its menu there. While the button says `Preparing to restart`, the app saves pending changes and waits for the local hub to finish setup scripts and requests.
+2. **Choose `Restart to update` or quit Roundhouse.** If Roundhouse stays in the menu bar or system tray when you close its window, choose Quit Roundhouse from its menu there. The app saves pending changes and waits for the local hub to finish setup scripts and requests. If that takes a moment after you choose `Restart to update`, the card says `Preparing to restart`.
 3. **The new version starts the hub again.** `Restart to update` also opens the window. Quit leaves the window closed. Each running agent carries on with its original worker. Restarting the hub closes [browser sessions](../concepts/the-browser.md#each-workspace-has-its-own-session), so an agent may need to sign in again.
 4. **Each workspace moves to the new version by itself,** once nothing is at work in it.
 

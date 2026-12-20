@@ -100,6 +100,7 @@ pub struct AppView {
     _catalog: client_core::ListWatch<protocol::client::agent_catalog::Catalog>,
     pub(super) hub_update_asked: Option<super::updating_hub::HubUpdateAsk>,
     pub quitting: Quitting,
+    pub(super) restart_delay: Option<Task<()>>,
     /// Reading the older hub's status, so pressing again doesn't read it twice.
     pub(super) asking: Option<Task<()>>,
     pub(super) shown: Option<super::pull_requests::Shown>,
@@ -181,6 +182,7 @@ impl AppView {
             update_question: None,
             hub_update_asked: None,
             quitting: Quitting::No,
+            restart_delay: None,
             asking: None,
             shown: None,
             cache_clock: None,
