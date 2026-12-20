@@ -217,3 +217,23 @@ fn changing_the_default_keeps_running_workspaces_on_their_accounts_until_apply_n
     assert!(preview().is_empty());
     assert_eq!(default(&ui), Some(grace.id));
 }
+
+#[gpui_kit::test]
+fn connecting_gh_uses_the_login_active_when_clicked(cx: &mut TestAppContext) {
+    let hub = TestHub::builder().github_script(knowing_two()).build();
+    hub.gh().logged_in("ada", TOKEN);
+    let mut ui = in_git(cx, &hub);
+    ui.click("git-connect");
+    ui.wait("Ada offered", |ui| ui.on("git-use-gh"));
+    hub.gh().logged_in("grace", ANOTHER);
+    ui.click("git-use-gh");
+    ui.wait("the panel closed and Grace became the default", |ui| {
+        if ui.has("git-panel") {
+            return false;
+        }
+        let Some(id) = default(ui) else { return false };
+        let view = ui.view();
+        let records = view.records();
+        records.github_account(&id).is_some_and(|account| records.github_username(account).to_string() == "grace")
+    });
+}

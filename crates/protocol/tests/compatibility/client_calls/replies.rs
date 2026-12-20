@@ -9,12 +9,12 @@ use protocol::client::{
 };
 use protocol::event::SessionEvent;
 use protocol::find::Found;
+use protocol::fixtures;
 use protocol::model::{
-    Account, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion, GhLogin, GhLoginWorks,
-    GithubAccount, GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, MachineLogins, NewWorkspaceDraft,
-    Place, Project, Reserve, Rev, Seq, SshLogin, WorktreeFile, WorktreeFiles,
+    Account, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion, GithubAccount,
+    GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, NewWorkspaceDraft, Place, Project, Reserve, Rev, Seq,
+    WorktreeFile, WorktreeFiles,
 };
-use protocol::{fixtures, frame};
 
 use super::answered;
 
@@ -48,46 +48,6 @@ fn a_github_accounts_record_keeps_its_form_held_or_disconnected() {
     answered(
         ClientResponse::GithubAccount(account(Some(gh))),
         r#"{"result":"github_account","id":"g","user":{"id":7},"held_login":{"how":"gh","connected_at_ms":1,"ends_at_ms":null,"needs_sign_in":false},"rev":2}"#,
-    );
-}
-
-#[test]
-fn who_gh_on_the_hubs_machine_is_keeps_its_form() {
-    let ada = |works| ClientResponse::GhLogin(GhLogin::LoggedIn { username: "ada".into(), works });
-    let logged_in =
-        |works| format!(r#"{{"result":"gh_login","state":"logged_in","username":"ada","works":"{works}"}}"#);
-
-    answered(ada(GhLoginWorks::Yes), &logged_in("yes"));
-    answered(ada(GhLoginWorks::Refused), &logged_in("refused"));
-    answered(ada(GhLoginWorks::CouldntTell), &logged_in("couldnt_tell"));
-    answered(ClientResponse::GhLogin(GhLogin::LoggedOut), r#"{"result":"gh_login","state":"logged_out"}"#);
-    answered(ClientResponse::GhLogin(GhLogin::NotInstalled), r#"{"result":"gh_login","state":"not_installed"}"#);
-}
-
-#[test]
-fn who_gh_is_in_a_newer_way_reads_as_unknown() {
-    let read = |line: &str| frame::decode::<ClientResponse>(line.as_bytes()).unwrap();
-
-    let state = read(r#"{"result":"gh_login","state":"logged_in_twice","usernames":["ada","grace"]}"#);
-    let works = read(r#"{"result":"gh_login","state":"logged_in","username":"ada","works":"for_now"}"#);
-
-    assert_eq!(state, ClientResponse::GhLogin(GhLogin::Unknown));
-    let ada = GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Unknown };
-    assert_eq!(works, ClientResponse::GhLogin(ada));
-}
-
-/// `gh` is left out when the hub couldn't tell.
-#[test]
-fn who_gh_and_the_ssh_key_on_the_hubs_machine_are_keeps_its_form() {
-    let gh = GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes };
-    let ssh = SshLogin::Key { username: "ada".into() };
-    answered(
-        ClientResponse::MachineLogins(MachineLogins { gh: Some(gh), ssh }),
-        r#"{"result":"machine_logins","gh":{"state":"logged_in","username":"ada","works":"yes"},"ssh":{"state":"key","username":"ada"}}"#,
-    );
-    answered(
-        ClientResponse::MachineLogins(MachineLogins { gh: None, ssh: SshLogin::CouldntTell }),
-        r#"{"result":"machine_logins","ssh":{"state":"couldnt_tell"}}"#,
     );
 }
 

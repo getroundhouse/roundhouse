@@ -18,11 +18,11 @@ The hub [stores the login](../reference/where-data-is-kept.md) and supplies it t
 
 ## `gh`'s login on this Mac
 
-When the hub computer’s `gh` is logged in to github.com, **Connect account** offers that username first. Choose it to connect that login to the hub.
+Open **Connect account** and look under **Use gh's login**. The username shows who was signed in to github.com through `gh` on the hub computer when you opened the panel. If you switch accounts before clicking **Use current login**, Roundhouse connects the new account.
 
 ![Connecting a GitHub account with gh’s login on this Mac](../../spec/screens/settings-git-choosing-gh.png)
 
-The hub reads the token from `gh` once a minute and keeps it only in memory. Logging out or switching users can interrupt pushes within a minute. Sign back in as the same user or choose another account. The GitHub CLI renews its own login.
+The hub reads the token from `gh` once a minute and keeps it only in memory. Once connected, the account stays tied to that GitHub user. Signing out of `gh` or switching accounts can interrupt pushes within a minute. Sign back in as the same user or choose another account. The GitHub CLI renews its own login.
 
 To change files in `.github/workflows`, you may need to run `gh auth refresh -s workflow` on the hub computer.
 

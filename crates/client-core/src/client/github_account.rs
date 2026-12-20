@@ -1,9 +1,46 @@
-use protocol::client::github_accounts;
+use std::time::Instant;
+
+use protocol::client::github_accounts::{self, ConnectGh, GithubLoginsClient, LOGIN_TIMEOUT};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     GhLogin, GithubAccount, GithubAccountId, GithubSignIn, GithubSignInId, GithubToken, HubSettings, MachineLogins,
 };
 
-use super::{Connection, Result};
+use super::{Connection, Reply, Result};
+use crate::Hub;
+
+impl Hub {
+    pub fn gh_login(&self) -> Reply<GhLogin> {
+        let deadline = Instant::now() + LOGIN_TIMEOUT;
+        self.start_read(move |connection| Ok(connection.github_logins(deadline)?.gh_login().enqueue()?.wait()?))
+    }
+
+    pub fn machine_logins(&self) -> Reply<MachineLogins> {
+        let deadline = Instant::now() + LOGIN_TIMEOUT;
+        self.start_read(move |connection| Ok(connection.github_logins(deadline)?.machine_logins().enqueue()?.wait()?))
+    }
+
+    pub fn connect_gh(&self) -> Reply<()> {
+        let deadline = Instant::now() + LOGIN_TIMEOUT;
+        self.start(move |connection| {
+            let call = connection.github_logins(deadline)?.connect_gh();
+            let mut attempt = connection.lasting().recorder.begin::<ConnectGh>(false);
+            let result =
+                call.enqueue().and_then(rrpc::Pending::wait).map_err(crate::ClientError::from).and_then(|answer| {
+                    match answer {
+                        ConnectGh::Connected => Ok(()),
+                        ConnectGh::Conflict(why) => Err(ApiError::new(ErrorCode::Conflict, why).into()),
+                        ConnectGh::Invalid(why) => Err(ApiError::new(ErrorCode::InvalidRequest, why).into()),
+                        ConnectGh::Unavailable(why) => Err(ApiError::new(ErrorCode::Unavailable, why).into()),
+                    }
+                });
+            if let (Some(attempt), Err(error)) = (&mut attempt, &result) {
+                attempt.failed(error);
+            }
+            result
+        })
+    }
+}
 
 impl Connection {
     /// A new account, or with `account`, in place of that account's login, as renewing it does.
@@ -15,16 +52,8 @@ impl Connection {
         self.call(github_accounts::GithubAccountConnect { token, id: account })
     }
 
-    pub fn hub_gh_login(&self) -> Result<GhLogin> {
-        self.call(github_accounts::HubGhLogin)
-    }
-
-    pub fn hub_machine_logins(&self) -> Result<MachineLogins> {
-        self.call(github_accounts::HubMachineLogins)
-    }
-
-    pub fn github_account_connect_gh(&self) -> Result<GithubAccount> {
-        self.call(github_accounts::GithubAccountConnectGh)
+    fn github_logins(&self, deadline: Instant) -> Result<GithubLoginsClient> {
+        Ok(GithubLoginsClient::new(self.ready_application()?.client(deadline)))
     }
 
     /// Forgets the account's login, and keeps its record.
@@ -50,4 +79,21 @@ impl Connection {
 /// A new ID for a sign-in with GitHub, chosen by the client, so sending its start again is the same sign-in.
 pub fn new_github_sign_in_id() -> GithubSignInId {
     GithubSignInId::from(uuid::Uuid::new_v4().to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn github_logins_never_use_the_control_connection() {
+    use protocol::client::ClientRequest;
+
+    let (connection, heard) = super::queries::control_pipe("desktop");
+    // Make the connection ready without starting the hub's background records subscription.
+    let kept = std::sync::Arc::new(crate::hub::Kept::new());
+    kept.set_ready(Some(connection));
+    let hub = Hub::of(kept);
+
+    assert!(hub.machine_logins().wait().unwrap_err().is_unsupported());
+    assert!(hub.gh_login().wait().unwrap_err().is_unsupported());
+    assert!(hub.connect_gh().wait().unwrap_err().is_unsupported());
+    assert!(heard.try_iter().all(|request| matches!(request, ClientRequest::Hello(_))));
 }

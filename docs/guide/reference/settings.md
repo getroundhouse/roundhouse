@@ -197,7 +197,7 @@ Click **Connect account**, then:
 - **Sign in:** the hub asks GitHub for a code, which the panel shows. Copy it, click **Open github.com/login/device**, type it there, and approve Roundhouse. The panel says when you're signed in, or why not, with **Sign in again**. The hub renews the login by itself, so there's no end to watch for.
 - **Paste a token:** click **Make one on GitHub**, make a token for the repositories agents should reach, paste it, and click **Connect**. The hub asks GitHub whose it is and when it ends.
 - **Create an app:** agents act as its bot, as the next section says.
-- **Use gh's login:** first in the panel while `gh` on this Mac is logged in to github.com and no account holds its login. Click **Use ada's login**, by its username, and its row says `gh on this Mac`. The hub reads the token from `gh` once a minute and keeps no copy, as [Who agents are on GitHub](../concepts/who-agents-are-on-github.md#ghs-login-on-this-mac) says.
+- **Use gh's login** appears first when `gh` on the hub computer is signed in to github.com and no account holds that login. The panel shows who was signed in when you opened it. Click **Use current login** to connect the account active in `gh` at that moment. [Switching accounts later](../concepts/who-agents-are-on-github.md#ghs-login-on-this-mac) can interrupt GitHub access.
 
 ![Signing in with GitHub, with the code to type](../../spec/screens/settings-git-signing-in.png)
 

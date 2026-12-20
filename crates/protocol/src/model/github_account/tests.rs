@@ -130,16 +130,6 @@ fn a_sign_in_in_a_state_from_a_newer_hub_reads_as_unknown_and_isnt_waiting() {
 }
 
 #[test]
-fn a_machines_logins_in_states_from_a_newer_hub_read_as_unknown() {
-    let newer =
-        json!({"gh": {"state": "logged_in_twice", "usernames": ["ada", "grace"]}, "ssh": {"state": "two_keys"}});
-
-    let logins: MachineLogins = serde_json::from_value(newer).unwrap();
-
-    assert_eq!(logins, MachineLogins { gh: Some(GhLogin::Unknown), ssh: SshLogin::Unknown });
-}
-
-#[test]
 fn a_repository_on_github_is_an_owner_and_a_name_of_githubs_letters() {
     let read = |written: &str| GithubRepositoryName::try_from(written.to_string()).map(String::from);
     let (not_both, not_githubs) = (GithubRepositoryNameError::NotOwnerAndName, GithubRepositoryNameError::NotGithubs);

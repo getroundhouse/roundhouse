@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use hub::{GithubAnswer, GithubGate, GithubRepositories, GithubScript, GithubStandIn, Watchers};
-use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect, HubMachineLogins};
+use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect};
 use protocol::client::github_apps::{GithubAppMake, GithubManifestCode};
 use protocol::client::switches::{SetOutcome, Switch};
 use protocol::model::{
@@ -163,9 +163,9 @@ fn a_hub_says_who_gh_and_the_ssh_key_on_its_machine_are_as_a_client_asks() {
     let github = runtime.block_on(GithubStandIn::start(vec![(LOGGED_IN_WITH, GithubAnswer::user(7, "ada", None))]));
     let mut daemon = TestDaemon::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
     let _gh = StandInGh::start(&mut daemon);
-    let client = daemon.client();
+    let client = daemon.hub();
 
-    let said = client.call(HubMachineLogins).unwrap();
+    let said = client.hub().machine_logins().wait().unwrap();
 
     let gh = GhLogin::LoggedIn { username: LOGGED_IN_AS.into(), works: GhLoginWorks::Yes };
     assert_eq!(said, MachineLogins { gh: Some(gh), ssh: SshLogin::Key { username: LOGGED_IN_AS.into() } });

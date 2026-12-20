@@ -7,7 +7,6 @@ use std::time::Duration;
 use client_core::link::{Connect, Link, Lost, Refused};
 use client_core::{Connection, Introduction, Pointer, RecordsFeed, SelectBy, SubscriptionItem};
 use protocol::client::files::WorkspaceFileRead;
-use protocol::client::github_accounts::{HubGhLogin, HubMachineLogins};
 use protocol::model::{
     Branch, BranchName, Branches, CommitId, GhLogin, GhLoginWorks, Head, Level, Local, Observed, OwnPullRequest,
     Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Response, ResponseSummary, Rev,
@@ -212,11 +211,18 @@ fn pairing_and_live_host_seams_run_natively_through_real_hub() {
     let device = test_hub::block_on(client.pairing_wait(&pairing)).unwrap();
     assert_eq!(device.name, "Ada’s MacBook Air");
 
-    let gh = client.call(HubGhLogin).unwrap();
+    let app = client_core::Hub::caught_up_on(&client);
+    let gh = app.gh_login().wait().unwrap();
     assert_eq!(gh, GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes });
-    let machine = client.call(HubMachineLogins).unwrap();
-    assert_eq!(machine.gh, Some(GhLogin::LoggedIn { username: "ada".into(), works: GhLoginWorks::Yes }));
+    hub.gh().set_as_agents(Ok(test_hub::GhRead::LoggedOut));
+    let machine = app.machine_logins().wait().unwrap();
+    assert_eq!(machine.gh, Some(GhLogin::LoggedOut));
     assert_eq!(machine.ssh, SshLogin::Key { username: "ada".into() });
+    hub.gh().set_as_agents(Err("gh timed out".into()));
+    let partial = app.machine_logins().wait().unwrap();
+    assert_eq!(partial.gh, None);
+    assert_eq!(partial.ssh, machine.ssh);
+    assert_eq!(app.gh_login().wait().unwrap(), gh);
 }
 
 fn revised_proposal(
@@ -352,4 +358,35 @@ fn a_worktree_s_file_reads_as_ignored_only_where_a_test_says_git_ignores_it() {
 
     assert!(ignored(".context/notes.md"));
     assert!(!ignored("src/lib.rs"));
+}
+
+#[test]
+fn a_lost_gh_reply_leaves_the_account_and_default_in_the_feed_without_replaying() {
+    let hub = TestHub::builder()
+        .github_script(GithubScript {
+            users: vec![("ada-token", GithubAnswer::user(7, "ada", None))],
+            ..GithubScript::default()
+        })
+        .build();
+    hub.gh().logged_in("ada", "ada-token");
+    let connect = hub.connector_with_seven();
+    let app = client_core::Hub::caught_up_on(&connect(&"desktop".into()).unwrap());
+    let feed = app.records().unwrap();
+    waiting::thread::until(WAIT, "initial records", || feed.connected());
+    let method = "GithubLogins.connect_gh";
+    hub.wire().lose_next_seven_reply(method);
+    assert!(matches!(app.connect_gh().wait(), Err(client_core::ClientError::Disconnected)));
+    let connected = || {
+        let records = feed.snapshot();
+        let accounts = records.github_accounts();
+        let [account] = accounts.as_slice() else { return false };
+        account.held_login.is_some_and(|held| held.how == protocol::model::GithubLoginKind::Gh)
+            && records.github_username(account).to_string() == "ada"
+            && records.hub_settings().and_then(|s| s.github.as_ref()).and_then(|g| g.account.as_ref())
+                == Some(&account.id)
+    };
+    waiting::thread::until(WAIT, "connected account and default", connected);
+    app.carry_on_to(&connect(&"desktop".into()).unwrap());
+    waiting::thread::until(WAIT, "reconnected", || feed.connected() && connected());
+    assert_eq!(hub.asked().count(method), 1);
 }

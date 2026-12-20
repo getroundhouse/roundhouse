@@ -2,7 +2,6 @@
 
 use client_core::records::Snapshot;
 use gpui_kit::{Context, Task, Window};
-use protocol::client::github_accounts::{GithubAccountConnectGh, HubGhLogin};
 use protocol::model::{GhLogin, GhLoginWorks, GithubLoginKind, GithubUsername};
 
 use super::kept::{Kept, Shows};
@@ -41,7 +40,7 @@ impl Kept {
     pub(super) fn open_choosing(&mut self, cx: &mut Context<Self>) {
         let mut panel = ChoosingPanel::default();
         if let Some(asking) = self.asking.clone() {
-            let reading = asking.hub.ask(HubGhLogin);
+            let reading = asking.hub.gh_login();
             panel.reading = Some(cx.spawn(async move |this, cx| {
                 let answer = reading.recv().await;
                 let _ = this.update(cx, |this, cx| {
@@ -57,12 +56,12 @@ impl Kept {
     pub(super) fn use_gh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.clone() else { return };
         let Some(panel) = self.choosing_panel_mut().filter(|panel| !panel.connecting()) else { return };
-        let connecting = asking.hub.ask(GithubAccountConnectGh);
+        let connecting = asking.hub.connect_gh();
         panel.refused = None;
         panel.connecting = Some(cx.spawn_in(window, async move |this, cx| {
             let answer = connecting.recv().await;
             let _ = this.update_in(cx, |this, window, cx| match answer {
-                Ok(_) => this.put_away_panel(window, cx),
+                Ok(()) => this.put_away_panel(window, cx),
                 Err(e) => {
                     let Some(panel) = this.choosing_panel_mut() else { return };
                     (panel.refused, panel.connecting) = (Some(words::couldnt("use gh's login", &e)), None);

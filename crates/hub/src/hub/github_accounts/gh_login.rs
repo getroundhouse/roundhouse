@@ -67,19 +67,24 @@ impl Hub {
         MachineLogins { gh, ssh }
     }
 
-    pub(crate) async fn github_account_connect_gh(&self) -> Result<GithubAccount, ApiError> {
-        let (owner, token) = match self.ask_gh(true, GhTokens::TakenOut).await?.said {
-            Said::Works { owner: Some(owner), token, .. } => (owner, token),
+    pub(crate) async fn verified_gh_login(&self) -> Result<(TokenOwner, GithubToken), ApiError> {
+        match self.ask_gh(true, GhTokens::TakenOut).await?.said {
+            Said::Works { owner: Some(owner), token, .. } => Ok((owner, token)),
             // Never, since a fresh ask always asks GitHub.
             Said::Works { owner: None, .. } => {
-                return Err(ApiError::new(ErrorCode::Unavailable, "the hub couldn't ask GitHub whose gh's token is"));
+                Err(ApiError::new(ErrorCode::Unavailable, "the hub couldn't ask GitHub whose gh's token is"))
             }
-            Said::NoLogin(why @ NoGhLogin::Refused) => {
-                return Err(ApiError::new(ErrorCode::InvalidRequest, refused(why)));
-            }
-            Said::NoLogin(why) => return Err(ApiError::new(ErrorCode::Conflict, refused(why))),
-            Said::Unread(why) => return Err(ApiError::new(ErrorCode::Unavailable, why)),
-        };
+            Said::NoLogin(why @ NoGhLogin::Refused) => Err(ApiError::new(ErrorCode::InvalidRequest, refused(why))),
+            Said::NoLogin(why) => Err(ApiError::new(ErrorCode::Conflict, refused(why))),
+            Said::Unread(why) => Err(ApiError::new(ErrorCode::Unavailable, why)),
+        }
+    }
+
+    pub(crate) async fn github_account_connect_gh(
+        &self,
+        owner: TokenOwner,
+        token: GithubToken,
+    ) -> Result<GithubAccount, ApiError> {
         let (logins, told, connected_at_ms) = (Arc::clone(&self.github_logins), owner.clone(), self.now_ms());
         let change = off_thread(move || logins.connect_gh(&told, token, connected_at_ms)).await?;
         let change = self.github_user_connected(change, owner.user, Some(owner.profile), connected_at_ms).await;

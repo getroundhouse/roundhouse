@@ -19,6 +19,7 @@ pub trait ClientToHub:
     + crate::client::accounts::AgentAccounts
     + crate::client::agent_catalog::AgentCatalog
     + crate::client::attachments::Attachments
+    + crate::client::github_accounts::GithubLogins
     + crate::client::hub::Hub
     + crate::client::updates::HubUpdates
     + crate::client::switches::HubSwitches
