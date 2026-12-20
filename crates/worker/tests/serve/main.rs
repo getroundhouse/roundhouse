@@ -6,6 +6,7 @@ mod git_credential;
 mod hellos;
 mod holding;
 mod logins;
+mod scripts;
 #[cfg(unix)]
 mod terminals;
 mod tool_servers;

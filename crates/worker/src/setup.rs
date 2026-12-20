@@ -147,7 +147,7 @@ async fn run_in_bash(
 ) -> Result<std::process::ExitStatus, ApiError> {
     let failed = |e: std::io::Error| ApiError::new(ErrorCode::Worker, format!("couldn't run the script: {e}"));
     let bash = crate::bash::find(given).await?;
-    let out = std::fs::OpenOptions::new().create(true).append(true).open(log).map_err(failed)?;
+    let out = script_output(log).map_err(failed)?;
     let err = out.try_clone().map_err(failed)?;
     let mut command = Command::new(bash);
     command
@@ -164,6 +164,22 @@ async fn run_in_bash(
         on_start(pid);
     }
     child.wait().await.map_err(failed)
+}
+
+fn script_output(log: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::File::options();
+    options.create(true);
+    if cfg!(windows) {
+        use std::io::{Seek as _, SeekFrom};
+
+        // Git Bash can't write to an append-only handle. Seek past the worker's messages
+        // before cloning the handle so stdout and stderr share the same file position.
+        let mut file = options.write(true).truncate(false).open(log)?;
+        file.seek(SeekFrom::End(0))?;
+        Ok(file)
+    } else {
+        options.append(true).open(log)
+    }
 }
 
 pub fn append_log(log: &Path, line: &str) {
