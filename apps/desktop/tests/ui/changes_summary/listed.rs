@@ -52,14 +52,17 @@ fn a_summary_that_isnt_known_lists_nothing_until_one_comes(cx: &mut TestAppConte
 
     assert_eq!(counted(&ui), (0, 0), "nothing listed");
     assert!(!ui.cx.read_entity(&diff.review, |r, _| r.has_no_changes()));
-    assert!(ui.texts_shown().contains("Changes unavailable"));
+    assert_eq!(
+        ui.label("changes-status").as_deref(),
+        Some("Changes unavailable. If the project folder moved, put it back in its original location.")
+    );
     assert!(!ui.texts_shown().contains("No changes yet"));
     assert_eq!((asked.count("workspace_diff"), asked.count("workspace_file_diff")), (0, 0), "nothing read");
     let workspace_id = ui.view().selected().cloned().unwrap();
     let changes = current(ChangeSummary::new(CommitId::from(BASE), every_file()));
     hub.observe(Observation::WorkspaceChanges { workspace_id, changes, rev: Rev::default() });
     ui.wait("the summary's files", |ui| ui.has("file-vendor/y.js"));
-    assert!(!ui.texts_shown().contains("Changes unavailable"));
+    assert!(!ui.has("changes-status"));
     assert_eq!(counted(&ui), (4, 16));
     assert!(ui.cx.read_entity(&diff.review, |r, _| r.listing().is_some()));
 }

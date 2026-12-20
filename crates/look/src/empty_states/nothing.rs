@@ -1,6 +1,6 @@
 use gpui_kit::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _,
-    TestSupportExt as _, Window, div,
+    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 
 use crate::colors::colors;
@@ -40,9 +40,10 @@ impl RenderOnce for NothingToShow {
             .text_center()
             .typeset(Type::Body, window)
             .text_color(colors(cx).text_muted)
-            .child(self.words);
+            .child(self.words.clone());
+        // The kit doesn't expose plain text to assistive apps.
         match self.id {
-            Some(id) => drawn.id(id).test_support().into_any_element(),
+            Some(id) => drawn.id(id).role(Role::Status).aria_label(self.words).test_support().into_any_element(),
             None => drawn.into_any_element(),
         }
     }

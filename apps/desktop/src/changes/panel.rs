@@ -162,8 +162,9 @@ impl Render for Changes {
             Some(0) if review.summary_unknown() => look::nothing_to_show(
                 "Changes unavailable. If the project folder moved, put it back in its original location.",
             )
+            .id("changes-status")
             .into_any_element(),
-            Some(0) => look::nothing_to_show("No changes yet").into_any_element(),
+            Some(0) => look::nothing_to_show("No changes yet").id("changes-status").into_any_element(),
             Some(_) => uniform_list(
                 "changed-files",
                 self.rows.len(),
