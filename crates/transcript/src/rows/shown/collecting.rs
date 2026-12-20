@@ -26,18 +26,8 @@ pub(crate) struct Found {
 /// and one that settled a prompt draws the prompt.
 pub(crate) fn of_row(log: &SessionLog, m: &Model, needle: &Needle, ix: usize) -> Vec<Found> {
     let Row::Event(event) = log.row(ix) else { return Vec::new() };
-    let mut found = drawn_in_row(log, event).map_or_else(Vec::new, |drawn| in_message(log, m, needle, drawn));
-    if let Some(lines) = &m.diagnostics
-        && let Some(words) = lines.words(event.seq, m.recorded_agent(event))
-    {
-        for (part, text) in words {
-            let matches = needle.ranges(&text).count();
-            if matches > 0 {
-                found.push(Found { id: (ItemKey::Diagnostic(event.seq), part), matches, opens: Vec::new() });
-            }
-        }
-    }
-    found
+    let Some(event) = drawn_in_row(log, event) else { return Vec::new() };
+    in_message(log, m, needle, event)
 }
 
 /// The palette can also point to a recorded prompt still waiting at the end of the chat.

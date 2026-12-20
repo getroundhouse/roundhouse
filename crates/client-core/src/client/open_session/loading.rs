@@ -135,35 +135,13 @@ impl OpenSession {
     /// Looks through the events the log doesn't hold, on a background thread. Those it holds, and those it's given from
     /// now on, a view looks through itself. Each event found is read with what's within `around` places of it.
     pub fn search(&self, needle: Needle, around: usize) -> Search {
-        self.search_with(needle, around, None)
-    }
-
-    /// Labels and times formatted by the client aren't present in the stored text. Read the missing rows
-    /// in bounded stretches so the view can check those fields alongside the ordinary matches.
-    pub fn search_rendered(&self, needle: Needle, around: usize, log: &SessionLog) -> Search {
-        let mut missing = Vec::new();
-        let mut start = 0;
-        for loaded in log.loaded_rows() {
-            if start < loaded.start {
-                missing.push(start..loaded.start);
-            }
-            start = loaded.end;
-        }
-        if start < log.row_count() {
-            missing.push(start..log.row_count());
-        }
-        self.search_with(needle, around, Some(missing))
-    }
-
-    fn search_with(&self, needle: Needle, around: usize, missing: Option<Vec<Range<usize>>>) -> Search {
-        if missing.as_ref().map_or_else(|| self.follow.read(|log| log.holds_every_event()), Vec::is_empty) {
+        if self.follow.read(|log| log.holds_every_event()) {
             return Search::finished(Searched::Done);
         }
         if needle.query().trim().chars().count() < Search::SHORTEST {
             return Search::finished(Searched::TooShort);
         }
-        let asking =
-            search::Asking { session_id: self.session_id.clone(), view: self.view.clone(), needle, around, missing };
+        let asking = search::Asking { session_id: self.session_id.clone(), view: self.view.clone(), needle, around };
         match self.hub.ready() {
             Ok(connection) => search::Job::start(&connection, asking, &self.searches, self.follow.teller()),
             Err(e) => {

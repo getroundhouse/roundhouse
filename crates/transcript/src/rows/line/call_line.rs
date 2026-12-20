@@ -137,16 +137,7 @@ impl CallLine {
 
     /// Faint, cut off with an ellipsis where the line ends.
     pub fn summary(self, text: impl Into<SharedString>) -> Self {
-        self.part(Part::Summary(text.into().into_any_element()))
-    }
-
-    pub(crate) fn marked_summary(self, text: SharedString, marks: &Marks) -> Self {
-        self.part(Part::Summary(find::marked(text, marks, &[], None)))
-    }
-
-    pub(crate) fn marked_title(mut self, marks: Marks) -> Self {
-        self.title_marks = marks;
-        self
+        self.part(Part::Summary(text.into()))
     }
 
     /// The lines a change added and removed.

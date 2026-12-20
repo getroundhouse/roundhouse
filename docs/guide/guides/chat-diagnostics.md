@@ -6,7 +6,7 @@ If a chat stops answering, you can see how far your prompt got and what happened
 
 In the desktop app, press `Cmd-Shift-D` in the chat. On Windows and Linux, press `Ctrl-Shift-D`. You can also run **Show or hide chat diagnostics** from the [palette](search.md). **Diagnostics** shows extra lines between the messages in this chat and keeps your place. Press the same keys again or choose **Hide** to return to the usual view.
 
-Open a line to see which part of Roundhouse reported it and which run of the agent it belongs to. While diagnostics are visible, Find includes the time, title and summary of each line.
+Open a line to see which part of Roundhouse reported it and which run of the agent it belongs to. Find skips diagnostic lines. Showing or hiding them keeps your current match.
 
 Choose **Copy details** to share an event and its reference. For example, you can point another agent to the exact request that failed. Diagnostic details leave out credentials, command text and tool output.
 

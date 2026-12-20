@@ -22,7 +22,7 @@ fn says(ui: &Ui<'_>) -> Option<String> {
 }
 
 #[gpui_kit::test]
-fn the_shortcut_shows_the_event_in_one_chat_and_hide_stops_finding_it(cx: &mut TestAppContext) {
+fn the_shortcut_shows_the_event_in_one_chat_and_leaves_find_alone(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
@@ -40,8 +40,8 @@ fn the_shortcut_shows_the_event_in_one_chat_and_hide_stops_finding_it(cx: &mut T
     find(&mut ui, "access requested");
     ui.wait("the ordinary transcript", |ui| says(ui).as_deref() == Some("No matches"));
     ui.press(TOGGLE);
-    ui.wait("the diagnostic match", |ui| says(ui).as_deref() == Some("1 of 1"));
-    settle_with_the_match_in_view(&mut ui);
+    assert!(ui.has(line.clone()));
+    assert_eq!(says(&ui).as_deref(), Some("No matches"));
     assert!(!ui.has(copy.clone()));
     ui.click(line.clone());
     ui.click(copy);
@@ -55,7 +55,7 @@ fn the_shortcut_shows_the_event_in_one_chat_and_hide_stops_finding_it(cx: &mut T
 
     ui.click("hide-diagnostics");
     assert!(!ui.has(line));
-    ui.wait("only ordinary matches again", |ui| says(ui).as_deref() == Some("No matches"));
+    assert_eq!(says(&ui).as_deref(), Some("No matches"));
     ui.press("escape");
     ui.press(TOGGLE);
     assert!(ui.has("hide-diagnostics"));
@@ -64,11 +64,12 @@ fn the_shortcut_shows_the_event_in_one_chat_and_hide_stops_finding_it(cx: &mut T
 }
 
 #[gpui_kit::test]
-fn find_reaches_a_diagnostic_before_the_loaded_pages(cx: &mut TestAppContext) {
+fn find_counts_only_the_message_when_an_older_page_also_has_a_diagnostic_with_the_same_words(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let mut events = vec![requested()];
+    let mut events = Vec::new();
+    turn(&mut events, user_prompt("What happened?"), [requested(), text("reply", "Access requested")]);
     turn(&mut events, user_prompt("Count."), Vec::from_fn(700, |i| text(&format!("count-{i}"), "next")));
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -77,22 +78,25 @@ fn find_reaches_a_diagnostic_before_the_loaded_pages(cx: &mut TestAppContext) {
 
     ui.press(TOGGLE);
     find(&mut ui, "Access requested");
-    ui.wait("the earlier event to be counted", |ui| says(ui).as_deref() == Some("1 of 1"));
     ui.wait("the first page", |ui| ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_some()));
     settle_with_the_match_in_view(&mut ui);
-    assert!(ui.visible("diagnostic-1"));
+    assert_eq!(says(&ui).as_deref(), Some("1 of 1"));
 }
 
 #[gpui_kit::test]
-fn toggling_keeps_the_same_message_at_the_top_of_a_scrolled_chat(cx: &mut TestAppContext) {
+fn toggling_after_scrolling_away_from_a_match_keeps_the_same_message_at_the_top(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let mut events = Vec::new();
-    turn(&mut events, user_prompt("Count."), Vec::from_fn(100, |i| text(&format!("count-{i}"), "next")));
+    let replies = Vec::from_fn(100, |i| text(&format!("count-{i}"), if i == 70 { "needle" } else { "next" }));
+    turn(&mut events, user_prompt("Count."), replies);
     let chat = hub.chat(&workspace, SessionStatus::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let transcript = ui.transcript().unwrap();
+    find(&mut ui, "needle");
+    ui.wait("the match", |ui| says(ui).as_deref() == Some("1 of 1"));
+    settle_with_the_match_in_view(&mut ui);
     ui.cx.update_entity(&transcript, |t, cx| {
         t.list().go_to_row(30);
         cx.notify();
@@ -106,5 +110,6 @@ fn toggling_keeps_the_same_message_at_the_top_of_a_scrolled_chat(cx: &mut TestAp
         ui.settle(FRAME);
         assert_eq!(ui.has("hide-diagnostics"), visible);
         assert_eq!(top(&ui), before);
+        assert_eq!(says(&ui).as_deref(), Some("1 of 1"));
     }
 }

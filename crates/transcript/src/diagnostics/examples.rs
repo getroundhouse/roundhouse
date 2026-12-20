@@ -9,7 +9,6 @@ use protocol::event::diagnostic::Report;
 #[cfg(any(feature = "testing", test))]
 use super::bar;
 use super::row::DiagnosticRow;
-use crate::find::FindLook;
 
 /// The same incident on the board and in the desktop gallery.
 pub(crate) fn example_rows(expand_failure: bool, window: &Window, cx: &App) -> [Div; 3] {
@@ -55,8 +54,7 @@ pub(crate) fn example_rows(expand_failure: bool, window: &Window, cx: &App) -> [
         });
         let Some(entry) = history.record(entry) else { return div() };
         let open = expand_failure && matches!(entry.fact, Fact::RequestFailed { .. });
-        DiagnosticRow { chat: &"example".into(), entry: &entry, agent: Some("Codex"), open, find: &FindLook::default() }
-            .draw(|_| {}, window, cx)
+        DiagnosticRow { chat: &"example".into(), entry: &entry, agent: Some("Codex"), open }.draw(|_| {}, window, cx)
     })
 }
 

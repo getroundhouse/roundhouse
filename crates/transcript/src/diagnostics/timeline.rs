@@ -1,16 +1,13 @@
-use std::collections::{BTreeSet, HashMap};
-use std::ops::Range;
+use std::collections::HashMap;
 
 use ::diagnostics::{Entry, History};
 use client_core::session_log::{Position, Row, SessionLog};
 use gpui_kit::component::v_flex;
 use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, WeakEntity, Window};
 use protocol::event::SessionEvent;
-use protocol::find::Needle;
 use protocol::model::Seq;
 
-use super::row::{self, DiagnosticRow};
-use crate::find::Part;
+use super::row::DiagnosticRow;
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::transcript::{Model, Transcript};
@@ -18,16 +15,14 @@ use crate::transcript::{Model, Transcript};
 /// Only the loaded window of a chat with diagnostics visible. A missing page could
 /// contain a renewal, so never compare a failure with access from across a gap.
 pub(crate) struct Timeline {
-    clock: look::LocalClock,
     entries: HashMap<Seq, Entry>,
     history: History,
     last: Position,
 }
 
 impl Timeline {
-    pub(crate) fn new(log: &SessionLog, clock: look::LocalClock) -> Self {
-        let mut timeline =
-            Self { clock, entries: HashMap::new(), history: History::default(), last: Position::default() };
+    pub(crate) fn new(log: &SessionLog) -> Self {
+        let mut timeline = Self { entries: HashMap::new(), history: History::default(), last: Position::default() };
         timeline.update(log, 0);
         timeline
     }
@@ -49,41 +44,12 @@ impl Timeline {
             }
         }
     }
-
-    pub(crate) fn words(&self, seq: Seq, agent: Option<&str>) -> Option<[(Part, String); 3]> {
-        let entry = self.entries.get(&seq)?;
-        Some([
-            (Part::Label, self.clock.time_with_seconds(entry.at_ms)),
-            (Part::Title, row::title(entry)),
-            (Part::Summary, row::summary(entry, agent)),
-        ])
-    }
 }
 
 impl Model {
     /// After a switch, the current agent may have had nothing to do with this event.
     pub(crate) fn recorded_agent(&self, event: &SessionEvent) -> Option<&str> {
         Some(&self.records.agents().of(event.answered_by?)?.name)
-    }
-
-    /// Only parse a row's message and Markdown if the row could have a match.
-    pub(crate) fn add_diagnostic_matches(
-        &self,
-        log: &SessionLog,
-        needle: &Needle,
-        changed: Range<usize>,
-        rows: &mut BTreeSet<usize>,
-    ) {
-        let Some(timeline) = &self.diagnostics else { return };
-        let end = Position::of_row(changed.end);
-        for event in log.loaded_from(changed.start).take_while(|event| Position::of(event) < end) {
-            if let Some(words) = timeline.words(event.seq, self.recorded_agent(event))
-                && words.iter().any(|(_, text)| needle.is_in(text))
-                && let Some(row) = Position::of(event).row()
-            {
-                rows.insert(row);
-            }
-        }
     }
 }
 
@@ -105,7 +71,7 @@ pub(crate) fn with_row(
     let key = ItemKey::Diagnostic(seq);
     let open = model.folds.is_open(&key, Fold::Output);
     let agent = model.recorded_agent(event);
-    let row = DiagnosticRow { chat: &event.session_id, agent, entry, open, find: &model.find };
+    let row = DiagnosticRow { chat: &event.session_id, agent, entry, open };
     let this = this.clone();
     let diagnostic = row.draw(
         move |cx| {

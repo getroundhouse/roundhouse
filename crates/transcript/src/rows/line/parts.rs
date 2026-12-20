@@ -23,7 +23,7 @@ pub(super) enum Part {
     /// A note set apart by a dot from what's before it on its row, as [`set_apart`] has it.
     SetApart(SharedString),
     /// Faint, cut off with an ellipsis where the line ends.
-    Summary(AnyElement),
+    Summary(SharedString),
     Counts(Counts),
 }
 

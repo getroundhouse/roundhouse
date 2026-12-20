@@ -26,7 +26,8 @@ pub fn chat_diagnostics() -> Board {
         says("See the evidence around a failure in the chat where it happened, even if the agent has since restarted."),
         section("Keep the same message in view").id("toggle").of([
             says("Cmd-Shift-D reveals diagnostics for this chat on this desktop. Press it again or choose Hide to return. On Windows and Linux use Ctrl-Shift-D."),
-            says("Keep Diagnostics and Hide above the scrolling messages. Find includes the extra lines while they’re visible. They never start a turn or change what is unread."),
+            says("Keep Diagnostics and Hide above the scrolling messages. Find skips diagnostic lines. Showing or hiding them keeps the selected match and the reader’s place."),
+            says("Diagnostic events never start a turn or change what is unread."),
             across().align(Align::Start).gap(Space::XXLarge).of([
                 part("Ordinary chat").of([example("off", DiagnosticView::Hidden, 576)]),
                 part("Show diagnostics").of([example("on", DiagnosticView::Shown, 576)]),

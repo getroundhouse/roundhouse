@@ -9,9 +9,8 @@ impl Transcript {
     /// scrolled reader's anchor and the live tail when following the conversation.
     pub fn toggle_diagnostics(&mut self, cx: &mut Context<Self>) {
         let showing = self.model.borrow().diagnostics.is_some();
-        self.model.borrow_mut().diagnostics = (!showing).then(|| Timeline::new(&self.log, look::local_clock(cx)));
+        self.model.borrow_mut().diagnostics = (!showing).then(|| Timeline::new(&self.log));
         self.list.all_out_of_date();
-        self.find_again(cx);
         cx.notify();
     }
 

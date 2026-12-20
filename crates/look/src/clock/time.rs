@@ -46,23 +46,6 @@ pub fn local_time(at_ms: i64, cx: &App) -> Option<ZonedDateTime> {
     Some(Timestamp::from_millisecond(at_ms).ok()?.to_zoned_datetime(zone(cx)))
 }
 
-/// The same local times when Find counts on a background thread as when the window draws them.
-#[derive(Clone)]
-pub struct LocalClock(TimeZone);
-
-pub fn local_clock(cx: &App) -> LocalClock {
-    LocalClock(zone(cx))
-}
-
-impl LocalClock {
-    pub fn time_with_seconds(&self, at_ms: i64) -> String {
-        Timestamp::from_millisecond(at_ms).map_or_else(
-            |_| "Unknown".into(),
-            |at| at.to_zoned_datetime(self.0.clone()).strftime("%H:%M:%S").to_string(),
-        )
-    }
-}
-
 fn zone(cx: &App) -> TimeZone {
     if cx.has_global::<Still>() { TimeZone::UTC } else { system_zone() }
 }

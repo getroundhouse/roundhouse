@@ -2,14 +2,10 @@ use ::diagnostics::{Coverage, CoverageLevel, Entry, Fact, History, Launch};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Context, IntoElement, Render, TestAppContext, Window};
 use protocol::event::diagnostic::{LoginSource, Report};
-use protocol::find::Needle;
 use protocol::fixtures;
 use protocol::model::{RunId, Seq};
 
 use super::row::{DiagnosticRow, source, summary, title, values};
-use crate::find::{FindLook, Part};
-use crate::item_key::ItemKey;
-use crate::reveal::Reveal;
 
 #[test]
 fn a_failure_with_no_recorded_agent_never_names_the_current_agent() {
@@ -51,19 +47,12 @@ fn failure() -> Entry {
 struct Example {
     entry: Entry,
     open: bool,
-    find: FindLook,
 }
 
 impl Render for Example {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
-        let row = DiagnosticRow {
-            entry: &self.entry,
-            chat: &"chat".into(),
-            agent: Some("Codex"),
-            open: self.open,
-            find: &self.find,
-        };
+        let row = DiagnosticRow { entry: &self.entry, chat: &"chat".into(), agent: Some("Codex"), open: self.open };
         row.draw(
             move |cx| {
                 let _ = this.update(cx, |this, cx| {
@@ -85,15 +74,11 @@ fn the_failure_line_and_its_copy_use_the_same_reference_and_expiry_as_the_agent(
     assert_eq!(summary(&row, None), "Recorded 42s after expiry");
     cx.update(gpui_kit::init);
     cx.update(|cx| look::apply(look::Combination::COMPUTER, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| {
+    let (_, cx) = cx.add_window_view(|window, cx| {
         look::Combination::give_the_apps_to(window, cx);
-        let needle = Needle::new("expiry").unwrap();
-        let find = FindLook::new(Some(needle), None, Reveal::default(), look::colors(cx));
-        Example { entry: row, open: false, find }
+        Example { entry: row, open: false }
     });
     cx.run_until_parked();
-    let found = view.read_with(cx, |view, _| view.find.drawn());
-    assert!(found.contains(&((ItemKey::Diagnostic(Seq::new(858)), Part::Summary), 1)));
     let click = |cx: &mut gpui_kit::VisualTestContext, id: &'static str| {
         cx.update(|window, cx| window.click(id, cx));
         cx.run_until_parked();

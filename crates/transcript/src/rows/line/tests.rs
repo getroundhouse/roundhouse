@@ -138,11 +138,8 @@ fn a_compact_line_keeps_what_it_names_together_and_a_note_set_apart_starting_a_r
 #[test]
 fn a_chat_answering_a_question_gets_its_own_row_even_when_its_chip_is_the_only_one() {
     let chip = look::chip(look::ChipKind::WorkspaceOrChat, look::ChipSize::Regular, "Fix CI");
-    let parts = vec![
-        Part::Summary("Yes".into_any_element()),
-        Part::SetApart("answered by".into()),
-        Part::Chip(chip.into_any_element()),
-    ];
+    let parts =
+        vec![Part::Summary("Yes".into()), Part::SetApart("answered by".into()), Part::Chip(chip.into_any_element())];
     let (first, under, attribution) = rows_of(parts);
 
     assert!(first.is_empty(), "the question has the first row to itself");

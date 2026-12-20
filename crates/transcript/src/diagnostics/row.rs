@@ -8,15 +8,11 @@ use protocol::event::EventClock;
 use protocol::event::diagnostic::{Completion, Report};
 use protocol::model::SessionId;
 
-use crate::find::{self, FindLook, Part};
-use crate::item_key::ItemKey;
-
 pub(crate) struct DiagnosticRow<'a> {
     pub chat: &'a SessionId,
     pub agent: Option<&'a str>,
     pub entry: &'a Entry,
     pub open: bool,
-    pub find: &'a FindLook,
 }
 
 impl DiagnosticRow<'_> {
@@ -25,19 +21,8 @@ impl DiagnosticRow<'_> {
         let label = title(entry);
         let note = summary(entry, self.agent);
         let id = SharedString::from(format!("diagnostic-{}", entry.seq));
-        let key = ItemKey::Diagnostic(entry.seq);
-        let marks = |part, text: &str| self.find.marks(&(key.clone(), part), text);
-        let time = clock(entry.at_ms, cx);
-        let time_marks = marks(Part::Label, &time);
-        let time = find::marked(time.into(), &time_marks, &[], None);
-        let title_marks = marks(Part::Title, &label);
-        let note_marks = marks(Part::Summary, &note);
-        let call = crate::call_line(id, IconName::Activity, label)
-            .marked_title(title_marks)
-            .marked_summary(note.into(), &note_marks)
-            .open(self.open)
-            .on_toggle(toggle);
-        let head = line(time, call, window, cx);
+        let call = crate::call_line(id, IconName::Activity, label).summary(note).open(self.open).on_toggle(toggle);
+        let head = line(clock(entry.at_ms, cx), call, window, cx);
         let row = v_flex().w_full().gap(Space::Small).child(head);
         if !self.open {
             return row;
@@ -116,7 +101,7 @@ pub(crate) fn fields(items: impl IntoIterator<Item = Div>) -> Div {
 }
 
 pub(crate) fn clock(at: i64, cx: &App) -> String {
-    look::local_clock(cx).time_with_seconds(at)
+    look::local_time(at, cx).map_or_else(|| "Unknown".into(), |time| time.strftime("%H:%M:%S").to_string())
 }
 
 pub(crate) fn title(entry: &Entry) -> String {
