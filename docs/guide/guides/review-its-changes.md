@@ -6,6 +6,8 @@ Everything a workspace changes is listed beside its chat. Read the diff, comment
 
 The sidebar on the right lists every file the workspace changes against its base, with the lines each adds and removes. It switches to its Changes tab by itself the first time there's something to review.
 
+If the project folder moves, Git can lose track of the workspace. Both **Changes** and **All files** show an error. Put the project folder back in its original location, then close and reopen the sidebar to refresh it.
+
 ![The sidebar of changes, with a comment waiting](../../spec/screens/changes.png)
 
 The button at the sidebar's top right shows the files as a list of paths, or in folders. `Cmd-Shift-D` hides the sidebar and shows it again.

@@ -78,7 +78,7 @@ Each project's workspaces are listed last active first, or oldest first, chosen 
 
 ## Archiving
 
-With the checkout in place, archiving removes the worktree and keeps the branch, following it if the agent renamed it. If the checkout is missing, [reconnect the project](../guides/archive-and-restore.md#if-the-project-folder-moved) before archiving to protect your work.
+With the checkout in place, archiving removes the worktree and keeps the branch, following it if the agent renamed it. If the checkout is missing, [restore the original checkout or back up your files](../guides/archive-and-restore.md#if-the-project-folder-moved) before archiving to protect your work.
 
 - **It refuses if there are uncommitted changes, or commits on no branch,** unless you say to go on, and so it does if Git can’t read what’s in the worktree. An empty folder Git already forgot can be archived without confirmation.
 - **Ignored files go with the worktree,** such as `.env` and `node_modules`.

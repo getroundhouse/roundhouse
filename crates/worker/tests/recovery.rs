@@ -1,4 +1,4 @@
-//! Archiving and reconnecting after the checkout moved, with real Git worktrees.
+//! Archiving after the checkout moved, with real Git worktrees.
 
 #![cfg(test)]
 
@@ -74,27 +74,6 @@ async fn missing_checkout_needs_force_to_remove_files_and_preserves_the_moved_br
 }
 
 #[tokio::test]
-async fn reconnect_repairs_existing_worktrees_but_rejects_another_checkout() {
-    let old = Checkout::ready();
-    let moved = old.dir.path().join("moved");
-    std::fs::rename(&old.repo, &moved).unwrap();
-    std::fs::write(old.path.join("a.txt"), "edited").unwrap();
-    let other = Checkout::ready();
-    let given = git_environment().given();
-    let mut asked = protocol::worker::RepairCheckout {
-        path: other.repo.display().to_string(),
-        url: None,
-        worktrees: vec![old.path.display().to_string()],
-    };
-    assert_eq!(git::repair_checkout(&given, &asked).await.unwrap_err().code, ErrorCode::Conflict);
-    asked.path = moved.display().to_string();
-    git::repair_checkout(&given, &asked).await.unwrap();
-    git::repair_checkout(&given, &asked).await.unwrap();
-    assert_eq!(run(&old.path, &["branch", "--show-current"]), "alder");
-    assert_eq!(run(&old.path, &["status", "--short"]), "M a.txt");
-}
-
-#[tokio::test]
 async fn an_edit_after_the_empty_check_is_protected_even_without_git_metadata() {
     let old = Checkout::ready();
     std::fs::rename(&old.repo, old.dir.path().join("moved")).unwrap();
@@ -122,7 +101,7 @@ async fn even_force_leaves_a_replacement_repository_in_place() {
 }
 
 #[tokio::test]
-async fn reconnecting_first_still_allows_an_empty_folder_git_already_forgot() {
+async fn archiving_allows_an_empty_folder_git_already_forgot() {
     let old = Checkout::ready();
     run(&old.repo, &["worktree", "remove", "../alder"]);
     std::fs::create_dir(&old.path).unwrap();

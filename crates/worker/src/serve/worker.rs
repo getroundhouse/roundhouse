@@ -289,10 +289,6 @@ pub(super) async fn handle(
         }
         // The machine's own too, since the git credential's rewriting of GitHub's addresses is the worker's, not the
         // checkout's, which only where it pushes is read with, whatever the credential is now.
-        WorkerRequest::RepairCheckout(asked) => {
-            git::repair_checkout(state.credentials.machine(), &asked).await?;
-            Ok(WorkerResponse::Ok)
-        }
         WorkerRequest::ReadRepoUrl(ReadRepoUrl { path }) => {
             Ok(WorkerResponse::RepoUrl(git::repo_url(state.credentials.machine(), Path::new(&path)).await?))
         }

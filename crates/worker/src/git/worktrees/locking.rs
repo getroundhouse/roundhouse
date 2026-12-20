@@ -139,10 +139,6 @@ impl Changing {
         .map_err(|e| git_error(format!("couldn't check linked worktrees: {e}")))
     }
 
-    pub(in crate::git) async fn repair(&self) -> Result<(), ApiError> {
-        git_ok(&self.given, &self.cwd, &["worktree", "repair"]).await.map(drop)
-    }
-
     /// Runs `git worktree add` with `args`.
     pub(in crate::git) async fn add(&self, args: &[&str]) -> Result<GitOutput, ApiError> {
         git(&self.given, &self.cwd, &[&["worktree", "add"], args].concat()).await

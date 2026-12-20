@@ -128,6 +128,32 @@ fn open_lib(ui: &mut Ui<'_>) {
 }
 
 #[gpui_kit::test]
+fn a_failed_refresh_cannot_claim_the_workspace_is_clean(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let mut ui = Ui::open(cx, &stack);
+    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let workspace = ui.new_workspace();
+    let tree = ui.worktree(&workspace);
+    let diff = ui.open_changes();
+    show_all_files(&mut ui);
+    assert!(ui.cx.read_entity(&diff.review, |r, _| r.has_no_changes()));
+
+    let link = tree.join(".git");
+    let moved = tree.join("saved-link");
+    std::fs::rename(&link, &moved).unwrap();
+    ui.click("sidebar-tab-all-files");
+    ui.wait("both reads to fail", |ui| {
+        ui.cx.read_entity(&diff.review, |r, _| r.load_error.is_some()) && !ui.has("all-file-a.txt")
+    });
+    assert!(!ui.cx.read_entity(&diff.review, |r, _| r.has_no_changes()));
+
+    std::fs::rename(moved, link).unwrap();
+    show_all_files(&mut ui);
+    ui.wait("a clean diff again", |ui| ui.cx.read_entity(&diff.review, |r, _| r.has_no_changes()));
+}
+
+#[gpui_kit::test]
 fn all_files_lists_the_worktree_in_folders_that_start_closed(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
     assert!(ui.has("all-folder-src") && !ui.has("all-file-src/lib.rs"));

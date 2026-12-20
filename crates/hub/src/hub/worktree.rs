@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
-use protocol::client::{ApiError, files};
+use protocol::client::{ApiError, ErrorCode, files};
 use protocol::model::{CommitId, FileContents, FileOpened, FilePages, GitDiff, GitStatus, WorkspaceId, WorktreeFiles};
 use protocol::worker;
 
 use super::Hub;
+use super::ready::ReadyWorktree;
 
 impl Hub {
     pub(crate) async fn workspace_status(self: &Arc<Self>, id: WorkspaceId) -> Result<GitStatus, ApiError> {
@@ -17,14 +18,35 @@ impl Hub {
     pub(crate) async fn workspace_diff(self: &Arc<Self>, id: WorkspaceId) -> Result<GitDiff, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let (path, base_ref) = (worktree.path().to_owned(), worktree.workspace().base_ref.clone());
-        worktree.link().call(worker::GitDiff { path, base_ref }).await
+        self.list_worktree(&worktree, worker::GitDiff { path, base_ref }).await
     }
 
     /// The files in the workspace's worktree, as the worker lists them.
     pub(crate) async fn workspace_files(self: &Arc<Self>, id: WorkspaceId) -> Result<WorktreeFiles, ApiError> {
         let worktree = self.ready_worktree(&id).await?;
         let path = worktree.path().to_owned();
-        worktree.link().call(worker::ListFiles { path }).await
+        self.list_worktree(&worktree, worker::ListFiles { path }).await
+    }
+
+    /// Git names the broken link under .git/worktrees. The hub knows which project folder to put back.
+    /// Check only after a failed read, leaving other Git errors and unreadable paths alone.
+    async fn list_worktree<R: worker::Request>(
+        &self,
+        worktree: &ReadyWorktree,
+        request: R,
+    ) -> Result<R::Reply, ApiError> {
+        let mut result = worktree.link().call(request).await;
+        if let Err(error) = &mut result
+            && error.code == ErrorCode::Worker
+            && let Ok(repo) = self.repo_of(worktree.workspace()).await
+            && let Some(path) = repo.origin.checkout().map(std::path::PathBuf::from)
+            && matches!(tokio::task::spawn_blocking(move || path.try_exists()).await, Ok(Ok(false)))
+        {
+            error.message =
+                "The project folder is missing. Put it back in its original location so Git can read this workspace."
+                    .into();
+        }
+        result
     }
 
     /// What's directly in a folder of the workspace's worktree, as the worker finds it.

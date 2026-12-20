@@ -1,10 +1,10 @@
 use super::listed;
-use crate::file_tree::{List, Row, chain, file_frame, folder_row, split};
+use crate::file_tree::{List, Row, chain, file_frame, folder_row, placeholder, split};
 use client_core::{Client, ClientError};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, EventEmitter, Hsla, IntoElement, ParentElement as _, Render, SharedString,
+    AnyElement, AppContext as _, Context, EventEmitter, IntoElement, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, uniform_list,
 };
 use listed::Listed;
@@ -31,7 +31,7 @@ pub(super) enum Listing {
     Listed(Listed),
     /// The hub is older than the app, and can't list files.
     Unsupported,
-    /// It couldn't, and there was no list from before to keep showing.
+    /// The last request failed, so even a previous list might be out of date.
     Failed(String),
 }
 
@@ -125,9 +125,13 @@ impl AllFiles {
                         t.listing = Listing::Unsupported;
                         cx.emit(AllFilesEvent::Unsupported);
                     }
-                    // A list from before is still worth showing.
-                    Err(_) if t.worktree.is_some() => {}
-                    Err(e) => t.listing = Listing::Failed(e.to_string()),
+                    Err(e) => {
+                        // An older layout or folder read mustn't replace the error with a stale list.
+                        t.builds += 1;
+                        t.reading.clear();
+                        t.worktree = None;
+                        t.listing = Listing::Failed(e.to_string());
+                    }
                 }
                 cx.notify();
             });
@@ -335,18 +339,4 @@ impl Render for AllFiles {
             })
             .child(body)
     }
-}
-
-fn placeholder(text: SharedString, color: Hsla) -> AnyElement {
-    div()
-        .flex_1()
-        .w_full()
-        .px(look::Space::Large)
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_center()
-        .text_color(color)
-        .child(text)
-        .into_any_element()
 }

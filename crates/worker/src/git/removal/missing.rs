@@ -32,8 +32,8 @@ fn warning(checkout: &Path) -> ApiError {
     ApiError::new(
         ErrorCode::NeedsForce,
         format!(
-            "The project checkout is missing at {}. Reconnect the project if it moved. Archiving anyway deletes the \
-             remaining files. Both committed and uncommitted work may be unrecoverable.",
+            "The project checkout is missing at {}. Restore the checkout or copy your files first. \
+             Archiving anyway deletes the remaining files. Both committed and uncommitted work may be unrecoverable.",
             checkout.display()
         ),
     )
@@ -100,7 +100,7 @@ async fn inspect(given: &Environment, checkout: &Path, worktree: &Path) -> Resul
     })
     .await
     .map_err(|e| git_error(format!("couldn't check {} for archiving: {e}", worktree.display())))?;
-    // They may have reconnected first. Only claim an empty folder if Git has no worktree left there.
+    // Only claim an empty folder if Git has no worktree left there.
     if let Some(Folder::Empty { checkout_present: true }) = found {
         let held = Worktrees::of(given, checkout).await?.changing().await?;
         let folder =

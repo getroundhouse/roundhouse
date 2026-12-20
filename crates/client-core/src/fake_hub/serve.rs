@@ -236,7 +236,6 @@ fn answer(world: &World, request: ClientRequest) -> Answer {
         | R::HubShutdownIfIdle
         | R::HubConfigure(_)
         | R::RepoAdd(_)
-        | R::RepoReconnect(_)
         | R::WorkspaceArchive(_)
         | R::WorkspaceRestore(_)
         | R::WorkspaceRename(_)

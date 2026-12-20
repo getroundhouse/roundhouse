@@ -193,7 +193,6 @@ fn local_only(request: &ClientRequest) -> bool {
         | R::HubStatus
         | R::HubShutdown
         | R::HubShutdownIfIdle
-        | R::RepoReconnect(_)
         | R::HubRestart => true,
         R::Pair(..)
         | R::Authenticate(..)

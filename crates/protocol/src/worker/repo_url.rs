@@ -62,20 +62,3 @@ pub enum PushRoute {
     #[serde(other)]
     Unknown,
 }
-
-/// Checks the checkout's identity and repairs the links to its existing worktrees after it moved.
-/// Repeating a repair on a checkout that's already connected leaves it as it is.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct RepairCheckout {
-    pub path: String,
-    pub url: Option<RepoUrl>,
-    pub worktrees: Vec<String>,
-}
-
-impl Request for RepairCheckout {
-    type Reply = ();
-
-    fn into_request(self) -> WorkerRequest {
-        WorkerRequest::RepairCheckout(self)
-    }
-}

@@ -25,6 +25,8 @@ pub struct Review {
     pub(super) workspace_id: WorkspaceId,
     /// Every changed file, in order of path, or `None` until the diff has loaded.
     pub files: Option<Vec<FilePatch>>,
+    /// A failed refresh leaves the last diff available to an open file, but it can't say what's changed now.
+    pub load_error: Option<String>,
     /// The commit the diff was taken from, which holds each file as it was before the change. `None` until the diff
     /// has loaded, or from a worker too old to say.
     pub base_commit: Option<CommitId>,
@@ -57,6 +59,7 @@ impl Review {
             records,
             workspace_id,
             files: None,
+            load_error: None,
             base_commit: None,
             truncated: false,
             asks: 0,
@@ -99,12 +102,16 @@ impl Review {
                 }
                 match parsed {
                     Ok((files, truncated, base)) => {
+                        t.load_error = None;
                         t.files = Some(files);
                         t.truncated = truncated;
                         t.base_commit = base;
                         cx.emit(ReviewEvent::Loaded);
                     }
-                    Err(message) => cx.emit(ReviewEvent::Error(message)),
+                    Err(message) => {
+                        t.load_error = Some(message.clone());
+                        cx.emit(ReviewEvent::Error(message));
+                    }
                 }
                 cx.notify();
             });
@@ -119,7 +126,7 @@ impl Review {
 
     /// Whether the diff has loaded, with nothing changed.
     pub fn has_no_changes(&self) -> bool {
-        self.files.as_ref().is_some_and(Vec::is_empty)
+        self.load_error.is_none() && self.files.as_ref().is_some_and(Vec::is_empty)
     }
 
     /// A file as the diff last loaded has it. `None` once it no longer changes anything.

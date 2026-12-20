@@ -10,7 +10,7 @@ use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
     Role, SharedString, StatefulInteractiveElement as _, Styled, TestSupportExt as _, div, radians,
 };
-use look::{Hand as _, IconSizing as _, RightClickMenu as _, Typeset as _};
+use look::{Hand as _, IconSizing as _, Typeset as _};
 use protocol::model::{Repo, RepoId, WorkspaceId};
 
 use super::drag::{Dragged, Dragging};
@@ -37,7 +37,7 @@ pub(super) fn row(app: &AppView, repo: &Repo, collapsed: bool, out: f32, cx: &mu
     let name = div().min_w_0().truncate().typeset(look::Type::Body).emphasis().text_color(name_color);
     let to_look_at = (to_look_at > 0).then(|| needing_a_look(&repo.id, to_look_at));
     let (dragged, this) = (Dragged(repo.id.clone()), cx.weak_entity());
-    let row = h_flex()
+    h_flex()
         .id(ElementId::Name(group.clone()))
         .group(group)
         // An open hand rather than a pointing one, since the row can be dragged, whatever a press does.
@@ -66,18 +66,8 @@ pub(super) fn row(app: &AppView, repo: &Repo, collapsed: bool, out: f32, cx: &mu
         )
         .children(to_look_at)
         .child(new_workspace(app, repo, cx))
-        .test_support();
-    if app.hub.remote.is_some() || repo.origin.checkout().is_none() {
-        return row.into_any_element();
-    }
-    let (project, view) = (repo.id.clone(), cx.weak_entity());
-    row.right_click_menu(move |menu, _, _| {
-        let (project, view) = (project.clone(), view.clone());
-        menu.row(look::menu_row("Reconnect project…").on_choose(move |_, cx| {
-            let _ = view.update(cx, |app, cx| app.choose_checkout(Some(project.clone()), cx));
-        }))
-    })
-    .into_any_element()
+        .test_support()
+        .into_any_element()
 }
 
 /// The button for a new workspace in the project, at its row's right end.

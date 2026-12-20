@@ -5,7 +5,8 @@ use look::{Hand as _, IconSizing as _, Typeset as _};
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Stateful, Styled as _, div, px,
+    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString,
+    Stateful, Styled as _, div, px,
 };
 use look::{FILE_ICON, file_icon};
 
@@ -16,6 +17,21 @@ const GAP: look::Space = look::Space::Small;
 const CHEVRON: look::IconSize = look::IconSize::Small;
 /// How much further in from its left a chevron's drawing starts than a folder's icon's does.
 const CHEVRON_ROOM: Pixels = px(2.);
+
+/// The list's empty, loading or failed state. Give long errors the width of the sidebar to wrap in.
+pub(crate) fn placeholder(text: SharedString, color: Hsla) -> AnyElement {
+    div()
+        .flex_1()
+        .w_full()
+        .px(look::Space::Large)
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_center()
+        .text_color(color)
+        .child(div().w_full().min_w_0().child(text))
+        .into_any_element()
+}
 
 /// Which list a row is in, which says what starts a folder's row, how far what it holds sits inside it, and where the
 /// line down that is.

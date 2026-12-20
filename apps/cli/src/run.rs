@@ -112,17 +112,6 @@ fn repo_command(client: &Client, command: RepoCmd) -> anyhow::Result<()> {
             let repo = client.repo_add(&absolute.to_string_lossy())?;
             println!("{}  {}", repo.name, place(&repo));
         }
-        RepoCmd::Reconnect { repo, path } => {
-            let absolute = std::path::absolute(&path).with_context(|| format!("resolving {path}"))?;
-            let repos = client.repo_list()?;
-            let mut matches = repos.iter().filter(|r| r.name == repo || r.id.as_str().starts_with(&repo));
-            let found = matches.next().with_context(|| format!("no repository matches {repo}"))?;
-            if matches.next().is_some() {
-                anyhow::bail!("more than one repository matches {repo}. Use its ID from `roundhouse repo list`");
-            }
-            let changed = client.repo_reconnect(&found.id, &absolute.to_string_lossy())?;
-            println!("{}  {}", changed.name, place(&changed));
-        }
         RepoCmd::List => {
             for repo in client.repo_list()? {
                 println!("{}  {}  {}", short(repo.id.as_str()), repo.name, place(&repo));

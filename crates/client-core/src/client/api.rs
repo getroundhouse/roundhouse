@@ -49,10 +49,6 @@ impl Client {
         self.call(records::RepoAdd { path: path.to_string() })
     }
 
-    pub fn repo_reconnect(&self, id: &RepoId, path: &str) -> Result<Repo> {
-        self.call(records::RepoReconnect { id: id.clone(), path: path.to_owned() })
-    }
-
     /// Every record as of one revision. Follow the feed first. A hub older than this refuses it, as
     /// `is_unsupported` says.
     pub fn records_list(&self) -> Result<Records> {

@@ -4,6 +4,8 @@ All files, the sidebar on the right's list of every file in a workspace's worktr
 
 ## All files
 
+- **If listing the files fails, All files shows why until a successful refresh.** When the project folder is missing, both All files and Changes explain how to restore it. *Unconfirmed.*
+
 - **All files lists every file in the worktree, ignored ones too:** tracked, new or ignored, so the code around a change can be read as well as the change, and so can what's built or kept beside it, such as `.context`.
 
   **All files, with the folders of one file open, and `.context`, which git ignores whole, open too.** *Unconfirmed.*

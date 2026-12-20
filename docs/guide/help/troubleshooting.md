@@ -57,7 +57,7 @@ Fix the script in the repository's `.conductor/settings.toml`. Setup runs again 
 
 ## Archiving is refused
 
-If the original checkout moved, [reconnect the project](../guides/archive-and-restore.md#if-the-project-folder-moved) from its sidebar menu. While the checkout is missing, an empty or missing workspace folder can be archived. Choosing **Archive anyway** when files remain deletes them and may leave both commits and local edits unrecoverable.
+If the original checkout moved, [put it back at its original path](../guides/archive-and-restore.md#if-the-project-folder-moved) or copy your work somewhere safe before archiving. While the checkout is missing, an empty or missing workspace folder can be archived. Choosing **Archive anyway** when files remain deletes them and may leave both commits and local edits unrecoverable.
 
 Archiving refuses when the worktree has uncommitted changes, commits on no branch, or submodules, so work isn't lost by accident. Commit or discard them, or say to go on when it asks. It refuses too when git can't read what's in the worktree, as when its folder was deleted or moved by hand, and says what couldn't be read. Say to go on if there's nothing in it to keep.
 

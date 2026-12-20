@@ -25,10 +25,9 @@ pub(super) enum Force {
     PartMade,
 }
 
-/// Removes the worktree asked, a workspace's own or another made for it, and keeps its branch, so committed work is
-/// never lost by archiving. Returns once the worktree's path is free and git has forgotten it, which can be before its
-/// files are deleted. `repo` is the repository the worktree was made from, the checkout or the clone that `asked`
-/// names.
+/// Removes a workspace's own worktree or another made for it. When the repository is available, Git forgets
+/// the worktree and keeps the branch. A missing local checkout leaves only the folder to check. Returns once
+/// the worktree's path is free, which can be before its files are deleted.
 pub async fn remove_workspace(
     given: &Environment,
     repo: &Path,

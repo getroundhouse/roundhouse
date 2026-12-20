@@ -4,6 +4,8 @@ A workspace's changes against its base, listed in a sidebar on the right, each f
 
 ## The sidebar of changes
 
+- **A failed diff shows the error in Changes.** Only a successful read can show that nothing changed. A later successful read clears the error. *Unconfirmed.*
+
 - **The sidebar on the right lists every file the workspace changes,** with how many lines each adds and removes, and an icon for how it changed: added, modified, removed or renamed. It sits below the pull request's bar, which `workspaces.md` describes.
 
   **The sidebar of changes, as a list, with a comment waiting.** *Unconfirmed.*

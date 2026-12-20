@@ -1,5 +1,5 @@
 use super::rows;
-use crate::file_tree::{List, Row, chain, folder_row, row_frame, split};
+use crate::file_tree::{List, Row, chain, folder_row, placeholder, row_frame, split};
 use crate::patch::{FilePatch, FileStatus};
 use crate::review::Review;
 use gpui_kit::assets::IconName as Lucide;
@@ -158,7 +158,7 @@ impl Render for Changes {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layout = layout(cx);
         let review = self.review.read(cx);
-        let (truncated, comments) = (review.truncated, review.comments.len());
+        let (truncated, comments) = (review.truncated && review.load_error.is_none(), review.comments.len());
         let changed = review.files.as_ref().map(|files| {
             if self.laid_out != Some(layout) {
                 self.rows = rows(layout, files.iter().map(|file| file.path().as_ref()), &self.closed);
@@ -167,10 +167,11 @@ impl Render for Changes {
             files.len()
         });
         let muted = look::colors(cx).text_muted;
-        let body = match changed {
-            None => placeholder("Loading…", muted),
-            Some(0) => placeholder("No changes yet", muted),
-            Some(_) => uniform_list(
+        let body = match (&review.load_error, changed) {
+            (Some(message), _) => placeholder(message.clone().into(), muted),
+            (None, None) => placeholder("Loading…".into(), muted),
+            (None, Some(0)) => placeholder("No changes yet".into(), muted),
+            (None, Some(_)) => uniform_list(
                 "changed-files",
                 self.rows.len(),
                 cx.processor(|t, range, window, cx| t.draw_rows(range, window, cx)),
@@ -201,7 +202,8 @@ impl Render for Changes {
 /// How many lines the files add and remove, and a way to change the layout, for the right end of the tabs above the
 /// sidebar while Changes shows.
 pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, cx: &App) -> AnyElement {
-    let files = changes.read(cx).review.read(cx).files.iter().flatten();
+    let review = changes.read(cx).review.read(cx);
+    let files = review.files.iter().flatten();
     let (added, removed) =
         files.fold((0, 0), |(added, removed), file| (added + file.added(), removed + file.removed()));
     let tree = layout(cx) == Layout::Tree;
@@ -212,7 +214,7 @@ pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, cx: &App) -> An
         // Out past the bar's room by the room around the button's icon, so the icon lines up with the rows' marks.
         .mr(-look::ControlSize::Regular.inset())
         // On the baseline of the tabs' names beside it.
-        .child(look::lines_changed(added, removed).placed(code))
+        .when(review.load_error.is_none(), |bar| bar.child(look::lines_changed(added, removed).placed(code)))
         .child(
             look::icon_button(
                 "changes-layout",
@@ -288,8 +290,4 @@ fn file_row(
 fn plain_folder(open: bool, cx: &App) -> Icon {
     let folder = if open { IconName::FolderOpen } else { IconName::FolderClosed };
     Icon::new(folder).sized(look::IconSize::Large).text_color(look::colors(cx).text_muted)
-}
-
-fn placeholder(text: &'static str, color: gpui_kit::Hsla) -> AnyElement {
-    div().flex_1().w_full().flex().items_center().justify_center().text_color(color).child(text).into_any_element()
 }

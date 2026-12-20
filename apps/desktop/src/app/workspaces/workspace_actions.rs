@@ -203,36 +203,20 @@ impl AppView {
     }
 
     pub fn add_repository(&mut self, cx: &mut Context<Self>) {
-        self.choose_checkout(None, cx);
-    }
-
-    /// The local project menu names the record to keep. Add always asks for a new project.
-    pub(crate) fn choose_checkout(&mut self, reconnect: Option<RepoId>, cx: &mut Context<Self>) {
-        let reconnecting = reconnect.is_some();
-        let action = if reconnecting { "Reconnect" } else { "Add" };
         let Some(client) = self.client().filter(|_| self.hub.remote.is_none()) else { return };
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some(action.into()),
+            prompt: Some("Add".into()),
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = picked.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
-            let added = client
-                .start(move |client| match reconnect {
-                    Some(id) => client.repo_reconnect(&id, &path.to_string_lossy()),
-                    None => client.repo_add(&path.to_string_lossy()),
-                })
-                .recv()
-                .await;
+            let added = client.start(move |client| client.repo_add(&path.to_string_lossy())).recv().await;
             let _ = this.update(cx, |t, cx| match added {
                 Ok(repo) => t.take_reply(Record::Repo(repo), cx),
-                Err(e) if reconnecting && e.is_unsupported() => {
-                    t.show_error("Update Roundhouse to reconnect a project", cx);
-                }
-                Err(e) => t.show_error(format!("couldn't {} that project: {e}", action.to_lowercase()), cx),
+                Err(e) => t.show_error(format!("couldn't add that: {e}"), cx),
             });
         })
         .detach();

@@ -39,7 +39,6 @@ Wherever a command takes a session, give it one of:
 |---|---|
 | `roundhouse repo add <path>` | Registers a local git repository |
 | `roundhouse repo list` | Lists them |
-| `roundhouse repo reconnect <repo> <path>` | [Reconnects a project](../guides/archive-and-restore.md#if-the-project-folder-moved) to its moved checkout on this machine |
 
 ## Workspaces
 

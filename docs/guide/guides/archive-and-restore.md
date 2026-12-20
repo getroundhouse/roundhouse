@@ -34,9 +34,9 @@ Archiving either finishes or leaves the worktree as it was. If it can't move the
 
 ## If the project folder moved
 
-On the hub's machine, right-click the project name in the sidebar, choose **Reconnect project…** and select the original checkout in its new location. Roundhouse repairs the links to its worktrees. Your workspaces and chats stay together. A fresh clone may lack the local branches and worktree records.
+If the project folder moved, put it back at its original path before archiving. If that is impossible, copy any files you want to keep out of the workspace first.
 
-While the checkout is missing, Roundhouse skips the archive script. It can archive a workspace whose folder is empty or gone. If files remain, **Archive anyway** deletes them. Both committed and uncommitted work may be unrecoverable. To restore an archived workspace, reconnect the checkout that holds its branch first.
+While the checkout is missing, Roundhouse skips the archive script. It can archive a workspace whose folder is empty or gone. If files remain, **Archive anyway** deletes them. Both committed and uncommitted work may be unrecoverable. To restore an archived workspace, you need the original checkout and its branch.
 
 ## Find an archived workspace
 

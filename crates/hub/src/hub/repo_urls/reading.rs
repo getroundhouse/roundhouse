@@ -46,7 +46,7 @@ impl Hub {
     }
 
     /// An open link to a worker on the hub's machine, of any workspace, if one is running.
-    pub(in super::super) async fn worker_here(&self) -> Option<Arc<WorkerLink>> {
+    pub(super) async fn worker_here(&self) -> Option<Arc<WorkerLink>> {
         let open: Vec<_> = self
             .workers
             .lock()

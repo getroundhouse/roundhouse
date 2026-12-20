@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};
-use crate::model::{Records, Repo, RepoId, Rev, SessionId, Subagent};
+use crate::model::{Records, Repo, Rev, SessionId, Subagent};
 
 /// Adds the repository whose checkout on the hub's machine `path` is in, and has a worker there read the address its
 /// `origin` fetches from, which the feed then tells of, as the [`Repo`] has it. Adding the same repository again
@@ -19,22 +19,6 @@ impl Request for RepoAdd {
 
     fn into_request(self) -> ClientRequest {
         ClientRequest::RepoAdd(self)
-    }
-}
-
-/// Reconnects an existing project to its moved checkout on the hub's machine. Repeating the same choice returns
-/// the same record. A hub without this request refuses it, so it can't accidentally add a second project.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct RepoReconnect {
-    pub id: RepoId,
-    pub path: String,
-}
-
-impl Request for RepoReconnect {
-    type Reply = Repo;
-
-    fn into_request(self) -> ClientRequest {
-        ClientRequest::RepoReconnect(self)
     }
 }
 

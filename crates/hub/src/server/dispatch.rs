@@ -57,7 +57,6 @@ pub(super) async fn handle(
             C::Ok
         }
         R::HubConfigure(admin::HubConfigure { settings }) => C::HubSettings(hub.hub_configure(settings).await?),
-        R::RepoReconnect(records::RepoReconnect { id, path }) => C::Repo(hub.repo_reconnect(id, path).await?),
         R::RepoAdd(records::RepoAdd { path }) => C::Repo(hub.repo_add(path).await?),
         R::RepoList => C::Repos(records::Repos { repos: hub.repo_list().await? }),
         R::RecordsList => C::Records(hub.records_list().await?),

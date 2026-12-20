@@ -36,7 +36,6 @@ pub enum ClientRequest {
     HubConfigure(admin::HubConfigure),
 
     RepoAdd(records::RepoAdd),
-    RepoReconnect(records::RepoReconnect),
     /// See [`records::RepoList`].
     RepoList,
     /// See [`records::RecordsList`].
