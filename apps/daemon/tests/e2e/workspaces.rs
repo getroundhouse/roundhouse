@@ -268,15 +268,16 @@ fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id
     let made_id = made.instance_id.to_string();
     assert_eq!(daemon.instances_made().iter().filter(|id| *id == &made_id).count(), 1);
     assert_eq!(daemon.tickets_given().iter().filter(|(instance, _)| instance == &made_id).count(), 1);
-    wait_until("any ephemeral preflight instance destroyed", || {
-        std::fs::read_dir(daemon.path("provider-instances"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().is_dir())
-            .all(|e| e.file_name().to_string_lossy() == made_id)
-    });
-    daemon.kill_hub();
+
+    // Shutdown finishes recording preflight cleanup after the provider removes its directories.
+    daemon.stop_hub();
+    let instances = std::fs::read_dir(daemon.path("provider-instances")).unwrap();
+    for entry in instances {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            assert_eq!(entry.file_name(), made_id.as_str());
+        }
+    }
     let paths = daemon.paths();
     let store = hub::store::Store::open(&paths.database, &paths.backups_dir).unwrap();
     let recorded: Vec<_> = store.recorded_instances().unwrap().into_iter().map(|i| (i.id, i.stage)).collect();
