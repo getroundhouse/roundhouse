@@ -1,7 +1,6 @@
 //! Automatic found no account with usage to spare, and the hub dropped what was sent, so the card stays until the chat
 //! is on an account, after which the person sends it again.
 
-use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -9,6 +8,8 @@ use gpui_kit::{
     Window, div, px,
 };
 use look::{Region, Typeset as _};
+use protocol::client::account_limits::Heard;
+use protocol::model::limits::Limit;
 use protocol::model::{Account, Reserve, SessionId};
 
 use super::WorkspacePane;
@@ -18,9 +19,11 @@ use super::composer::Hub;
 const NAME: Pixels = px(104.0);
 const BAR: Pixels = px(80.0);
 
+#[derive(Debug, PartialEq, Eq)]
 enum Standing {
-    /// `left` percent of its week, with `reserve` of it reserved.
-    Left { left: u8, reserve: Option<Reserve> },
+    /// `left` percent of its week, with `reserve` of it reserved. No `left` until an agent has heard its week, and
+    /// then nothing is said of how much it has.
+    Left { left: Option<u8>, reserve: Option<Reserve> },
     /// Out of a limit until `until`, if an agent heard when it starts again.
     Out { until: Option<i64> },
 }
@@ -36,10 +39,10 @@ impl WorkspacePane {
     pub(super) fn account_wait(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         let session = self.session().filter(|session| session.needs_an_account)?;
         let now_ms = look::now_ms(cx);
-        let records = self.shown.all();
+        let (records, limits) = (self.shown.all(), self.limits.0.heard());
         let mut standings: Vec<(&Account, String, Standing)> = (records.accounts())
             .filter(|account| account.works_for(session.agent, now_ms))
-            .map(|account| (account, crate::names::called(records, account), standing(records, account, now_ms)))
+            .map(|account| (account, crate::names::called(records, account), standing(&limits, account, now_ms)))
             .collect();
         standings.sort_by_cached_key(|(account, called, _)| (called.to_lowercase(), account.id.clone()));
         let starting = Starting { pane: cx.weak_entity(), session: session.id.clone(), off: self.hub == Hub::Away };
@@ -97,6 +100,10 @@ fn row(account: &Account, called: &str, standing: &Standing, starting: &Starting
     let tall = crate::limits::BAR_IN_A_CARD;
     match standing {
         Standing::Left { left, reserve } => {
+            let line = line.child(name.emphasis().child(called.clone()));
+            let Some(left) = left else {
+                return line.child(div().flex_1()).child(start_on(account, &called, starting));
+            };
             let bar = crate::limits::bar(*left, *reserve, tall, cx);
             let in_reserve = reserve.is_some_and(|reserve| reserve.reached_at(*left));
             let reserved = reserve.map_or_else(String::new, |reserve| format!(", {}% reserved", reserve.percent()));
@@ -106,10 +113,7 @@ fn row(account: &Account, called: &str, standing: &Standing, starting: &Starting
                 .truncate()
                 .text_color(if in_reserve { colors.warning } else { colors.text_muted })
                 .child(format!("{left}% left{reserved}"));
-            line.child(name.emphasis().child(called.clone()))
-                .child(div().flex_none().w(BAR).child(bar))
-                .child(said)
-                .child(start_on(account, &called, starting))
+            line.child(div().flex_none().w(BAR).child(bar)).child(said).child(start_on(account, &called, starting))
         }
         Standing::Out { until } => {
             let when = until.and_then(|at_ms| look::day_and_time(at_ms, cx));
@@ -132,14 +136,33 @@ fn start_on(account: &Account, called: &str, starting: &Starting) -> AnyElement 
         .into_any_element()
 }
 
-/// Out while any limit it has heard of is used up, and otherwise how much of its week is left, all of it if no agent
-/// has heard.
-fn standing(records: &Snapshot, account: &Account, now_ms: i64) -> Standing {
-    let limits = records.account_limits(account);
+/// Out while any limit it has heard of is used up, and otherwise how much of its week is left, if an agent has heard.
+fn standing(limits: &Heard, account: &Account, now_ms: i64) -> Standing {
+    let limits = limits.of(&account.id);
     if limits.used_up(now_ms).next().is_some() {
         // Back once the last of them has started again.
         return Standing::Out { until: limits.used_up(now_ms).filter_map(|limit| limit.resets_at_ms).max() };
     }
-    let left = limits.week(now_ms).map_or(100, protocol::model::UsageLimit::left_percent);
+    let left = limits.week(now_ms).and_then(Limit::left_percent);
     Standing::Left { left, reserve: account.reserve.filter(|reserve| *reserve != Reserve::ALL) }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::fixtures::limits::{heard, share};
+    use protocol::model::limits::{A_WEEK, FIVE_HOURS};
+
+    use super::*;
+
+    #[test]
+    fn an_account_says_how_much_of_its_week_is_left_only_once_an_agent_has_heard_it() {
+        let account = protocol::fixtures::account("work");
+        let standing = |limits: Vec<Limit>| standing(&heard([("work", limits)]), &account, 1_000);
+        let left = |left| Standing::Left { left, reserve: None };
+
+        assert_eq!(standing(Vec::new()), left(None), "nothing heard, as from a hub that lists no limits");
+        assert_eq!(standing(vec![share(FIVE_HOURS, 30, 9_000)]), left(None), "a limit that isn't its week");
+        assert_eq!(standing(vec![share(A_WEEK, 40, 9_000)]), left(Some(60)));
+        assert_eq!(standing(vec![share(A_WEEK, 100, 9_000)]), Standing::Out { until: Some(9_000) });
+    }
 }

@@ -155,7 +155,7 @@ impl Agents<'_> {
                             .child(agents::says(value)),
                     ),
             )
-            .children(agents::week(self.records, account, value, self.now_ms, window, cx))
+            .children(agents::week(self.limits, account, value, self.now_ms, window, cx))
             .child(self.buttons("Save", false))
     }
 

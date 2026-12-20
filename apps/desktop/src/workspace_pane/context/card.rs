@@ -73,9 +73,9 @@ pub(super) fn usage_card(
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let limits = usage.limits.iter().enumerate().map(|(at, (name, limit))| {
-        let reserve = crate::limits::reserve_for(&usage.account, limit);
-        crate::limits::in_a_card(at, name, limit, reserve, window, cx)
+    let limits = usage.limits.iter().enumerate().map(|(at, shown)| {
+        let reserve = crate::limits::reserve_for(&usage.account, &shown.limit);
+        crate::limits::in_a_card(at, shown, reserve, window, cx)
     });
     let plan = usage.records.account_identity(&usage.account).plan.map(SharedString::from);
     let limits = v_flex().gap(look::Space::Medium).child(heading(called, plan, cx)).children(limits);

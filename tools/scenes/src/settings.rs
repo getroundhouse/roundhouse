@@ -11,6 +11,7 @@ use gpui_kit::{
     px, size,
 };
 use look::{Space, Type, Typeset as _};
+use protocol::client::account_limits::Heard;
 use protocol::model::{AgentKind, Reserve};
 use spec_screens::Picture;
 use test_hub::NOW_MS;
@@ -53,6 +54,7 @@ pub enum Edit {
 
 pub struct Logins {
     pub records: Snapshot,
+    pub limits: Heard,
     pub agent: AgentKind,
     pub page: AgentPage,
     pub edit: Option<Edit>,
@@ -77,6 +79,7 @@ impl Render for Logins {
         let defaults = self.records.hub_settings().and_then(|s| s.account_defaults.as_deref()).unwrap_or_default();
         let page = Agents {
             records: &self.records,
+            limits: &self.limits,
             agents: &agents,
             agent: self.agent,
             machines: &self.machines,
@@ -131,7 +134,14 @@ fn sign_in(panel: Panel<'static>) -> Logins {
         state.hub_settings.as_mut().unwrap().account_defaults.as_mut().unwrap().retain(|d| d.agent != AgentKind::Codex);
         AgentPage::Connect
     };
-    Logins { records: snapshot(state), agent: AgentKind::Codex, page, edit: Some(Edit::Plan(panel)), machines: vec![] }
+    Logins {
+        records: snapshot(state),
+        limits: hub.limits(),
+        agent: AgentKind::Codex,
+        page,
+        edit: Some(Edit::Plan(panel)),
+        machines: vec![],
+    }
 }
 
 #[expect(clippy::unwrap_used, reason = "the machine list comes from the fixture hub")]

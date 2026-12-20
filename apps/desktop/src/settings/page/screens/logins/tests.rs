@@ -3,6 +3,7 @@ use std::rc::Rc;
 use client_core::records::{HubRecords, Snapshot};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Context, IntoElement, Pixels, Render, TestAppContext, Window, px};
+use protocol::client::account_limits::Heard;
 use protocol::fixtures::{account, claude_default};
 use protocol::model::{Account, AgentKind, HeldLogin, Records};
 
@@ -37,6 +38,7 @@ impl Render for Accounts {
         let agents = agents::descriptions();
         let page = Agents {
             records: &self.records,
+            limits: &Heard::default(),
             agents: &agents,
             agent: self.agent,
             machines: &[],

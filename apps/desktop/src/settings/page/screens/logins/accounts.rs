@@ -4,6 +4,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{App, Div, ParentElement as _, Pixels, Styled as _, Window, div, px};
 use look::{ButtonKind, ControlSize, Lined as _, Space, TabWidth, Typeset as _};
 use navigation::click;
+use protocol::client::account_limits::Heard;
 use protocol::model::{
     Account, AccountDefault, AccountId, AgentDescription, AgentKind, InstanceId, ProviderName, Reserve,
 };
@@ -70,6 +71,7 @@ pub enum AgentAction {
 
 pub struct Agents<'a> {
     pub records: &'a Snapshot,
+    pub limits: &'a Heard,
     pub agents: &'a [AgentDescription],
     pub agent: AgentKind,
     pub machines: &'a [MachineLogin],

@@ -93,6 +93,8 @@ pub(super) enum Next {
 
 pub struct WorkspacePane {
     pub(super) model_lookup: client_ui::FollowedModels,
+    /// Each account's limits, as the hub last said them.
+    pub(super) limits: crate::hub_list::Followed<protocol::client::account_limits::Heard>,
     /// Followed over every connection.
     pub(super) linked: Hub,
     pub(crate) hub_machine: String,
@@ -164,6 +166,7 @@ impl WorkspacePane {
         let composer_references = queue::references(shown.workspace().id.clone(), &records, cx);
         let mut model_lookup = client_ui::FollowedModels::default();
         model_lookup.watch(&linked, cx);
+        let limits = crate::hub_list::followed(linked.watch_limits(), cx);
         let mut this = Self {
             linked,
             hub_machine: machine,
@@ -187,6 +190,7 @@ impl WorkspacePane {
             retitling: false,
             reading: Reading::default(),
             model_lookup,
+            limits,
             dictation_chat: None,
             talking: None,
             conversations,

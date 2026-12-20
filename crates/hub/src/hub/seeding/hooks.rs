@@ -1,16 +1,18 @@
 //! What a test reads the hub through, and drives it by, where it can't from outside.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::client::ApiError;
+use protocol::client::account_limits::Heard;
 use protocol::client::pairing::PairedDevice;
 use protocol::model::{Level, Observation, Records, SessionId, WorkspaceId};
 use protocol::pairing::PairingCode;
 
 use super::super::Hub;
 use crate::attachment_files::FileFor;
-use crate::store::{AddedBy, Store};
+use crate::store::{AddedBy, Scan, Store};
 
 impl Hub {
     pub fn store(&self) -> &Arc<Store> {
@@ -46,6 +48,12 @@ impl Hub {
     /// Every record, as a client following the hub's level is first sent them.
     pub async fn records(&self) -> Result<Records, ApiError> {
         self.records_list().await
+    }
+
+    /// Each account's limits, as a client reading them is first told them.
+    pub async fn limits_listed(&self) -> Result<Heard, ApiError> {
+        let until = Arc::new(Instant::now() + Duration::from_secs(5));
+        self.limits_heard(Scan::new(&until)).await
     }
 
     /// The observations at `level`, as a client following it is first told them.

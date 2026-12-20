@@ -135,8 +135,7 @@ impl Agents<'_> {
             return "Keep part of the week available when Automatic assigns new chats.".into();
         };
         let pct = reserve.percent();
-        if self.records.account_limits(a).week(self.now_ms).is_some_and(|week| reserve.reached_at(week.left_percent()))
-        {
+        if self.limits.of(&a.id).in_reserve(Some(reserve), self.now_ms) {
             format!("Using the {pct}% reserved. Automatic won’t start new chats here.")
         } else {
             format!("{pct}% reserved. Automatic stops assigning new chats at {pct}% left.")
