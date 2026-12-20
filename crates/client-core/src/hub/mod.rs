@@ -13,7 +13,7 @@ mod tests;
 
 #[cfg(any(test, feature = "testing"))]
 pub use handle::LinkHeld;
-pub use handle::{Hub, Round, StopIfIdle};
+pub use handle::{Hub, Round};
 pub(crate) use kept::Kept;
 #[cfg(any(test, feature = "testing"))]
 pub use on_hub::OnHub;

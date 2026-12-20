@@ -38,7 +38,6 @@ pub struct InMemoryHub {
     pub store: Store,
     pub agents: Vec<AgentOffer>,
     pub start: HubStart,
-    pub keeps_workers: bool,
     pub timers: Timers,
     pub provider: Arc<dyn Provider>,
     pub create_provider: Option<crate::provider_set::StandIn>,
@@ -69,6 +68,11 @@ pub struct FilesInMemory {
 }
 
 impl Hub {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn hold_request(self: &Arc<Self>) -> impl Drop + use<> {
+        super::Counted::request(self)
+    }
+
     pub async fn in_memory(config: InMemoryHub) -> Result<Arc<Self>, StoreError> {
         let store = Arc::new(config.store);
         let file = Arc::new(CacheFile::in_memory_alone());
@@ -111,7 +115,6 @@ impl Hub {
             bundles: ArchiveBundles::in_memory(),
             worker_logs_dir: None,
             start: config.start,
-            keeps_workers: config.keeps_workers,
             timers: config.timers,
             started_at_ms,
             incoming,

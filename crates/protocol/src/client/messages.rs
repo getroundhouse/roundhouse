@@ -192,8 +192,7 @@ pub struct HubStatus {
     #[serde(default)]
     #[n(13)]
     pub keeping_awake: bool,
-    /// Whether `hub_restart` leaves its workers running. A hub from before stops them, so a client replaces it only
-    /// once nothing is running on it.
+    /// Whether a restart leaves the workers running.
     #[serde(default)]
     #[n(14)]
     pub keeps_workers: bool,
@@ -230,8 +229,7 @@ impl HubStatus {
         self.started_by.unwrap_or(if self.on_demand { HubStart::OnDemand } else { HubStart::ByHand })
     }
 
-    /// Other clients don't count, since one only connected loses nothing, and counting it would keep an older hub, and
-    /// the update waiting on it, for as long as an app on another device stays open.
+    /// A snapshot of visible work. A restart can still be waiting for a prompt handoff.
     pub fn is_idle(&self) -> bool {
         self.running_sessions == 0 && self.running_setups == 0 && self.open_terminals == 0 && self.requests == 0
     }
@@ -320,8 +318,6 @@ mod tests {
 
         assert_eq!(sent(admin::HubStatus.into_request()), r#"{"method":"hub_status"}"#);
         assert_eq!(sent(admin::HubShutdown.into_request()), r#"{"method":"hub_shutdown"}"#);
-        assert_eq!(sent(admin::HubShutdownIfIdle.into_request()), r#"{"method":"hub_shutdown_if_idle"}"#);
-        assert_eq!(sent(admin::HubRestart.into_request()), r#"{"method":"hub_restart"}"#);
         assert_eq!(sent(admin::AgentList.into_request()), r#"{"method":"agent_list"}"#);
     }
 

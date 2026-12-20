@@ -144,16 +144,10 @@ mod tests {
         let invitation = start(&service).await;
         let mut next = follow(&service, &invitation).await;
         assert!(!service.hub.status().is_idle());
-        {
-            let _stopping = Counted::request(&service.hub);
-            assert_eq!(service.hub.shutdown_if_idle().unwrap_err().code, protocol::client::ErrorCode::Conflict);
-        }
         drop(next());
         assert!(service.hub.status().is_idle());
         assert_eq!(service.hub.status().requests, 0);
         service.hub.pair_by_key(&invitation.link.code, "Phone", "phone", None).await.unwrap();
-        let _stopping = Counted::request(&service.hub);
-        service.hub.shutdown_if_idle().unwrap();
     }
 
     #[tokio::test]

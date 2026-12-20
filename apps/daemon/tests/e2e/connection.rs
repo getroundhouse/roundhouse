@@ -50,7 +50,7 @@ fn a_real_hub_says_which_build_it_is_and_carries_on_past_what_it_refuses() {
 #[test]
 fn a_hub_refuses_process_control_before_hello() {
     let daemon = TestDaemon::start();
-    for method in ["hub_status", "hub_restart", "hub_shutdown"] {
+    for method in ["hub_status", "hub_shutdown"] {
         let mut connection = RawConnection::open(&daemon);
         let answer = connection.ask(1, &format!(r#"{{"method":"{method}"}}"#));
         assert!(matches!(answer, ReplyOutcome::Error(e) if e.code == ErrorCode::VersionMismatch));

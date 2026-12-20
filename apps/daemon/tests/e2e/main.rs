@@ -75,7 +75,6 @@ mod started_workspaces;
 mod staying_awake;
 #[cfg(unix)]
 mod steering;
-mod stopping_if_idle;
 #[cfg(unix)]
 mod stopping_the_hub;
 mod subagents;

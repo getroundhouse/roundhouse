@@ -6,9 +6,7 @@ use protocol::Build;
 use protocol::client::HubStatus;
 
 use super::super::{StoppedHub, Unconnected};
-use super::{
-    HubSource, may_restart, restarts_at_once, runs_more_than, runs_older_workers, should_replace, workers_to_keep,
-};
+use super::{HubSource, may_restart, runs_more_than, runs_older_workers, workers_to_keep};
 
 /// One this app should replace. Each test changes only what it's about.
 fn older_idle_hub() -> HubStatus {
@@ -66,48 +64,19 @@ fn the_app_reads_the_status_again_only_while_the_hub_runs_older_workers_to_keep(
     assert!(!runs_older_workers(&HubStatus { keeps_workers: false, ..older }), "none to keep");
 }
 
-/// Replaced without asking, as an older hub a client started is while that cuts nothing off.
-const REPLACED: [bool; 3] = [true, true, false];
-/// Restarted only once someone asks, as a busy one is.
-const ASKED: [bool; 3] = [true, false, false];
-/// Restarted at once, as a busy one that keeps its workers is.
-const AT_ONCE: [bool; 3] = [true, false, true];
-const LEFT: [bool; 3] = [false; 3];
-
-/// Each case's flags are `[may_restart, should_replace, restarts_at_once]`.
-fn restarts() -> Vec<(&'static str, HubStatus, Option<u64>, [bool; 3])> {
-    let idle = older_idle_hub;
-    let busy = HubStatus { running_sessions: 2, running_setups: 1, clients: 3, requests: 2, ..idle() };
-    let keeps = HubStatus { keeps_workers: true, ..idle() };
-    let older_protocol = HubStatus { protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION - 1, ..idle() };
-    let newer_protocol = HubStatus { protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION + 1, ..idle() };
-    vec![
-        ("an older idle hub a client started", idle(), Some(2), REPLACED),
-        ("with idle workers", HubStatus { workers: 3, ..idle() }, Some(2), REPLACED),
-        // One that's only connected, such as the app on another device, connects again to the next hub, so it
-        // would otherwise keep the update waiting for as long as it stays open.
-        ("with another client connected", HubStatus { clients: 2, ..idle() }, Some(2), REPLACED),
-        ("the same build", idle(), Some(1), LEFT),
-        ("a newer build", HubStatus { build_number: Some(3), ..idle() }, Some(2), LEFT),
-        ("an app with no build number", idle(), None, LEFT),
-        ("a hub with no build number", HubStatus { build_number: None, ..idle() }, Some(2), LEFT),
-        ("started by hand", HubStatus { on_demand: false, ..idle() }, Some(2), LEFT),
-        ("an agent running", HubStatus { running_sessions: 1, ..idle() }, Some(2), ASKED),
-        ("a setup running", HubStatus { running_setups: 1, ..idle() }, Some(2), ASKED),
-        // Replacing it would end its shell.
-        ("a terminal open", HubStatus { open_terminals: 1, ..idle() }, Some(2), ASKED),
-        ("a request under way", HubStatus { requests: 1, ..idle() }, Some(2), ASKED),
-        // One that stops its workers waits until it's idle.
-        ("busy", busy.clone(), Some(2), ASKED),
-        // Since a restart stops none of its agents, what's running on it doesn't matter.
-        ("busy, keeping its workers", HubStatus { keeps_workers: true, ..busy }, Some(2), AT_ONCE),
-        ("keeping its workers, the same build", keeps.clone(), Some(1), LEFT),
-        ("keeping its workers, started by hand", HubStatus { on_demand: false, ..keeps }, Some(2), LEFT),
-        // Older by protocol, whatever its build.
-        ("an older protocol", HubStatus { build_number: None, ..older_protocol.clone() }, None, REPLACED),
-        ("an older protocol, started by hand", HubStatus { on_demand: false, ..older_protocol }, None, LEFT),
-        ("a newer protocol", HubStatus { build_number: None, ..newer_protocol }, None, LEFT),
-    ]
+#[test]
+fn only_an_older_on_demand_hub_that_keeps_workers_restarts_whatever_is_running() {
+    let older = || HubStatus { keeps_workers: true, ..older_idle_hub() };
+    let busy = HubStatus { running_sessions: 2, running_setups: 1, open_terminals: 1, requests: 2, ..older() };
+    assert!(may_restart(&older(), Some(2)));
+    assert!(may_restart(&busy, Some(2)));
+    assert!(!may_restart(&older_idle_hub(), Some(2)));
+    assert!(!may_restart(&older(), Some(1)));
+    assert!(!may_restart(&older(), Some(0)));
+    assert!(!may_restart(&older(), None));
+    assert!(!may_restart(&HubStatus { build_number: None, ..older() }, Some(2)));
+    assert!(!may_restart(&HubStatus { on_demand: false, ..older() }, Some(2)));
+    assert!(!may_restart(&HubStatus { started_by: Some(protocol::client::HubStart::AsService), ..older() }, Some(2)));
 }
 
 #[test]
@@ -143,15 +112,6 @@ fn a_stopped_service_is_tried_again_by_itself() {
 }
 
 #[test]
-fn the_app_restarts_only_an_older_hub_a_client_started_and_without_asking_only_one_that_loses_nothing() {
-    for (name, hub, app, want) in restarts() {
-        let got = [may_restart(&hub, app), should_replace(&hub, app), restarts_at_once(&hub, app)];
-
-        assert_eq!(got, want, "{name}: [may restart, replaced, restarted at once]");
-    }
-}
-
-#[test]
 fn the_outgoing_app_retires_only_a_local_hub_that_can_leave_workers_running() {
     use client_core::stand_in_hub::{Does, pipe};
     use protocol::client::{ClientRequest, ClientResponse, HubStart, ReplyOutcome};
@@ -170,7 +130,6 @@ fn the_outgoing_app_retires_only_a_local_hub_that_can_leave_workers_running() {
 
     let running = HubStatus { keeps_workers: true, running_sessions: 2, running_setups: 1, ..older_idle_hub() };
     for (status, expected) in [
-        (running.clone(), Some(true)),
         (HubStatus { started_by: Some(HubStart::ByHand), ..running.clone() }, Some(false)),
         (HubStatus { started_by: Some(HubStart::AsService), ..running.clone() }, Some(false)),
         (HubStatus { build_number: Some(2), ..running }, Some(false)),
@@ -187,9 +146,6 @@ fn the_outgoing_app_retires_only_a_local_hub_that_can_leave_workers_running() {
         let mut calls = asked.try_iter();
         assert!(matches!(calls.next(), Some(ClientRequest::Hello(_))));
         assert!(matches!(calls.next(), Some(ClientRequest::HubStatus)));
-        if expected == Some(true) {
-            assert!(matches!(calls.next(), Some(ClientRequest::HubRestart)));
-        }
         assert!(calls.next().is_none());
     }
 }

@@ -9,7 +9,7 @@ use crate::hub::Counted;
 
 impl Hub for Service {
     fn restart(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {
-        std::future::ready(self.process_request(&cx, |hub| hub.request_restart(0)))
+        std::future::ready(self.process_request(&cx, crate::hub::Hub::request_restart))
     }
 
     fn shutdown(&self, cx: Context) -> impl Future<Output = HandlerResult<()>> {

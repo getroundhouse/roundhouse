@@ -11,7 +11,9 @@ use super::super::{patch, pull_requests, worktree};
 use super::accounts;
 
 pub(in super::super) fn finishing_update() -> TestHub {
-    older_hub(true)
+    let hub = older_hub(true);
+    hub.keep_alive(hub.hub().hold_request());
+    hub
 }
 
 pub(in super::super) fn own_hub() -> TestHub {

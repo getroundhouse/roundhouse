@@ -1,4 +1,3 @@
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use protocol::capability::settings::Settings;
@@ -115,28 +114,39 @@ async fn stopping_takes_back_a_prompt_waiting_for_setup_before_it_stops_setup() 
     assert!(asked.prompts_given(&chat.id).is_empty());
 }
 
-/// The app asks the hub to stop if idle as it replaces an older hub: the prompt's reply is back, and its agent hasn't
-/// said anything yet. The agent is at work from when the hub records the prompt.
 #[tokio::test]
-async fn a_hub_refuses_to_stop_if_idle_straight_after_a_prompt_and_the_turn_goes_on() {
+async fn an_agent_counts_as_busy_from_the_moment_the_hub_records_the_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let (_, chat) = a_chat(&hub).await;
     waiting::task::until(TIMEOUT, "the hub to be idle", || hub.status().is_idle()).await;
 
     let (seq, _) = hub.session_prompt(chat.id.clone(), None, Prompt::new("still here"), None).await.unwrap();
-    let stopped = hub.shutdown_if_idle().map_err(|e| e.code);
+    assert!(!hub.status().is_idle());
     given(&asked, &chat.id, seq).await;
     let ended = [EventBody::PromptTaken { prompt: seq }, turn_ended(TurnOutcome::Success), idle()];
     the_agent_says(&hub, &asked, &chat.id, ended).await;
 
-    assert_eq!(stopped, Err(ErrorCode::Conflict));
-    assert!(!hub.stopping.load(Ordering::SeqCst), "it was asked to stop");
     assert!(hub.status().is_idle(), "it's idle once the turn has ended");
 }
 
 fn idle() -> EventBody {
     EventBody::AgentState { state: AgentRunState::Idle }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restart_waits_for_prompt_handoff_even_when_the_status_is_idle() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_with_stand_in_workers(dir.path());
+    let handoff = hub.prompt_guard().await.unwrap();
+    assert!(hub.status().is_idle());
+
+    hub.request_restart();
+    assert!(tokio::time::timeout(Duration::from_secs(1), hub.shutdown.notified()).await.is_err());
+    drop(handoff);
+
+    tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.unwrap();
+    assert!(hub.restarting());
 }
 
 #[tokio::test]
@@ -149,13 +159,16 @@ async fn a_hub_restarts_once_the_worker_has_the_prompt_even_before_the_agent_rea
     let gate = hub.worker_gate(&workspace.id);
     let held = gate.lock().await;
     let send = || hub.session_prompt(chat.id.clone(), Some("first".into()), Prompt::new("start here"), None);
+    let request = crate::hub::Counted::request(&hub);
+    hub.request_restart();
+    tokio::task::yield_now().await;
     let (seq, _) = send().await.unwrap();
-
-    hub.request_restart(0);
+    drop(request);
     let early = tokio::time::timeout(Duration::from_millis(300), hub.shutdown.notified()).await;
     assert!(early.is_err(), "the hub went to restart while the prompt still needed a worker");
     drop(held);
     tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.expect("the hub never went to restart");
+    assert!(hub.restarting());
     let again = send().await;
     let late = hub.session_prompt(chat.id.clone(), None, Prompt::new("too late"), None).await;
 

@@ -30,10 +30,6 @@ pub trait Client {
     fn hub_status(request: admin::HubStatus) -> HubStatus;
     #[call(stream = control, retry = never, unit)]
     fn hub_shutdown(request: admin::HubShutdown) -> ();
-    #[call(stream = control, retry = never, unit)]
-    fn hub_shutdown_if_idle(request: admin::HubShutdownIfIdle) -> ();
-    #[call(stream = control, retry = never, unit)]
-    fn hub_restart(request: admin::HubRestart) -> ();
     #[call(stream = control, retry = safe)]
     fn client_in_use(request: admin::ClientInUse) -> ();
 

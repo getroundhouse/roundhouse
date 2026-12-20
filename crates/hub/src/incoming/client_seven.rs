@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use client_dial::PairedHub;
 use client_endpoint::{ClientKey, DialError, Offer, PairedEndpoint, Route};
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
-use protocol::client::ErrorCode;
 use protocol::client::mcp_oauth::{
     Begin, Change, ClientSecret, Clients as OAuthClients, Finish, Finished, Manage, McpOAuthClient, Problem, Review,
     Saved, Selection, Setup, Started, Target, registered_redirect,
@@ -210,7 +209,7 @@ async fn activity_is(hub: &Hub, in_use: bool) {
 }
 
 #[tokio::test]
-async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_stop_busy_work() {
+async fn two_windows_on_one_device_delay_updates_independently() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let key = ClientKey::make();
@@ -243,9 +242,6 @@ async fn two_windows_on_one_device_delay_updates_independently_and_idle_cannot_s
     window.set_in_use(false);
     activity_is(&hub, false).await;
 
-    let _busy = Counted::request(&hub);
-    let _stopping = Counted::request(&hub);
-    assert_eq!(hub.shutdown_if_idle().unwrap_err().code, ErrorCode::Conflict);
     let reports = [true, false, true].map(|in_use| window.report_in_use(in_use).unwrap());
     for report in reports {
         timeout(WITHIN, report.recv()).await.unwrap().unwrap();

@@ -7,8 +7,8 @@ use protocol::client::v7::ClientToHub;
 use rrpc::{Context, Error, Update};
 use rrpc_runtime::Limits;
 
+use crate::hub::Hub;
 use crate::hub::tests::hub_in;
-use crate::hub::{Counted, Hub};
 use crate::incoming::AdmittedClient;
 use crate::server::rpc::Service;
 use crate::server::tests::{Pause, WAIT, application_client, hold_writer, pause_edit, summaries};
@@ -129,17 +129,14 @@ async fn an_admitted_rename_still_counts_for_shutdown_after_its_waiter_leaves() 
     call.abort();
     assert!(call.await.unwrap_err().is_cancelled());
     let leaving = disconnect(&hub, client).await;
-    let stop = Counted::request(&hub);
-    let during = hub.shutdown_if_idle();
-    drop(stop);
+    assert_ne!(hub.status().requests, 0);
+    hub.request_restart();
     release.send(()).unwrap();
     tokio::time::timeout(WAIT, leaving).await.unwrap().unwrap();
     assert!(changes.has_changed().unwrap());
     let notice = tokio::time::timeout(WAIT, feed.recv()).await.unwrap().unwrap();
     let HubNotice::Project(project) = notice.as_ref() else { panic!() };
     assert_eq!(project.name, "Admitted");
-    assert_eq!(during.unwrap_err().code, ErrorCode::Conflict);
-    hub.request_restart(0);
     tokio::time::timeout(WAIT, hub.shutdown.notified()).await.unwrap();
     assert_eq!(hub.status().requests, 0);
 }

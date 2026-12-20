@@ -38,29 +38,6 @@ async fn a_prompt_sent_while_the_worker_is_disconnected_is_recorded_and_given_to
 }
 
 #[tokio::test]
-async fn a_hub_that_cant_reach_a_workspaces_worker_isnt_idle() {
-    let dir = tempfile::tempdir().unwrap();
-    let (hub, _) = hub_with_stand_in_workers(dir.path());
-    let (workspace, _) = a_chat(&hub).await;
-    // Its setup, which a new workspace has, has to end first.
-    waiting::task::until(TIMEOUT, "the hub to be idle", || hub.status().is_idle()).await;
-    let _stopping = crate::hub::Counted::request(&hub);
-    hub.disconnected.mark(&workspace.id, &workspace.instance_id, Cause::ConnectionDropped, true, None);
-
-    let refused = hub.shutdown_if_idle();
-
-    let status = hub.status();
-    assert_eq!(status.requests, 1);
-    assert!(!status.is_idle(), "one counted request is still visible in status");
-    assert_eq!(refused.unwrap_err().code, protocol::client::ErrorCode::Conflict);
-    hub.disconnected.clear(&workspace.id);
-    let busy = crate::hub::Counted::request(&hub);
-    assert_eq!(hub.shutdown_if_idle().unwrap_err().code, protocol::client::ErrorCode::Conflict);
-    drop(busy);
-    hub.shutdown_if_idle().unwrap();
-}
-
-#[tokio::test]
 async fn a_chat_with_an_idle_agent_on_a_dropped_connection_records_its_loss_once() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());

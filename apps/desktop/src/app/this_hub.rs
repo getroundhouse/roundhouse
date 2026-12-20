@@ -3,8 +3,8 @@
 use gpui_kit::Context;
 use protocol::client::{HubStart, HubStatus};
 
+use super::AppView;
 use super::restarts::stopping_note;
-use super::{Agents, AppView};
 use crate::asking::{self, Question};
 
 impl AppView {
@@ -51,27 +51,13 @@ impl AppView {
         });
     }
 
-    /// One that keeps its workers stops nothing, so it goes at once. Otherwise the app asks first when something is
-    /// running on it.
     pub(crate) fn restart_this_hub(&mut self, cx: &mut Context<Self>) {
         self.read_the_hub(cx, |t, status, cx| {
-            let Some(status) = status.filter(|status| status.start() == HubStart::OnDemand) else { return };
-            if status.keeps_workers {
-                return t.stop_then_connect(cx, |paths| {
+            if status.is_some_and(|s| s.start() == HubStart::OnDemand && s.keeps_workers) {
+                t.stop_then_connect(cx, |paths| {
                     client_core::restart_hub(&local_hub::connect_running(paths, "desktop")?).map(drop)
                 });
             }
-            let pid = status.pid;
-            let Some(stops) = stopping_note(&status) else { return t.restart_hub(pid, cx) };
-            let asked = Question {
-                id: "restart-hub",
-                title: "Restart the hub?".into(),
-                says: stops.into(),
-                keep: "Cancel",
-                act: "Restart",
-                removes: true,
-            };
-            ask_in_the_window(asked, cx, move |t, cx| t.restart_hub(pid, cx));
         });
     }
 
@@ -80,9 +66,7 @@ impl AppView {
     }
 
     pub(crate) fn agents_at_work(&self) -> usize {
-        let chats = self.records.every_session().map(|chat| (chat.status, chat.background_tasks.as_slice()));
-        let Agents { working, waiting_on_you } = Agents::of(chats);
-        working + waiting_on_you
+        self.records.every_session().filter(|chat| chat.status.counts_as_running(&chat.background_tasks)).count()
     }
 }
 

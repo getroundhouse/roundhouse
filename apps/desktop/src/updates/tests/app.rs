@@ -194,30 +194,28 @@ fn restarting_to_update_has_velopack_install_it_and_open_the_app_again(cx: &mut 
 
 #[gpui_kit::test]
 fn quitting_relaunches_only_the_hub(cx: &mut TestAppContext) {
-    use client_core::stand_in_hub::{Does, pipe};
-    use protocol::client::{ClientRequest, ClientResponse, HubStart, ReplyOutcome};
-
     let (_home, _, host) = crate::app::hubs::tests::host(cx);
     let view = cx.read(|cx| host.read(cx).active());
-    let hub = test_hub::TestHub::new();
-    let mut status = hub.connector()(&"desktop".into()).unwrap().hub_status().unwrap();
-    status.started_by = Some(HubStart::OnDemand);
-    status.on_demand = true;
-    status.running_sessions = 1;
-    let (client, asked) = pipe(move |request| match request {
-        ClientRequest::HubStatus => {
-            Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::HubStatus(status.clone()))))
-        }
-        _ => Does::HangsUp,
-    });
-    view.update(cx, |view, _| view.hub = view.hub.clone().with_direct(move |_| Ok(client.clone())));
+    let hub = test_hub::TestHub::builder().build_info(test_hub::HubBuild::on_demand()).build();
+    let asked = hub.asked();
+    view.update(cx, |view, _| view.hub = view.hub.clone().with_direct(hub.connector_with_seven()));
     let (_dir, installed) = installed();
     let noted = updater_that_notes(&installed);
     let _app = with_an_update_ready(&installed, cx);
 
-    view.update(cx, crate::app::AppView::quit);
-    crate::executor_waits::until(cx, LOOK_TIMEOUT, "the updater wasn't started", |_| noted.exists());
-    assert!(matches!(asked.try_iter().last(), Some(ClientRequest::HubRestart)));
+    // The test executor runs the blocking wait for exit on this thread.
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            waiting::thread::until(LOOK_TIMEOUT, "the app didn't ask for a restart", || {
+                asked.count("Hub.restart") == 1
+            });
+            assert!(!noted.exists());
+            drop(hub);
+        });
+        view.update(cx, crate::app::AppView::quit);
+        crate::executor_waits::until(cx, LOOK_TIMEOUT, "the updater wasn't started", |_| noted.exists());
+    });
+    assert_eq!(asked.count("Hub.restart"), 1);
     let asked = std::fs::read_to_string(&noted).unwrap();
     assert!(asked.contains(&format!("--waitPid {}", std::process::id())), "{asked}");
     assert!(asked.contains(&format!("-- {HUB_ONLY}")), "{asked}");

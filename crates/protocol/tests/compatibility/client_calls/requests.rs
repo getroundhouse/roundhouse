@@ -18,8 +18,6 @@ fn every_request_of_the_hub_itself_or_for_its_records_keeps_its_form() {
     asked(ranges, r#"{"method":"hello","protocol_version":4,"client":"c","oldest_protocol_version":3}"#);
     asked(ClientRequest::HubStatus, r#"{"method":"hub_status"}"#);
     asked(ClientRequest::HubShutdown, r#"{"method":"hub_shutdown"}"#);
-    asked(ClientRequest::HubShutdownIfIdle, r#"{"method":"hub_shutdown_if_idle"}"#);
-    asked(ClientRequest::HubRestart, r#"{"method":"hub_restart"}"#);
     asked(
         ClientRequest::ClientInUse(admin::ClientInUse { in_use: false }),
         r#"{"method":"client_in_use","in_use":false}"#,
@@ -243,7 +241,5 @@ fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
 
     assert_eq!(read(r#"{"method":"hub_status","newer":1}"#), ClientRequest::HubStatus);
     assert_eq!(read(r#"{"method":"hub_shutdown","newer":1}"#), ClientRequest::HubShutdown);
-    assert_eq!(read(r#"{"method":"hub_shutdown_if_idle","newer":1}"#), ClientRequest::HubShutdownIfIdle);
-    assert_eq!(read(r#"{"method":"hub_restart","newer":1}"#), ClientRequest::HubRestart);
     assert_eq!(read(r#"{"method":"agent_list","newer":1}"#), ClientRequest::AgentList);
 }

@@ -11,8 +11,8 @@ use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, S
 
 use super::Kept;
 use crate::{
-    ClientError, Commands, Connection, Drafts, FilesFor, IdleStop, LiveLog, OpenFile, OpenSession, OpenTerminal,
-    ReadBack, RecordsFeed, Reply, Result, View,
+    ClientError, Commands, Connection, Drafts, FilesFor, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack,
+    RecordsFeed, Reply, Result, View,
 };
 
 /// The hub a view shows, whichever connection its [`Link`](crate::link::Link) has. Each clone is the same hub. What
@@ -245,12 +245,6 @@ impl Hub {
         self.ready()?.attachment_read(session_id, id)
     }
 
-    /// A stop of the hub if it's idle, on the connection that has caught up now, which the hub doesn't count as one it
-    /// would cut off. Without one it fails at once.
-    pub fn stop_if_idle(&self) -> StopIfIdle {
-        StopIfIdle(self.ready())
-    }
-
     pub(crate) fn ready(&self) -> Result<Connection> {
         self.kept.ready().ok_or(ClientError::Disconnected)
     }
@@ -268,15 +262,6 @@ impl Hub {
 
     pub fn open_terminal(&self, id: &TerminalId) -> OpenTerminal {
         self.kept.open(|connection| OpenTerminal::start(connection, id), OpenTerminal::carried)
-    }
-}
-
-pub struct StopIfIdle(Result<Connection>);
-
-impl StopIfIdle {
-    /// Waits for the hub to exit, on the caller's thread.
-    pub fn now(self) -> Result<IdleStop> {
-        crate::stop_hub_if_idle(&self.0?)
     }
 }
 

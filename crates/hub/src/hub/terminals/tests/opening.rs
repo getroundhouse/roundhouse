@@ -293,5 +293,5 @@ async fn a_hub_with_a_terminal_open_isnt_idle() {
     hub.terminal_open(open("t")).await.unwrap();
 
     assert_eq!(hub.status().open_terminals, 1);
-    assert_eq!(hub.shutdown_if_idle().map_err(|e| e.code), Err(ErrorCode::Conflict));
+    assert!(!hub.status().is_idle());
 }

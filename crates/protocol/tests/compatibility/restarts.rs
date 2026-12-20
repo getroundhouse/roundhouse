@@ -1,5 +1,5 @@
 use protocol::capability::Report;
-use protocol::client::{ClientFrame, ClientRequest, HubStatus};
+use protocol::client::HubStatus;
 use protocol::frame;
 use protocol::model::{ModelLabel, RunId};
 use protocol::tail::Tail;
@@ -142,10 +142,7 @@ fn what_a_worker_says_of_a_request_tried_again_keeps_its_form() {
 }
 
 #[test]
-fn a_restart_and_what_says_a_hub_knows_one_keep_their_form() {
-    let restart = ClientFrame { id: 2, request: ClientRequest::HubRestart };
-    assert_eq!(frame::encode(&restart).unwrap(), b"{\"id\":2,\"request\":{\"method\":\"hub_restart\"}}\n");
-
+fn the_worker_retention_fields_keep_their_form() {
     let fields = r#""pid":7,"hub_version":"a","protocol_version":4,"started_at_ms":1,"workers":4,"running_sessions":2,"clients":1,"on_demand":true"#;
     let now: HubStatus =
         serde_json::from_str(&format!(r#"{{{fields},"keeps_workers":true,"oldest_protocol_version":3}}"#)).unwrap();

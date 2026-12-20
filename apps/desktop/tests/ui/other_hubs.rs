@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use desktop::app::{Agents, BuildLine, ConnectionFailure, Linking, Quitting, StoppedHub, Updating};
+use desktop::app::{BuildLine, ConnectionFailure, Linking, Quitting, StoppedHub, Updating};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::TestAppContext;
 use test_hub::{HubBuild, TestHub};
@@ -47,7 +47,7 @@ fn an_older_hub_with_nothing_running_is_replaced_when_the_app_connects(cx: &mut 
 fn an_older_hub_that_keeps_its_workers_is_restarted_at_once_with_agents_running(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let args = ["--speaks-this-protocol", "--build", "1", "--running", "2", "--keeps-workers"];
+    let args = ["--speaks-this-protocol", "--build", "1", "--running", "2"];
     let mut older = daemon.start_stand_in_hub(&args);
 
     let mut ui = Ui::open(cx, &daemon);
@@ -60,13 +60,13 @@ fn an_older_hub_that_keeps_its_workers_is_restarted_at_once_with_agents_running(
 fn an_older_hub_that_keeps_its_workers_restarts_once_its_setup_script_is_done(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
-    let args = ["--speaks-this-protocol", "--build", "1", "--running", "2", "--keeps-workers", "--setups", "1"];
+    let args = ["--speaks-this-protocol", "--build", "1", "--running", "2", "--setups", "1"];
     let mut older = daemon.start_stand_in_hub(&args);
     let mut ui = Ui::open(cx, &daemon);
-    ui.wait_out_a_look();
     assert!(older.0.try_wait().unwrap().is_none());
     assert!(matches!(ui.build_line().update, Some(Updating::Finishing { .. })));
 
+    older.set_running(3);
     older.set_setups(0);
 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
@@ -79,7 +79,7 @@ fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own_hub(cx: 
     let mut daemon = TestDaemon::new();
     daemon.hub.build_number = Some(2);
     let ends = "--setups-end-as-it-restarts";
-    let args = ["--speaks-this-protocol", "--build", "1", "--keeps-workers", "--setups", "1", ends];
+    let args = ["--speaks-this-protocol", "--build", "1", "--setups", "1", ends];
     let mut older = daemon.start_stand_in_hub(&args);
 
     let mut ui = Ui::open_without_waiting(cx, &daemon);
@@ -87,82 +87,6 @@ fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own_hub(cx: 
     wait_for_the_apps_own_hub(&mut ui, &mut older);
     ui.wait("the app to connect", |ui| matches!(ui.view().linking(), Linking::Ready));
     assert!(older.restarted(), "asked to restart, rather than to stop");
-}
-
-/// It finishes even with the window in front, since waiting for someone to leave had the update look stuck.
-#[gpui_kit::test]
-fn an_older_hub_with_an_agent_running_is_kept_and_the_update_finishes_once_it_is_done(cx: &mut TestAppContext) {
-    let mut daemon = TestDaemon::new();
-    daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
-    let mut ui = Ui::open(cx, &daemon);
-    ui.wait_out_a_look();
-    assert!(older.0.try_wait().unwrap().is_none(), "running: the older hub is kept, after the app looks again");
-    assert!(matches!(ui.build_line().update, Some(Updating::Finishing { .. })), "running: the update waits to finish");
-    ui.bring_to_front();
-
-    older.set_running(0);
-
-    wait_for_the_apps_own_hub(&mut ui, &mut older);
-    assert!(daemon.client().hub_status().unwrap().on_demand, "the app started this one because it needed it");
-}
-
-/// The records don't show a request ending, such as one creating a workspace, so the app looks every so often.
-#[gpui_kit::test]
-fn an_update_finishes_by_itself_once_nothing_else_is_under_way_on_the_older_hub(cx: &mut TestAppContext) {
-    let mut daemon = TestDaemon::new();
-    daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
-    let mut ui = Ui::open(cx, &daemon);
-    ui.bring_to_front();
-    assert!(matches!(
-        ui.build_line().update,
-        Some(Updating::Finishing { agents: Agents { working: 0, waiting_on_you: 0 }, .. })
-    ));
-
-    older.set_requests(0);
-    ui.wait_out_a_look();
-
-    wait_for_the_apps_own_hub(&mut ui, &mut older);
-}
-
-#[gpui_kit::test]
-fn an_update_finishes_on_the_look_after_one_that_was_under_way_as_the_hub_went_idle(cx: &mut TestAppContext) {
-    let mut daemon = TestDaemon::new();
-    daemon.hub.build_number = Some(2);
-    let mut older = daemon.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
-    let mut ui = Ui::open(cx, &daemon);
-    ui.bring_to_front();
-    older.hold_status();
-    ui.wait_out_a_look();
-    ui.wait("a look, under way", |_| older.holding_status());
-
-    older.set_requests(0);
-    ui.wait_out_a_look();
-    older.answer_status();
-
-    wait_for_the_apps_own_hub(&mut ui, &mut older);
-}
-
-/// A prompt sent between the app seeing the hub idle and stopping it starts an agent, which mustn't be stopped.
-#[gpui_kit::test]
-fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext) {
-    let mut daemon = TestDaemon::new();
-    daemon.hub.build_number = Some(2);
-    let args = ["--speaks-this-protocol", "--build", "1", "--running", "1", "--asked-to-stop-if-idle", "busy"];
-    let mut older = daemon.start_stand_in_hub(&args);
-    let mut ui = Ui::open(cx, &daemon);
-
-    older.set_running(0);
-
-    let paths = daemon.hub.paths.clone();
-    ui.wait("the app to be back on the older hub after it refused", |ui| {
-        let refused =
-            local_hub::connect_running(&paths, "test").is_ok_and(|hub| hub.hub_status().unwrap().running_sessions == 1);
-        refused && matches!(ui.view().linking(), Linking::Ready)
-    });
-    assert!(older.0.try_wait().unwrap().is_none());
-    assert!(matches!(ui.build_line().update, Some(Updating::Finishing { .. })));
 }
 
 pub(crate) fn on_its_own_build(line: &BuildLine) -> bool {
