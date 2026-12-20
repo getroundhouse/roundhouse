@@ -2,7 +2,7 @@ use client_core::workspace_order::Sort;
 use gpui_kit::{Context, Window};
 use protocol::model::ProjectId;
 
-use super::{AppView, Linking};
+use super::AppView;
 use crate::home::{ArchiveFilter, Home};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -18,16 +18,9 @@ impl AppView {
         self.main == Main::Home
     }
 
-    /// Whether Home is drawn, which it isn't while there's no hub, unless the workspace stays drawn while the app
-    /// connects to one again, or while this machine's hub is stopped. Otherwise what there is to say about the hub
-    /// shows in its place.
+    /// Keep Home open through retries, including when there's no selected workspace.
     pub(super) fn home_drawn(&self) -> bool {
-        let hub = match self.linking() {
-            Linking::Ready => true,
-            Linking::Connecting | Linking::Stopped(_) => self.pane_to_draw().is_some(),
-            Linking::Failed(_) => false,
-        };
-        self.home_showing() && !self.settings_open() && hub
+        self.home_showing() && !self.settings_open() && self.linking.keeps_page()
     }
 
     /// Opens Home with its search focused, since the composer under it is hidden. It shows what it did when it was last

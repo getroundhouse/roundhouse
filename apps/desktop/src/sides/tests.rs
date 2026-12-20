@@ -201,6 +201,14 @@ fn with_the_sidebar_hidden_the_header_starts_after_the_button_that_shows_it() {
 }
 
 #[test]
+fn a_banner_across_the_window_clears_the_buttons_even_with_both_sidebars_open_underneath() {
+    let mac = Clearance::new(WindowButtons::InTheCorner, MenusButton::Absent, (px(290.0), px(300.0)), true);
+    assert_eq!(mac.of(AtTheTop::AcrossWindow, BUTTON), insets(78.0, 0.0));
+    let windows = on_windows((290.0, 300.0), true);
+    assert_eq!(windows.of(AtTheTop::AcrossWindow, BUTTON), insets(40.0, 138.0));
+}
+
+#[test]
 fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_error_clears_them() {
     let under = on_windows((0.0, 50.0), true);
 

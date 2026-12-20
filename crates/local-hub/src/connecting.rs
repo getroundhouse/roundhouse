@@ -43,6 +43,17 @@ pub fn connect(
     introduction: impl Into<Introduction>,
     starting: Starting,
 ) -> std::result::Result<Connection, ConnectError> {
+    connect_with_start(paths, daemon, introduction, starting, || {})
+}
+
+/// Reports when this caller starts a hub, after checking for an existing hub and a service.
+pub fn connect_with_start(
+    paths: &Paths,
+    daemon: &Daemon,
+    introduction: impl Into<Introduction>,
+    starting: Starting,
+    on_start: impl FnOnce(),
+) -> std::result::Result<Connection, ConnectError> {
     let introduction = introduction.into();
     match crate::connect_local(paths, introduction.clone()) {
         Ok(client) => return Ok(client),
@@ -58,6 +69,7 @@ pub fn connect(
     if let Some(client) = wait_while_locked(paths, &introduction)? {
         return Ok(client);
     }
+    on_start();
     if let Err(couldnt) = start_hub(paths, daemon) {
         // Another client may have started one meanwhile, and removed the copy this one was about to start.
         return crate::connect_local(paths, introduction)
@@ -151,12 +163,15 @@ mod tests {
 
         let ours = daemon.clone().with_service_defined_at(launch_daemon_at(&definition, &paths.data_dir));
         ours.start_if_needed(&paths).unwrap();
-        let refused = connect_or_start(&paths, &ours, "test").map(drop);
+        let mut starting = false;
+        let refused = connect_with_start(&paths, &ours, "test", Starting::IfNoneRuns, || starting = true).map(drop);
+        assert!(!starting, "joining a service never reports starting a hub");
 
         assert!(matches!(refused, Err(ConnectError::ServiceStopped(Manager::Launchd))), "{refused:?}");
         assert!(!paths.data_dir.exists(), "it made nothing to start a hub in");
         let theirs = daemon.with_service_defined_at(launch_daemon_at(&definition, &dir.path().join("another")));
-        let tried = connect_or_start(&paths, &theirs, "test").map(drop);
+        let tried = connect_with_start(&paths, &theirs, "test", Starting::IfNoneRuns, || starting = true).map(drop);
+        assert!(starting, "reports starting before the daemon answers");
         assert!(matches!(tried, Err(ConnectError::Client(_))), "{tried:?}");
         assert!(paths.data_dir.exists(), "it made the data directory to start a hub in");
     }

@@ -34,7 +34,7 @@ pub mod service;
 mod started;
 
 pub use client_keys::{ClientKeys, paired_key, use_client_keys};
-pub use connecting::{ConnectError, Starting, connect, connect_or_start};
+pub use connecting::{ConnectError, Starting, connect, connect_or_start, connect_with_start};
 pub use daemon::Daemon;
 #[cfg(test)]
 use daemon::start_hub;

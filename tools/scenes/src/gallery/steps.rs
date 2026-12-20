@@ -127,6 +127,9 @@ pub enum Step {
     PointItem(&'static str),
     /// Shows this version as ready, as if an update had come.
     UpdateReady(&'static str),
+    PreparingRestart,
+    Connecting(desktop::app::ConnectionStage, Option<&'static str>),
+    Offline,
     /// Shows an update problem of this kind, with this detail for when the pointer rests on it.
     UpdateProblem(Kind, &'static str),
     UpdateChecking,

@@ -45,6 +45,7 @@ mod goals;
 mod home;
 mod home_order;
 mod hub_switching;
+mod hub_updates;
 mod image_zoom;
 mod images;
 mod kept_while_written;

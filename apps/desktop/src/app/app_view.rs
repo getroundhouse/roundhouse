@@ -40,6 +40,12 @@ pub enum Linking {
     Stopped(StoppedHub),
 }
 
+impl Linking {
+    pub(super) fn keeps_page(&self) -> bool {
+        matches!(self, Self::Ready | Self::Connecting | Self::Failed(ConnectionFailure::Unreachable) | Self::Stopped(_))
+    }
+}
+
 pub struct AppView {
     pub(crate) hub: HubSource,
     pub(super) visible: bool,
@@ -53,6 +59,7 @@ pub struct AppView {
     pub(super) following_drafts: Option<Task<()>>,
     /// Set by [`Self::set_linking`], so the panes are told, and by `link_changed` once a new connection is ready.
     pub(super) linking: Linking,
+    pub(super) progress: super::progress::Progress,
     /// As of when the panes were last told whether they're drawn.
     pub(super) in_front: bool,
     pub(super) conversations: Entity<conversation::Conversations>,
@@ -118,26 +125,31 @@ pub struct AppView {
 }
 
 impl AppView {
-    fn observe_window(window: &mut Window, cx: &mut Context<Self>) {
+    fn observe_window(window: &mut Window, cx: &mut Context<Self>) -> FocusHandle {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         Self::observe_the_app(cx);
         Self::observe_activation(window, cx);
         quitting::ask_first(window, cx);
+        focus
     }
 
     pub(super) fn new(
-        hub: HubSource,
+        mut hub: HubSource,
         checkout: Option<Checkout>,
         settings: settings::WindowSettings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let link = Link::start(hub.clone());
+        let focus = Self::observe_window(window, cx);
+        let progress = super::progress::Progress::start(&hub, cx);
+        let (link, following) = Self::start_link(&mut hub, cx);
         let linked = link.hub();
-        let mut this = Self {
+        Self {
             hub,
             conversations: crate::conversing::conversations(linked.clone(), cx),
             project_names: None,
-            updates: linked.watch_updates(),
+            updates: Self::watch_hub(&linked, cx),
             _catalog: linked.watch_catalog(),
             linked,
             following_drafts: None,
@@ -146,6 +158,7 @@ impl AppView {
             presentation: Vec::new(),
             checkout,
             linking: Linking::Connecting,
+            progress,
             // Until the window says it's in front, so nothing is read that may not have been seen.
             in_front: false,
             restartable_hub: None,
@@ -165,12 +178,12 @@ impl AppView {
             focus_once_closed: None,
             moving_window: false,
             unreleased: crate::lost_release::Unreleased::default(),
-            focus: cx.focus_handle(),
+            focus,
             settings,
             settings_focus: cx.focus_handle(),
             tool_sign_in: Self::tool_sign_in(cx),
             window: window.window_handle(),
-            following: None,
+            following: Some(following),
             update_question: None,
             hub_update_asked: None,
             quitting: Quitting::No,
@@ -187,17 +200,17 @@ impl AppView {
             archived: None,
             jump: None,
             starting_service: None,
-        };
-        this.watch_hub(window, cx);
-        this
+        }
     }
 
-    fn watch_hub(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus, cx);
-        Self::observe_window(window, cx);
-        quitting::wait_for(&self.linked, cx);
-        self.follow_link(cx);
-        Self::redraw_on(self.updates.changed().clone(), cx);
+    fn watch_hub(
+        linked: &Hub,
+        cx: &mut Context<Self>,
+    ) -> client_core::ListWatch<protocol::client::updates::UpdateStatus> {
+        let updates = linked.watch_updates();
+        quitting::wait_for(linked, cx);
+        Self::redraw_on(updates.changed().clone(), cx);
+        updates
     }
 
     pub(super) fn follow_projects(&mut self, cx: &mut Context<Self>) {
@@ -265,6 +278,7 @@ impl AppView {
     /// Each pane is told whether it's still drawn, which it is while connecting, since this is often in the middle of
     /// updating the window. A connection that's ready is told of by `refresh`.
     pub(super) fn set_linking(&mut self, linking: Linking, cx: &mut Context<Self>) {
+        self.progress.change(&linking, cx);
         self.linking = linking;
         self.tell_tool_sign_in(cx);
         for pane in self.panes.values() {

@@ -4,7 +4,7 @@ use gpui_kit::{App, Context, Task};
 use protocol::client::HubStatus;
 use protocol::paths::Paths;
 
-use super::super::{AppView, ConnectionFailure, Linking, Unconnected, hub_source};
+use super::super::{AppView, ConnectionFailure, Linking, Quitting, Unconnected, hub_source};
 use super::{asking, said};
 
 /// More can be typed, or start running, while it asks, so going ahead first checks it loses no more than it said.
@@ -120,7 +120,12 @@ impl AppView {
 
     /// A workspace already on screen stays there, holding what it would send until the hub is back.
     pub(in super::super) fn show_connecting(&mut self, cx: &mut Context<Self>) {
-        self.set_linking(Linking::Connecting, cx);
+        if self.is_connected() {
+            self.progress.updating |= self.hub_was_updating();
+        }
+        if !matches!(self.linking, Linking::Connecting | Linking::Failed(ConnectionFailure::Unreachable)) {
+            self.set_linking(Linking::Connecting, cx);
+        }
         cx.notify();
     }
 
@@ -131,6 +136,7 @@ impl AppView {
     ) {
         // Whatever was being asked about this hub is settled, including when stopping it fails.
         self.drop_restart_question(cx);
+        self.progress.updating = self.restartable_hub.is_some() && !self.hub.stopped.is_held();
         self.show_connecting(cx);
         // On the link's thread, so it tries nothing until the hub has stopped.
         self.link.connect_after(move |hub| {
@@ -220,22 +226,24 @@ impl AppView {
     /// Restarts to update once what's on its way to the hub has reached it, as quitting does. When that would still
     /// lose something, the card asks first.
     pub fn restart_to_update(&mut self, cx: &mut Context<Self>) {
-        self.once_kept(cx, |t, unsent, cx| match unsent {
-            (0, 0) => t.install_update(true, cx),
-            (chats, comments) => t.ask(UpdateQuestion::Restart { chats, comments }, cx),
-        });
+        self.prepare_restart((0, 0), cx);
     }
 
     pub fn restart_to_update_anyway(&mut self, cx: &mut Context<Self>) {
-        let Some(UpdateQuestion::Restart { chats: said_chats, comments: said_comments }) = self.update_question else {
+        let Some(UpdateQuestion::Restart { chats, comments }) = self.update_question else { return };
+        self.prepare_restart((chats, comments), cx);
+    }
+
+    fn prepare_restart(&mut self, (said_chats, said_comments): (usize, usize), cx: &mut Context<Self>) {
+        if self.quitting != Quitting::No {
             return;
-        };
-        self.once_kept(cx, move |t, (chats, comments), cx| {
+        }
+        self.update_question = None;
+        cx.notify();
+        self.once_kept(Quitting::Restarting, cx, move |t, (chats, comments), cx| {
             if chats > said_chats || comments > said_comments {
                 return t.ask(UpdateQuestion::Restart { chats, comments }, cx);
             }
-            t.update_question = None;
-            cx.notify();
             t.install_update(true, cx);
         });
     }

@@ -58,6 +58,35 @@ pub fn chat_mark(signal: Signal, size: Size, cx: &App) -> impl IntoElement {
     mark(signal, Work::NoPr, size, cx)
 }
 
+/// The task ring takes the place of the turntable. The fan stays still.
+#[derive(IntoElement)]
+pub struct WaitingMark;
+
+impl RenderOnce for WaitingMark {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let width = IconSize::Large.size(window) * 8.0;
+        let copper = colors(cx).brand;
+        let mark = canvas(
+            |_, _, _| {},
+            move |bounds, (), window, cx| {
+                let fan = Fan::within(bounds);
+                fan::in_one_layer(window, |window| {
+                    for dot in fan.dots() {
+                        fan::disc(window, dot.at, fan.dot, copper);
+                    }
+                });
+                // The ring covers seven tenths of its box, so a fifth of the width gives it the turntable's diameter.
+                let side = bounds.size.width / 5.0;
+                let ring = Bounds::centered_at(fan.center, size(side, side));
+                if crate::task_ring::paint_task_ring(crate::TaskRing::Running, ring, window, cx) {
+                    window.request_animation_frame();
+                }
+            },
+        );
+        sized(mark, width)
+    }
+}
+
 /// The mark in black, for a Mac's menu bar, which shows it as a template image, coloured by how much of each pixel it
 /// covers. So its turntable is as strong as its dots.
 pub fn template_mark() -> impl IntoElement {

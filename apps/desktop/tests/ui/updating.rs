@@ -2,7 +2,7 @@
 
 use desktop::app::UpdateQuestion;
 use desktop::updates::{Download, Kind, Problem, show_download};
-use gpui_kit::{App, Bounds, Pixels, TestAppContext};
+use gpui_kit::{App, AppContext as _, Bounds, Pixels, TestAppContext};
 use protocol::client::ClientRequest;
 use protocol::model::{CommitId, GitDiff, SessionStatus};
 use test_hub::{Asked, TestHub};
@@ -326,4 +326,57 @@ fn checking_for_updates_where_the_app_cant_update_adds_nothing_to_why(cx: &mut T
     assert!(ui.has("update-problem"));
     assert!(!ui.has("update-answer"));
     assert!(ui.asked().is_none());
+}
+
+#[gpui_kit::test]
+fn preparing_a_restart_keeps_the_card_in_place_and_failure_brings_the_button_back(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+
+    let (_hub, mut ui, _) = typing_with_an_update_ready_on_a_hub(cx, "");
+    let card = ui.bounds("update-card");
+    ui.click_and_leave("restart-to-update");
+    // Draw the first frame before the task waiting for saves gets a chance to finish.
+    ui.redraw();
+    ui.cx
+        .update_window(ui.handle, |_, window, _| {
+            let button = window.find("restart-to-update");
+            assert_eq!(button.label(), Some("Preparing to restart"));
+            assert_eq!(window.find("update-card").bounds(), card);
+            assert!(window.try_find("update-details").is_some());
+        })
+        .unwrap();
+    ui.wait("the stand-in updater to fail", |ui| ui.has("update-problem"));
+    assert_eq!(ui.label("restart-to-update").as_deref(), Some("Restart to update"));
+}
+
+#[gpui_kit::test]
+fn restart_progress_and_a_draft_warning_share_the_version_recovery_screen(cx: &mut TestAppContext) {
+    use desktop::app::{ConnectionFailure, PairedHub};
+    use gpui_kit::test::TestWindowExt as _;
+
+    let (hub, mut ui, _) = typing_with_an_update_ready_on_a_hub(cx, "");
+    let studio =
+        PairedHub { hub_name: "Studio".into(), hub_key: "ab".repeat(32).into(), relay: None, direct: Vec::new() };
+    let failure =
+        ConnectionFailure::RemoteProtocolBreak(client_core::OlderSide::Client { hub_version: "9.9.9".into() });
+    ui.give_up_on_a_frozen_hub_soon();
+    hub.wire().hold_forever(|request| matches!(request, ClientRequest::SessionDraft(_)));
+    ui.input("unsaved");
+    let view = ui.view.clone();
+    ui.cx.update(|cx| view.update(cx, |view, cx| view.show_failed(Some(studio), failure, cx)));
+    ui.wait("the recovery action", |ui| ui.has("failed-restart-to-update"));
+    assert!(!ui.has("toggle-sidebar"));
+    ui.click_and_leave("failed-restart-to-update");
+    ui.redraw();
+    ui.cx
+        .update_window(ui.handle, |_, window, _| {
+            assert_eq!(window.find("failed-restart-to-update").label(), Some("Preparing to restart"));
+        })
+        .unwrap();
+    ui.wait("confirmation before losing the draft", |ui| ui.has("update-not-now"));
+    assert!(!ui.has("toggle-sidebar"));
+    assert!(ui.has("update-go-ahead"));
+    ui.click("update-not-now");
+    assert!(ui.on("failed-restart-to-update"));
+    assert_eq!(ui.composer_text(), "unsaved");
 }

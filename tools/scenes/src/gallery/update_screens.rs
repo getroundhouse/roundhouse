@@ -221,7 +221,7 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
 
 const BUILD_LINE_CARD: Frame = Frame::Around(Part::Region(Region::LeftSidebar), &[Part::Region(Region::BuildLineCard)]);
 
-fn newer_hub() -> OlderSide {
+pub(super) fn newer_hub() -> OlderSide {
     OlderSide::Client { hub_version: "1.1.0".to_string() }
 }
 
